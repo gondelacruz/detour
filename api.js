@@ -34,6 +34,17 @@ async function loadFares(origin, nights) {
   }
 }
 
+/* Fares per origin for the group maps, which read them without waiting. ensureFares fills the cache first
+   (the map waits for it when a passenger is added); fares that came from the server are kept for the session. */
+const apiFareCache = new Map();
+
+async function ensureFares(origin, nights = 5) {
+  if (apiFareCache.has(origin.name)) return apiFareCache.get(origin.name);
+  const loaded = await loadFares(origin, nights);
+  if (loaded.info.source === 'api') apiFareCache.set(origin.name, loaded);
+  return loaded;
+}
+
 /* A short line saying where prices come from, or '' for mock prices. For example: "estimated fares, 23 Nov, 14:20". */
 function fareLabel(info) {
   if (!info || info.source !== 'api') return '';

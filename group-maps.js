@@ -40,9 +40,13 @@ function outlineCode(name) {
   return codeOfCountry(outlineName(name));
 }
 
-// Placeholder fares from one origin to every city. Kept for the session, so a price does not change each time a card opens.
+// Fares from one origin to every city. They come from the server (api.js, ensureFares) when a passenger is added.
+// If the server was not reachable, placeholder fares are used instead. Kept for the session, so a price does not
+// change each time a card opens.
 const fareCache = new Map();
 function faresFrom(origin) {
+  const fromServer = apiFareCache.get(origin.name);
+  if (fromServer) return fromServer.fares;
   if (!fareCache.has(origin.name)) fareCache.set(origin.name, randomFares(origin, CITIES));
   return fareCache.get(origin.name);
 }
@@ -195,9 +199,12 @@ function passengerBuilder({ travellers, max, onChange, compactLabel, autoCollaps
     refreshAdd();
   }
 
-  add.addEventListener('click', () => {
+  add.addEventListener('click', async () => {
     if (add.disabled) return;
-    travellers.push(draft);
+    add.disabled = true; // no second click while the prices load
+    const passenger = draft;
+    await ensureFares(passenger.origin);
+    travellers.push(passenger);
     resetDraft();
     onChange();
     drawStrip();

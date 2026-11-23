@@ -608,11 +608,25 @@ function renderStage() {
       break;
 
     case 'results':
-      if (!plan.built) {
-        buildDeck();
-        plan.built = true;
+      if (plan.built) {
+        showDeck();
+      } else if (!plan.building) {
+        // The prices come from the server, so the deck is built in the background and shown when it is ready.
+        plan.building = true;
+        let startedOver = false;
+        buildDeck()
+          .then((done) => {
+            if (done) plan.built = true;
+            else startedOver = true;
+          })
+          .catch((error) => console.error('Could not build the trips', error))
+          .finally(() => {
+            plan.building = false;
+            if (plan.stage !== 'results') return;
+            if (plan.built) showDeck();
+            else if (startedOver) renderStage(); // the plan was reset while this loaded: build the new one
+          });
       }
-      showDeck();
       break;
 
     case 'liked':
@@ -846,14 +860,20 @@ function makeTrip(travellers, stops, nights, faresBy, stayFares) {
   };
 }
 
-function buildDeck() {
+// Builds the trip cards. Resolves true when the deck is ready, false if the plan was started over meanwhile.
+async function buildDeck() {
+  const token = (plan.buildToken = (plan.buildToken || 0) + 1);
   const travellers = plan.travellers;
   const origins = [];
   travellers.forEach((t) => {
     if (!origins.some((o) => o.name === t.origin.name)) origins.push(t.origin);
   });
-  const faresBy = new Map(origins.map((o) => [o.name, randomFares(o, CITIES)]));
+  const loaded = await Promise.all(origins.map((o) => loadFares(o, Math.max(1, plan.nights || 0))));
+  if (token !== plan.buildToken) return false;
+  const faresBy = new Map(origins.map((o, i) => [o.name, loaded[i].fares]));
   const stayFares = faresBy.get(origins[0].name);
+  // A city only makes a trip when every origin has a fare to it (a country origin has none to its own capital).
+  const hasFares = (city) => origins.every((o) => faresBy.get(o.name).has(city.name));
   const originNames = origins.map((o) => o.name);
   plan.searchMeta = {
     id: String(Date.now()),
@@ -861,11 +881,12 @@ function buildDeck() {
     label: `From ${originNames.join(', ')} · ${travellers.length} ${travellers.length === 1 ? 'passenger' : 'passengers'}`,
   };
 
-  let pool = CITIES.filter((c) => !originNames.includes(c.name));
+  let pool = CITIES.filter((c) => !originNames.includes(c.name) && hasFares(c));
   let anchor = null;
   if (plan.place) {
     if (plan.place.country) {
       anchor = CITIES.find((c) => c.name === plan.place.name) || null;
+      if (anchor && !hasFares(anchor)) anchor = null;
     } else {
       const inCountry = pool.filter((c) => c.country === plan.place.name);
       if (inCountry.length) pool = inCountry;
@@ -893,6 +914,7 @@ function buildDeck() {
   }
 
   plan.deck = trips;
+  return true;
 }
 
 /* ---------- swiping ---------- */
@@ -1599,6 +1621,7 @@ function startPlan() {
   plan.paxRender = null;
   plan.deck = [];
   plan.built = false;
+  plan.buildToken = (plan.buildToken || 0) + 1; // a deck still loading for the old plan is dropped
   liked.list.length = 0;
   compareStore.picked = [];
   plan.facts = {};
