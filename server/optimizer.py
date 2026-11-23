@@ -44,6 +44,33 @@ def _latest_fares(conn, origin_ids):
     return {(r["origin_id"], r["destination_id"]): r for r in conn.execute(sql, list(origin_ids))}
 
 
+def _price_info(used):
+    """Where a set of fares came from: the oldest snapshot, whether any is an estimate, and the sources."""
+    if not used:
+        return {"snapshot_at": None, "is_estimate": True, "sources": []}
+    return {
+        "snapshot_at": min(f["snapshot_at"] for f in used),
+        "is_estimate": any(f["is_estimate"] for f in used),
+        "sources": sorted({f["source"] for f in used}),
+    }
+
+
+def fares_from(conn, origin_name, nights=0):
+    """Flight and nightly stay price for every destination from one origin, for screens that rank by price.
+
+    flight is per person (round trip when nights > 0, one way otherwise); stay is per person per night.
+    """
+    origin = _place(conn, origin_name)
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM places")}
+    latest = _latest_fares(conn, [origin["id"]])
+    trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
+    fares = {
+        names[dest_id]: {"flight": round(f["flight_eur"] * trip_factor), "stay": f["stay_nightly_eur"]}
+        for (_, dest_id), f in latest.items()
+    }
+    return {"origin": origin["name"], "nights": nights, "fares": fares, "prices": _price_info(list(latest.values()))}
+
+
 def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None):
     if not travellers:
         raise ValueError("Add at least one traveller")
@@ -108,11 +135,7 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
                     "avg_total_pp_eur": round(sum(totals) / len(totals)),
                     "worst_total_pp_eur": max(totals), "group_total_eur": sum(totals),
                 },
-                "prices": {
-                    "snapshot_at": min(f["snapshot_at"] for f in used),
-                    "is_estimate": any(f["is_estimate"] for f in used),
-                    "sources": sorted({f["source"] for f in used}),
-                },
+                "prices": _price_info(used),
             })
 
     def friction_rank(r):

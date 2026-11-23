@@ -85,6 +85,17 @@ class OptimizerTests(unittest.TestCase):
         friction = {r["destination"]["name"]: r["group"]["friction"] for r in out["results"]}
         self.assertEqual(friction, {"Sunny": "free", "Cold": "unknown", "Closed": "unknown"})  # Sunny is in CC: own country
 
+    def test_fares_from_one_origin(self):
+        out = optimizer.fares_from(self.conn, "Home1", nights=2)
+        self.assertEqual(out["fares"]["Sunny"], {"flight": 170, "stay": 50})  # 100 one way x 1.7, 50 a night
+        self.assertEqual(set(out["fares"]), {"Sunny", "Cold", "Closed"})
+        self.assertEqual((out["prices"]["snapshot_at"], out["prices"]["is_estimate"]), (NOW, True))
+        self.assertEqual(optimizer.fares_from(self.conn, "Home1")["fares"]["Sunny"]["flight"], 100)  # one way
+
+    def test_fares_from_unknown_origin(self):
+        with self.assertRaises(ValueError):
+            optimizer.fares_from(self.conn, "Nowhere")
+
     def test_bad_input(self):
         with self.assertRaises(ValueError):
             optimizer.search(self.conn, [{"passports": ["AA"], "origin": "Nowhere"}])

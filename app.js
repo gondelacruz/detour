@@ -774,6 +774,8 @@ const DEST = {
   dated: false,
   chosen: [],      // stops picked so far, in order
   fares: new Map(),
+  fareInfo: null,   // where the fares came from: { source: 'api' | 'mock', isEstimate, snapshotAt }
+  loading: false,
   price: null,     // set below by setupPrice
   map: null,
 };
@@ -895,9 +897,9 @@ function destCard(city) {
       ['Flight', euro(fare.flight)],
       ['Trip, avg per person', euro(tripCost(city))],
     ],
-    note: DEST.dated
-      ? `${DEST.nights} nights`
-      : `No dates set, ${DEST.nights} nights`,
+    note: [DEST.dated ? `${DEST.nights} nights` : `No dates set, ${DEST.nights} nights`, fareLabel(DEST.fareInfo)]
+      .filter(Boolean)
+      .join(' · '),
     chips: city.highlights,
     extra: mix ? [mix] : [],
   });
@@ -1055,9 +1057,10 @@ destCount.addEventListener('change', () => {
   renderDestSummary();
 });
 
-destForm.addEventListener('submit', (event) => {
+destForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   destOriginCombo.close();
+  if (DEST.loading) return;
 
   const origin = destOriginCombo.resolve();
   if (!origin) {
@@ -1068,11 +1071,20 @@ destForm.addEventListener('submit', (event) => {
 
   if (!ensureDestMap()) return;
 
+  DEST.loading = true;
+  let loaded;
+  try {
+    loaded = await loadFares(origin, DEST.nights);
+  } finally {
+    DEST.loading = false;
+  }
+
   DEST.origin = origin;
   DEST.count = Number(destCount.value) || 1;
   DEST.chosen = [];
   DEST.searched = true;
-  DEST.fares = randomFares(origin, CITIES);
+  DEST.fares = loaded.fares;
+  DEST.fareInfo = loaded.info;
 
   const shown = candidates();
   if (!shown.length) {

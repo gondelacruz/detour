@@ -4,7 +4,7 @@
 from pathlib import Path
 from typing import List, Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -61,6 +61,15 @@ def places(destinations_only: bool = False, conn=Depends(get_conn)):
     if destinations_only:
         sql += " WHERE is_destination = 1"
     return [dict(r) for r in conn.execute(sql + " ORDER BY name")]
+
+
+@app.get("/api/fares")
+def fares(origin: str, nights: int = Query(default=0, ge=0, le=60), conn=Depends(get_conn)):
+    """Flight and nightly stay prices from one origin to every destination (used by Find destinations)."""
+    try:
+        return optimizer.fares_from(conn, origin, nights)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
 
 
 @app.get("/api/visa/{passport}/{destination}")

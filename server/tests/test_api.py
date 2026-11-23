@@ -52,6 +52,14 @@ class ApiTests(unittest.TestCase):
         res = self.client.get("/api/visa/ES/JP").json()
         self.assertTrue(res["source"] and res["verified_date"])
 
+    def test_fares_for_find_destinations(self):
+        body = self.client.get("/api/fares", params={"origin": "Dubai", "nights": 5}).json()
+        self.assertNotIn("Dubai", body["fares"])
+        self.assertIn("Istanbul", body["fares"])
+        self.assertEqual(set(body["fares"]["Istanbul"]), {"flight", "stay"})
+        self.assertTrue(body["prices"]["is_estimate"] and body["prices"]["snapshot_at"])
+        self.assertEqual(self.client.get("/api/fares", params={"origin": "Atlantis"}).status_code, 400)
+
     def test_bad_requests(self):
         self.assertEqual(self.client.post("/api/search", json={"travellers": []}).status_code, 422)
         bad = {"travellers": [{"passports": ["ES"], "origin": "Atlantis"}]}
