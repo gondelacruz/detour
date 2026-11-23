@@ -1,0 +1,129 @@
+"""The group destination finder. No web code in here, so it can be tested on its own.
+
+For every destination it prices each traveller from their own origin, checks each traveller's visa,
+and takes the strictest visa answer as the group's. Meet-halfway is the same call with different origins.
+"""
+from .visa import GROUP_ORDER, GROUP_RANK, STATUS_GROUP, STATUS_LABEL, group_group, traveller_check
+
+ROUND_TRIP_FACTOR = 1.7  # same factor the app's mock flights use; fares are stored one way
+FRICTION_LABEL = {
+    "free": "Visa free for everyone",
+    "electronic": "e-Visa or ETA needed",
+    "visa": "Visa needed",
+    "banned": "Not allowed for someone in the group",
+    "unknown": "No visa data for someone in the group",
+}
+DISCLAIMER = ("Visa information is a guide, not legal advice. Check with the embassy before you book. "
+              "Prices marked as estimates are modelled, not live fares.")
+
+
+def _place(conn, name):
+    row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (name,)).fetchone()
+    if not row:
+        raise ValueError(f"Unknown origin: {name}")
+    return row
+
+
+def _rules(conn, passports):
+    marks = ",".join("?" for _ in passports)
+    rules = {p: {} for p in passports}
+    for r in conn.execute(f"SELECT passport, destination, status, days FROM visa_rules WHERE passport IN ({marks})",
+                          list(passports)):
+        rules[r["passport"]][r["destination"]] = (r["status"], r["days"])
+    return rules
+
+
+def _latest_fares(conn, origin_ids):
+    marks = ",".join("?" for _ in origin_ids)
+    sql = f"""
+      SELECT f.* FROM fares f
+      JOIN (SELECT origin_id, destination_id, MAX(snapshot_at) AS m FROM fares
+            WHERE travel_date IS NULL AND origin_id IN ({marks}) GROUP BY origin_id, destination_id) x
+        ON x.origin_id = f.origin_id AND x.destination_id = f.destination_id AND x.m = f.snapshot_at
+      WHERE f.travel_date IS NULL"""
+    return {(r["origin_id"], r["destination_id"]): r for r in conn.execute(sql, list(origin_ids))}
+
+
+def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None):
+    if not travellers:
+        raise ValueError("Add at least one traveller")
+    if max_friction not in GROUP_ORDER:
+        raise ValueError(f"max_friction must be one of {GROUP_ORDER}")
+
+    people = []
+    known_codes = {r["code"] for r in conn.execute("SELECT code FROM countries")}
+    for t in travellers:
+        passports = [p.upper() for p in t["passports"]]
+        if not passports:
+            raise ValueError("Every traveller needs a passport")
+        for p in passports:
+            if p not in known_codes:
+                raise ValueError(f"Unknown passport country: {p}")
+        origin = _place(conn, t["origin"])
+        people.append({"name": t.get("name"), "passports": passports, "origin": origin})
+
+    rules = _rules(conn, sorted({p for person in people for p in person["passports"]}))
+    fares = _latest_fares(conn, sorted({person["origin"]["id"] for person in people}))
+    origin_names = {person["origin"]["name"].lower() for person in people}
+    max_rank = GROUP_RANK[max_friction]
+    trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
+
+    results = []
+    for dest in conn.execute("SELECT * FROM places WHERE is_destination = 1"):
+        if dest["name"].lower() in origin_names:
+            continue  # someone in the group already lives there
+        per_person, used, checks = [], [], []
+        for person in people:
+            fare = fares.get((person["origin"]["id"], dest["id"]))
+            if not fare:
+                break
+            residence = person["origin"]["country_code"]
+            check = traveller_check(rules, person["passports"], dest["country_code"], residence)
+            checks.append(check)
+            flight = round(fare["flight_eur"] * trip_factor)
+            stay = round(fare["stay_nightly_eur"] * nights)
+            visa = None
+            if check:
+                visa = {**check, "label": STATUS_LABEL[check["status"]], "group": STATUS_GROUP[check["status"]]}
+            per_person.append({
+                "name": person["name"], "origin": person["origin"]["name"], "passports": person["passports"],
+                "visa": visa, "flight_eur": flight, "stay_eur": stay, "total_eur": flight + stay,
+            })
+            used.append(fare)
+        else:
+            friction = group_group(checks)
+            if friction is None or any(c is None for c in checks):
+                friction = friction if friction == "banned" else "unknown"
+            if friction != "unknown" and GROUP_RANK[friction] > max_rank:
+                continue
+            totals = [p["total_eur"] for p in per_person]
+            if budget_per_person is not None and max(totals) > budget_per_person:
+                continue
+            results.append({
+                "destination": {"name": dest["name"], "country_code": dest["country_code"], "region": dest["region"],
+                                "lat": dest["lat"], "lon": dest["lon"], "wiki": dest["wiki"]},
+                "travellers": per_person,
+                "group": {
+                    "friction": friction, "friction_label": FRICTION_LABEL[friction],
+                    "avg_total_pp_eur": round(sum(totals) / len(totals)),
+                    "worst_total_pp_eur": max(totals), "group_total_eur": sum(totals),
+                },
+                "prices": {
+                    "snapshot_at": min(f["snapshot_at"] for f in used),
+                    "is_estimate": any(f["is_estimate"] for f in used),
+                    "sources": sorted({f["source"] for f in used}),
+                },
+            })
+
+    def friction_rank(r):
+        f = r["group"]["friction"]
+        return GROUP_RANK.get(f, 4)
+
+    if sort == "friction":
+        results.sort(key=lambda r: (friction_rank(r), r["group"]["avg_total_pp_eur"]))
+    else:
+        results.sort(key=lambda r: (r["group"]["avg_total_pp_eur"], friction_rank(r)))
+    if limit:
+        results = results[:limit]
+    return {"results": results,
+            "meta": {"nights": nights, "travellers": len(people), "count": len(results), "disclaimer": DISCLAIMER}}
