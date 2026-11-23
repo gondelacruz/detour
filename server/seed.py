@@ -1,7 +1,7 @@
 """Fills the database from the front-end data files.  Run from the repo root:  python -m server.seed
 
-Safe to run again: it drops and rebuilds the data tables. Fares are an ESTIMATE from a distance model
-(the same shape the mock prices in the app use) until a real flight source is connected.
+Safe to run again, also on a database that already holds real prices: countries, places and visa rules are
+refreshed in place, and only the ESTIMATED fares (a distance model) are rebuilt. Real fares are never touched.
 """
 import hashlib
 import json
@@ -48,15 +48,14 @@ def seed(conn):
     origin_countries = load("origin_countries.json")
     visa = load("visa.json")
 
-    conn.executescript("DROP TABLE IF EXISTS fares; DROP TABLE IF EXISTS visa_rules; "
-                       "DROP TABLE IF EXISTS places; DROP TABLE IF EXISTS countries;")
     create_schema(conn)
 
     code_of = {c["name"]: c["code"].upper() for c in countries}
     rows = {c["code"].upper(): c["name"] for c in countries}
     for passport in visa["matrix"]:
         rows.setdefault(passport, EXTRA_COUNTRY_NAMES.get(passport, passport))
-    conn.executemany("INSERT INTO countries (code, name) VALUES (?, ?)", sorted(rows.items()))
+    conn.executemany("INSERT INTO countries (code, name) VALUES (?, ?) "
+                     "ON CONFLICT (code) DO UPDATE SET name = excluded.name", sorted(rows.items()))
 
     places = []
     for c in cities:
@@ -65,7 +64,10 @@ def seed(conn):
     for c in origin_countries:
         places.append((c["name"], "country", code_of[c["name"]], c["lat"], c["lon"], None, None, "[]", 0))
     conn.executemany("INSERT INTO places (name, kind, country_code, lat, lon, region, wiki, highlights, is_destination) "
-                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", places)
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                     "ON CONFLICT (name) DO UPDATE SET kind = excluded.kind, country_code = excluded.country_code, "
+                     "lat = excluded.lat, lon = excluded.lon, region = excluded.region, wiki = excluded.wiki, "
+                     "highlights = excluded.highlights, is_destination = excluded.is_destination", places)
 
     order, matrix, days = visa["order"], visa["matrix"], visa["days"]
     rules = []
@@ -73,11 +75,13 @@ def seed(conn):
         for i, dest in enumerate(order):
             day = (days.get(passport) or {}).get(dest)
             rules.append((passport, dest, letters[i], day, VISA_SOURCE, VISA_VERIFIED))
+    conn.execute("DELETE FROM visa_rules")
     conn.executemany("INSERT INTO visa_rules (passport, destination, status, days, source, verified_date) "
                      "VALUES (?, ?, ?, ?, ?, ?)", rules)
 
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     place_rows = conn.execute("SELECT * FROM places").fetchall()
+    conn.execute("DELETE FROM fares WHERE is_estimate = 1")
     fares = []
     for origin in place_rows:
         for dest in place_rows:
@@ -92,11 +96,12 @@ def seed(conn):
             fares.append((origin["id"], dest["id"], None, flight, nightly, FARE_SOURCE, 1, now))
     conn.executemany("INSERT INTO fares (origin_id, destination_id, travel_date, flight_eur, stay_nightly_eur, "
                      "source, is_estimate, snapshot_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", fares)
+    real = conn.execute("SELECT COUNT(*) AS n FROM fares WHERE is_estimate = 0").fetchone()["n"]
     conn.commit()
-    return {"countries": len(rows), "places": len(places), "visa_rules": len(rules), "fares": len(fares)}
+    return {"countries": len(rows), "places": len(places), "visa_rules": len(rules), "estimated_fares": len(fares), "real_fares_kept": real}
 
 
 if __name__ == "__main__":
     conn = connect()
-    print(f"Seeding {DB_PATH}")
+    print("Seeding", "the Postgres database" if conn.kind == "postgres" else DB_PATH)
     print(seed(conn))

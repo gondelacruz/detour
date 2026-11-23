@@ -22,14 +22,15 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/visa/{passport}/{destination}?residence=ES`: one visa answer, with its source and verified date
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
-Prices are an estimate from a distance model until a real flight source is connected. Every result carries `is_estimate`, `snapshot_at` and `sources`.
+Flight prices are real where `python -m server.ingest_fares` has stored one (Aviasales cached prices) and an estimate from a distance model elsewhere. Every result carries `is_estimate`, `snapshot_at`, `sources`, `real_fares` and `total_fares`; a real price always wins over an estimate for the same route.
 
 ## Server files
 
 - `server/app.py`: routes, and serves the site (only html, js and css in the repo root)
 - `server/optimizer.py`: prices each traveller from their own origin, checks visas, ranks destinations
 - `server/visa.py`: group visa rules (a port of `visa.js`)
-- `server/schema.sql`, `server/db.py`, `server/seed.py`: database
+- `server/schema.sqlite.sql`, `server/schema.postgres.sql`, `server/db.py`, `server/seed.py`: database (SQLite by default, Postgres when `DATABASE_URL` is set). Seeding refreshes places, visa rules and estimated fares and never touches real fares
+- `server/ingest_fares.py`: the price job, see below
 - `tools/export_data.js`: turns the JS data files into the JSON the seed reads
 
 ## Files
@@ -43,9 +44,24 @@ Prices are an estimate from a distance model until a real flight source is conne
 - Each booked trip gets its own side menu and an insights section: best time to visit, geopolitical situation, weather.
 - The helper takes real actions (opening pages, filling in forms, running searches) once it has been given permission.
 
+## Database
+
+Local: SQLite file `server/detour.db`, nothing to set up. Production: Postgres on [Neon](https://neon.com) (free tier, does not expire),
+selected by the `DATABASE_URL` environment variable (use the pooled connection string, it ends in `?sslmode=require`).
+
+## Real prices
+
+`python -m server.ingest_fares` asks the Aviasales Data API (Travelpayouts) for the cheapest cached one-way price of every route
+for a month (default: next month) and stores it with `is_estimate = 0`. Needs `TRAVELPAYOUTS_TOKEN` (environment or `.env`) and
+`DATABASE_URL` for the production database. Options: `--month 2027-01`, `--origins Spain,Dubai`, `--dry-run`.
+`.github/workflows/refresh-fares.yml` runs it every Monday and can be started by hand from the Actions tab. Its secrets are
+`DATABASE_URL` and `TRAVELPAYOUTS_TOKEN`. Routes with no cached price keep their estimate. Stays are still modelled.
+
+Tests: `python -m unittest discover -s server/tests -t .` (`pip install py-pglite` also runs the checks on a real Postgres).
+
 ## Deploy (Render)
 
 `render.yaml` describes one free web service. In Render: New > Blueprint > pick this repo. The seed data in `server/seed/` is committed, so the
 host does not need node; regenerate it with `node tools/export_data.js` whenever the JS data files change. The free plan sleeps after 15 minutes
-without traffic (the first request after that takes about a minute) and its disk is temporary, so the SQLite database is rebuilt on every start.
-Anything that must survive restarts (accounts, favorites, real fares) needs a Postgres database or a paid disk.
+without traffic (the first request after that takes about a minute) and its disk is temporary. Set `DATABASE_URL` (Neon) in the service's
+Environment tab and everything persists, real fares included; without it the SQLite database is rebuilt on every start.

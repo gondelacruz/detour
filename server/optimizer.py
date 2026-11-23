@@ -34,23 +34,27 @@ def _rules(conn, passports):
 
 
 def _latest_fares(conn, origin_ids):
+    """One fare per route. A real price always beats an estimate; among equals the newest snapshot wins."""
     marks = ",".join("?" for _ in origin_ids)
-    sql = f"""
-      SELECT f.* FROM fares f
-      JOIN (SELECT origin_id, destination_id, MAX(snapshot_at) AS m FROM fares
-            WHERE travel_date IS NULL AND origin_id IN ({marks}) GROUP BY origin_id, destination_id) x
-        ON x.origin_id = f.origin_id AND x.destination_id = f.destination_id AND x.m = f.snapshot_at
-      WHERE f.travel_date IS NULL"""
-    return {(r["origin_id"], r["destination_id"]): r for r in conn.execute(sql, list(origin_ids))}
+    sql = f"SELECT * FROM fares WHERE travel_date IS NULL AND origin_id IN ({marks})"
+    best = {}
+    for r in conn.execute(sql, list(origin_ids)):
+        key = (r["origin_id"], r["destination_id"])
+        rank = (0 if r["is_estimate"] else 1, r["snapshot_at"])
+        if key not in best or rank > best[key][0]:
+            best[key] = (rank, r)
+    return {key: row for key, (_, row) in best.items()}
 
 
 def _price_info(used):
     """Where a set of fares came from: the oldest snapshot, whether any is an estimate, and the sources."""
     if not used:
-        return {"snapshot_at": None, "is_estimate": True, "sources": []}
+        return {"snapshot_at": None, "is_estimate": True, "real_fares": 0, "total_fares": 0, "sources": []}
     return {
         "snapshot_at": min(f["snapshot_at"] for f in used),
         "is_estimate": any(f["is_estimate"] for f in used),
+        "real_fares": sum(1 for f in used if not f["is_estimate"]),
+        "total_fares": len(used),
         "sources": sorted({f["source"] for f in used}),
     }
 

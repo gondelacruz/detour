@@ -33,7 +33,7 @@ def startup():
     """Creates the tables, and fills an empty database. On a host with a temporary disk this runs on every start."""
     conn = connect()
     create_schema(conn)
-    if conn.execute("SELECT COUNT(*) FROM places").fetchone()[0] == 0:
+    if conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"] == 0:
         seed(conn)
     conn.close()
 
@@ -55,7 +55,7 @@ class SearchRequest(BaseModel):
 
 @app.get("/api/health")
 def health(conn=Depends(get_conn)):
-    places = conn.execute("SELECT COUNT(*) FROM places").fetchone()[0]
+    places = conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"]
     return {"ok": True, "seeded": places > 0, "hint": None if places else "Run: python -m server.seed"}
 
 

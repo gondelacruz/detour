@@ -26,7 +26,8 @@ async function loadFares(origin, nights) {
     if (!fares.size) throw new Error('The server has no fares from here');
     return {
       fares,
-      info: { source: 'api', isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at },
+      info: { source: 'api', isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at,
+               realFares: data.prices.real_fares || 0, totalFares: data.prices.total_fares || 0 },
     };
   } catch (error) {
     console.warn(`Detour server not used, showing mock fares instead (${error.message})`);
@@ -48,7 +49,9 @@ async function ensureFares(origin, nights = 5) {
 /* A short line saying where prices come from, or '' for mock prices. For example: "estimated fares, 23 Nov, 14:20". */
 function fareLabel(info) {
   if (!info || info.source !== 'api') return '';
-  const kind = info.isEstimate ? 'estimated fares' : 'fares';
+  let kind = info.isEstimate ? 'estimated fares' : 'fares';
+  if (info.realFares > 0 && info.realFares < info.totalFares) kind = `${info.realFares} of ${info.totalFares} fares from real searches, rest estimated`;
+  else if (info.realFares > 0) kind = 'fares from real searches';
   if (!info.snapshotAt) return kind;
   const when = new Date(info.snapshotAt);
   const day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });

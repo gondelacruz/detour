@@ -10,7 +10,6 @@ Reads TRAVELPAYOUTS_TOKEN from the environment, or from .env. The token is never
 import argparse
 import json
 import os
-import sqlite3
 import ssl
 import sys
 import time
@@ -109,10 +108,9 @@ def cheapest(base, origin, code, month, currency, token):
 def estimates():
     """Our modelled one-way fares, from an in-memory copy of the seeded database."""
     from server import optimizer, seed
-    from server.db import create_schema
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    create_schema(conn)
+    from server import db
+    conn = db.memory()
+    db.create_schema(conn)
     seed.seed(conn)
     return conn, optimizer
 

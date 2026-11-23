@@ -1,0 +1,30 @@
+name: Refresh fares
+on:
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays, 05:17 UTC
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Departure month YYYY-MM (empty: next month)"
+        required: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - run: pip install -r server/requirements.txt certifi
+      - name: Make sure the tables and static data exist
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -c "from server.db import connect, create_schema; from server.seed import seed; c = connect(); create_schema(c); n = c.execute('SELECT COUNT(*) AS n FROM places').fetchone()['n']; print(seed(c) if n == 0 else 'already seeded')"
+      - name: Fetch prices
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+        run: python -m server.ingest_fares ${{ github.event.inputs.month && format('--month {0}', github.event.inputs.month) || '' }}

@@ -1,8 +1,8 @@
-import sqlite3
 import unittest
 from pathlib import Path
 
 from server import optimizer
+from server import db
 from server.db import create_schema
 
 NOW = "2026-11-23T10:00:00+00:00"
@@ -10,8 +10,7 @@ NOW = "2026-11-23T10:00:00+00:00"
 
 def build_db():
     """A tiny made-up world so every expected number can be worked out by hand."""
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
+    conn = db.memory()
     create_schema(conn)
     conn.executemany("INSERT INTO countries VALUES (?, ?)",
                      [("AA", "Aland"), ("BB", "Bland"), ("CC", "Cland"), ("DD", "Dland"), ("EE", "Eland")])
