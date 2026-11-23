@@ -42,3 +42,10 @@ Prices are an estimate from a distance model until a real flight source is conne
 
 - Each booked trip gets its own side menu and an insights section: best time to visit, geopolitical situation, weather.
 - The helper takes real actions (opening pages, filling in forms, running searches) once it has been given permission.
+
+## Deploy (Render)
+
+`render.yaml` describes one free web service. In Render: New > Blueprint > pick this repo. The seed data in `server/seed/` is committed, so the
+host does not need node; regenerate it with `node tools/export_data.js` whenever the JS data files change. The free plan sleeps after 15 minutes
+without traffic (the first request after that takes about a minute) and its disk is temporary, so the SQLite database is rebuilt on every start.
+Anything that must survive restarts (accounts, favorites, real fares) needs a Postgres database or a paid disk.

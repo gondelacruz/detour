@@ -1,0 +1,10 @@
+# Render Blueprint: one free web service that runs the API and serves the site.
+# The database is a SQLite file on a temporary disk, so it is rebuilt from server/seed/ every time the service starts.
+services:
+  - type: web
+    name: detour
+    runtime: python
+    plan: free
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: uvicorn server.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health

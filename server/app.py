@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from . import optimizer
 from .db import connect, create_schema
+from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,8 +30,11 @@ def get_conn():
 
 @app.on_event("startup")
 def startup():
+    """Creates the tables, and fills an empty database. On a host with a temporary disk this runs on every start."""
     conn = connect()
     create_schema(conn)
+    if conn.execute("SELECT COUNT(*) FROM places").fetchone()[0] == 0:
+        seed(conn)
     conn.close()
 
 

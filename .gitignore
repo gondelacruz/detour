@@ -7,4 +7,3 @@ __pycache__/
 .venv/
 server/detour.db
 server/detour.db-journal
-server/seed/
