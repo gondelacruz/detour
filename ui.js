@@ -1,0 +1,848 @@
+/* Shared helpers and small pickers used by every tool: money and dates, popovers,
+   the date calendar, place suggestions, the travellers and price controls, and full screen. */
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+function toIsoDate(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const TODAY_ISO = toIsoDate(new Date());
+
+function parseIso(iso) {
+  return new Date(`${iso}T00:00`);
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  return parseIso(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function shortDate(iso) {
+  return parseIso(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function nightsBetween(from, to) {
+  if (!from || !to) return null;
+  const days = Math.round((parseIso(to) - parseIso(from)) / 86400000);
+  return days > 0 ? days : null;
+}
+
+function datesLabel(range) {
+  if (range.from && range.to) return `${shortDate(range.from)} – ${shortDate(range.to)}`;
+  if (range.from) return `From ${shortDate(range.from)}`;
+  return 'Any dates';
+}
+
+/* ---------- currency ----------
+   Prices are worked out in euros and shown in the chosen currency. The rates are fixed examples for now. */
+const CURRENCIES = [
+  { code: 'EUR', symbol: '€', name: 'Euro', rate: 1 },
+  { code: 'USD', symbol: '$', name: 'US dollar', rate: 1.08 },
+  { code: 'GBP', symbol: '£', name: 'Pound sterling', rate: 0.85 },
+  { code: 'AED', symbol: 'AED ', name: 'UAE dirham', rate: 3.97 },
+  { code: 'CNY', symbol: '¥', name: 'Chinese yuan', rate: 7.8 },
+  { code: 'JPY', symbol: '¥', name: 'Japanese yen', rate: 165 },
+  { code: 'INR', symbol: '₹', name: 'Indian rupee', rate: 90 },
+  { code: 'CHF', symbol: 'CHF ', name: 'Swiss franc', rate: 0.95 },
+];
+
+// Small stores in this browser. A broken or full store must not stop the page.
+function readStore(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
+  } catch (err) {
+    return fallback;
+  }
+}
+
+function writeStore(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    // Nothing to do: the choice lasts until the page is closed
+  }
+}
+
+let currency = CURRENCIES.find((c) => c.code === readStore('detour.currency', 'EUR')) || CURRENCIES[0];
+
+function setCurrency(code) {
+  const next = CURRENCIES.find((c) => c.code === code);
+  if (!next || next === currency) return;
+  currency = next;
+  writeStore('detour.currency', code);
+  window.dispatchEvent(new Event('currencychange'));
+}
+
+// A price in euros, written in the chosen currency
+function money(n) {
+  return `${currency.symbol}${Math.round(n * currency.rate).toLocaleString('en-GB')}`;
+}
+
+// Kept for the code that already calls it
+function euro(n) {
+  return money(n);
+}
+
+function rand(min, max) {
+  return Math.round(min + Math.random() * (max - min));
+}
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+const ICON_LEFT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+const ICON_RIGHT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const UNDO_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+
+// Places you can type: cities and countries, with the country a city is in.
+const PLACES = CITIES.concat(ORIGIN_COUNTRIES);
+
+function findPlaceIn(text, places = PLACES) {
+  const q = text.trim().toLowerCase();
+  return places.find((place) => place.name.toLowerCase() === q) || null;
+}
+
+// The region each city belongs to, used by Plan my trip.
+const REGION_OF = {
+  Dubai: 'Middle East', 'Abu Dhabi': 'Middle East', Tbilisi: 'Middle East', Yerevan: 'Middle East',
+  Baku: 'Middle East', Amman: 'Middle East', Cairo: 'Africa', Marrakech: 'Africa', Nairobi: 'Africa',
+  Istanbul: 'Europe', Athens: 'Europe', Rome: 'Europe', Barcelona: 'Europe', Madrid: 'Europe',
+  Lisbon: 'Europe', Porto: 'Europe', Paris: 'Europe', London: 'Europe', Berlin: 'Europe',
+  Vienna: 'Europe', Prague: 'Europe', Budapest: 'Europe', 'Kraków': 'Europe', Tirana: 'Europe',
+  Sarajevo: 'Europe', Belgrade: 'Europe', Amsterdam: 'Europe', Copenhagen: 'Europe',
+  Bangkok: 'Asia', Tokyo: 'Asia', 'Kuala Lumpur': 'Asia', Almaty: 'Asia',
+};
+
+function regionOf(city) {
+  return REGION_OF[city.name] || 'Other';
+}
+
+// Random fares from an origin to each city, for now. Real fares come with the flight data source.
+function randomFares(origin, cities) {
+  const fares = new Map();
+  cities.forEach((c) => {
+    if (c.name !== origin.name) fares.set(c.name, { flight: rand(140, 900), stay: rand(35, 130) });
+  });
+  return fares;
+}
+
+/* ---------- popovers ---------- */
+
+// Opens and closes a popover. Clicking outside closes it; Escape closes it too.
+// composedPath is read at click time, so a click that re-renders the popover
+// content does not count as an outside click.
+/* Pop-ups and menus float above the whole page. While one is open it is moved to the top of the page, so no bar,
+   map or card can cover it, and it sits beside the field it belongs to. When it closes it goes back where it was. */
+const POP_Z = '10000';
+const POP_MAX_HEIGHT = '240px';
+const pops = new Map(); // pop-up -> { anchor, home, next, align, placement, width, watch }
+
+// Down the page unless there is no room below the field; then up
+function chooseSide(entry, r) {
+  if (entry.placement !== 'auto') return entry.placement;
+  const below = window.innerHeight - r.bottom - 24;
+  const above = r.top - 24;
+  return below >= 240 || below >= above ? 'down' : 'up';
+}
+
+// Menus and passport pickers are kept small; calendars keep the room the page has
+function popMaxHeight(node, entry, r) {
+  // Calendars and the travellers list take the room they have; lists of places stay short
+  const roomy = node.classList.contains('pop-cal') || node.querySelector('.pass-list');
+  if (!roomy) return POP_MAX_HEIGHT;
+  const room = entry.side === 'up' ? r.top - 24 : window.innerHeight - r.bottom - 24;
+  return `${Math.max(160, Math.min(room, 560))}px`;
+}
+
+function placePop(node, entry) {
+  const r = entry.anchor.getBoundingClientRect();
+  entry.side = chooseSide(entry, r);
+  const w = Math.min(entry.width, window.innerWidth - 24);
+  const left = entry.align === 'left' ? r.left : r.right - w;
+  const style = {
+    position: 'fixed',
+    zIndex: POP_Z,
+    width: `${w}px`,
+    left: `${Math.max(12, Math.min(left, window.innerWidth - w - 12))}px`,
+    right: 'auto',
+    overflowY: 'auto',
+  };
+  if (entry.side === 'up') {
+    Object.assign(style, { top: 'auto', bottom: `${window.innerHeight - r.top + 10}px`, maxHeight: popMaxHeight(node, entry, r) });
+  } else {
+    Object.assign(style, { top: `${r.bottom + 10}px`, bottom: 'auto', maxHeight: popMaxHeight(node, entry, r) });
+  }
+  Object.assign(node.style, style);
+}
+
+// options: align ('left' or 'right' of the field), placement ('up' or 'down'), width
+function lift(node, anchor, options = {}) {
+  let entry = pops.get(node);
+  if (!entry) {
+    entry = {
+      home: node.parentNode,
+      next: node.nextSibling,
+      width: options.width || node.offsetWidth || 280,
+      watch: new MutationObserver(() => {
+        if (node.hidden) drop(node);
+      }),
+    };
+    // When the pop-up's own code hides it (a click outside, a pick, Escape), it goes back where it was
+    entry.watch.observe(node, { attributes: true, attributeFilter: ['hidden'] });
+    pops.set(node, entry);
+  }
+  if (options.width) entry.width = options.width;
+  entry.anchor = anchor;
+  entry.align = options.align || 'right';
+  entry.placement = options.placement || node.dataset.placement || 'auto';
+  if (node.parentNode !== document.body) document.body.appendChild(node);
+  placePop(node, entry);
+}
+
+function drop(node) {
+  const entry = pops.get(node);
+  if (!entry) return;
+  pops.delete(node);
+  entry.watch.disconnect();
+  if (!entry.home || !entry.home.isConnected) {
+    node.remove();
+    return;
+  }
+  if (entry.next && entry.next.parentNode === entry.home) entry.home.insertBefore(node, entry.next);
+  else entry.home.appendChild(node);
+}
+
+// Puts back every open pop-up whose field is inside root, before root is redrawn
+function dropPopsWithin(root) {
+  pops.forEach((entry, node) => {
+    if (root.contains(entry.anchor)) drop(node);
+  });
+}
+
+function placeOpenPops() {
+  pops.forEach((entry, node) => {
+    if (!entry.anchor.isConnected) drop(node);
+    else if (!node.hidden) placePop(node, entry);
+  });
+}
+
+window.addEventListener('resize', placeOpenPops);
+document.addEventListener('scroll', placeOpenPops, true);
+
+function makePopover(wrap, trigger, pop, onClose) {
+  function set(open) {
+    pop.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+    if (open) lift(pop, wrap, { align: pop.classList.contains('align-left') ? 'left' : 'right' });
+    else if (onClose) onClose();
+  }
+
+  trigger.addEventListener('click', () => set(pop.hidden));
+
+  document.addEventListener('click', (event) => {
+    const path = event.composedPath();
+    // A nationality list lifted out of this pop-up still counts as inside it
+    const inList = path.some((node) => node.classList && node.classList.contains('flag-menu'));
+    if (!pop.hidden && !path.includes(wrap) && !path.includes(pop) && !inList) set(false);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !pop.hidden) {
+      set(false);
+      trigger.focus();
+    }
+  });
+
+  return set;
+}
+
+/* ---------- date calendar (range picker, used in popovers and in Plan my trip) ---------- */
+
+// Renders a month calendar into root. range is { from, to } and is changed in place.
+// Days before today are disabled. onChange runs after every pick.
+function makeRangeCalendar(root, range, onChange) {
+  const now = new Date();
+  const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  let month = thisMonth;
+
+  root.classList.add('cal');
+  const head = el('div');
+  head.className = 'cal-head';
+  const prev = el('button');
+  prev.type = 'button';
+  prev.className = 'cal-nav';
+  prev.setAttribute('aria-label', 'Previous month');
+  prev.innerHTML = ICON_LEFT;
+  const next = el('button');
+  next.type = 'button';
+  next.className = 'cal-nav';
+  next.setAttribute('aria-label', 'Next month');
+  next.innerHTML = ICON_RIGHT;
+  head.append(prev, next);
+
+  // Two months side by side: this one and the next
+  const months = el('div');
+  months.className = 'cal-months';
+  const cols = [0, 1].map(() => {
+    const col = el('div');
+    col.className = 'cal-col';
+    const title = el('span');
+    title.className = 'cal-month';
+    const week = el('div');
+    week.className = 'cal-week';
+    ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].forEach((d) => week.appendChild(el('span', d)));
+    const grid = el('div');
+    grid.className = 'cal-grid';
+    col.append(title, week, grid);
+    months.appendChild(col);
+    return { title, grid };
+  });
+
+  const hint = el('p');
+  hint.className = 'cal-hint';
+  // The hint (for example, '17 nights') sits in the header, between the arrows
+  head.insertBefore(hint, next);
+  root.replaceChildren(head, months);
+
+  function pick(iso) {
+    if (!range.from || range.to) {
+      range.from = iso;
+      range.to = '';
+    } else if (iso < range.from) {
+      range.from = iso;
+    } else if (iso > range.from) {
+      range.to = iso;
+    }
+    onChange();
+    render();
+  }
+
+  function fillMonth(col, first) {
+    col.title.textContent = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    col.grid.replaceChildren();
+    // Weeks start on Monday.
+    const lead = (first.getDay() + 6) % 7;
+    const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    for (let i = 0; i < lead; i += 1) col.grid.appendChild(el('span'));
+
+    for (let d = 1; d <= days; d += 1) {
+      const iso = toIsoDate(new Date(first.getFullYear(), first.getMonth(), d));
+      const day = el('button', String(d));
+      day.type = 'button';
+      day.className = 'cal-day';
+      day.setAttribute('aria-label', formatDate(iso));
+      day.disabled = iso < TODAY_ISO;
+      if (iso === TODAY_ISO) day.classList.add('is-today');
+      if (iso === range.from) day.classList.add('is-start');
+      if (iso === range.to) day.classList.add('is-end');
+      if (range.from && range.to && iso > range.from && iso < range.to) day.classList.add('in-range');
+      day.addEventListener('click', () => pick(iso));
+      col.grid.appendChild(day);
+    }
+  }
+
+  function render() {
+    prev.disabled = month <= thisMonth;
+    cols.forEach((col, i) => fillMonth(col, new Date(month.getFullYear(), month.getMonth() + i, 1)));
+
+    if (!range.from) {
+      hint.textContent = 'Pick a start date';
+    } else if (!range.to) {
+      hint.textContent = 'Pick an end date, or click outside';
+    } else {
+      const nights = nightsBetween(range.from, range.to) || 0;
+      hint.textContent = `${nights} ${nights === 1 ? 'night' : 'nights'}`;
+    }
+  }
+
+  prev.addEventListener('click', () => {
+    month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+    render();
+  });
+  next.addEventListener('click', () => {
+    month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    render();
+  });
+
+  render();
+
+  return {
+    render,
+    show(date) {
+      month = new Date(date.getFullYear(), date.getMonth(), 1);
+      render();
+    },
+  };
+}
+
+
+/* ---------- place suggestions (From and To fields) ---------- */
+
+// A typed field with a custom list of matching places. resolve() returns the place typed.
+function setupPlaceCombo(wrap, input, menu, places = PLACES) {
+  function close() {
+    menu.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+  }
+
+  function open(query) {
+    const q = query.trim().toLowerCase();
+    const rows = places.filter((place) => !q || place.name.toLowerCase().includes(q)).slice(0, 8);
+
+    menu.replaceChildren();
+    if (!rows.length) {
+      const none = el('p', 'No match. Try a city or a country.');
+      none.className = 'menu-empty';
+      menu.appendChild(none);
+    } else {
+      const list = el('div');
+      list.className = 'menu-list';
+      rows.forEach((place) => {
+        const option = el('button');
+        option.type = 'button';
+        option.className = 'menu-option';
+        option.append(el('span', place.name), el('small', place.country ? place.country : 'Country'));
+        option.addEventListener('click', () => {
+          input.value = place.name;
+          close();
+        });
+        list.appendChild(option);
+      });
+      menu.appendChild(list);
+    }
+
+    menu.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    lift(menu, wrap, { align: 'left', placement: menu.dataset.placement || 'down' });
+  }
+
+  input.addEventListener('focus', () => open(input.value));
+  input.addEventListener('input', () => open(input.value));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+  });
+  wrap.addEventListener('click', (event) => {
+    if (event.target !== input && !menu.contains(event.target)) input.focus();
+  });
+  document.addEventListener('click', (event) => {
+    if (!wrap.contains(event.target) && !menu.contains(event.target)) close();
+  });
+
+  return { close, resolve: () => findPlaceIn(input.value, places) };
+}
+
+/* ---------- travellers picker (used by every search bar) ---------- */
+
+function setupTravellers(wrap) {
+  const MAX = 9;
+  const trigger = wrap.querySelector('[data-role="trigger"]');
+  const summary = wrap.querySelector('[data-role="summary"]');
+  const pop = wrap.querySelector('[data-role="pop"]');
+  const count = wrap.querySelector('[data-role="count"]');
+  const list = wrap.querySelector('[data-role="list"]');
+  const add = wrap.querySelector('[data-role="add"]');
+  const done = wrap.querySelector('[data-role="done"]');
+
+  // Each traveller is a country object from COUNTRIES, or null when no nationality is given.
+  let travellers = [null];
+  // The name of each traveller, when one is given or a saved traveller is picked
+  let names = [''];
+
+  // The nationality lists are pop-ups of their own; they are tracked here because they leave the traveller list
+  const flagMenus = new Set();
+
+  function closeFlagMenus() {
+    flagMenus.forEach((menu) => {
+      menu.hidden = true;
+    });
+    flagMenus.clear();
+    list.querySelectorAll('.flag-menu').forEach((menu) => {
+      menu.hidden = true;
+    });
+    list.querySelectorAll('.pass-flag').forEach((button) => {
+      button.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  const setOpen = makePopover(wrap, trigger, pop, closeFlagMenus);
+
+  function buildFlagMenu(menu, index, flagButton) {
+    menu.replaceChildren();
+
+    const search = el('input');
+    search.type = 'search';
+    search.className = 'flag-search';
+    search.placeholder = 'Search country';
+    search.setAttribute('aria-label', 'Search countries');
+
+    const options = el('ul');
+    options.className = 'flag-options';
+
+    function choose(country) {
+      travellers[index] = country;
+      render(index);
+    }
+
+    function renderOptions(query) {
+      const q = query.trim().toLowerCase();
+      const current = travellers[index];
+      const rows = [{ name: 'No nationality given', country: null }]
+        .concat(COUNTRIES.map((c) => ({ name: c.name, country: c })))
+        .filter((row) => !q || row.name.toLowerCase().includes(q));
+
+      options.replaceChildren();
+      rows.forEach((row) => {
+        const item = el('li');
+        const option = el('button');
+        option.type = 'button';
+        option.className = 'flag-option';
+        option.appendChild(row.country ? flagImage(row.country.code) : emptyFlag('–'));
+        option.appendChild(el('span', row.name));
+
+        const selected = row.country
+          ? current !== null && current.code === row.country.code
+          : current === null;
+        if (selected) option.classList.add('is-current');
+
+        option.addEventListener('click', () => choose(row.country));
+        item.appendChild(option);
+        options.appendChild(item);
+      });
+    }
+
+    search.addEventListener('input', () => renderOptions(search.value));
+    search.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') event.preventDefault();
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        closeFlagMenus();
+        flagButton.focus();
+      }
+    });
+
+    menu.append(search, options);
+    renderOptions('');
+  }
+
+  function render(focusIndex) {
+    closeFlagMenus();
+    list.replaceChildren();
+
+    travellers.forEach((country, index) => {
+      const row = el('li');
+      row.className = 'pass';
+
+      const name = el('input');
+      name.className = 'pass-name pass-name-input';
+      name.value = names[index] || '';
+      name.placeholder = `Traveller ${index + 1}`;
+      name.autocomplete = 'off';
+      name.setAttribute('aria-label', `Name of traveller ${index + 1}`);
+      name.addEventListener('input', () => { names[index] = name.value; });
+      if (typeof attachTravellerSuggest === 'function') {
+        attachTravellerSuggest(name, (picked) => {
+          names[index] = picked.name;
+          travellers[index] = picked.nationalities[0] || null;
+          render();
+        }, () => names.filter((n, i) => i !== index && n));
+      }
+
+      const actions = el('div');
+      actions.className = 'pass-actions';
+
+      const remove = el('button', '×');
+      remove.type = 'button';
+      remove.className = 'pass-remove';
+      remove.setAttribute('aria-label', `Remove traveller ${index + 1}`);
+      remove.disabled = travellers.length === 1;
+      remove.addEventListener('click', () => {
+        travellers.splice(index, 1);
+        names.splice(index, 1);
+        render();
+      });
+
+      const flagButton = el('button');
+      flagButton.type = 'button';
+      flagButton.className = 'pass-flag';
+      flagButton.setAttribute('aria-haspopup', 'listbox');
+      flagButton.setAttribute('aria-expanded', 'false');
+      flagButton.setAttribute(
+        'aria-label',
+        `Nationality for traveller ${index + 1}: ${country ? country.name : 'not set'}`
+      );
+      flagButton.appendChild(country ? flagImage(country.code) : emptyFlag());
+
+      const menu = el('div');
+      menu.className = 'flag-menu';
+      menu.hidden = true;
+
+      flagButton.addEventListener('click', () => {
+        const wasOpen = !menu.hidden;
+        closeFlagMenus();
+        if (!wasOpen) {
+          buildFlagMenu(menu, index, flagButton);
+          menu.hidden = false;
+          flagButton.setAttribute('aria-expanded', 'true');
+          // The list opens as a pop-up of its own, beside its flag, and closes on an outside click
+          flagMenus.add(menu);
+          lift(menu, flagButton, { align: 'right', placement: 'auto', width: 260 });
+          menu.querySelector('.flag-search').focus();
+        }
+      });
+
+      actions.append(remove, flagButton);
+      row.append(name, actions, menu);
+      list.appendChild(row);
+    });
+
+    renderSaved();
+    const n = travellers.length;
+    summary.textContent = `${n} ${n === 1 ? 'traveller' : 'travellers'}`;
+    count.textContent = String(n);
+    add.disabled = n >= MAX;
+
+    if (focusIndex !== undefined && list.children[focusIndex]) {
+      list.children[focusIndex].querySelector('.pass-flag').focus();
+    }
+  }
+
+  // Your saved travellers, one tap each, above the list
+  const saved = el('div');
+  saved.className = 'pass-saved';
+  list.parentNode.insertBefore(saved, list);
+  function renderSaved() {
+    const people = typeof commonTravellers === 'function' ? commonTravellers().filter((t) => !names.includes(t.name)) : [];
+    saved.hidden = !people.length;
+    if (!people.length) return;
+    const label = el('span', 'Add your travellers');
+    label.className = 'pass-saved-label';
+    const chips = el('div');
+    chips.className = 'pass-saved-chips';
+    people.forEach((t) => {
+      const chip = el('button');
+      chip.type = 'button';
+      chip.className = 'pass-saved-chip';
+      chip.append(avatarFor(t.name, t.tone, 'sm'), el('span', t.you ? 'You' : t.name));
+      chip.addEventListener('click', (event) => {
+        // The chip is redrawn, so the click must not reach the closes-on-outside-click listener
+        event.stopPropagation();
+        const country = t.nationalities[0] || null;
+        // The first, still empty traveller is taken by the pick; otherwise a row is added
+        const empty = names.findIndex((n, i) => !n && travellers[i] === null);
+        if (empty >= 0) {
+          names[empty] = t.name;
+          travellers[empty] = country;
+        } else if (travellers.length < MAX) {
+          names.push(t.name);
+          travellers.push(country);
+        }
+        render();
+      });
+      chips.appendChild(chip);
+    });
+    saved.replaceChildren(label, chips);
+  }
+
+  // Signing in after the page loads: the saved travellers appear the next time the list opens
+  trigger.addEventListener('click', renderSaved);
+
+  add.addEventListener('click', () => {
+    if (travellers.length >= MAX) return;
+    travellers.push(null);
+    names.push('');
+    render();
+    // Open the new traveller's nationality list straight away.
+    list.children[travellers.length - 1].querySelector('.pass-flag').click();
+  });
+
+  done.addEventListener('click', () => {
+    setOpen(false);
+    trigger.focus();
+  });
+
+  render();
+
+  return { list: () => travellers.slice(), names: () => names.slice(), refresh: () => render() };
+}
+
+function flagImage(code) {
+  const img = el('img');
+  img.className = 'flag';
+  img.src = `https://flagcdn.com/w80/${code}.png`;
+  img.alt = '';
+  img.width = 28;
+  img.height = 28;
+  img.loading = 'lazy';
+  return img;
+}
+
+function emptyFlag(symbol = '+') {
+  const span = el('span', symbol);
+  span.className = 'flag-empty';
+  span.setAttribute('aria-hidden', 'true');
+  return span;
+}
+
+/* ---------- price filter: Flights or Trip, and a maximum per person ---------- */
+
+// wrap holds the label with the Flights / Trip buttons; trigger, summary, pop, range and out are the field parts.
+function setupPrice({ wrap, trigger, summary, pop, range, out, onChange }) {
+  const state = { mode: 'flight', max: null };
+  makePopover(wrap, trigger, pop, null);
+
+  function sync() {
+    wrap.querySelectorAll('[data-mode]').forEach((button) => {
+      const on = button.dataset.mode === state.mode;
+      button.classList.toggle('is-on', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+    const text = state.max === null ? 'Any price' : `Up to ${euro(state.max)}`;
+    summary.textContent = text;
+    out.textContent = text;
+  }
+
+  wrap.querySelectorAll('[data-mode]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.mode = button.dataset.mode;
+      sync();
+      onChange(state);
+    });
+  });
+
+  range.addEventListener('input', () => {
+    const value = Number(range.value);
+    state.max = value >= Number(range.max) ? null : value;
+    sync();
+    onChange(state);
+  });
+
+  sync();
+  return state;
+}
+
+/* ---------- full screen for any tool with a map ---------- */
+
+const FULLSCREEN_TOOLS = [];
+
+function setupFullscreen(tool, button, onChange) {
+  function set(on) {
+    tool.classList.toggle('is-fullscreen', on);
+    button.setAttribute('aria-pressed', String(on));
+    const label = on ? 'Exit full screen' : 'Full screen';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    onChange();
+  }
+
+  button.addEventListener('click', () => set(!tool.classList.contains('is-fullscreen')));
+  FULLSCREEN_TOOLS.push({ tool, set });
+  return set;
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  FULLSCREEN_TOOLS.forEach(({ tool, set }) => {
+    if (tool.classList.contains('is-fullscreen')) set(false);
+  });
+});
+
+/* ---------- picture album: one picture at a time, left and right to browse ---------- */
+
+function makeAlbum(items) {
+  const album = el('div');
+  album.className = 'album';
+
+  const frame = el('div');
+  frame.className = 'album-frame';
+  const photo = el('div');
+  photo.className = 'album-photo';
+  const route = el('div');
+  route.className = 'album-route';
+  route.hidden = true;
+  let routeView = null;
+
+  const prev = el('button');
+  prev.type = 'button';
+  prev.className = 'album-nav prev';
+  prev.setAttribute('aria-label', 'Previous picture');
+  prev.innerHTML = ICON_LEFT;
+  const next = el('button');
+  next.type = 'button';
+  next.className = 'album-nav next';
+  next.setAttribute('aria-label', 'Next picture');
+  next.innerHTML = ICON_RIGHT;
+
+  const foot = el('div');
+  foot.className = 'album-foot';
+  const caption = el('span');
+  caption.className = 'album-caption';
+  const dots = el('div');
+  dots.className = 'album-dots';
+  const dotEls = items.map(() => {
+    const dot = el('span');
+    dot.className = 'album-dot';
+    dots.appendChild(dot);
+    return dot;
+  });
+
+  const single = items.length < 2;
+  let index = 0;
+
+  function show(i) {
+    index = (i + items.length) % items.length;
+    const item = items[index];
+    const token = index;
+    if (item.route) {
+      photo.hidden = true;
+      route.hidden = false;
+      if (!routeView) routeView = makeRouteView(route, item.route);
+      routeView.show();
+    } else {
+      route.hidden = true;
+      photo.hidden = false;
+      photo.style.backgroundImage = '';
+      loadPhoto(item.wiki).then((url) => {
+        if (url && token === index) photo.style.backgroundImage = `url("${url}")`;
+      });
+    }
+    caption.textContent = `${index + 1} of ${items.length} · ${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}`;
+    dotEls.forEach((dot, k) => dot.classList.toggle('is-on', k === index));
+  }
+
+  prev.addEventListener('click', () => show(index - 1));
+  next.addEventListener('click', () => show(index + 1));
+
+  // A swipe on the picture also moves to the next or previous one.
+  let startX = null;
+  frame.addEventListener('pointerdown', (event) => {
+    startX = event.clientX;
+  });
+  frame.addEventListener('pointerup', (event) => {
+    if (startX === null || single) return;
+    const dx = event.clientX - startX;
+    startX = null;
+    if (Math.abs(dx) > 40) show(index + (dx < 0 ? 1 : -1));
+  });
+
+  prev.hidden = single;
+  next.hidden = single;
+  frame.append(photo, route, prev, next);
+  foot.append(caption, dots);
+  album.append(frame, foot);
+  show(0);
+  return album;
+}

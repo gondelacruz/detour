@@ -1,0 +1,1620 @@
+/* Plan my trip: a chat asks about the trip, each passenger gets a row for their name,
+   passports and starting city, then trips come up one at a time to swipe. The text box at
+   the bottom always works, so the options are never the only way to answer. Liked trips
+   are kept in this browser. */
+
+// Liked trips last only for the current plan; they are not stored between visits.
+try {
+  localStorage.removeItem('detour.liked');
+} catch (error) {
+  // Storage can be blocked; nothing to clear.
+}
+const REGIONS = ['Europe', 'Middle East', 'Asia', 'Africa'];
+const MAX_TRAVELLERS = 9;
+
+const liked = { list: [] };
+
+/* ---------- chat ---------- */
+
+const planLog = $('plan-log');
+const planFacts = $('plan-facts');
+const planQ = $('plan-question');
+const planNote = $('plan-note');
+const planAnswer = $('plan-answer');
+const planIntro = $('plan-intro');
+const planActions = $('plan-actions');
+const planStart = $('plan-start');
+const planStartOver = $('plan-start-over');
+const planSeeLiked = $('plan-see-liked');
+const planResults = $('plan-results');
+const planComposer = $('plan-composer');
+const planText = $('plan-text');
+const planLiked = $('plan-liked');
+const planCompare = $('plan-compare');
+
+const plan = {
+  stage: 'dates',
+  travellers: [],     // one per passenger: { name, origin: place, nationalities: [country] }
+  range: { from: '', to: '' },
+  nights: 7,
+  dated: false,
+  countries: 2,
+  place: null,        // a city or country the user named
+  region: null,
+  countryPick: null,  // the countries picked on the region map, or null
+  paxRender: null,    // redraws the passenger rows after a typed answer
+  deck: [],
+  built: false,       // the trips for these answers exist
+  facts: {},          // the decisions so far, for the line under the title
+};
+
+
+// Keeps a message in view when it arrives or is answered.
+
+
+// A new section starts at the top of the chat; the messages before it stay above.
+
+
+
+
+// A short note under the question (for example, a hint after a typed answer).
+function botSay(text) {
+  planNote.textContent = text;
+}
+
+// The decisions so far, in one line under the title: when, who and where. Only the important ones.
+function setFact(key, text) {
+  plan.facts[key] = text;
+  renderFacts();
+}
+
+function renderFacts() {
+  const line = ['when', 'who', 'where'].map((key) => plan.facts[key]).filter(Boolean).join(' · ');
+  planFacts.textContent = line;
+  planFacts.hidden = !line;
+}
+
+function closeCurrent() {
+  planAnswer.replaceChildren();
+  planNote.textContent = '';
+}
+
+// One question at a time: the question sits in the middle and its answers beneath it.
+function ask(prompt, build) {
+  closeCurrent();
+  planQ.textContent = prompt;
+  if (build) planAnswer.appendChild(build());
+}
+
+const OPTION_ICONS = {
+  calendar: '<path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/>',
+  compass: '<circle cx="12" cy="12" r="8"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>',
+  sparkle: '<path d="M12 4l1.8 4.7L18.5 10.5l-4.7 1.8L12 17l-1.8-4.7L5.5 10.5l4.7-1.8z"/>',
+  pin: '<path d="M12 21s6-5.4 6-10.5a6 6 0 1 0-12 0C6 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
+};
+
+function iconFor(label) {
+  const t = label.toLowerCase();
+  if (t.startsWith('yes')) return 'calendar';
+  if (t.startsWith('not yet')) return 'compass';
+  if (/weekend|week/.test(t)) return 'moon';
+  if (/surprise/.test(t)) return 'sparkle';
+  if (/region|east|europe|africa|asia|any/.test(t)) return 'globe';
+  return 'pin';
+}
+
+// The answers to a question, as large tiles with a small picture each.
+function optionRow(labels, onPick) {
+  const row = el('div');
+  row.className = 'opt-row opt-tiles';
+  labels.forEach((label) => {
+    const button = el('button');
+    button.type = 'button';
+    button.className = 'opt opt-tile';
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${OPTION_ICONS[iconFor(label)]}</svg>`;
+    button.append(el('span', label));
+    button.addEventListener('click', () => onPick(label));
+    row.appendChild(button);
+  });
+  return row;
+}
+
+
+
+
+
+
+// Asks a question. A question starts a new section, so it moves to the top of the chat.
+
+
+
+
+// Matches typed text to a city or country: an exact name, or one unique partial match.
+function matchPlace(text) {
+  const q = text.trim().toLowerCase();
+  if (!q) return null;
+  const exact = findPlaceIn(q);
+  if (exact) return exact;
+  const hits = PLACES.filter((p) => p.name.toLowerCase().includes(q));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+function matchCountry(text) {
+  const q = text.trim().toLowerCase();
+  if (!q) return null;
+  const exact = COUNTRIES.find((c) => c.name.toLowerCase() === q);
+  if (exact) return exact;
+  const hits = COUNTRIES.filter((c) => c.name.toLowerCase().includes(q));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+// Small tiles with just a number, for a choice that needs no words
+function numberRow(numbers, onPick) {
+  const row = el('div');
+  row.className = 'opt-row opt-nums';
+  numbers.forEach((n) => {
+    const button = el('button', String(n));
+    button.type = 'button';
+    button.className = 'opt-num';
+    button.setAttribute('aria-label', `${n} ${n === 1 ? 'country' : 'countries'}`);
+    button.addEventListener('click', () => onPick(n));
+    row.appendChild(button);
+  });
+  return row;
+}
+
+/* ---------- passengers: name, passports and starting city, one row each ---------- */
+
+function passportSummary(traveller) {
+  return traveller.nationalities.length ? traveller.nationalities.map((c) => c.name).join(', ') : 'Add passports';
+}
+
+function renumber(list = plan.travellers) {
+  list.forEach((t, i) => {
+    if (/^Passenger \d+$/.test(t.name)) t.name = `Passenger ${i + 1}`;
+  });
+}
+
+
+function paxRow(traveller, isFirst, onRemove, roster = plan.travellers, onChange = () => {}, placement = 'auto') {
+  const item = el('div');
+  item.className = 'pax-item';
+
+  const bar = el('div');
+  bar.className = 'sbar sbar-pax';
+
+  // Name
+  const nameSeg = el('label');
+  nameSeg.className = 'sbar-seg';
+  const nameLabel = el('span', 'Passenger');
+  nameLabel.className = 'sbar-label';
+  const nameInput = el('input');
+  nameInput.type = 'text';
+  nameInput.value = traveller.name;
+  nameInput.autocomplete = 'off';
+  nameInput.setAttribute('aria-label', 'Passenger name');
+  nameInput.addEventListener('input', () => {
+    traveller.name = nameInput.value;
+    onChange();
+  });
+  nameInput.addEventListener('blur', () => {
+    if (!nameInput.value.trim()) {
+      traveller.name = `Passenger ${roster.indexOf(traveller) + 1}`;
+      nameInput.value = traveller.name;
+    }
+  });
+  nameSeg.append(nameLabel, nameInput);
+  // Saved travellers: picking one fills the name, passports and where they fly from, all still editable
+  if (typeof attachTravellerSuggest === 'function') {
+    attachTravellerSuggest(nameInput, (picked) => {
+      traveller.name = picked.name;
+      traveller.nationalities = picked.nationalities;
+      traveller.origin = picked.origin;
+      nameInput.value = picked.name;
+      fromInput.value = picked.origin ? picked.origin.name : '';
+      renderPass();
+      onChange();
+    }, () => roster.filter((t) => t !== traveller).map((t) => t.name));
+  }
+
+  // Passports: the button opens a panel under this row
+  const passSeg = el('div');
+  passSeg.className = 'sbar-seg';
+  const passLabel = el('span', 'Passports');
+  passLabel.className = 'sbar-label';
+  const passBtn = el('button');
+  passBtn.type = 'button';
+  passBtn.className = 'sbar-trigger';
+  passBtn.setAttribute('aria-expanded', 'false');
+  const passValue = el('span');
+  passValue.className = 'sbar-value';
+  passBtn.appendChild(passValue);
+  passSeg.append(passLabel, passBtn);
+
+  const panel = el('div');
+  panel.className = 'pax-panel';
+  panel.hidden = true;
+  const search = el('input');
+  search.type = 'search';
+  search.className = 'flag-search';
+  search.placeholder = 'Search a country';
+  search.setAttribute('aria-label', 'Search countries');
+  const list = el('div');
+  list.className = 'pax-countries';
+  const foot = el('div');
+  foot.className = 'pax-panel-foot';
+  const count = el('span');
+  count.className = 'sbar-label';
+  foot.append(count);
+  panel.append(search, list, foot);
+
+  function renderPass() {
+    passValue.textContent = passportSummary(traveller);
+    count.textContent = traveller.nationalities.length
+      ? `${traveller.nationalities.length} selected`
+      : 'Pick every passport this passenger holds';
+    const q = search.value.trim().toLowerCase();
+    const scroll = list.scrollTop;
+    list.replaceChildren();
+    COUNTRIES.filter((c) => !q || c.name.toLowerCase().includes(q)).forEach((country) => {
+      const on = traveller.nationalities.includes(country);
+      const option = el('button');
+      option.type = 'button';
+      option.className = 'menu-option';
+      option.setAttribute('aria-pressed', String(on));
+      option.append(flagImage(country.code), el('span', country.name), el('small', on ? '✓' : ''));
+      option.addEventListener('click', () => {
+        traveller.nationalities = on
+          ? traveller.nationalities.filter((c) => c !== country)
+          : [...traveller.nationalities, country];
+        onChange();
+        renderPass();
+      });
+      list.appendChild(option);
+    });
+    list.scrollTop = scroll;
+  }
+
+  // The panel opens above the passport button, so the page never has to scroll to reach it
+  function setPanel(open) {
+    panel.hidden = !open;
+    passBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      renderPass();
+      lift(panel, passSeg, { align: 'left', placement, width: 236 });
+    } else {
+      drop(panel);
+    }
+  }
+  passBtn.addEventListener('click', () => setPanel(panel.hidden));
+  const closeOnOutside = (event) => {
+    if (!item.isConnected) {
+      document.removeEventListener('click', closeOnOutside);
+      return;
+    }
+    if (!panel.hidden && !passSeg.contains(event.target) && !panel.contains(event.target)) setPanel(false);
+  };
+  document.addEventListener('click', closeOnOutside);
+  search.addEventListener('input', renderPass);
+
+  // Flies from: the same suggestions as the flight search
+  const fromSeg = el('div');
+  fromSeg.className = 'sbar-seg';
+  const fromLabel = el('span', 'Flies from');
+  fromLabel.className = 'sbar-label';
+  const fromInput = el('input');
+  fromInput.type = 'text';
+  fromInput.placeholder = 'City or country';
+  fromInput.autocomplete = 'off';
+  fromInput.setAttribute('aria-label', 'Passenger flies from');
+  fromInput.value = traveller.origin ? traveller.origin.name : '';
+  const fromMenu = el('div');
+  fromMenu.className = 'pop pop-menu align-left';
+  fromMenu.hidden = true;
+  fromMenu.dataset.placement = placement;
+  fromSeg.append(fromLabel, fromInput, fromMenu);
+  const fromCombo = setupPlaceCombo(fromSeg, fromInput, fromMenu);
+  const syncOrigin = () => {
+    traveller.origin = fromCombo.resolve();
+    onChange();
+  };
+  fromInput.addEventListener('input', syncOrigin);
+  fromInput.addEventListener('blur', syncOrigin);
+  // The place combo opens the suggestions and lifts them above the page (see ui.js)
+  fromMenu.addEventListener('click', () => {
+    setTimeout(syncOrigin, 0);
+  });
+
+  const remove = el('button');
+  remove.type = 'button';
+  remove.className = 'sbar-remove';
+  remove.textContent = '×';
+  remove.setAttribute('aria-label', 'Remove passenger');
+  remove.addEventListener('click', () => onRemove(traveller));
+
+  bar.append(nameSeg, passSeg, fromSeg, remove);
+  item.append(bar, panel);
+  renderPass();
+  return item;
+}
+
+function addPassenger() {
+  if (plan.travellers.length >= MAX_TRAVELLERS) {
+    botSay(`Up to ${MAX_TRAVELLERS} passengers can be planned together.`);
+    return;
+  }
+  plan.travellers.push({ name: `Passenger ${plan.travellers.length + 1}`, origin: null, nationalities: [] });
+  if (plan.paxRender) plan.paxRender();
+}
+
+function paxContinue() {
+  const missing = plan.travellers.filter((t) => !t.origin);
+  if (missing.length) {
+    const names = plan.travellers.length === 1 ? 'you' : missing.map((t) => t.name).join(', ');
+    botSay(`Add where ${names} ${missing.length === 1 && plan.travellers.length === 1 ? 'fly' : 'flies'} from.`);
+    return;
+  }
+  closeCurrent();
+  const count = plan.travellers.length;
+  setFact('who', `${count} ${count === 1 ? 'passenger' : 'passengers'}`);
+  advance('dest');
+}
+
+function paxControl() {
+  const box = el('div');
+  box.className = 'pax';
+  const rows = el('div');
+  rows.className = 'pax-rows';
+  const actions = el('div');
+  actions.className = 'opt-row';
+  const add = el('button', '+ Add passenger');
+  add.type = 'button';
+  add.className = 'pill';
+  const cont = el('button', 'Continue');
+  cont.type = 'button';
+  cont.className = 'pill solid';
+
+  // The last passenger is cleared rather than removed, so there is always a row to fill in
+  function removePassenger(traveller) {
+    if (plan.travellers.length === 1) {
+      traveller.name = 'Passenger 1';
+      traveller.origin = null;
+      traveller.nationalities = [];
+    } else {
+      plan.travellers = plan.travellers.filter((t) => t !== traveller);
+      renumber();
+    }
+    render();
+  }
+
+  function render() {
+    rows.replaceChildren();
+    plan.travellers.forEach((t, i) => rows.appendChild(paxRow(t, i === 0, removePassenger)));
+  }
+
+  add.addEventListener('click', addPassenger);
+  cont.addEventListener('click', paxContinue);
+  actions.append(add, cont);
+  box.append(rows, actions);
+  plan.paxRender = render;
+  render();
+  return box;
+}
+
+// A passenger list for the map pages: rows with name, passports and origin, and an add button.
+// Removing a passenger at the minimum clears their data instead, as on Plan my trip.
+function paxEditor(list, { min = 1, max = MAX_TRAVELLERS, onChange = () => {}, placement = 'auto' } = {}) {
+  const box = el('div');
+  box.className = 'pax';
+  const rows = el('div');
+  rows.className = 'pax-rows';
+  const add = el('button', '+ Add passenger');
+  add.type = 'button';
+  add.className = 'pill';
+
+  function newPassenger() {
+    return { name: `Passenger ${list.length + 1}`, origin: null, nationalities: [] };
+  }
+
+  function remove(traveller) {
+    if (list.length > min) {
+      list.splice(list.indexOf(traveller), 1);
+      renumber(list);
+    } else {
+      traveller.name = `Passenger ${list.indexOf(traveller) + 1}`;
+      traveller.origin = null;
+      traveller.nationalities = [];
+    }
+    render();
+    onChange();
+  }
+
+  function render() {
+    dropPopsWithin(rows);
+    rows.replaceChildren();
+    list.forEach((t, i) => rows.appendChild(paxRow(t, i === 0, remove, list, onChange, placement)));
+  }
+
+  add.addEventListener('click', () => {
+    if (list.length >= max) return;
+    list.push(newPassenger());
+    render();
+    onChange();
+  });
+
+  while (list.length < min) list.push(newPassenger());
+  box.append(rows, add);
+  render();
+  return { node: box, render, remove };
+}
+
+/* ---------- the questions ---------- */
+
+function advance(stage) {
+  plan.stage = stage;
+  renderStage();
+}
+
+function updateSeeLiked() {
+  planSeeLiked.textContent = `See liked trips (${liked.list.length})`;
+}
+
+// The trip dates are set: a start and an end, or a start with no return date in mind
+function finishDates() {
+  if (plan.stage !== 'dated' || !plan.range.from) return;
+  const { from, to } = plan.range;
+  plan.dated = true;
+  plan.nights = nightsBetween(from, to) || 7;
+  setFact('when', to ? `${shortDate(from)} – ${shortDate(to)}` : `From ${shortDate(from)}, no return`);
+  closeCurrent();
+  advance('pax');
+}
+
+function renderStage() {
+  // Each stage shows one thing: the intro, one question, the trip cards, the liked trips or the compare table.
+  const stage = plan.stage;
+  const intro = stage === 'intro';
+  const results = stage === 'results';
+  const inLiked = stage === 'liked';
+  const inCompare = stage === 'compare';
+  const asking = !intro && !results && !inLiked && !inCompare;
+
+  planIntro.hidden = !intro;
+  planActions.hidden = intro;
+  planSeeLiked.hidden = !results;
+  updateSeeLiked();
+  planLog.hidden = !asking;
+  // The trip so far shows in one line under the title
+  renderFacts();
+  planResults.hidden = !results;
+  planLiked.hidden = !inLiked;
+  planCompare.hidden = !inCompare;
+  planComposer.hidden = intro || inLiked || inCompare;
+
+  plan.paxRender = null;
+
+  switch (plan.stage) {
+    case 'dates':
+      ask('Do you already have dates?', () =>
+        optionRow(['Yes, I have dates', 'Not yet, I am flexible'], (label) => {
+          closeCurrent();
+          if (label.startsWith('Yes')) {
+            plan.range = { from: '', to: '' };
+            advance('dated');
+          } else {
+            advance('flex');
+          }
+        })
+      );
+      break;
+
+    case 'dated':
+      ask('Pick your dates.', () => {
+        const wrap = el('div');
+        wrap.className = 'dated-box';
+        const calendarBox = el('div');
+        calendarBox.className = 'pop-cal inline-cal';
+        // Only Done finishes this stage. A start alone means no return date.
+        const actions = el('div');
+        actions.className = 'dated-actions';
+        const back = el('button', 'Back');
+        back.type = 'button';
+        back.className = 'pill';
+        const done = el('button', 'Done');
+        done.type = 'button';
+        done.className = 'pill solid';
+        done.disabled = !plan.range.from;
+        back.addEventListener('click', () => {
+          setFact('when', '');
+          advance('dates');
+        });
+        done.addEventListener('click', () => finishDates());
+        makeRangeCalendar(calendarBox, plan.range, () => {
+          done.disabled = !plan.range.from;
+        });
+        actions.append(back, done);
+        wrap.append(calendarBox, actions);
+
+        return wrap;
+      });
+      break;
+
+    case 'flex':
+      ask('Roughly how long is the trip?', () =>
+        optionRow(['A long weekend', 'About a week', 'Two weeks'], (label) => {
+          closeCurrent();
+          plan.dated = false;
+          plan.nights = label === 'A long weekend' ? 3 : label === 'About a week' ? 7 : 14;
+          setFact('when', `Flexible, ${label.toLowerCase()}`);
+          advance('pax');
+        })
+      );
+      break;
+
+    case 'pax':
+      if (!plan.travellers.length) {
+        plan.travellers.push({ name: 'Passenger 1', origin: null, nationalities: [] });
+      }
+      ask('Who is travelling?', () => paxControl());
+      break;
+
+    case 'dest':
+      ask('Do you have a destination or region in mind?', () =>
+        optionRow(['Pick a region', 'No, surprise me'], (label) => {
+          closeCurrent();
+          if (label === 'Pick a region') advance('region');
+          else {
+            setFact('where', 'Surprise me');
+            advance('countries');
+          }
+        })
+      );
+      break;
+
+    case 'region':
+      ask('Which region?', () =>
+        optionRow(REGIONS.concat(['Any region']), (label) => {
+          closeCurrent();
+          setFact('where', label);
+          plan.region = label === 'Any region' ? null : label;
+          advance(plan.region ? 'regionmap' : 'countries');
+        })
+      );
+      break;
+
+    case 'regionmap':
+      ask(`Which countries in ${plan.region} do you want to visit?`, () =>
+        buildRegionPicker(
+          plan.region,
+          (picked) => {
+            closeCurrent();
+            plan.countryPick = picked;
+            advance('countries');
+          }
+        )
+      );
+      break;
+
+    case 'countries':
+      ask('How many countries do you want to visit?', () =>
+        numberRow([1, 2, 3, 4, 5, 6], (count) => {
+          closeCurrent();
+          plan.countries = count;
+          advance('results');
+        })
+      );
+      break;
+
+    case 'results':
+      if (!plan.built) {
+        buildDeck();
+        plan.built = true;
+      }
+      showDeck();
+      break;
+
+    case 'liked':
+      renderLikedView();
+      break;
+
+    case 'compare':
+      renderCompare();
+      break;
+
+    default:
+      break;
+  }
+}
+
+/* ---------- typed answers (the text box at the bottom) ---------- */
+
+const HELP = {
+  dates: 'Type "yes" or "not yet", or pick an option above.',
+  dated: 'Pick a start date and an end date. Or pick one date and click outside the calendar if you have no return date yet.',
+  flex: 'Pick a length above, or type "weekend", "week" or "two weeks".',
+  pax: 'Type a city to set where a passenger flies from, "Spain passport" to add one, "add passenger", or "continue".',
+  dest: 'Type a city or country, or pick an option above.',
+  region: 'Pick a region above, or type its name.',
+  countries: 'Type a number from 1 to 6.',
+  regionmap: 'Tap countries on the map, then press Confirm. You can also type "confirm".',
+};
+
+const TYPED = {
+  dates(t) {
+    const q = t.toLowerCase();
+    if (/^(yes|i have|have)\b/.test(q)) {
+      closeCurrent();
+      plan.range = { from: '', to: '' };
+      advance('dated');
+      return true;
+    }
+    if (/\b(not yet|flexible|unsure|no)\b/.test(q)) {
+      closeCurrent();
+      advance('flex');
+      return true;
+    }
+    return false;
+  },
+
+  dated() {
+    return false;
+  },
+
+  flex(t) {
+    const q = t.toLowerCase();
+    let nights = 0;
+    if (/weekend/.test(q)) nights = 3;
+    else if (/two weeks|2 weeks|fortnight|14/.test(q)) nights = 14;
+    else if (/week|\b7\b/.test(q)) nights = 7;
+    if (!nights) return false;
+    closeCurrent();
+    plan.dated = false;
+    plan.nights = nights;
+    setFact('when', `Flexible, ${nights} nights`);
+    advance('pax');
+    return true;
+  },
+
+  pax(t) {
+    const q = t.toLowerCase().trim();
+    if (/^(continue|done|submit|next|that'?s all|that is all)$/.test(q)) {
+      paxContinue();
+      return true;
+    }
+    if (/^(add|another|one more|add passenger)\b/.test(q)) {
+      addPassenger();
+      return true;
+    }
+
+    // "Spain passport" or "passports: Spain, Italy" adds passports
+    const passport = t.match(/^passports?:?\s+(.+)$/i) || t.match(/^(.+?)\s+passports?$/i);
+    if (passport) {
+      const found = passport[1].split(/,| and /i).map((p) => matchCountry(p)).filter(Boolean);
+      if (!found.length) return false;
+      const target = plan.travellers.find((p) => !p.nationalities.length) || plan.travellers[plan.travellers.length - 1];
+      found.forEach((c) => {
+        if (!target.nationalities.includes(c)) target.nationalities.push(c);
+      });
+      if (plan.paxRender) plan.paxRender();
+      botSay(`Added ${found.map((c) => c.name).join(', ')} as passports for ${target.name}.`);
+      return true;
+    }
+
+    // A city sets where the first passenger without a starting city flies from
+    const place = matchPlace(t);
+    const target = plan.travellers.find((p) => !p.origin);
+    if (place && target) {
+      target.origin = place;
+      if (plan.paxRender) plan.paxRender();
+      botSay(`${target.name} flies from ${place.name}. Add passports or another passenger, or press Continue.`);
+      return true;
+    }
+    return false;
+  },
+
+  dest(t) {
+    const q = t.toLowerCase();
+    if (/\b(surprise|any|skip|not sure)\b|^no\b/.test(q)) {
+      closeCurrent();
+      setFact('where', 'Surprise me');
+      advance('countries');
+      return true;
+    }
+    if (/region/.test(q)) {
+      closeCurrent();
+      advance('region');
+      return true;
+    }
+    const place = matchPlace(t);
+    if (!place) return false;
+    closeCurrent();
+    plan.place = place;
+    setFact('where', place.name);
+    advance('countries');
+    return true;
+  },
+
+  region(t) {
+    const q = t.toLowerCase();
+    if (/\bany\b/.test(q)) {
+      closeCurrent();
+      plan.region = null;
+      advance('countries');
+      return true;
+    }
+    const region = REGIONS.find((r) => q.includes(r.toLowerCase()));
+    if (!region) return false;
+    closeCurrent();
+    plan.region = region;
+    setFact('where', region);
+    advance('regionmap');
+    return true;
+  },
+
+  regionmap(t) {
+    const q = t.toLowerCase();
+    if (/\b(confirm|done|yes|continue)\b/.test(q)) {
+      if (activePicker) activePicker.confirm();
+      return true;
+    }
+    return false;
+  },
+
+  countries(t) {
+    const n = parseInt(t, 10);
+    if (!(n >= 1 && n <= 6)) return false;
+    closeCurrent();
+    plan.countries = n;
+    advance('results');
+    return true;
+  },
+};
+
+function typed(text) {
+  const t = text.trim();
+  if (!t) return;
+
+  if (plan.stage === 'results') {
+    if (/\b(start|again|restart|change)\b/i.test(t)) {
+      startPlan();
+      return;
+    }
+    const note = planResults.querySelector('.swipe-hint');
+    if (note) note.textContent = 'Swipe the trip above, or type "start again" to change your answers.';
+    return;
+  }
+
+  const handler = TYPED[plan.stage];
+  const used = handler ? handler(t) : false;
+  if (!used) botSay(HELP[plan.stage] || 'Pick one of the options above.');
+}
+
+planComposer.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const text = planText.value;
+  planText.value = '';
+  typed(text);
+});
+
+/* ---------- trips ---------- */
+
+function shuffled(list) {
+  return list.slice().sort(() => Math.random() - 0.5);
+}
+
+// Each passenger pays their own flights from their own city; the stays are shared.
+function makeTrip(travellers, stops, nights, faresBy, stayFares) {
+  const per = Math.max(1, Math.round(nights / stops.length));
+  const stays = stops.reduce((sum, c) => sum + stayFares.get(c.name).stay * per, 0);
+  const origins = travellers.map((t) => ({
+    name: t.origin.name,
+    flights: stops.reduce((sum, c) => sum + faresBy.get(t.origin.name).get(c.name).flight, 0),
+  }));
+  const flights = origins.reduce((sum, o) => sum + o.flights, 0);
+  const people = travellers.length;
+  const total = flights + stays * people;
+  const perPerson = Math.round(total / people);
+
+  let day = 1;
+  const days = stops.map((city, i) => {
+    const length = i === stops.length - 1 ? nights - per * (stops.length - 1) : per;
+    const from = day;
+    day += length;
+    return { from, to: day - 1, city: { name: city.name, wiki: city.wiki, highlights: city.highlights } };
+  });
+
+  const nationalities = [...new Set(travellers.flatMap((t) => t.nationalities.map((c) => c.name)))];
+
+  return {
+    id: `${origins.map((o) => o.name).join('-')}-${stops.map((c) => c.name).join('-')}-${Math.random().toString(36).slice(2, 7)}`,
+    origin: origins.map((o) => o.name).join(', '),
+    origins,
+    nationalities,
+    // Coordinates are kept so the route view can place each stop on its map.
+    stops: stops.map((c) => ({ name: c.name, country: c.country, wiki: c.wiki, lat: c.lat, lon: c.lon })),
+    nights,
+    dates: plan.dated ? { ...plan.range } : null,
+    search: plan.searchMeta,
+    travellers: travellers.map((t) => ({ name: t.name, origin: t.origin.name, passports: t.nationalities.map((c) => c.name) })),
+    people,
+    flights,
+    perPerson,
+    total,
+    days,
+  };
+}
+
+function buildDeck() {
+  const travellers = plan.travellers;
+  const origins = [];
+  travellers.forEach((t) => {
+    if (!origins.some((o) => o.name === t.origin.name)) origins.push(t.origin);
+  });
+  const faresBy = new Map(origins.map((o) => [o.name, randomFares(o, CITIES)]));
+  const stayFares = faresBy.get(origins[0].name);
+  const originNames = origins.map((o) => o.name);
+  plan.searchMeta = {
+    id: String(Date.now()),
+    made: new Date().toISOString(),
+    label: `From ${originNames.join(', ')} · ${travellers.length} ${travellers.length === 1 ? 'passenger' : 'passengers'}`,
+  };
+
+  let pool = CITIES.filter((c) => !originNames.includes(c.name));
+  let anchor = null;
+  if (plan.place) {
+    if (plan.place.country) {
+      anchor = CITIES.find((c) => c.name === plan.place.name) || null;
+    } else {
+      const inCountry = pool.filter((c) => c.country === plan.place.name);
+      if (inCountry.length) pool = inCountry;
+    }
+  }
+  if (plan.countryPick) {
+    const picked = pool.filter((c) => plan.countryPick.includes(c.country));
+    if (picked.length) pool = picked;
+  } else if (plan.region) {
+    const inRegion = pool.filter((c) => regionOf(c) === plan.region);
+    if (inRegion.length) pool = inRegion;
+  }
+
+  const trips = [];
+  for (let t = 0; t < 8; t += 1) {
+    const stops = anchor ? [anchor] : [];
+    const usedCountries = new Set(stops.map((c) => c.country));
+    shuffled(pool).forEach((city) => {
+      if (stops.length >= plan.countries) return;
+      if (stops.includes(city) || usedCountries.has(city.country)) return;
+      stops.push(city);
+      usedCountries.add(city.country);
+    });
+    if (stops.length) trips.push(makeTrip(travellers, stops, plan.nights, faresBy, stayFares));
+  }
+
+  plan.deck = trips;
+}
+
+/* ---------- swiping ---------- */
+
+function hingeSection(title, node) {
+  const section = el('section');
+  section.className = 'hinge-section';
+  section.appendChild(el('h4', title));
+  section.appendChild(node);
+  return section;
+}
+
+// The pictures of a trip: one per stop, then the route joining the stops with dashed lines
+function tripPictures(trip) {
+  return trip.stops
+    .map((s) => ({ title: s.name, subtitle: s.country, wiki: s.wiki }))
+    .concat([{ title: 'Route', subtitle: trip.stops.map((s) => s.name).join(' → '), route: trip.stops }]);
+}
+
+// A tall card in the middle: pictures on top, and the card scrolls down to the details.
+function tripCard(trip) {
+  const card = el('article');
+  card.className = 'hinge-card';
+
+  const album = makeAlbum(tripPictures(trip));
+  album.classList.add('hinge-photos');
+
+  const body = el('div');
+  body.className = 'hinge-body';
+
+  // The title and price form the grab area: drag here to swipe
+  const grab = el('div');
+  grab.className = 'hinge-grab';
+  const eyebrow = el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`);
+  eyebrow.className = 'hinge-eyebrow';
+  const heading = el('h3', trip.stops.map((s) => s.name).join(' → '));
+  const price = el('div');
+  price.className = 'liked-price';
+  const people = trip.people === 1 ? '1 person' : `${trip.people} people`;
+  price.append(flipPrice(trip.perPerson), el('span', `average per person · ${euro(trip.total)} for ${people}`));
+  grab.append(eyebrow, heading, price);
+  // The itinerary idea, day by day, from the top of the card
+  if (typeof itineraryButton === 'function') {
+    const explore = itineraryButton(() => ({ stops: trip.stops, nights: trip.nights, from: trip.dates && trip.dates.from }));
+    explore.classList.add('is-solid', 'hinge-itin');
+    grab.appendChild(explore);
+  }
+  body.appendChild(grab);
+
+  const flights = el('ul');
+  flights.className = 'liked-breakdown';
+  trip.origins.forEach((o) => flights.appendChild(el('li', `Flights from ${o.name}: ${euro(o.flights)}`)));
+  body.appendChild(hingeSection('Flights', flights));
+
+  const days = el('ol');
+  days.className = 'liked-days';
+  trip.days.forEach((d) => {
+    const row = el('li');
+    const label = d.from === d.to ? `Day ${d.from}` : `Days ${d.from}–${d.to}`;
+    row.append(el('strong', `${label} · ${d.city.name}`), el('span', d.city.highlights.join(', ')));
+    days.appendChild(row);
+  });
+  body.appendChild(hingeSection('Itinerary', days));
+
+  const { pros, cons } = prosAndCons(trip);
+  const columns = el('div');
+  columns.className = 'liked-proscons';
+  columns.append(prosColumn('Pros', pros, 'is-pro'), prosColumn('Cons', cons, 'is-con'));
+  body.appendChild(hingeSection('Pros and cons', columns));
+
+  const visa = el('ul');
+  visa.className = 'liked-breakdown';
+  const visaLines = trip.nationalities.length
+    ? tripVisaLines(trip.nationalities, trip.stops.map((s) => s.country))
+    : ['Add passports to see visas.'];
+  visaLines.forEach((line) => visa.appendChild(el('li', line)));
+  body.appendChild(hingeSection('Visas', visa));
+
+  const dates = el(
+    'p',
+    trip.dates
+      ? `${formatDate(trip.dates.from)} to ${formatDate(trip.dates.to)}`
+      : 'No dates set.'
+  );
+  body.appendChild(hingeSection('Dates', dates));
+
+  card.append(album, body);
+  return card;
+}
+
+// Drag from the handle (the title area) to swipe; the pictures and buttons keep their own presses.
+function bindSwipe(card, decide, handle = card) {
+  let startX = 0;
+  let dx = 0;
+  let active = false;
+
+  handle.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button')) return;
+    active = true;
+    startX = event.clientX;
+    dx = 0;
+    handle.setPointerCapture(event.pointerId);
+    card.classList.add('is-drag');
+  });
+
+  handle.addEventListener('pointermove', (event) => {
+    if (!active) return;
+    dx = event.clientX - startX;
+    card.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`;
+    card.dataset.hint = dx > 60 ? 'like' : dx < -60 ? 'pass' : '';
+  });
+
+  function release() {
+    if (!active) return;
+    active = false;
+    card.classList.remove('is-drag');
+    if (Math.abs(dx) > 110) {
+      fling(card, dx > 0, decide);
+    } else {
+      card.style.transform = '';
+      card.dataset.hint = '';
+    }
+  }
+
+  handle.addEventListener('pointerup', release);
+  handle.addEventListener('pointercancel', release);
+}
+
+function swipe(like) {
+  const top = planResults.querySelector('.hinge-card.is-top');
+  if (top && !top.classList.contains('is-gone')) fling(top, like, decideTop);
+}
+
+function showDeck() {
+  planResults.replaceChildren();
+  updateSeeLiked();
+
+  const count = el('p', plan.deck.length ? `${plan.deck.length} ${plan.deck.length === 1 ? 'trip' : 'trips'} to go` : 'No trips left');
+  count.className = 'deck-count';
+  planResults.appendChild(count);
+
+  if (!plan.deck.length) {
+    const done = el('div');
+    done.className = 'swipe-end';
+    done.appendChild(el('p', 'That is every trip for these answers. See the ones you liked, or start again with new answers.'));
+    const actions = el('div');
+    actions.className = 'opt-row';
+    const again = el('button', 'Start again');
+    again.type = 'button';
+    again.className = 'pill solid';
+    again.addEventListener('click', startPlan);
+    const see = el('button', 'See liked trips');
+    see.type = 'button';
+    see.className = 'pill';
+    see.addEventListener('click', () => showLiked());
+    actions.append(again, see);
+    done.appendChild(actions);
+    planResults.appendChild(done);
+    return;
+  }
+
+  const stack = el('div');
+  stack.className = 'hinge-stack';
+  if (plan.deck[1]) {
+    const behind = tripCard(plan.deck[1]);
+    behind.classList.add('is-behind');
+    stack.appendChild(behind);
+  }
+  const top = tripCard(plan.deck[0]);
+  top.classList.add('is-top');
+  stack.appendChild(top);
+  bindSwipe(top, decideTop, top.querySelector('.hinge-grab'));
+  planResults.appendChild(stack);
+
+  const buttons = el('div');
+  buttons.className = 'swipe-actions';
+  const no = el('button');
+  no.type = 'button';
+  no.className = 'swipe-btn no';
+  no.setAttribute('aria-label', 'Pass on this trip');
+  no.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  no.addEventListener('click', () => swipe(false));
+  const yes = el('button');
+  yes.type = 'button';
+  yes.className = 'swipe-btn yes';
+  yes.setAttribute('aria-label', 'Like this trip');
+  yes.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+  yes.addEventListener('click', () => swipe(true));
+  buttons.append(no, yes);
+  planResults.appendChild(buttons);
+
+}
+
+
+
+
+
+function fling(card, like, decide) {
+  card.classList.add('is-gone');
+  card.style.transform = like ? 'translateX(720px) rotate(22deg)' : 'translateX(-720px) rotate(-22deg)';
+  setTimeout(() => decide(like), 260);
+}
+
+
+
+function decideTop(like) {
+  const trip = plan.deck.shift();
+  if (like && trip) {
+    liked.list.unshift(trip);
+    }
+  showDeck();
+}
+
+// Swipe with the arrow keys on the results, but not while typing in a field.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+  if (event.target && event.target.closest && event.target.closest('input, textarea, select')) return;
+  const panel = document.querySelector('[data-tool-panel="plan-my-trip"]');
+  if (!panel || panel.hidden || plan.stage !== 'results' || !plan.deck.length) return;
+  swipe(event.key === 'ArrowRight');
+});
+
+
+
+/* ---------- liked and starred trips ---------- */
+
+const SAVED_KEY = 'detour.saved';
+const MAX_COMPARE = 4;
+const STAR_ICON = '<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>';
+const TRASH_ICON = '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2"/>';
+
+let pendingBooking = null;   // a liked trip chosen for the booking page
+
+function showLiked() {
+  plan.stage = 'liked';
+  renderStage();
+}
+
+function loadSavedTrips() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY)) || [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function storeSavedTrips(list) {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+  } catch (error) {
+    // Storage can be full or blocked; starred trips last until the page is closed.
+  }
+}
+
+const savedStore = { list: loadSavedTrips() };  // starred trips, kept for the Review section later
+const compareStore = { picked: [] };            // ids of liked trips chosen for the compare screen
+
+function findLiked(id) {
+  return liked.list.find((t) => t.id === id);
+}
+
+function refreshLikedViews() {
+  if (plan.stage === 'compare') renderStage();
+  else renderLikedView();
+}
+
+// A liked trip moves to the starred section, and back again.
+function starTrip(id) {
+  const index = liked.list.findIndex((t) => t.id === id);
+  if (index < 0) return;
+  const [trip] = liked.list.splice(index, 1);
+  savedStore.list.unshift(trip);
+  storeSavedTrips(savedStore.list);
+  compareStore.picked = compareStore.picked.filter((x) => x !== id);
+  refreshLikedViews();
+}
+
+function unstarTrip(id) {
+  const index = savedStore.list.findIndex((t) => t.id === id);
+  if (index < 0) return;
+  const [trip] = savedStore.list.splice(index, 1);
+  liked.list.unshift(trip);
+  storeSavedTrips(savedStore.list);
+  refreshLikedViews();
+}
+
+// The trash icon removes a trip from whichever section it is in.
+function removeTrip(id) {
+  const from = liked.list.some((t) => t.id === id) ? liked.list : savedStore.list;
+  const index = from.findIndex((t) => t.id === id);
+  if (index < 0) return;
+  from.splice(index, 1);
+  storeSavedTrips(savedStore.list);
+  compareStore.picked = compareStore.picked.filter((x) => x !== id);
+  refreshLikedViews();
+}
+
+function iconButton(label, path, extra, onClick) {
+  const button = el('button');
+  button.type = 'button';
+  button.className = `tool-icon ${extra}`;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function likedCard(trip, starred) {
+  const card = el('article');
+  card.className = 'liked-card';
+
+  const tools = el('div');
+  tools.className = 'liked-tools';
+  tools.append(
+    iconButton(
+      starred ? 'Move back to liked trips' : 'Star this trip',
+      STAR_ICON,
+      starred ? 'is-on' : '',
+      () => (starred ? unstarTrip(trip.id) : starTrip(trip.id))
+    ),
+    iconButton('Remove this trip', TRASH_ICON, 'is-bin', () => removeTrip(trip.id))
+  );
+
+  const album = makeAlbum(tripPictures(trip));
+
+  const info = el('div');
+  info.className = 'liked-info';
+  info.appendChild(el('h3', trip.stops.map((s) => s.name).join(' → ')));
+
+  const route = el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`);
+  route.className = 'liked-meta';
+  const from = el('p', `From ${trip.origins.map((o) => o.name).join(', ')}`);
+  from.className = 'liked-meta';
+  const dates = el(
+    'p',
+    trip.dates
+      ? `${formatDate(trip.dates.from)} to ${formatDate(trip.dates.to)}`
+      : 'No dates set.'
+  );
+  dates.className = 'liked-meta';
+  info.append(route, from, dates);
+
+  const price = el('div');
+  price.className = 'liked-price';
+  const people = trip.people === 1 ? '1 person' : `${trip.people} people`;
+  price.append(flipPrice(trip.perPerson), el('span', `average per person · ${euro(trip.total)} for ${people}`));
+  info.appendChild(price);
+
+  const breakdown = el('ul');
+  breakdown.className = 'liked-breakdown';
+  trip.origins.forEach((o) => breakdown.appendChild(el('li', `Flights from ${o.name}: ${euro(o.flights)}`)));
+  info.appendChild(breakdown);
+
+  const { pros, cons } = prosAndCons(trip);
+  const columns = el('div');
+  columns.className = 'liked-proscons';
+  columns.append(prosColumn('Pros', pros, 'is-pro'), prosColumn('Cons', cons, 'is-con'));
+  info.appendChild(columns);
+
+  const days = el('ol');
+  days.className = 'liked-days';
+  trip.days.forEach((d) => {
+    const row = el('li');
+    const label = d.from === d.to ? `Day ${d.from}` : `Days ${d.from}–${d.to}`;
+    row.append(el('strong', `${label} · ${d.city.name}`), el('span', d.city.highlights.join(', ')));
+    days.appendChild(row);
+  });
+  info.appendChild(days);
+
+  const actions = el('div');
+  actions.className = 'opt-row liked-actions';
+  const book = el('button', 'Book this trip');
+  book.type = 'button';
+  book.className = 'pill solid';
+  book.addEventListener('click', () => {
+    pendingBooking = trip;
+    go('book');
+  });
+  actions.appendChild(book);
+
+  // Only liked trips can be compared; starred ones wait in their own section
+  if (!starred) {
+    const pick = el('label');
+    pick.className = 'compare-pick';
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = compareStore.picked.includes(trip.id);
+    box.disabled = !box.checked && compareStore.picked.length >= MAX_COMPARE;
+    box.addEventListener('change', () => {
+      if (box.checked) compareStore.picked.push(trip.id);
+      else compareStore.picked = compareStore.picked.filter((x) => x !== trip.id);
+      renderLikedView();
+    });
+    pick.append(box, el('span', 'Compare'));
+    actions.appendChild(pick);
+  }
+
+  info.appendChild(actions);
+  card.append(album, info, tools);
+  return card;
+}
+
+function likedSection(title, list, starred, emptyText) {
+  const section = el('section');
+  section.className = 'liked-section';
+  const head = el('header');
+  head.className = 'liked-section-head';
+  head.appendChild(el('h3', `${title} (${list.length})`));
+  section.appendChild(head);
+  if (!list.length) {
+    section.appendChild(el('p', emptyText));
+    return section;
+  }
+  const grid = el('div');
+  grid.className = 'liked-cards';
+  list.forEach((trip) => grid.appendChild(likedCard(trip, starred)));
+  section.appendChild(grid);
+  return section;
+}
+
+function renderLikedView() {
+  planLiked.replaceChildren();
+  compareStore.picked = compareStore.picked.filter((id) => findLiked(id));
+
+  const top = el('div');
+  top.className = 'liked-top';
+  const back = el('button', '← Back to trips');
+  back.type = 'button';
+  back.className = 'pill';
+  back.addEventListener('click', () => advance(plan.built ? 'results' : 'dates'));
+  const compareBtn = el('button', `Compare (${compareStore.picked.length})`);
+  compareBtn.type = 'button';
+  compareBtn.className = 'pill solid';
+  compareBtn.disabled = compareStore.picked.length < 2;
+  compareBtn.addEventListener('click', () => advance('compare'));
+  top.append(back, compareBtn);
+  planLiked.appendChild(top);
+
+  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like wait here. Tick two or more to compare them.'));
+  planLiked.appendChild(likedSection('Starred', savedStore.list, true, 'Star a liked trip to move it into this section.'));
+}
+
+// Simple pros and cons, drawn from the numbers in the trip.
+function prosAndCons(trip) {
+  const pros = [];
+  const cons = [];
+  const flightShare = trip.flights / (trip.total || 1);
+
+  if (trip.perPerson <= 500) pros.push(`Good value at about ${euro(trip.perPerson)} per person on average`);
+  if (trip.perPerson >= 800) cons.push(`Higher cost at about ${euro(trip.perPerson)} per person on average`);
+
+  if (trip.stops.length === 1) pros.push('One destination, so there is time to settle in and see it properly');
+  if (trip.stops.length === 2) pros.push('Two cities, a good balance of travel and time in each');
+  if (trip.stops.length >= 3) cons.push(`${trip.stops.length} stops means more days spent travelling between cities`);
+
+  if (trip.nights >= 7) pros.push(`${trip.nights} nights leaves time to explore each stop`);
+  if (trip.nights <= 3) cons.push(`${trip.nights} nights is short, so there is little time at each stop`);
+
+  if (flightShare > 0.5) cons.push(`Flights make up ${Math.round(flightShare * 100)}% of the cost`);
+  if (flightShare <= 0.3) pros.push('Flights are a small share of the cost, so the stays set the price');
+
+  if (trip.origins.length > 1) {
+    const costs = trip.origins.map((o) => o.flights);
+    const gap = Math.max(...costs) - Math.min(...costs);
+    if (gap > 150) cons.push(`Passengers fly from different cities, and their flights differ by ${euro(gap)}`);
+    else pros.push('Passengers fly from different cities, with similar flight costs');
+  }
+
+  else cons.push('No passports added, so visa rules cannot be shown');
+
+  if (!pros.length) pros.push('A mix of cities that suits a group trip');
+  if (!cons.length) cons.push('Check flight times and baggage rules before booking');
+  return { pros, cons };
+}
+
+function prosColumn(title, items, cls) {
+  const box = el('div');
+  box.className = `liked-col ${cls}`;
+  box.appendChild(el('h4', title));
+  const list = el('ul');
+  items.forEach((text) => list.appendChild(el('li', text)));
+  box.appendChild(list);
+  return box;
+}
+
+/* ---------- saved trips (the heart), liked trips grouped by search, and compare ---------- */
+
+// The compare screen: the chosen liked trips side by side, with the best value in each row highlighted.
+function renderCompare() {
+  planCompare.replaceChildren();
+  const trips = compareStore.picked.map(findLiked).filter(Boolean);
+  if (trips.length < 2) {
+    advance('liked');
+    return;
+  }
+
+  const top = el('div');
+  top.className = 'liked-top';
+  const back = el('button', '← Back to liked trips');
+  back.type = 'button';
+  back.className = 'pill';
+  back.addEventListener('click', () => advance('liked'));
+  const title = el('h3', `Comparing ${trips.length} trips`);
+  title.className = 'liked-count';
+  top.append(back, title);
+  planCompare.appendChild(top);
+
+
+  const wrap = el('div');
+  wrap.className = 'compare-wrap';
+  const grid = el('div');
+  grid.className = 'compare-grid';
+  grid.style.setProperty('--cols', String(trips.length));
+
+  // Which trips hold the best value: the lowest, or the highest when wantHigh is set.
+  const bestOf = (values, wantHigh) => {
+    const target = wantHigh ? Math.max(...values) : Math.min(...values);
+    const ties = values.filter((v) => v === target).length;
+    return values.map((v) => v === target && ties < values.length);
+  };
+
+  const row = (label, makeCell, highlight = []) => {
+    grid.appendChild(el('div', label)).className = 'compare-label';
+    trips.forEach((trip, i) => {
+      const cell = el('div');
+      cell.className = `compare-cell${highlight[i] ? ' is-best' : ''}`;
+      cell.appendChild(makeCell(trip));
+      grid.appendChild(cell);
+    });
+  };
+  const text = (fn) => (trip) => {
+    const p = el('p', fn(trip));
+    p.className = 'compare-value';
+    return p;
+  };
+  // A price in the comparison table, on flip tiles
+  const price = (fn) => (trip) => {
+    const p = el('p');
+    p.className = 'compare-value';
+    p.appendChild(flipPrice(fn(trip)));
+    return p;
+  };
+  const list = (items) => {
+    const ul = el('ul');
+    ul.className = 'compare-list';
+    items.forEach((item) => ul.appendChild(el('li', item)));
+    return ul;
+  };
+
+  row('Trip', (trip) => {
+    const box = el('div');
+    box.className = 'compare-head';
+    const img = el('img');
+    img.alt = trip.stops[0].name;
+    img.hidden = true;
+    loadPhoto(trip.stops[0].wiki).then((src) => {
+      if (src) {
+        img.src = src;
+        img.hidden = false;
+      }
+    });
+    const name = el('h4', trip.stops.map((s) => s.name).join(' → '));
+    const actions = el('div');
+    actions.className = 'compare-actions';
+    const save = el('button');
+    save.type = 'button';
+    save.className = 'pill compare-save';
+    save.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${STAR_ICON}</svg><span>Star</span>`;
+    save.setAttribute('aria-label', 'Star this trip');
+    save.addEventListener('click', () => starTrip(trip.id));
+    const book = el('button', 'Book');
+    book.type = 'button';
+    book.className = 'pill solid';
+    book.addEventListener('click', () => {
+      pendingBooking = trip;
+      go('book');
+    });
+    actions.append(save, book);
+    box.append(img, name, actions);
+    return box;
+  });
+
+  const perPerson = trips.map((t) => t.perPerson);
+  row('Average per person', price((t) => t.perPerson), bestOf(perPerson, false));
+  row('Total for the group', price((t) => t.total), bestOf(trips.map((t) => t.total), false));
+  row('Flights', price((t) => t.flights), bestOf(trips.map((t) => t.flights), false));
+  row('Stays', price((t) => t.total - t.flights), bestOf(trips.map((t) => t.total - t.flights), false));
+  row('Nights', text((t) => `${t.nights}`), bestOf(trips.map((t) => t.nights), true));
+  row('Stops', text((t) => t.stops.map((s) => s.name).join(' → ')));
+  row('Countries', text((t) => [...new Set(t.stops.map((s) => s.country))].join(' · ')));
+  row('Flies from', text((t) => t.origins.map((o) => o.name).join(', ')));
+  row('Dates', text((t) => (t.dates ? `${formatDate(t.dates.from)} to ${formatDate(t.dates.to)}` : 'No dates set')));
+  row('Pros', (t) => list(prosAndCons(t).pros));
+  row('Cons', (t) => list(prosAndCons(t).cons));
+
+  wrap.appendChild(grid);
+  planCompare.appendChild(wrap);
+}
+
+// The booking page for a liked trip (app.js calls this when a trip is chosen to book).
+function renderBookTrip(trip) {
+  const body = $('book-body');
+  const lede = $('book-lede');
+  body.replaceChildren();
+  lede.hidden = true;
+
+  const card = el('div');
+  card.className = 'book-card';
+
+  const route = el('div');
+  route.className = 'book-section';
+  route.appendChild(el('h3', 'Route'));
+  const stops = el('ul');
+  stops.className = 'book-stops';
+  [...new Set(trip.origins.map((o) => o.name))].forEach((name) => {
+    const item = el('li');
+    item.appendChild(el('span', `Start from ${name}`));
+    stops.appendChild(item);
+  });
+  trip.stops.forEach((s, i) => {
+    const item = el('li');
+    item.append(el('span', `${i + 1}. ${s.name}`), el('small', s.country));
+    stops.appendChild(item);
+  });
+  route.appendChild(stops);
+  card.appendChild(route);
+
+  const dates = el('div');
+  dates.className = 'book-section';
+  dates.appendChild(el('h3', 'Dates'));
+  dates.appendChild(
+    el(
+      'p',
+      trip.dates
+        ? `${formatDate(trip.dates.from)} to ${formatDate(trip.dates.to)}, ${trip.nights} nights`
+        : `No dates set, ${trip.nights} nights.`
+    )
+  );
+  card.appendChild(dates);
+
+  const people = el('div');
+  people.className = 'book-section';
+  people.appendChild(el('h3', 'Travellers'));
+  const list = el('ul');
+  list.className = 'book-stops';
+  trip.travellers.forEach((t) => {
+    const item = el('li');
+    item.append(el('span', `${t.name}, from ${t.origin}`), el('small', t.passports.length ? t.passports.join(', ') : 'passports not given'));
+    list.appendChild(item);
+  });
+  people.appendChild(list);
+  card.appendChild(people);
+
+  const cost = el('div');
+  cost.className = 'book-section';
+  cost.appendChild(el('h3', 'Estimated cost'));
+  const totals = el('div');
+  totals.className = 'book-totals';
+  totals.append(
+    statBox('Flights, all passengers', euro(trip.flights)),
+    statBox('Trip, avg per person', euro(trip.perPerson)),
+    statBox('Trip, total', euro(trip.total))
+  );
+  cost.appendChild(totals);
+  card.appendChild(cost);
+  body.appendChild(card);
+
+  const confirm = el('button', 'Confirm booking');
+  confirm.type = 'button';
+  confirm.className = 'pill solid';
+  confirm.addEventListener('click', () => {
+    // The trip moves to My trips as booked
+    if (typeof bookTrip === 'function') bookTrip(trip);
+    pendingBooking = null;
+    go('review/trips');
+  });
+
+  const back = el('button', 'Back to my liked trips');
+  back.type = 'button';
+  back.className = 'pill';
+  back.addEventListener('click', () => {
+    pendingBooking = null;
+    go('plan/plan-my-trip');
+  });
+
+  const foot = el('div');
+  foot.className = 'book-foot';
+  foot.append(confirm, back);
+  body.append(foot);
+}
+
+// A fresh plan: back to the intro, with no answers, no trips and no liked trips.
+function startPlan() {
+  plan.stage = 'intro';
+  plan.travellers = [];
+  plan.range = { from: '', to: '' };
+  plan.nights = 7;
+  plan.dated = false;
+  plan.countries = 2;
+  plan.place = null;
+  plan.region = null;
+  plan.countryPick = null;
+  plan.paxRender = null;
+  plan.deck = [];
+  plan.built = false;
+  liked.list.length = 0;
+  compareStore.picked = [];
+  plan.facts = {};
+  renderFacts();
+  planResults.replaceChildren();
+  planText.value = '';
+  renderStage();
+}
+
+planStart.addEventListener('click', () => {
+  plan.stage = 'dates';
+  renderStage();
+});
+planStartOver.addEventListener('click', () => startPlan());
+planSeeLiked.addEventListener('click', () => showLiked());
+
+
+
+startPlan();
