@@ -61,3 +61,51 @@ function fareLabel(info) {
   const time = when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return `${kind}${dates}, ${day}, ${time}`;
 }
+
+
+/* Opens a booking page in a new tab: kind is 'flight' or 'stay', params are what /api/book/<kind> asks for.
+   The tab is opened straight away, inside the click, so the browser does not block it, and pointed at the
+   partner link once the server has built it. Returns { url, assumed_date } or null when no link could be made. */
+async function openBooking(kind, params) {
+  const tab = window.open('', '_blank');
+  try {
+    const data = await apiGet(`book/${kind}`, params);
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = data.url;
+    } else {
+      window.open(data.url, '_blank', 'noopener');
+    }
+    return data;
+  } catch (error) {
+    if (tab) tab.close();
+    console.warn(`No booking link (${error.message})`);
+    return null;
+  }
+}
+
+/* A button that opens a booking page. A small line under it (the note, a returned element) tells what happened:
+   a date was assumed, or the link could not be made. */
+function bookingButton(text, kind, params, className = 'book-link') {
+  const wrap = document.createElement('div');
+  wrap.className = 'book-link-wrap';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = text;
+  const note = document.createElement('small');
+  note.className = 'book-link-note';
+  note.hidden = true;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    note.hidden = true;
+    const data = await openBooking(kind, typeof params === 'function' ? params() : params);
+    button.disabled = false;
+    if (!data) note.textContent = 'Could not make a booking link for this one. Try again in a moment.';
+    else if (data.assumed_date) note.textContent = 'You have not set dates, so the page opened with a date about a month away. Change it there.';
+    else return;
+    note.hidden = false;
+  });
+  wrap.append(button, note);
+  return wrap;
+}

@@ -24,6 +24,7 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/layover?origin=&destination=`: direct fare and the fare in and out of each possible stop city
 - Accounts: `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `GET /api/me`, `GET /api/me/data`, `PUT /api/me/data/{key}` (keys: account, saved, booked, tracked, currency), `POST /api/me/password`, `DELETE /api/me`
 - Price tracking (needs an account): `GET/POST /api/tracking`, `PATCH/DELETE /api/tracking/{id}`. Free accounts track up to 5 routes. Each route returns its real price history, status (`waiting`, `new`, `flat`, `down`, `up`), change since the last check and in the last week, and whether it is below the person's target
+- Booking: `GET /api/book/flight?origin=Spain&destination=Rome&depart=2026-12-21&return=2026-12-28&adults=2` returns the Aviasales results page for those places and dates; `GET /api/book/stay?city=Lisbon&checkin=&checkout=&adults=` returns a Booking.com search. Both say how the link is tracked (`partner`, `marker` or `none`) and whether a date was assumed because none (or a past one) was given
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
 Flight prices are real where `python -m server.ingest_fares` has stored one (Aviasales cached prices) and an estimate from a distance model elsewhere. Every result carries `is_estimate`, `snapshot_at`, `sources`, `real_fares` and `total_fares`; a real price always wins over an estimate for the same route.
@@ -82,3 +83,11 @@ Tests: `python -m unittest discover -s server/tests -t .` (`pip install py-pglit
 host does not need node; regenerate it with `node tools/export_data.js` whenever the JS data files change. The free plan sleeps after 15 minutes
 without traffic (the first request after that takes about a minute) and its disk is temporary. Set `DATABASE_URL` (Neon) in the service's
 Environment tab and everything persists, real fares included; without it the SQLite database is rebuilt on every start.
+
+### Booking links and commission
+
+Detour sends people to Aviasales (flights) and Booking.com (stays) and earns commission on bookings made through its links. Flight links need only
+`AVIASALES_MARKER` (the Travelpayouts partner id) on Render. Stay links are plain Booking.com searches, which earn nothing, until Booking.com is joined
+in Travelpayouts and these are set on Render as well: `TRAVELPAYOUTS_TOKEN` (the API token) and `TRAVELPAYOUTS_TRS` (the project id, a number shown in the
+project's settings). The server then turns each link into a Travelpayouts partner link through their links API (cached 12 hours, falls back to the plain
+link if the service says no). Check it works: open a Book button, and the flight address should contain `marker=` plus your id; clicks then show in the Travelpayouts statistics.

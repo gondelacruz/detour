@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, optimizer, tracking
+from . import auth, links, optimizer, tracking
+from .codes import PLACE_CODES
 from .db import connect, create_schema
 from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
@@ -263,6 +264,37 @@ def layover(origin: str, destination: str, conn=Depends(get_conn)):
         return optimizer.layover_options(conn, origin, destination)
     except ValueError as err:
         raise HTTPException(400, str(err))
+
+
+@app.get("/api/book/flight")
+def book_flight(origin: str, destination: str, depart: Optional[str] = None, ret: Optional[str] = Query(default=None, alias="return"),
+                adults: int = Query(default=1, ge=1, le=9), conn=Depends(get_conn)):
+    """Where to book a flight: the Aviasales results page for these places and dates, with partner tracking."""
+    try:
+        a, b = optimizer._place(conn, origin), optimizer._place(conn, destination)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    codes = PLACE_CODES.get(a["name"]), PLACE_CODES.get(b["name"])
+    if not all(codes) or codes[0] == codes[1]:
+        raise HTTPException(400, "There is no flight to look up between those two places.")
+    start, end, dated = links.trip_dates(depart, ret)
+    url, tracking_kind = links.with_tracking(links.flight_url(codes[0], codes[1], start, end, adults), "flight")
+    return {"url": url, "tracking": tracking_kind, "assumed_date": not dated, "date": start.isoformat()}
+
+
+@app.get("/api/book/stay")
+def book_stay(city: str, checkin: Optional[str] = None, checkout: Optional[str] = None,
+              adults: int = Query(default=1, ge=1, le=9), conn=Depends(get_conn)):
+    """Where to book a stay: a Booking.com search for this city and dates, with partner tracking when it is set up."""
+    try:
+        place = optimizer._place(conn, city)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    start, end, dated = links.trip_dates(checkin, checkout)
+    if end is None:
+        end = start + links.timedelta(days=2)
+    url, tracking_kind = links.with_tracking(links.stay_url(place["name"], start, end, adults), "stay")
+    return {"url": url, "tracking": tracking_kind, "assumed_date": not dated, "date": start.isoformat()}
 
 
 @app.get("/api/visa/{passport}/{destination}")

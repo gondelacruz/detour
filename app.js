@@ -553,7 +553,10 @@ function flightCard(row, search, tags) {
       flightView.chosen = chosen ? null : row.id;
       showFlightList(lastFlightSearch);
     });
-    side.append(breakdown, included, choose);
+    const bookParams = { origin: search.from, destination: search.to, depart: search.depart, adults: search.count };
+    if (search.back) bookParams.return = search.back;
+    const book = bookingButton('Book on Aviasales', 'flight', bookParams, 'fl-book');
+    side.append(breakdown, included, choose, book);
     detail.append(legsBox, side);
     card.appendChild(detail);
   }

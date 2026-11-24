@@ -1507,6 +1507,43 @@ function renderCompare() {
   planCompare.appendChild(wrap);
 }
 
+// The flights and stays of a trip as booking links. Flights are grouped by where people fly from.
+// One stop is a return flight; several stops are one-way legs (out, between stops, home).
+function bookingLegs(trip) {
+  const flights = [];
+  const stays = [];
+  const stops = trip.stops || [];
+  if (!stops.length) return { flights, stays };
+  const from = trip.dates && trip.dates.from;
+  const dayAt = (n) => (from ? toIsoDate(new Date(parseIso(from).getTime() + n * 86400000 + 3600000 * 12)) : null);
+  const groups = new Map();
+  trip.travellers.forEach((t) => groups.set(t.origin, (groups.get(t.origin) || 0) + 1));
+  const withDates = (params) => Object.fromEntries(Object.entries(params).filter(([, v]) => v));
+
+  // Where each stop starts (day number 1 is the first night)
+  const startDay = stops.map((_, i) => ((trip.days && trip.days[i] && trip.days[i].from) || 1) - 1);
+  const endDay = stops.map((_, i) => (trip.days && trip.days[i] && trip.days[i].to) || trip.nights);
+
+  groups.forEach((adults, origin) => {
+    const who = adults > 1 ? `${adults} travellers from ${origin}` : `1 traveller from ${origin}`;
+    if (stops.length === 1) {
+      flights.push({ label: `${origin} ⇄ ${stops[0].name}, ${who}`, params: withDates({ origin, destination: stops[0].name, depart: dayAt(0), return: dayAt(trip.nights), adults }) });
+    } else {
+      flights.push({ label: `${origin} → ${stops[0].name}, ${who}`, params: withDates({ origin, destination: stops[0].name, depart: dayAt(0), adults }) });
+      flights.push({ label: `${stops[stops.length - 1].name} → ${origin}, ${who}`, params: withDates({ origin: stops[stops.length - 1].name, destination: origin, depart: dayAt(trip.nights), adults }) });
+    }
+  });
+  const everyone = trip.travellers.length || 1;
+  for (let i = 0; i + 1 < stops.length; i += 1) {
+    flights.push({ label: `${stops[i].name} → ${stops[i + 1].name}, ${everyone} ${everyone > 1 ? 'travellers' : 'traveller'}`, params: withDates({ origin: stops[i].name, destination: stops[i + 1].name, depart: dayAt(endDay[i]), adults: everyone }) });
+  }
+  stops.forEach((stop, i) => {
+    const nights = endDay[i] - startDay[i];
+    stays.push({ label: `${stop.name}, ${nights} ${nights === 1 ? 'night' : 'nights'}`, params: withDates({ city: stop.name, checkin: dayAt(startDay[i]), checkout: dayAt(endDay[i]), adults: everyone }) });
+  });
+  return { flights, stays };
+}
+
 // The booking page for a liked trip (app.js calls this when a trip is chosen to book).
 function renderBookTrip(trip) {
   const body = $('book-body');
@@ -1560,6 +1597,37 @@ function renderBookTrip(trip) {
   });
   people.appendChild(list);
   card.appendChild(people);
+
+  const links = bookingLegs(trip);
+  if (links.flights.length || links.stays.length) {
+    const book = el('div');
+    book.className = 'book-section';
+    book.appendChild(el('h3', 'Book it'));
+    book.appendChild(el('p', 'These open the booking page of our partners in a new tab, with your places, dates and number of people filled in. Prices there are the final ones, and Detour may earn a small commission at no cost to you.'));
+    if (links.flights.length) {
+      book.appendChild(el('h4', 'Flights'));
+      const flightList = el('ul');
+      flightList.className = 'book-links';
+      links.flights.forEach((leg) => {
+        const item = el('li');
+        item.append(el('span', leg.label), bookingButton('Book', 'flight', leg.params));
+        flightList.appendChild(item);
+      });
+      book.appendChild(flightList);
+    }
+    if (links.stays.length) {
+      book.appendChild(el('h4', 'Stays'));
+      const stayList = el('ul');
+      stayList.className = 'book-links';
+      links.stays.forEach((stay) => {
+        const item = el('li');
+        item.append(el('span', stay.label), bookingButton('Book', 'stay', stay.params));
+        stayList.appendChild(item);
+      });
+      book.appendChild(stayList);
+    }
+    card.appendChild(book);
+  }
 
   const cost = el('div');
   cost.className = 'book-section';
