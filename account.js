@@ -1,9 +1,7 @@
-/* Detour: the account. A dummy log-in for now (gonzalo, password 1234), common travellers,
-   loyalty programmes and discounts. Everything is kept in this browser, so passwords here are
-   not safe for real use; a real log-in needs a server. */
+/* Detour: the account. A real log-in (email and password, checked by the server, see auth.js), with common
+   travellers, loyalty programmes and discounts. They are kept in this browser and, while signed in, on the server. */
 
-const ACCOUNTS_KEY = 'detour.accounts';
-const SESSION_KEY = 'detour.session';
+const ACCOUNT_KEY = 'detour.account';
 const ANY_AIRLINE = 'Any airline';
 const ANYWHERE = 'Anywhere';
 const ACCOUNT_ITEMS = ['profile', 'travellers', 'loyalty'];
@@ -23,30 +21,31 @@ const MILE_VALUE = { airline: 0.01, hotel: 0.005 };
 
 const DEFAULT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.4-3.6 4.1-5.5 7.5-5.5s6.1 1.9 7.5 5.5"/></svg>';
 
-function demoAccounts() {
+function newAccount(name, email) {
   return {
-    gonzalo: {
-      password: '1234',
-      profile: { name: 'Gonzalo', email: 'gonzalo@example.com', phone: '', city: 'Dubai', picture: null },
-      travellers: [],
-      loyalty: [],
-      discounts: [],
-    },
+    profile: { name, email, phone: '', city: '', picture: null },
+    travellers: [],
+    loyalty: [],
+    discounts: [],
   };
 }
 
-let accounts = readStore(ACCOUNTS_KEY, null) || {};
-if (!accounts.gonzalo) accounts.gonzalo = demoAccounts().gonzalo;
-let signedInAs = readStore(SESSION_KEY, null);
-if (!accounts[signedInAs]) signedInAs = null;
+let accountData = readStore(ACCOUNT_KEY, null);
 let liveTravellers = [];
 
+// The signed-in person's account, or null when nobody is signed in
 function currentAccount() {
-  return signedInAs ? accounts[signedInAs] : null;
+  const user = authUser();
+  if (!user) return null;
+  if (!accountData) {
+    accountData = newAccount(user.name, user.email);
+    saveAccounts();
+  }
+  return accountData;
 }
 
 function saveAccounts() {
-  writeStore(ACCOUNTS_KEY, accounts);
+  writeStore(ACCOUNT_KEY, accountData);
 }
 
 // Saved travellers keep names; the picker needs the place and country objects back
@@ -77,20 +76,6 @@ function persist() {
   if (!acc) return;
   acc.travellers = liveTravellers.map(travellerToSaved);
   saveAccounts();
-}
-
-function signIn(username) {
-  signedInAs = username;
-  writeStore(SESSION_KEY, username);
-  hydrateTravellers();
-  updateAccountIcon();
-}
-
-function signOut() {
-  signedInAs = null;
-  writeStore(SESSION_KEY, null);
-  liveTravellers = [];
-  updateAccountIcon();
 }
 
 /* ---------- prices: discounts and miles ---------- */
@@ -241,34 +226,22 @@ function updateAccountIcon() {
   }
 }
 
-// Returns a message when the log-in fails, or null when it works
-function logIn(fields) {
-  const username = fields.user.value.trim().toLowerCase();
-  const acc = accounts[username];
-  if (!acc || acc.password !== fields.pass.value) return 'That username and password do not match.';
-  signIn(username);
-  return null;
+// Both return a message when they fail, or null when the person is in
+async function logIn(fields) {
+  const email = fields.user.value.trim();
+  if (!email || !fields.pass.value) return 'Enter your email and password.';
+  return authLogin(email, fields.pass.value);
 }
 
-function createAccount(fields) {
+async function createAccount(fields) {
   const name = fields.name.value.trim();
-  const username = fields.user.value.trim().toLowerCase();
+  const email = fields.user.value.trim();
   const password = fields.pass.value;
   if (!name) return 'Add your name.';
-  if (!/^[a-z0-9]{3,20}$/.test(username)) return 'Use 3 to 20 letters or numbers for the username.';
-  if (accounts[username]) return 'That username is taken.';
-  if (password.length < 4) return 'Use at least 4 characters for the password.';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return 'Enter a valid email address.';
+  if (password.length < 8) return 'Use at least 8 characters for the password.';
   if (password !== fields.again.value) return 'The two passwords are not the same.';
-  accounts[username] = {
-    password,
-    profile: { name, email: '', phone: '', city: '', picture: null },
-    travellers: [],
-    loyalty: [],
-    discounts: [],
-  };
-  saveAccounts();
-  signIn(username);
-  return null;
+  return authRegister(name, email, password);
 }
 
 const ICONS = {
@@ -333,12 +306,12 @@ function renderAccountPop() {
     form.appendChild(field.box);
   };
   if (login) {
-    add('user', 'user', 'Username', 'text', 'username');
+    add('user', 'user', 'Email', 'email', 'email');
     add('pass', 'lock', 'Password', 'password', 'current-password');
   } else {
     add('name', 'name', 'Your name', 'text', 'name');
-    add('user', 'user', 'Username', 'text', 'username');
-    add('pass', 'lock', 'Password', 'password', 'new-password');
+    add('user', 'user', 'Email', 'email', 'email');
+    add('pass', 'lock', 'Password (8 or more characters)', 'password', 'new-password');
     add('again', 'lock', 'Repeat password', 'password', 'new-password');
   }
   const error = el('p');
@@ -348,28 +321,23 @@ function renderAccountPop() {
   submit.type = 'submit';
   submit.className = 'acct-submit';
   form.append(error, submit);
-  if (login) {
-    // The demo account fills itself in, for trying the app
-    const demo = el('button');
-    demo.type = 'button';
-    demo.className = 'acct-demo';
-    demo.append('Just looking? ', el('b', 'Use the demo account'));
-    demo.addEventListener('click', () => {
-      fields.user.value = 'gonzalo';
-      fields.pass.value = '1234';
-      submit.focus();
-    });
-    form.appendChild(demo);
-  }
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const problem = login ? logIn(fields) : createAccount(fields);
+    error.textContent = '';
+    submit.disabled = true;
+    const label = submit.textContent;
+    submit.textContent = 'One moment...';
+    const problem = await (login ? logIn(fields) : createAccount(fields));
+    submit.disabled = false;
+    submit.textContent = label;
     if (problem) {
       error.textContent = problem;
       return;
     }
+    // Reload so every screen starts from the signed-in person's saved things
     closeAccountPop();
-    go('account/profile');
+    location.hash = '#account/profile';
+    location.reload();
   });
 
   const foot = el('div');
@@ -678,7 +646,7 @@ function renderProfile(flash) {
 
   const who = el('div');
   who.className = 'acc-hero-who';
-  const handle = el('p', [`@${signedInAs}`, p.city].filter(Boolean).join(' · '));
+  const handle = el('p', [authUser().email, p.city].filter(Boolean).join(' · '));
   handle.className = 'acc-hero-handle';
   who.append(el('h2', p.name), handle);
   const mineNow = myPassports();
@@ -717,24 +685,22 @@ function renderProfile(flash) {
   });
   const logout = accButton('Log out', 'ghost-light');
   logout.addEventListener('click', () => {
-    signOut();
-    go('home');
+    location.hash = '#home';
+    authLogout();
   });
   hero.append(pic, upload, who, stats, logout);
 
   // Personal details
   const name = accInput(p.name, 'Your name');
-  const email = accInput(p.email, 'you@example.com', 'email');
+  const email = accInput(authUser().email, 'you@example.com', 'email');
+  email.readOnly = true;
   const phone = accInput(p.phone, '+971 50 000 0000', 'tel');
-  const username = accInput(`@${signedInAs}`);
-  username.readOnly = true;
   const home = accPlace(p.city, 'City or country', () => {});
   const mine = myPassports();
   const grid = el('div');
   grid.className = 'acc-grid';
   grid.append(
     accField('Full name', name),
-    accField('Username', username),
     accField('Email', email),
     accField('Phone', phone),
     accField('Home city', home.wrap),
@@ -745,7 +711,6 @@ function renderProfile(flash) {
   const save = accButton('Save changes');
   save.addEventListener('click', () => {
     p.name = name.value.trim() || p.name;
-    p.email = email.value.trim();
     p.phone = phone.value.trim();
     p.city = home.input.value.trim();
     p.nationalities = mine.map((c) => c.name);
@@ -768,33 +733,53 @@ function renderProfile(flash) {
 
   // Password
   const current = accInput('', '••••', 'password');
-  const next = accInput('', 'At least 4 characters', 'password');
+  const next = accInput('', 'At least 8 characters', 'password');
   const again = accInput('', 'Repeat it', 'password');
   const passGrid = el('div');
   passGrid.className = 'acc-grid acc-grid-1';
   passGrid.append(accField('Current password', current), accField('New password', next), accField('Repeat new password', again));
   const passNote = savedNote();
   const change = accButton('Update password', 'outline');
-  change.addEventListener('click', () => {
-    if (current.value !== acc.password) { passNote.flash('The current password is not right', true); return; }
-    if (next.value.length < 4) { passNote.flash('Use at least 4 characters', true); return; }
+  change.addEventListener('click', async () => {
+    if (next.value.length < 8) { passNote.flash('Use at least 8 characters', true); return; }
     if (next.value !== again.value) { passNote.flash('The new passwords do not match', true); return; }
-    acc.password = next.value;
-    saveAccounts();
+    change.disabled = true;
+    const problem = await authChangePassword(current.value, next.value);
+    change.disabled = false;
+    if (problem) { passNote.flash(problem, true); return; }
     current.value = '';
     next.value = '';
     again.value = '';
-    passNote.flash('Password updated');
+    passNote.flash('Password updated. Other devices were signed out.');
   });
   const passActions = el('div');
   passActions.className = 'acc-actions';
   passActions.append(passNote, change);
-  const password = accCard('Password', 'Kept in this browser only, for now.', passGrid, passActions);
+  const password = accCard('Password', 'Checked by the server and stored only as a hash.', passGrid, passActions);
+
+  // Delete the account and everything saved with it
+  const sure = accInput('', 'Your password', 'password');
+  const deleteNote = savedNote();
+  const remove = accButton('Delete my account', 'outline');
+  remove.addEventListener('click', async () => {
+    if (!sure.value) { deleteNote.flash('Type your password to confirm', true); return; }
+    remove.disabled = true;
+    const problem = await authDeleteAccount(sure.value);
+    remove.disabled = false;
+    if (problem) deleteNote.flash(problem, true);
+  });
+  const removeActions = el('div');
+  removeActions.className = 'acc-actions';
+  removeActions.append(deleteNote, remove);
+  const removeGrid = el('div');
+  removeGrid.className = 'acc-grid acc-grid-1';
+  removeGrid.appendChild(accField('Password', sure));
+  const deleteCard = accCard('Delete account', 'Removes your account, saved trips, travellers and discounts for good. This cannot be undone.', removeGrid, removeActions);
 
   const cols = el('div');
   cols.className = 'acc-two';
   cols.append(currencyCard, password);
-  root.append(hero, details, cols);
+  root.append(hero, details, cols, deleteCard);
   if (flash) saved.flash(flash);
 }
 

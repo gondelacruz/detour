@@ -1154,19 +1154,11 @@ function showLiked() {
 }
 
 function loadSavedTrips() {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED_KEY)) || [];
-  } catch (error) {
-    return [];
-  }
+  return readStore(SAVED_KEY, []) || [];
 }
 
 function storeSavedTrips(list) {
-  try {
-    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
-  } catch (error) {
-    // Storage can be full or blocked; starred trips last until the page is closed.
-  }
+  writeStore(SAVED_KEY, list);   // also sent to the server when someone is signed in (auth.js)
 }
 
 const savedStore = { list: loadSavedTrips() };  // starred trips, kept for the Review section later

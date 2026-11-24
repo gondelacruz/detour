@@ -3,14 +3,14 @@
 """
 from pathlib import Path
 from datetime import date
-from typing import List, Literal, Optional
+from typing import Any, List, Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import optimizer
+from . import auth, optimizer
 from .db import connect, create_schema
 from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
@@ -54,6 +54,136 @@ class SearchRequest(BaseModel):
     limit: Optional[int] = Field(default=None, ge=1, le=100)
     depart: Optional[date] = None
     flex: int = Field(default=3, ge=0, le=14)
+
+
+# ---------- accounts ----------
+
+COOKIE = "detour_session"
+
+
+class Credentials(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Registration(Credentials):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class DataItem(BaseModel):
+    value: Any = None
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(max_length=200)
+    new: str = Field(min_length=1, max_length=200)
+
+
+class DeleteAccount(BaseModel):
+    password: str = Field(max_length=200)
+
+
+def _address(request):
+    forwarded = request.headers.get("x-forwarded-for")
+    return (forwarded.split(",")[0].strip() if forwarded else None) or (request.client.host if request.client else "?")
+
+
+def _set_cookie(request, response, token):
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax",
+                        secure=secure, path="/")
+
+
+def current_user(request: Request, conn=Depends(get_conn)):
+    user = auth.user_for_token(conn, request.cookies.get(COOKIE))
+    if not user:
+        raise HTTPException(401, "Not signed in")
+    return user
+
+
+def _public(user):
+    return {"email": user["email"], "name": user["name"]}
+
+
+@app.post("/api/auth/register", status_code=201)
+def register(body: Registration, request: Request, response: Response, conn=Depends(get_conn)):
+    email = auth.clean_email(body.email)
+    if not email:
+        raise HTTPException(400, "Enter a valid email address.")
+    if len(body.password) < 8:
+        raise HTTPException(400, "Use at least 8 characters for the password.")
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "Add your name.")
+    user_id = auth.create_user(conn, email, name, body.password)
+    if user_id is None:
+        raise HTTPException(409, "There is already an account with that email. Try logging in.")
+    _set_cookie(request, response, auth.start_session(conn, user_id))
+    return {"user": {"email": email, "name": name}}
+
+
+@app.post("/api/auth/login")
+def login(body: Credentials, request: Request, response: Response, conn=Depends(get_conn)):
+    email = auth.clean_email(body.email) or body.email.strip().lower()
+    address = _address(request)
+    if auth.too_many_failures(address, email):
+        raise HTTPException(429, "Too many tries. Wait a few minutes and try again.")
+    user = auth.find_user(conn, email)
+    # A hash is always computed, so a wrong email takes as long as a wrong password
+    stored = user["password_hash"] if user else auth.hash_password("not a real password")
+    if not (auth.check_password(body.password, stored) and user):
+        auth.note_failure(address, email)
+        raise HTTPException(401, "That email and password do not match.")
+    auth.clear_failures(address, email)
+    _set_cookie(request, response, auth.start_session(conn, user["id"]))
+    return {"user": _public(user)}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response, conn=Depends(get_conn)):
+    auth.end_session(conn, request.cookies.get(COOKIE))
+    response.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me(user=Depends(current_user)):
+    return {"user": _public(user)}
+
+
+@app.get("/api/me/data")
+def my_data(user=Depends(current_user), conn=Depends(get_conn)):
+    return auth.all_data(conn, user["id"])
+
+
+@app.put("/api/me/data/{key}")
+def put_my_data(key: str, item: DataItem, user=Depends(current_user), conn=Depends(get_conn)):
+    try:
+        return {"updated_at": auth.put_data(conn, user["id"], key, item.value)}
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
+@app.post("/api/me/password")
+def change_password(body: PasswordChange, request: Request, user=Depends(current_user), conn=Depends(get_conn)):
+    row = auth.find_user(conn, user["email"])
+    if not auth.check_password(body.current, row["password_hash"]):
+        raise HTTPException(401, "The current password is not right.")
+    if len(body.new) < 8:
+        raise HTTPException(400, "Use at least 8 characters for the new password.")
+    auth.set_password(conn, user["id"], body.new, keep_token=request.cookies.get(COOKIE))
+    return {"ok": True}
+
+
+@app.delete("/api/me")
+def delete_me(body: DeleteAccount, request: Request, response: Response, user=Depends(current_user),
+              conn=Depends(get_conn)):
+    row = auth.find_user(conn, user["email"])
+    if not auth.check_password(body.password, row["password_hash"]):
+        raise HTTPException(401, "That password is not right.")
+    auth.delete_user(conn, user["id"])
+    response.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
 
 
 @app.get("/api/health")

@@ -48,3 +48,29 @@ CREATE TABLE IF NOT EXISTS fares (
   stay_is_estimate INTEGER NOT NULL DEFAULT 1   -- stays are always modelled for now, even with a real flight price
 );
 CREATE INDEX IF NOT EXISTS fares_route ON fares (origin_id, destination_id, snapshot_at);
+
+-- Accounts. Passwords are stored only as scrypt hashes; a session token is stored only as its sha256.
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+
+-- What a signed-in person keeps: saved trips, travellers, loyalty, trackers... one JSON text per key.
+CREATE TABLE IF NOT EXISTS user_data (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);

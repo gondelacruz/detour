@@ -93,7 +93,7 @@ function sampleTrip(names, startOffset, nights, perPerson, people, booked) {
 
 // The first visit fills the section with a few example trips, so the calendar has something to show
 function seedExamples() {
-  if (readStore(SEEDED_KEY, false)) return;
+  if (authUser() || readStore(SEEDED_KEY, false)) return;   // signed-in people start with their own trips only
   writeStore(SEEDED_KEY, true);
   if (bookedTrips.length || savedStore.list.length) return;
   const booked = [
@@ -784,17 +784,8 @@ function sparkline(points, target) {
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${area}"/>${goal}<path class="spark-line" d="${line}"/><circle class="spark-dot" cx="${w}" cy="${y(last).toFixed(1)}" r="4"/></svg>`;
 }
 
-function seedTracked() {
-  if (trackedRoutes.length || readStore('detour.tracked-seeded', false)) return;
-  writeStore('detour.tracked-seeded', true);
-  const now = today();
-  const m = (i) => monthKey(new Date(now.getFullYear(), now.getMonth() + i, 1));
-  trackedRoutes = [
-    { id: 'r1', from: 'Dubai', to: 'Lisbon', month: m(2), target: null },
-    { id: 'r2', from: 'Dubai', to: 'Tokyo', month: m(4), target: null },
-  ];
-  writeStore(TRACKED_KEY, trackedRoutes);
-}
+// Nothing is pre-loaded any more: the tracker only holds routes someone chose to follow
+function seedTracked() {}
 
 function routeCard(route) {
   const points = routeHistory(route);

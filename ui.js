@@ -73,6 +73,8 @@ function writeStore(key, value) {
   } catch (err) {
     // Nothing to do: the choice lasts until the page is closed
   }
+  // Signed-in people have their saved things kept on the server too (auth.js)
+  if (typeof syncPush === 'function') syncPush(key);
 }
 
 let currency = CURRENCIES.find((c) => c.code === readStore('detour.currency', 'EUR')) || CURRENCIES[0];

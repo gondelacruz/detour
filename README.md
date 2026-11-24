@@ -22,6 +22,7 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/visa/{passport}/{destination}?residence=ES`: one visa answer, with its source and verified date
 - `GET /api/fares?origin=Dubai&nights=5&depart=2026-12-21&flex=3`: flight and stay price to every destination. With `depart`, a real price for a day within `flex` days of it wins, and each fare says `on_dates`. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
 - `GET /api/layover?origin=&destination=`: direct fare and the fare in and out of each possible stop city
+- Accounts: `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `GET /api/me`, `GET /api/me/data`, `PUT /api/me/data/{key}` (keys: account, saved, booked, tracked, currency), `POST /api/me/password`, `DELETE /api/me`
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
 Flight prices are real where `python -m server.ingest_fares` has stored one (Aviasales cached prices) and an estimate from a distance model elsewhere. Every result carries `is_estimate`, `snapshot_at`, `sources`, `real_fares` and `total_fares`; a real price always wins over an estimate for the same route.
@@ -45,6 +46,14 @@ Flight prices are real where `python -m server.ingest_fares` has stored one (Avi
 
 - Each booked trip gets its own side menu and an insights section: best time to visit, geopolitical situation, weather.
 - The helper takes real actions (opening pages, filling in forms, running searches) once it has been given permission.
+
+## Accounts
+
+Email and password. Passwords are stored as scrypt hashes, sessions as a random token in an HttpOnly cookie (only its hash is stored),
+and 5 wrong passwords in 15 minutes lock a log-in for a while. The browser keeps a local copy of saved trips, travellers, loyalty and
+discounts, trackers and currency (`auth.js`) and sends changes to the server while someone is signed in; the last change wins if two
+devices disagree. Logging out clears those copies from the browser. There is no password reset or email check yet (they need an email
+service). Try the browser side against a running server with `node tools/check_auth_flow.js`.
 
 ## Database
 
