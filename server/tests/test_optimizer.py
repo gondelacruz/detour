@@ -64,7 +64,10 @@ class OptimizerTests(unittest.TestCase):
     def test_round_trip_and_stay_cost(self):
         out = optimizer.search(self.conn, MIXED, nights=2)
         person_a = out["results"][0]["travellers"][0]  # Sunny, from Home1
-        self.assertEqual((person_a["flight_eur"], person_a["stay_eur"], person_a["total_eur"]), (170, 100, 270))
+        # CC has no price level, so it gets the world average (100): 31 a night, 27 food and 8 transport a day
+        self.assertEqual((person_a["flight_eur"], person_a["stay_eur"], person_a["food_eur"], person_a["transport_eur"]),
+                         (170, 62, 54, 16))
+        self.assertEqual((person_a["visa_fee_eur"], person_a["total_eur"]), (0, 170 + 62 + 54 + 16))   # visa free: nothing to pay
 
     def test_budget_uses_the_worst_off_traveller(self):
         self.assertEqual(names(optimizer.search(self.conn, MIXED, budget_per_person=150)), ["Sunny"])
@@ -86,7 +89,10 @@ class OptimizerTests(unittest.TestCase):
 
     def test_fares_from_one_origin(self):
         out = optimizer.fares_from(self.conn, "Home1", nights=2)
-        self.assertEqual((out["fares"]["Sunny"]["flight"], out["fares"]["Sunny"]["stay"], out["fares"]["Sunny"]["kind"]), (170, 50, "estimate"))  # 100 one way x 1.7, 50 a night
+        sunny = out["fares"]["Sunny"]
+        self.assertEqual((sunny["flight"], sunny["kind"]), (170, "estimate"))   # 100 one way x 1.7
+        self.assertEqual((sunny["stay"], sunny["food"], sunny["transport"]), (31, 27, 8))   # the stored 50 a night is ignored
+        self.assertEqual(out["costs"]["basis"], "estimate")
         self.assertEqual(set(out["fares"]), {"Sunny", "Cold", "Closed"})
         self.assertEqual((out["prices"]["snapshot_at"], out["prices"]["is_estimate"]), (NOW, True))
         self.assertEqual(optimizer.fares_from(self.conn, "Home1")["fares"]["Sunny"]["flight"], 100)  # one way

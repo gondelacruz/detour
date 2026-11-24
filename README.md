@@ -20,12 +20,13 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/health`: is the database seeded
 - `GET /api/places?destinations_only=true`: cities and origin countries
 - `GET /api/visa/{passport}/{destination}?residence=ES`: one visa answer, with its source and verified date
-- `GET /api/fares?origin=Dubai&nights=5&depart=2026-12-21&flex=3`: flight and stay price to every destination. With `depart`, a real price for a day within `flex` days of it wins, and each fare says `on_dates`. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
+- `GET /api/fares?origin=Dubai&nights=5&depart=2026-12-21&flex=3`: flight price to every destination, plus `stay` (a night), `food` and `transport` (a day), all estimates from the destination's price level (see Trip cost). With `depart`, a real price for a day within `flex` days of it wins, and each fare says `on_dates`. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
 - `GET /api/layover?origin=&destination=`: direct fare and the fare in and out of each possible stop city
 - Accounts: `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `GET /api/me`, `GET /api/me/data`, `PUT /api/me/data/{key}` (keys: account, saved, booked, tracked, currency), `POST /api/me/password`, `DELETE /api/me`
 - Price tracking (needs an account): `GET/POST /api/tracking`, `PATCH/DELETE /api/tracking/{id}`. Free accounts track up to 5 routes. Each route returns its real price history, status (`waiting`, `new`, `flat`, `down`, `up`), change since the last check and in the last week, and whether it is below the person's target
 - `GET /api/flights/live?origin=Dubai&destination=Baku&depart=2026-12-23&return=2026-12-30&adults=2`: real flights and prices for those dates (Google Flights through SerpApi), for one adult, in euros: airline, flight numbers, local times, stops and waits, CO2, and Google's verdict on the price. A return date makes the price cover both ways; the flights listed are the outbound ones. Each option carries `google_url`, a Google Flights page narrowed to that flight's airports, dates, passengers, airlines and number of stops (`adults` only shapes these links). Answers are kept 15 minutes. Errors carry `detail.code`: `not_configured` (503), `budget` or `rate` (429), `upstream` (502), `bad_dates` or `unknown_place` (400)
 - Booking: `GET /api/book/flight?origin=Spain&destination=Rome&depart=2026-12-21&return=2026-12-28&adults=2` returns the Aviasales results page for those places and dates; `GET /api/book/stay?city=Lisbon&checkin=&checkout=&adults=` returns a Booking.com search. Both say how the link is tracked (`partner`, `marker` or `none`) and whether a date was assumed because none (or a past one) was given
+- `POST /api/trip-cost`: what a trip costs one person, line by line. Body: `stops` (`[{name, nights}]`), optional `flight` (`{eur, basis: live|cached|estimate, source, checked_at, detail}`, the per-person price the screen already shows) and `travellers` (`[{name, passports, origin}]`, passports as codes or country names, for visa fees). Returns `lines` (flights, stay, food, transport, visa; each with `eur`, `basis` and `detail`), `total_eur`, `complete`, `unpriced`, and each traveller's own visa items with the page the fee came from
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
 Flight prices are real where `python -m server.ingest_fares` has stored one (Aviasales cached prices) and an estimate from a distance model elsewhere. Every result carries `is_estimate`, `snapshot_at`, `sources`, `real_fares` and `total_fares`; a real price always wins over an estimate for the same route.
@@ -33,7 +34,8 @@ Flight prices are real where `python -m server.ingest_fares` has stored one (Avi
 ## Server files
 
 - `server/app.py`: routes, and serves the site (only html, js and css in the repo root)
-- `server/optimizer.py`: prices each traveller from their own origin, checks visas, ranks destinations
+- `server/optimizer.py`: prices each traveller from their own origin, checks visas, ranks destinations, and builds the trip cost for a list of stops
+- `server/costs.py`: the price-level model for stay, food and transport, the visa-fee table, and the per-person breakdown
 - `server/visa.py`: group visa rules (a port of `visa.js`)
 - `server/schema.sqlite.sql`, `server/schema.postgres.sql`, `server/db.py`, `server/seed.py`: database (SQLite by default, Postgres when `DATABASE_URL` is set). Seeding refreshes places, visa rules and estimated fares and never touches real fares
 - `server/ingest_fares.py`: the price job, see below
@@ -84,6 +86,18 @@ Tests: `python -m unittest discover -s server/tests -t .` (`pip install py-pglit
 host does not need node; regenerate it with `node tools/export_data.js` whenever the JS data files change. The free plan sleeps after 15 minutes
 without traffic (the first request after that takes about a minute) and its disk is temporary. Set `DATABASE_URL` (Neon) in the service's
 Environment tab and everything persists, real fares included; without it the SQLite database is rebuilt on every start.
+
+### Trip cost
+
+Per person: flights + stay + food + local transport + visa fee, each line labelled by how sure it is. `server/costs.py` is the only place that works it out; screens only draw it (`costs.js`).
+
+- **Flights**: `live` (Google Flights through SerpApi), `cached` (a real fare seen in other people's Aviasales searches, with the day it was seen) or `estimate`. The screen sends the price it already shows; the server labels it.
+- **Stay, food, transport**: always `estimate`. One formula on the World Bank price level index (International Comparison Program 2021, world average = 100, read from Wikipedia's "List of countries by price level" on 2026-11-24 and checked on 7 countries): stay = 6 + 0.25 × level euros a night (a bed in a budget shared room), food = 5 + 0.22 × level a day, transport = 2 + 0.06 × level a day. Food and transport count per night of the stay. The model knows the country, not the city or the season, so expect roughly ±35%. A destination country missing from `PRICE_LEVEL` silently gets the world average; a test fails when a new destination has no level.
+- **Visa fee**: `published`, from `VISA_FEES` in `server/costs.py`: only fees checked against a page, each with its link, the day it was checked (`FEES_CHECKED`) and what it was checked with. Visa free is `none` (€0). Any other case is `unknown` ("not priced yet"), left out of the total and named in `unpriced`; nothing is guessed. A Schengen visa is charged once per trip. ETIAS (€20) is not charged: the EU says it is not in operation. Fees are converted at the same fixed example rates the app uses (`PER_EURO`).
+- **To update a fee**: change its entry in `VISA_FEES`, set `FEES_CHECKED`, and re-read the page. Fees checked on 2026-11-24: Schengen €90, UK ETA £20 and Standard Visitor visa £135, Kenya eTA $30, Egypt $30, Jordan 40 JOD, Azerbaijan e-Visa $25, Japan ¥15,000 (since 1 July 2026). Egypt and Jordan rest on travel sites or news reports of the official page, and say so.
+- **Where it shows**: Book flights (a panel under the price note, using the cheapest flight on the page; no visa fee there because that form has no passports), the Book this trip page (every traveller's own visa fee, with links), and every card and total that adds up a trip (now flights + stay + food + transport, without visa fees).
+
+The stay stored in `fares.stay_nightly_eur` is no longer read: `fares_from` and `search` take every daily cost from `costs.py`, so real-fare rows that were ingested earlier do not need reseeding.
 
 ### Booking links and commission
 

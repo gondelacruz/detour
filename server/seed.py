@@ -9,6 +9,7 @@ import math
 import subprocess
 from datetime import datetime, timezone
 
+from .costs import daily_costs
 from .db import DB_PATH, HERE, connect, create_schema
 
 REPO = HERE.parent
@@ -92,7 +93,7 @@ def seed(conn):
                 continue
             base = 70 + km * 0.09
             flight = round(base * (0.85 + unit(origin["name"], dest["name"]) * 0.4) / 5) * 5
-            nightly = round(35 + unit(dest["name"], "stay") * 95)
+            nightly = daily_costs(dest["country_code"])["stay"]
             fares.append((origin["id"], dest["id"], None, flight, nightly, FARE_SOURCE, 1, now))
     conn.executemany("INSERT INTO fares (origin_id, destination_id, travel_date, flight_eur, stay_nightly_eur, "
                      "source, is_estimate, snapshot_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", fares)

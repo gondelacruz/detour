@@ -4,12 +4,14 @@ const fs = require('fs');
 const vm = require('vm');
 const root = process.env.REPO || process.cwd();
 const app = fs.readFileSync(`${root}/app.js`, 'utf8');
+const costsJs = fs.readFileSync(`${root}/costs.js`, 'utf8');
 const live = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 live.checked_at = '2026-11-24T14:20:00+00:00';
 live.cached = false;
 
 const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 const code = [
+  costsJs.slice(costsJs.indexOf('// What food and local transport add'), costsJs.indexOf('// How sure each kind')),
   between('function seededRandom', 'function clockText'),
   between('function clockText', '// Sample flights for a search'),
   between('const CARRIER_INFO', 'const SECOND_HUBS'),
@@ -26,8 +28,10 @@ let failed = false;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) failed = true; };
 const text = (box) => box.children.map((c) => c.text).join(' | ');
 
-const search = { from: 'Dubai', to: 'Baku', depart: '2026-12-23', back: '2026-12-30', count: 2, serverFare: { stay: 61 }, live };
+const search = { from: 'Dubai', to: 'Baku', depart: '2026-12-23', back: '2026-12-30', count: 2, serverFare: { stay: 61, food: 20, transport: 6 }, live };
 const rows = sandbox.liveFlightRows(live, search, 7);
+ok(rows.every((r) => r.stay === 7 * 61 && r.extras === 7 * 26), 'a stay of 7 nights: stay 427, food and transport 182');
+ok(sandbox.liveFlightRows(live, { ...search, back: null }, 0).every((r) => r.stay === null && r.extras === null), 'one way: no stay, no extras');
 ok(rows.length === live.options.length && rows.length > 0, `one row per live option (${rows.length})`);
 const [direct, stop] = rows;
 ok(direct.live && direct.ticket === 342 && direct.carrier === 'flydubai' && direct.stops === 0, 'direct row: price, airline, stops');

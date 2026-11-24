@@ -268,6 +268,43 @@ def layover(origin: str, destination: str, conn=Depends(get_conn)):
         raise HTTPException(400, str(err))
 
 
+class TripStop(BaseModel):
+    name: str
+    nights: int = Field(ge=0, le=60)
+
+
+class TripFlight(BaseModel):
+    eur: float = Field(ge=0, le=20000)    # per person, as the screen priced it
+    basis: Literal["live", "cached", "estimate"] = "estimate"
+    source: Optional[str] = Field(default=None, max_length=200)
+    checked_at: Optional[str] = Field(default=None, max_length=40)
+    detail: Optional[str] = Field(default=None, max_length=200)
+
+
+class CostTraveller(BaseModel):
+    name: Optional[str] = None
+    passports: List[str] = Field(default_factory=list, max_length=4)   # codes or country names
+    origin: str
+
+
+class CostRequest(BaseModel):
+    stops: List[TripStop] = Field(min_length=1, max_length=8)
+    flight: Optional[TripFlight] = None
+    travellers: List[CostTraveller] = Field(default_factory=list, max_length=30)
+
+
+@app.post("/api/trip-cost")
+def trip_cost(body: CostRequest, conn=Depends(get_conn)):
+    """What a trip costs one person: flights (as priced by the screen), stay, food, local transport and visa fee.
+    Every line says whether it is live, cached, published or an estimate, and how to check it."""
+    try:
+        return optimizer.trip_cost(conn, [s.model_dump() for s in body.stops],
+                                   body.flight.model_dump() if body.flight else None,
+                                   [t.model_dump() for t in body.travellers])
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
 _live_hits = {}   # client address -> times of its recent live searches
 LIVE_PER_HOUR = 20
 

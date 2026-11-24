@@ -821,12 +821,16 @@ function shuffled(list) {
 // Each passenger pays their own flights from their own city; the stays are shared.
 function makeTrip(travellers, stops, nights, faresBy, stayFares) {
   const per = Math.max(1, Math.round(nights / stops.length));
-  const stays = stops.reduce((sum, c) => sum + stayFares.get(c.name).stay * per, 0);
+  const stays = stops.reduce((sum, c) => sum + nightlyAllIn(stayFares.get(c.name)) * per, 0);
   const origins = travellers.map((t) => ({
     name: t.origin.name,
     flights: stops.reduce((sum, c) => sum + faresBy.get(t.origin.name).get(c.name).flight, 0),
   }));
   const flights = origins.reduce((sum, o) => sum + o.flights, 0);
+  // How the flights were priced: a real cached fare for every leg, or at least one estimate
+  const legFares = origins.flatMap((o) => stops.map((c) => faresBy.get(o.name).get(c.name)));
+  const flightBasis = legFares.every((f) => f.kind === 'real' || f.kind === 'via_hub') ? 'cached' : 'estimate';
+  const flightsAsOf = legFares.map((f) => f.snapshot_at).filter(Boolean).sort()[0] || null;
   const people = travellers.length;
   const total = flights + stays * people;
   const perPerson = Math.round(total / people);
@@ -854,6 +858,8 @@ function makeTrip(travellers, stops, nights, faresBy, stayFares) {
     travellers: travellers.map((t) => ({ name: t.name, origin: t.origin.name, passports: t.nationalities.map((c) => c.name) })),
     people,
     flights,
+    flightBasis,
+    flightsAsOf,
     perPerson,
     total,
     days,
@@ -1367,7 +1373,7 @@ function prosAndCons(trip) {
   if (trip.nights <= 3) cons.push(`${trip.nights} nights is short, so there is little time at each stop`);
 
   if (flightShare > 0.5) cons.push(`Flights make up ${Math.round(flightShare * 100)}% of the cost`);
-  if (flightShare <= 0.3) pros.push('Flights are a small share of the cost, so the stays set the price');
+  if (flightShare <= 0.3) pros.push('Flights are a small share of the cost, so the time on the ground sets the price');
 
   if (trip.origins.length > 1) {
     const costs = trip.origins.map((o) => o.flights);
@@ -1494,7 +1500,7 @@ function renderCompare() {
   row('Average per person', price((t) => t.perPerson), bestOf(perPerson, false));
   row('Total for the group', price((t) => t.total), bestOf(trips.map((t) => t.total), false));
   row('Flights', price((t) => t.flights), bestOf(trips.map((t) => t.flights), false));
-  row('Stays', price((t) => t.total - t.flights), bestOf(trips.map((t) => t.total - t.flights), false));
+  row('Stay, food, transport', price((t) => t.total - t.flights), bestOf(trips.map((t) => t.total - t.flights), false));
   row('Nights', text((t) => `${t.nights}`), bestOf(trips.map((t) => t.nights), true));
   row('Stops', text((t) => t.stops.map((s) => s.name).join(' → ')));
   row('Countries', text((t) => [...new Set(t.stops.map((s) => s.country))].join(' · ')));
@@ -1542,6 +1548,15 @@ function bookingLegs(trip) {
     stays.push({ label: `${stop.name}, ${nights} ${nights === 1 ? 'night' : 'nights'}`, params: withDates({ city: stop.name, checkin: dayAt(startDay[i]), checkout: dayAt(endDay[i]), adults: everyone }) });
   });
   return { flights, stays };
+}
+
+// The places of a trip with the nights spent in each (a trip saved from Book flights has no day plan)
+function tripStopsWithNights(trip) {
+  if (trip.days && trip.days.length === trip.stops.length) {
+    return trip.days.map((d) => ({ name: d.city.name, nights: Math.max(0, d.to - d.from + 1) }));
+  }
+  const per = Math.max(1, Math.round(trip.nights / trip.stops.length));
+  return trip.stops.map((s, i) => ({ name: s.name, nights: i === trip.stops.length - 1 ? Math.max(0, trip.nights - per * (trip.stops.length - 1)) : per }));
 }
 
 // The booking page for a liked trip (app.js calls this when a trip is chosen to book).
@@ -1636,10 +1651,17 @@ function renderBookTrip(trip) {
   totals.className = 'book-totals';
   totals.append(
     statBox('Flights, all passengers', euro(trip.flights)),
-    statBox('Trip, avg per person', euro(trip.perPerson)),
-    statBox('Trip, total', euro(trip.total))
+    statBox('Trip, avg per person, no visa', euro(trip.perPerson)),
+    statBox('Trip, total, no visa', euro(trip.total))
   );
   cost.appendChild(totals);
+  const flightEach = trip.people ? trip.flights / trip.people : 0;
+  const flightBasis = trip.flightBasis || 'estimate';
+  cost.appendChild(costBreakdownSlot(() => loadTripCostOnce(
+    tripStopsWithNights(trip),
+    { eur: flightEach, basis: flightBasis, source: flightBasis === 'live' ? 'Google Flights' : 'Cheapest tickets seen in recent searches', checked_at: trip.flightsAsOf || undefined, detail: trip.people > 1 ? 'Average of everyone\'s flights' : '' },
+    trip.travellers.map((t) => ({ name: t.name, passports: t.passports, origin: t.origin }))
+  ), 'Final prices are on the booking pages. Flights are cached or live as labelled; the rest are estimates.'));
   card.appendChild(cost);
   body.appendChild(card);
 

@@ -5,6 +5,7 @@ and takes the strictest visa answer as the group's. Meet-halfway is the same cal
 """
 from datetime import date, timedelta
 
+from . import costs
 from .codes import PLACE_CODES, search_link
 from .visa import GROUP_ORDER, GROUP_RANK, STATUS_GROUP, STATUS_LABEL, group_group, traveller_check
 
@@ -157,18 +158,23 @@ def _fare_entry(f, origin_name, dest_name, trip_factor):
 def fares_from(conn, origin_name, nights=0, depart=None, flex=3):
     """Flight and nightly stay price for every destination from one origin, for screens that rank by price.
 
-    flight is per person (round trip when nights > 0, one way otherwise); stay is per person per night.
+    flight is per person (round trip when nights > 0, one way otherwise); stay is per person per night; food and
+    transport are per person per day. All three are estimates (see costs.py).
     """
     origin = _place(conn, origin_name)
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM places")}
+    country_of = {r["id"]: r["country_code"] for r in conn.execute("SELECT id, country_code FROM places")}
     latest = _latest_fares(conn, [origin["id"]], depart, flex)
     trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
-    fares = {
-        names[dest_id]: _fare_entry(f, origin["name"], names[dest_id], trip_factor)
-        for (_, dest_id), f in latest.items()
-    }
+    fares = {}
+    for (_, dest_id), f in latest.items():
+        entry = _fare_entry(f, origin["name"], names[dest_id], trip_factor)
+        daily = costs.daily_costs(country_of[dest_id])   # the stored stay is ignored: one model for every screen
+        entry.update(stay=daily["stay"], food=daily["food"], transport=daily["transport"])
+        fares[names[dest_id]] = entry
     return {"origin": origin["name"], "nights": nights, "depart": depart, "flex_days": flex if depart else None,
-            "fares": fares, "prices": _price_info(list(latest.values()))}
+            "fares": fares, "prices": _price_info(list(latest.values())),
+            "costs": {"basis": "estimate", "per": "person", "note": costs.MODEL_NOTE, "source": costs.PRICE_LEVEL_SOURCE}}
 
 
 def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None,
@@ -209,13 +215,18 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
             check = traveller_check(rules, person["passports"], dest["country_code"], residence)
             checks.append(check)
             flight = round(fare["flight_eur"] * trip_factor)
-            stay = round(fare["stay_nightly_eur"] * nights)
+            daily = costs.daily_costs(dest["country_code"])
+            stay, food, transport = (daily[k] * nights for k in ("stay", "food", "transport"))
             visa = None
             if check:
                 visa = {**check, "label": STATUS_LABEL[check["status"]], "group": STATUS_GROUP[check["status"]]}
+            fee = costs.visa_fee(dest["country_code"], check["status"] if check else None)
+            fee_eur = None if fee["eur"] is None else round(fee["eur"])
             per_person.append({
                 "name": person["name"], "origin": person["origin"]["name"], "passports": person["passports"],
-                "visa": visa, "flight_eur": flight, "stay_eur": stay, "total_eur": flight + stay,
+                "visa": visa, "flight_eur": flight, "stay_eur": stay, "food_eur": food, "transport_eur": transport,
+                "visa_fee_eur": fee_eur,   # None: the fee is not priced, and the total leaves it out
+                "total_eur": flight + stay + food + transport + (fee_eur or 0),
             })
             used.append(fare)
         else:
@@ -275,3 +286,44 @@ def layover_options(conn, origin_name, dest_name):
     return {"origin": origin["name"], "destination": dest["name"],
             "direct": _fare_entry(direct, origin["name"], dest["name"], one_way) if direct else None,
             "hubs": out, "prices": _price_info(used)}
+
+
+def trip_cost(conn, stops, flight=None, travellers=None):
+    """What a trip costs one person, line by line (see costs.py).
+
+    stops: [{"name": place, "nights": n}] in trip order. flight: {"eur", "basis", ...} per person, as the screen
+    already priced it, or None. travellers: [{"name", "passports" (codes or country names), "origin"}] for the visa
+    fees; a traveller with no passport is left out of them.
+    """
+    resolved = []
+    for s in stops:
+        row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (s["name"],)).fetchone()
+        if not row:
+            raise ValueError(f"Unknown place: {s['name']}")
+        resolved.append({"country": row["country_code"], "name": row["name"], "nights": s["nights"]})
+
+    countries = {r["code"]: r["name"] for r in conn.execute("SELECT code, name FROM countries")}
+    by_name = {name.lower(): code for code, name in countries.items()}
+    prepared = []
+    for t in travellers or []:
+        if not t.get("passports"):
+            continue
+        codes = []
+        for p in t["passports"]:
+            code = p.upper() if p.upper() in countries else by_name.get(p.lower())
+            if not code:
+                raise ValueError(f"Unknown passport country: {p}")
+            codes.append(code)
+        prepared.append({"name": t.get("name"), "passports": codes, "origin": _place(conn, t["origin"])})
+
+    people = None
+    if prepared:
+        rules = _rules(conn, sorted({p for person in prepared for p in person["passports"]}))
+        people = []
+        for person in prepared:
+            statuses = {}
+            for s in resolved:
+                check = traveller_check(rules, person["passports"], s["country"], person["origin"]["country_code"])
+                statuses[s["country"]] = check["status"] if check else None
+            people.append({"name": person["name"], "statuses": statuses})
+    return costs.breakdown(resolved, flight, people)

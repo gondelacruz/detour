@@ -313,7 +313,8 @@ function flightOptions(from, to, nights, serverFare = null) {
   // A fare found by real searches is the floor of what is shown; without one the distance formula stands in
   const base = serverFare ? serverFare.flight : 70 + km * 0.09;
   const spread = () => (serverFare ? 1 + rnd() * 0.35 : 0.85 + rnd() * 0.4);
-  const nightly = Math.round(35 + rnd() * 95);
+  const guess = Math.round(35 + rnd() * 95);
+  const nightly = serverFare && serverFare.stay ? Math.round(serverFare.stay) : guess;
   const rows = [];
   for (let i = 0; i < 6; i += 1) {
     const stops = i % 3;
@@ -331,6 +332,7 @@ function flightOptions(from, to, nights, serverFare = null) {
       ticket: Math.round((base * (nights ? 1.7 : 1) * (1 + stops * 0.04) * spread()) / 5) * 5,
       nightly,
       stay: nights ? nights * nightly : null,
+      extras: extrasFor(serverFare, nights),
       co2: Math.round((km * (back ? 2 : 1) * 0.09 * (1 + stops * 0.08)) / 5) * 5,
     });
   }
@@ -365,6 +367,7 @@ function liveFlightRows(live, search, nights) {
     ticket: o.price,
     nightly,
     stay: nights ? nights * nightly : null,
+    extras: extrasFor(fare, nights),
     co2: o.co2_kg ? o.co2_kg * (search.back ? 2 : 1) : null,
     details: o.details || [],
     googleUrl: o.google_url || null,
@@ -390,6 +393,11 @@ function priceFlightRow(row, from, to) {
     ticket: priceWithSavings('airline', row.discountCarrier || row.carrier, placeCountry(from), row.ticket),
     stayPrice: row.stay === null ? null : priceWithSavings('hotel', null, placeCountry(to), row.stay),
   };
+}
+
+// What one person pays on a card for the flight, the stay, food and transport (their discounts included)
+function tripEach(row) {
+  return row.ticket.payable + (row.stayPrice ? row.stayPrice.payable + (row.extras || 0) : 0);
 }
 
 function hoursText(minutes) {
@@ -483,7 +491,7 @@ function flightCard(row, search, tags) {
     return line;
   };
   price.appendChild(priceLine('Flights', row.ticket.payable, row.ticket.original));
-  if (row.stayPrice) price.appendChild(priceLine('Trip', row.ticket.payable + row.stayPrice.payable, row.ticket.original + row.stayPrice.original));
+  if (row.stayPrice) price.appendChild(priceLine('Trip', tripEach(row), row.ticket.original + row.stayPrice.original + (row.extras || 0)));
   price.appendChild(el('small', 'per person'));
   if (row.googleUrl) price.appendChild(Object.assign(el('small', 'Open on Google Flights ↗'), { className: 'fl-out' }));
 
@@ -528,7 +536,7 @@ function toggleFlightStar(row, search) {
       ? { name: city.name, country: city.country, wiki: city.wiki, lat: city.lat, lon: city.lon }
       : { name: search.to, country: '', wiki: search.to };
     const nights = search.back ? nightsBetween(search.depart, search.back) || 1 : 1;
-    const each = row.ticket.payable + (row.stayPrice ? row.stayPrice.payable : 0);
+    const each = tripEach(row);
     savedStore.list.unshift({
       id,
       origin: search.from,
@@ -536,6 +544,8 @@ function toggleFlightStar(row, search) {
       nationalities: [],
       stops: [stop],
       nights,
+      flightBasis: row.live ? 'live' : 'estimate',
+      flightsAsOf: row.live && search.live ? search.live.checked_at : null,
       dates: { from: search.depart, to: search.back || search.depart },
       travellers: Array.from({ length: search.count }, (_, i) => ({ name: i ? `Traveller ${i + 1}` : 'You', origin: search.from, passports: [] })),
       people: search.count,
@@ -571,7 +581,7 @@ function flightCityCard(search, rows) {
   price.className = 'fl-city-price';
   const stay = (rows || []).find((r) => r.stayPrice);
   if (stay) {
-    price.append(el('span', `Trip without flights · ${nights} ${nights === 1 ? 'night' : 'nights'}`), flipPrice(stay.stayPrice.payable, true), el('small', 'per person'));
+    price.append(el('span', `Trip without flights · ${nights} ${nights === 1 ? 'night' : 'nights'}`), flipPrice(stay.stayPrice.payable + (stay.extras || 0), true), el('small', 'per person'));
   } else if (!nights) {
     price.append(el('span', 'One way'), el('small', 'Add a return date to see the stay'));
   } else {
@@ -627,14 +637,34 @@ function showFlightLoading(search) {
   flightArt.hidden = true;
 }
 
-// The result of a flight search: the destination, where the prices come from, sort tabs, then one card per option.
+// The whole trip for one person, worked out by the server from the cheapest flight on the page
+function flightCostPanel(search, rows, nights) {
+  const { to, live, serverFare, back } = search;
+  let flight = null;
+  if (live) {
+    if (!rows.length) return null;
+    const cheapest = rows.reduce((a, b) => (b.ticket.original < a.ticket.original ? b : a));
+    flight = { eur: cheapest.ticket.original, basis: 'live', source: 'Google Flights, the cheapest flight listed', checked_at: live.checked_at, detail: back ? 'Cheapest listed, both ways' : 'Cheapest listed, one way' };
+  } else if (serverFare) {
+    flight = {
+      eur: serverFare.flight * (back ? 1.7 : 1), basis: serverFare.kind === 'estimate' ? 'estimate' : 'cached',
+      source: 'Cheapest ticket seen in recent searches', checked_at: serverFare.snapshot_at,
+      detail: `${back ? 'Both ways' : 'One way'}, not for your exact dates`,
+    };
+  }
+  if (!flight) return null;
+  const note = hasSavings() ? 'Your discounts are not applied here. Add each traveller\'s passport in Plan my trip to see visa fees.' : 'Add each traveller\'s passport in Plan my trip to see visa fees.';
+  return costBreakdownSlot(() => loadTripCostOnce([{ name: to, nights }], flight), note);
+}
+
+// The result of a flight search: the destination, where the prices come from, the trip cost, sort tabs, then one card per option.
 function showFlightList(search) {
   const { from, to, depart, back, count } = search;
   lastFlightSearch = search;
   const oneWay = !back;
   const nights = oneWay ? 0 : nightsBetween(depart, back) || 0;
   const cap = flightPrice.max;
-  const costed = (row) => (flightPrice.mode === 'flight' ? row.ticket.payable : row.ticket.payable + (row.stayPrice ? row.stayPrice.payable : 0));
+  const costed = (row) => (flightPrice.mode === 'flight' ? row.ticket.payable : tripEach(row));
   const sample = search.live ? [] : flightOptions(from, to, nights, search.serverFare);
   const all = (search.live ? liveFlightRows(search.live, search, nights) : sample).map((row) => priceFlightRow(row, from, to));
   const rows = all.filter((row) => cap === null || costed(row) <= cap);
@@ -657,6 +687,8 @@ function showFlightList(search) {
   const cityCard = flightCityCard(search, rows);
   if (cityCard) parts.push(cityCard);
   parts.push(fareSourcePanel(search.serverFare, oneWay, hasSavings(), search));
+  const costPanel = flightCostPanel(search, rows, nights);
+  if (costPanel) parts.push(costPanel);
   if (rows.length) {
     const tabs = el('div');
     tabs.className = 'fl-sort';
@@ -725,7 +757,7 @@ function fareSourcePanel(fare, oneWay, savings, search = {}) {
       const typical = live.insights.typical_low && live.insights.typical_high ? `, typically ${money(live.insights.typical_low)} to ${money(live.insights.typical_high)}` : '';
       lines.push(`Google rates these prices as ${level} for this trip${typical}.`);
     }
-    lines.push('Click a flight to open it on Google Flights, narrowed to its airline and stops. Pick it there. Stay prices are estimates.');
+    lines.push('Click a flight to open it on Google Flights, narrowed to its airline and stops. Pick it there. Stay, food and transport are estimates.');
   } else {
     if (problem) {
       const why = {
@@ -887,7 +919,7 @@ function priceOf(city) {
 
 function tripCost(city) {
   const fare = DEST.fares.get(city.name);
-  return fare.flight + DEST.nights * fare.stay;
+  return fare.flight + DEST.nights * nightlyAllIn(fare);
 }
 
 function candidates() {
@@ -1039,7 +1071,7 @@ function renderDestSummary() {
 
   if (DEST.chosen.length) {
     const flights = DEST.chosen.reduce((sum, c) => sum + DEST.fares.get(c.name).flight, 0);
-    const stays = DEST.chosen.reduce((sum, c) => sum + DEST.fares.get(c.name).stay, 0);
+    const stays = DEST.chosen.reduce((sum, c) => sum + nightlyAllIn(DEST.fares.get(c.name)), 0);
     const total = DEST.price.mode === 'flight' ? flights : flights + DEST.nights * stays;
     const stat = el('div');
     stat.className = 'sum-stat';
@@ -1487,7 +1519,7 @@ function renderBook() {
   card.appendChild(people);
 
   const flights = DEST.chosen.reduce((sum, c) => sum + DEST.fares.get(c.name).flight, 0);
-  const stays = DEST.chosen.reduce((sum, c) => sum + DEST.fares.get(c.name).stay, 0);
+  const stays = DEST.chosen.reduce((sum, c) => sum + nightlyAllIn(DEST.fares.get(c.name)), 0);
   const cost = el('div');
   cost.className = 'book-section';
   cost.appendChild(el('h3', 'Estimated cost'));
