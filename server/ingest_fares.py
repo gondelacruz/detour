@@ -5,7 +5,7 @@ Run from the repo root:   python -m server.ingest_fares            (uses DATABAS
 Needs TRAVELPAYOUTS_TOKEN in the environment (or .env). The token is never printed.
 
 For every route (origin place -> destination city) it stores the cheapest one-way price other users recently found,
-with is_estimate = 0. The optimizer prefers these over the distance-model estimates. A route with no cached price keeps
+with is_estimate = 0, one row for the cheapest ticket and one per departure day. The optimizer prefers these over the distance-model estimates. A route with no cached price keeps
 whatever it had before. Stays are still modelled: the nightly stay is copied from the route's estimate row.
 """
 import argparse
@@ -52,10 +52,11 @@ class RateLimited(Exception):
 
 
 def aviasales_cheapest(token, origin, destination, month):
-    """The cheapest cached one-way price for a route in a month: a dict with price, currency, departs_on, transfers,
-    or None when nothing is cached. Raises RuntimeError on a real failure, RateLimited on HTTP 429."""
+    """The cheapest cached one-way prices for a route in a month, cheapest first, up to 30 tickets: a list of dicts
+    with price, currency, departs_on, transfers (empty when nothing is cached).
+    Raises RuntimeError on a real failure, RateLimited on HTTP 429."""
     params = {"origin": origin, "destination": destination, "departure_at": month, "one_way": "true",
-              "unique": "false", "sorting": "price", "direct": "false", "limit": "1", "page": "1",
+              "unique": "false", "sorting": "price", "direct": "false", "limit": "30", "page": "1",
               "cy": "eur", "currency": "eur"}
     request = urllib.request.Request(f"{API}/aviasales/v3/prices_for_dates?{urllib.parse.urlencode(params)}")
     request.add_header("X-Access-Token", token)
@@ -71,26 +72,35 @@ def aviasales_cheapest(token, origin, destination, month):
         raise RuntimeError(f"Could not reach the API: {err.reason}")
     data = payload.get("data") if isinstance(payload, dict) else None
     rows = [r for r in (data if isinstance(data, list) else []) if isinstance(r.get("price"), (int, float))]
-    if not rows:
-        return None
-    best = min(rows, key=lambda r: r["price"])
-    return {"price": best["price"], "currency": str(payload.get("currency", "eur")).lower(),
-            "departs_on": str(best.get("departure_at", ""))[:10] or None, "transfers": best.get("transfers")}
+    currency = str(payload.get("currency", "eur")).lower()
+    return [{"price": r["price"], "currency": currency, "departs_on": str(r.get("departure_at", ""))[:10] or None,
+             "transfers": r.get("transfers")} for r in sorted(rows, key=lambda r: r["price"])]
+
+
+def months_from(start, count=1):
+    """['2026-12', '2027-01'] for months_from('2026-12', 2)."""
+    year, month = int(start[:4]), int(start[5:7])
+    out = []
+    for _ in range(count):
+        out.append(f"{year:04d}-{month:02d}")
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out
 
 
 def next_month(today=None):
     today = today or date.today()
-    year, month = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
-    return f"{year:04d}-{month:02d}"
+    return months_from(f"{today.year:04d}-{today.month:02d}", 2)[1]
 
 
-def ingest(conn, fetch, month, origins=None, pause=0.12, log=print, now=None):
-    """Fetches one price per route and stores it. `fetch(origin_code, destination_code, month)` returns what
-    aviasales_cheapest returns. Returns counts."""
+def ingest(conn, fetch, month, origins=None, pause=0.12, log=print, now=None, months=1):
+    """Fetches the cheapest cached tickets of every route for `months` months from `month`, and stores them.
+    `fetch(origin_code, destination_code, month)` returns a list of offers (or one offer, or None).
+    Per route it keeps the cheapest overall (travel_date NULL) and the cheapest per departure day (travel_date set),
+    so a search for particular dates can use the price for those days. Returns counts."""
     now = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     places = list(conn.execute("SELECT id, name, is_destination FROM places ORDER BY id"))
     wanted = {o.lower() for o in origins} if origins else None
-    counts = {"routes": 0, "stored": 0, "no_price": 0, "errors": 0, "wrong_currency": 0}
+    counts = {"routes": 0, "stored": 0, "dated_rows": 0, "no_price": 0, "errors": 0, "wrong_currency": 0}
     for origin in places:
         code = PLACE_CODES.get(origin["name"])
         if not code or (wanted and origin["name"].lower() not in wanted):
@@ -100,22 +110,30 @@ def ingest(conn, fetch, month, origins=None, pause=0.12, log=print, now=None):
             if not dest["is_destination"] or dest["id"] == origin["id"] or not dest_code or dest_code == code:
                 continue
             counts["routes"] += 1
-            result = None
-            for attempt in range(4):
-                try:
-                    result = fetch(code, dest_code, month)
-                    break
-                except RateLimited:
-                    time.sleep(2 ** attempt * 5 if pause else 0)
-                except RuntimeError as err:
-                    counts["errors"] += 1
-                    log(f"  {origin['name']} -> {dest['name']}: {err}")
-                    break
-            time.sleep(pause)
-            if result is None:
-                counts["no_price"] += 1
+            offers, failed = [], False
+            for one_month in months_from(month, months):
+                result = None
+                for attempt in range(4):
+                    try:
+                        result = fetch(code, dest_code, one_month)
+                        break
+                    except RateLimited:
+                        time.sleep(2 ** attempt * 5 if pause else 0)
+                    except RuntimeError as err:
+                        counts["errors"] += 1
+                        failed = True
+                        log(f"  {origin['name']} -> {dest['name']}: {err}")
+                        break
+                time.sleep(pause)
+                if isinstance(result, dict):
+                    result = [result]
+                offers.extend(result or [])
+            if not offers:
+                if not failed:
+                    counts["no_price"] += 1
                 continue
-            if result["currency"] != "eur":
+            offers = [o for o in offers if o["currency"] == "eur"]
+            if not offers:
                 counts["wrong_currency"] += 1
                 continue
             stay = conn.execute("SELECT stay_nightly_eur FROM fares WHERE origin_id = ? AND destination_id = ? "
@@ -125,22 +143,30 @@ def ingest(conn, fetch, month, origins=None, pause=0.12, log=print, now=None):
                 stay = conn.execute("SELECT stay_nightly_eur FROM fares WHERE destination_id = ? LIMIT 1",
                                     (dest["id"],)).fetchone()
             nightly = stay["stay_nightly_eur"] if stay else 60
+            cheapest = min(offers, key=lambda o: o["price"])
+            per_day = {}
+            for o in offers:
+                if o["departs_on"] and (o["departs_on"] not in per_day or o["price"] < per_day[o["departs_on"]]["price"]):
+                    per_day[o["departs_on"]] = o
             conn.execute("DELETE FROM fares WHERE origin_id = ? AND destination_id = ? AND source = ?",
                          (origin["id"], dest["id"], SOURCE))
-            conn.execute("INSERT INTO fares (origin_id, destination_id, travel_date, flight_eur, stay_nightly_eur, "
-                         "source, is_estimate, snapshot_at, departs_on, transfers, stay_is_estimate) "
-                         "VALUES (?, ?, NULL, ?, ?, ?, 0, ?, ?, ?, 1)",
-                         (origin["id"], dest["id"], round(result["price"]), nightly, SOURCE, now,
-                          result["departs_on"], result["transfers"]))
+            rows = [(None, cheapest)] + [(day, o) for day, o in sorted(per_day.items())]
+            conn.executemany(
+                "INSERT INTO fares (origin_id, destination_id, travel_date, flight_eur, stay_nightly_eur, source, "
+                "is_estimate, snapshot_at, departs_on, transfers, stay_is_estimate) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1)",
+                [(origin["id"], dest["id"], day, round(o["price"]), nightly, SOURCE, now, o["departs_on"], o["transfers"])
+                 for day, o in rows])
             conn.commit()
             counts["stored"] += 1
-        log(f"{origin['name']}: done ({counts['stored']} stored so far)")
+            counts["dated_rows"] += len(per_day)
+        log(f"{origin['name']}: done ({counts['stored']} routes stored so far)")
     return counts
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--month", default=next_month(), help="departure month, YYYY-MM (default: next month)")
+    parser.add_argument("--months", type=int, default=2, help="how many months from --month to fetch (default 2)")
     parser.add_argument("--origins", help="comma-separated place names to fetch from (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="fetch and count, but store nothing")
     args = parser.parse_args()
@@ -156,7 +182,7 @@ def main():
     print(f"Fetching {args.month} prices into {'Postgres' if conn.kind == 'postgres' else 'SQLite'}"
           f"{' (dry run)' if args.dry_run else ''}")
     counts = ingest(conn, lambda o, d, m: aviasales_cheapest(token, o, d, m), args.month,
-                    args.origins.split(",") if args.origins else None)
+                    args.origins.split(",") if args.origins else None, months=args.months)
     print(counts)
     if counts["routes"] and counts["errors"] > counts["routes"] / 2:
         sys.exit("More than half of the requests failed. Check the token and the network.")

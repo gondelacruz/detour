@@ -46,7 +46,7 @@ class IngestChecks:
                             log=lambda *_: None)
         rows = conn.execute("SELECT flight_eur FROM fares f JOIN places o ON o.id = f.origin_id "
                             "JOIN places d ON d.id = f.destination_id "
-                            "WHERE o.name = 'Spain' AND d.name = 'Rome' AND f.is_estimate = 0").fetchall()
+                            "WHERE o.name = 'Spain' AND d.name = 'Rome' AND f.is_estimate = 0 AND f.travel_date IS NULL").fetchall()
         self.assertEqual([r["flight_eur"] for r in rows], [38])
         self.assertEqual(optimizer.fares_from(conn, "Spain", 0)["fares"]["Paris"]["flight"], 59)  # kept
 
@@ -76,6 +76,35 @@ class IngestChecks:
         ingest_fares.ingest(conn, fake_fetch({("MAD", "ROM"): 45}), "2026-12", origins=["Spain"], pause=0,
                             log=lambda *_: None)
         self.assertEqual(optimizer.fares_from(conn, "Spain", 0)["fares"]["Rome"]["kind"], "real")
+
+    def test_prices_for_the_chosen_days_win(self):
+        conn = self.fresh()
+        seed.seed(conn)
+
+        def fetch(origin, dest, month):
+            if (origin, dest) != ("MAD", "ROM"):
+                return []
+            return [{"price": 30, "currency": "eur", "departs_on": "2026-12-03", "transfers": 0},
+                    {"price": 55, "currency": "eur", "departs_on": "2026-12-20", "transfers": 0},
+                    {"price": 48, "currency": "eur", "departs_on": "2026-12-21", "transfers": 1},
+                    {"price": 99, "currency": "eur", "departs_on": "2026-12-20", "transfers": 1}]
+        counts = ingest_fares.ingest(conn, fetch, "2026-12", origins=["Spain"], pause=0, log=lambda *_: None)
+        self.assertEqual((counts["stored"], counts["dated_rows"]), (1, 3))  # one cheapest per day
+        # Nothing asked: the cheapest ticket of the month
+        general = optimizer.fares_from(conn, "Spain", 0)["fares"]["Rome"]
+        self.assertEqual((general["flight"], general["on_dates"]), (30, False))
+        # Leaving around the 21st: the cheapest day within 3 days of it
+        near = optimizer.fares_from(conn, "Spain", 0, depart="2026-12-21", flex=3)
+        self.assertEqual((near["fares"]["Rome"]["flight"], near["fares"]["Rome"]["on_dates"]), (48, True))
+        self.assertEqual(near["fares"]["Rome"]["departs_on"], "2026-12-21")
+        self.assertEqual(near["prices"]["on_dates_fares"], 1)
+        # Dates with no ticket nearby: the month's cheapest, and it says so
+        far = optimizer.fares_from(conn, "Spain", 0, depart="2026-12-10", flex=1)["fares"]["Rome"]
+        self.assertEqual((far["flight"], far["on_dates"]), (30, False))
+        # A second run replaces the rows instead of piling up
+        ingest_fares.ingest(conn, fetch, "2026-12", origins=["Spain"], pause=0, log=lambda *_: None)
+        n = conn.execute("SELECT COUNT(*) AS n FROM fares WHERE is_estimate = 0").fetchone()["n"]
+        self.assertEqual(n, 4)
 
     def test_real_fare_carries_a_live_search_link(self):
         conn = self.fresh()
@@ -111,20 +140,12 @@ except ImportError:
 
 @unittest.skipUnless(HAVE_PG, "py-pglite is not installed (optional: a throwaway real Postgres for tests)")
 class PostgresIngest(IngestChecks, unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.manager = PGliteManager()
-        cls.manager.start()
-        cls.dsn = cls.manager.get_dsn()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.manager.stop()
-
+    # A new throwaway Postgres for every test: the in-process one runs out of memory after several big seeds.
     def fresh(self):
-        conn = db.connect(url=self.dsn)
-        conn.executescript("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
-        conn.commit()
+        manager = PGliteManager()
+        manager.start()
+        self.addCleanup(manager.stop)
+        conn = db.connect(url=manager.get_dsn())
         db.create_schema(conn)
         self.addCleanup(conn.close)
         return conn

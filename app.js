@@ -757,7 +757,7 @@ flightForm.addEventListener('submit', async (event) => {
   const origin = PLACES.find((p) => p.name.toLowerCase() === from.toLowerCase());
   let serverFare = null;
   if (origin && CITIES.some((c) => c.name.toLowerCase() === to.toLowerCase())) {
-    const loaded = await loadFares(origin, 0);
+    const loaded = await loadFares(origin, 0, depart);
     const entry = loaded.info.source === 'api' ? loaded.fares.get(CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase()).name) : null;
     if (entry) serverFare = { ...entry, info: loaded.info };
   }
@@ -1095,7 +1095,7 @@ destForm.addEventListener('submit', async (event) => {
   DEST.loading = true;
   let loaded;
   try {
-    loaded = await loadFares(origin, DEST.nights);
+    loaded = await loadFares(origin, DEST.nights, DEST.dated ? DEST.range.from : null);
   } finally {
     DEST.loading = false;
   }

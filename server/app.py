@@ -2,6 +2,7 @@
     uvicorn server.app:app --reload --port 8000
 """
 from pathlib import Path
+from datetime import date
 from typing import List, Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -51,6 +52,8 @@ class SearchRequest(BaseModel):
     max_friction: Literal["free", "electronic", "visa", "banned"] = "visa"
     sort: Literal["cost", "friction"] = "cost"
     limit: Optional[int] = Field(default=None, ge=1, le=100)
+    depart: Optional[date] = None
+    flex: int = Field(default=3, ge=0, le=14)
 
 
 @app.get("/api/health")
@@ -68,10 +71,12 @@ def places(destinations_only: bool = False, conn=Depends(get_conn)):
 
 
 @app.get("/api/fares")
-def fares(origin: str, nights: int = Query(default=0, ge=0, le=60), conn=Depends(get_conn)):
-    """Flight and nightly stay prices from one origin to every destination (used by Find destinations)."""
+def fares(origin: str, nights: int = Query(default=0, ge=0, le=60),
+          depart: Optional[date] = None, flex: int = Query(default=3, ge=0, le=14), conn=Depends(get_conn)):
+    """Flight and nightly stay prices from one origin to every destination (used by Find destinations).
+    With depart (YYYY-MM-DD), a real price for a day within flex days of it wins; each fare says on_dates."""
     try:
-        return optimizer.fares_from(conn, origin, nights)
+        return optimizer.fares_from(conn, origin, nights, depart.isoformat() if depart else None, flex)
     except ValueError as err:
         raise HTTPException(400, str(err))
 
@@ -110,6 +115,7 @@ def search(req: SearchRequest, conn=Depends(get_conn)):
             conn, [t.model_dump() for t in req.travellers], nights=req.nights,
             budget_per_person=req.budget_per_person, max_friction=req.max_friction,
             sort=req.sort, limit=req.limit,
+            depart=req.depart.isoformat() if req.depart else None, flex=req.flex,
         )
     except ValueError as err:
         raise HTTPException(400, str(err))

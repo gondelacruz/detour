@@ -3,6 +3,8 @@
 For every destination it prices each traveller from their own origin, checks each traveller's visa,
 and takes the strictest visa answer as the group's. Meet-halfway is the same call with different origins.
 """
+from datetime import date, timedelta
+
 from .codes import PLACE_CODES, search_link
 from .visa import GROUP_ORDER, GROUP_RANK, STATUS_GROUP, STATUS_LABEL, group_group, traveller_check
 
@@ -54,12 +56,33 @@ def _km(a, b):
     return km_between(a, b)
 
 
-def _latest_fares(conn, origin_ids):
+def _window(depart, flex):
+    """The first and last departure day to look at, as ISO dates, or None without a date."""
+    if not depart:
+        return None
+    day = date.fromisoformat(depart)
+    return (day - timedelta(days=flex)).isoformat(), (day + timedelta(days=flex)).isoformat()
+
+
+def _latest_fares(conn, origin_ids, depart=None, flex=3):
     """One fare per route from each origin, in this order of preference:
-    a real price; a price built from two real legs through a hub city (labelled 'via <hub>'); the estimate."""
+    a real price for the departure window (when a date is given); the cheapest real price found for any date;
+    a price built from two real legs through a hub city (labelled 'via <hub>'); the estimate.
+    Rows carry on_dates: True only when the price is for a day inside the window."""
     marks = ",".join("?" for _ in origin_ids)
     best = _best_by_route(conn.execute(
         f"SELECT * FROM fares WHERE travel_date IS NULL AND origin_id IN ({marks})", list(origin_ids)))
+    window = _window(depart, flex)
+    if window:
+        dated = {}
+        for r in conn.execute(
+                f"SELECT * FROM fares WHERE is_estimate = 0 AND travel_date BETWEEN ? AND ? AND origin_id IN ({marks})",
+                [window[0], window[1]] + list(origin_ids)):
+            key = (r["origin_id"], r["destination_id"])
+            if key not in dated or r["flight_eur"] < dated[key]["flight_eur"]:
+                dated[key] = r
+        for key, r in dated.items():
+            best[key] = {**dict(r), "on_dates": True}
     missing_real = {key for key, f in best.items() if f["is_estimate"]}
     if not missing_real:
         return best
@@ -103,13 +126,14 @@ def fare_kind(f):
 def _price_info(used):
     """Where a set of fares came from: the oldest snapshot, whether any is an estimate, and the sources."""
     if not used:
-        return {"snapshot_at": None, "is_estimate": True, "real_fares": 0, "via_hub_fares": 0, "total_fares": 0, "sources": []}
+        return {"snapshot_at": None, "is_estimate": True, "real_fares": 0, "via_hub_fares": 0, "total_fares": 0, "on_dates_fares": 0, "sources": []}
     return {
         "snapshot_at": min(f["snapshot_at"] for f in used),
         "is_estimate": any(f["is_estimate"] for f in used),
         "real_fares": sum(1 for f in used if fare_kind(f) == "real"),
         "via_hub_fares": sum(1 for f in used if fare_kind(f) == "via_hub"),
         "total_fares": len(used),
+        "on_dates_fares": sum(1 for f in used if isinstance(f, dict) and f.get("on_dates")),
         "sources": sorted({f["source"] for f in used}),
     }
 
@@ -117,7 +141,7 @@ def _price_info(used):
 def _fare_entry(f, origin_name, dest_name, trip_factor):
     kind = fare_kind(f)
     entry = {"flight": round(f["flight_eur"] * trip_factor), "stay": f["stay_nightly_eur"], "kind": kind,
-             "snapshot_at": f["snapshot_at"]}
+             "snapshot_at": f["snapshot_at"], "on_dates": bool(f.get("on_dates") if isinstance(f, dict) else False)}
     if kind == "via_hub":
         entry["via"] = f["source"].split(DERIVED_MARK, 1)[1]
     if kind == "real" and PLACE_CODES.get(origin_name) and PLACE_CODES.get(dest_name):
@@ -128,23 +152,25 @@ def _fare_entry(f, origin_name, dest_name, trip_factor):
     return entry
 
 
-def fares_from(conn, origin_name, nights=0):
+def fares_from(conn, origin_name, nights=0, depart=None, flex=3):
     """Flight and nightly stay price for every destination from one origin, for screens that rank by price.
 
     flight is per person (round trip when nights > 0, one way otherwise); stay is per person per night.
     """
     origin = _place(conn, origin_name)
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM places")}
-    latest = _latest_fares(conn, [origin["id"]])
+    latest = _latest_fares(conn, [origin["id"]], depart, flex)
     trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
     fares = {
         names[dest_id]: _fare_entry(f, origin["name"], names[dest_id], trip_factor)
         for (_, dest_id), f in latest.items()
     }
-    return {"origin": origin["name"], "nights": nights, "fares": fares, "prices": _price_info(list(latest.values()))}
+    return {"origin": origin["name"], "nights": nights, "depart": depart, "flex_days": flex if depart else None,
+            "fares": fares, "prices": _price_info(list(latest.values()))}
 
 
-def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None):
+def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None,
+           depart=None, flex=3):
     if not travellers:
         raise ValueError("Add at least one traveller")
     if max_friction not in GROUP_ORDER:
@@ -163,7 +189,7 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
         people.append({"name": t.get("name"), "passports": passports, "origin": origin})
 
     rules = _rules(conn, sorted({p for person in people for p in person["passports"]}))
-    fares = _latest_fares(conn, sorted({person["origin"]["id"] for person in people}))
+    fares = _latest_fares(conn, sorted({person["origin"]["id"] for person in people}), depart, flex)
     origin_names = {person["origin"]["name"].lower() for person in people}
     max_rank = GROUP_RANK[max_friction]
     trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1

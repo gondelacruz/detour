@@ -20,7 +20,7 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/health`: is the database seeded
 - `GET /api/places?destinations_only=true`: cities and origin countries
 - `GET /api/visa/{passport}/{destination}?residence=ES`: one visa answer, with its source and verified date
-- `GET /api/fares?origin=Dubai&nights=5`: flight and stay price to every destination. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
+- `GET /api/fares?origin=Dubai&nights=5&depart=2026-12-21&flex=3`: flight and stay price to every destination. With `depart`, a real price for a day within `flex` days of it wins, and each fare says `on_dates`. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
 - `GET /api/layover?origin=&destination=`: direct fare and the fare in and out of each possible stop city
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
@@ -54,7 +54,7 @@ selected by the `DATABASE_URL` environment variable (use the pooled connection s
 ## Real prices
 
 `python -m server.ingest_fares` asks the Aviasales Data API (Travelpayouts) for the cheapest cached one-way price of every route
-for a month (default: next month) and stores it with `is_estimate = 0`. Needs `TRAVELPAYOUTS_TOKEN` (environment or `.env`) and
+for two months (default: from next month, `--months` changes it) and stores the cheapest overall plus the cheapest per departure day, with `is_estimate = 0`. Needs `TRAVELPAYOUTS_TOKEN` (environment or `.env`) and
 `DATABASE_URL` for the production database. Options: `--month 2027-01`, `--origins Spain,Dubai`, `--dry-run`.
 `.github/workflows/refresh-fares.yml` runs it every Monday and can be started by hand from the Actions tab. Its secrets are
 `DATABASE_URL` and `TRAVELPAYOUTS_TOKEN`. A route with no cached price is built from two real legs through a hub city when one makes sense (shown as `via_hub`, never a detour of more than 1.6x the direct distance), and only then falls back to the estimate. Set `AVIASALES_MARKER` to your Travelpayouts partner id to add it to the fare links. Stays are still modelled.

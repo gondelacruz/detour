@@ -868,7 +868,7 @@ async function buildDeck() {
   travellers.forEach((t) => {
     if (!origins.some((o) => o.name === t.origin.name)) origins.push(t.origin);
   });
-  const loaded = await Promise.all(origins.map((o) => loadFares(o, Math.max(1, plan.nights || 0))));
+  const loaded = await Promise.all(origins.map((o) => loadFares(o, Math.max(1, plan.nights || 0), plan.range.from || null)));
   if (token !== plan.buildToken) return false;
   const faresBy = new Map(origins.map((o, i) => [o.name, loaded[i].fares]));
   const stayFares = faresBy.get(origins[0].name);
