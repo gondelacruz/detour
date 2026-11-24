@@ -100,3 +100,9 @@ CREATE TABLE IF NOT EXISTS tracked_routes (
   created_at TEXT NOT NULL,
   UNIQUE (user_id, origin_id, destination_id, month)
 );
+
+-- How many live flight searches were paid for each day (keeps the monthly budget across restarts).
+CREATE TABLE IF NOT EXISTS live_usage (
+  day TEXT PRIMARY KEY,             -- YYYY-MM-DD
+  searches INTEGER NOT NULL
+);

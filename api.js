@@ -109,3 +109,29 @@ function bookingButton(text, kind, params, className = 'book-link') {
   wrap.append(button, note);
   return wrap;
 }
+
+
+/* Live flights for one route and dates (Google Flights through the server), for one adult, in euros.
+   Never throws: { ok: true, data } or { ok: false, code, message }. A deep search can take half a minute. */
+const LIVE_TIMEOUT_MS = 70000;
+
+async function loadLiveFlights(from, to, depart, back) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
+  try {
+    const params = { origin: from, destination: to, depart };
+    if (back) params.return = back;
+    const response = await fetch(`/api/flights/live?${new URLSearchParams(params)}`, { signal: controller.signal });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = body.detail && typeof body.detail === 'object' ? body.detail : {};
+      return { ok: false, code: detail.code || 'error', message: detail.message || `The server answered ${response.status}` };
+    }
+    return { ok: true, data: body };
+  } catch (error) {
+    const slow = error.name === 'AbortError';
+    return { ok: false, code: slow ? 'slow' : 'offline', message: slow ? 'The live search took too long.' : 'Could not reach the server.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

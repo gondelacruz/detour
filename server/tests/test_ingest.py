@@ -93,10 +93,12 @@ class IngestChecks:
         # Nothing asked: the cheapest ticket of the month
         general = optimizer.fares_from(conn, "Spain", 0)["fares"]["Rome"]
         self.assertEqual((general["flight"], general["on_dates"]), (30, False))
+        self.assertEqual(general["transfers"], 0)                      # the cheapest ticket is a direct one
         # Leaving around the 21st: the cheapest day within 3 days of it
         near = optimizer.fares_from(conn, "Spain", 0, depart="2026-12-21", flex=3)
         self.assertEqual((near["fares"]["Rome"]["flight"], near["fares"]["Rome"]["on_dates"]), (48, True))
         self.assertEqual(near["fares"]["Rome"]["departs_on"], "2026-12-21")
+        self.assertEqual(near["fares"]["Rome"]["transfers"], 1)        # and that day's cheapest has a stop
         self.assertEqual(near["prices"]["on_dates_fares"], 1)
         # Dates with no ticket nearby: the month's cheapest, and it says so
         far = optimizer.fares_from(conn, "Spain", 0, depart="2026-12-10", flex=1)["fares"]["Rome"]

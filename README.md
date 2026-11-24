@@ -24,6 +24,7 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/layover?origin=&destination=`: direct fare and the fare in and out of each possible stop city
 - Accounts: `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `GET /api/me`, `GET /api/me/data`, `PUT /api/me/data/{key}` (keys: account, saved, booked, tracked, currency), `POST /api/me/password`, `DELETE /api/me`
 - Price tracking (needs an account): `GET/POST /api/tracking`, `PATCH/DELETE /api/tracking/{id}`. Free accounts track up to 5 routes. Each route returns its real price history, status (`waiting`, `new`, `flat`, `down`, `up`), change since the last check and in the last week, and whether it is below the person's target
+- `GET /api/flights/live?origin=Dubai&destination=Baku&depart=2026-12-23&return=2026-12-30`: real flights and prices for those dates (Google Flights through SerpApi), for one adult, in euros: airline, flight numbers, local times, stops and waits, CO2, and Google's verdict on the price. A return date makes the price cover both ways; the flights listed are the outbound ones. Answers are kept 15 minutes. Errors carry `detail.code`: `not_configured` (503), `budget` or `rate` (429), `upstream` (502), `bad_dates` or `unknown_place` (400)
 - Booking: `GET /api/book/flight?origin=Spain&destination=Rome&depart=2026-12-21&return=2026-12-28&adults=2` returns the Aviasales results page for those places and dates; `GET /api/book/stay?city=Lisbon&checkin=&checkout=&adults=` returns a Booking.com search. Both say how the link is tracked (`partner`, `marker` or `none`) and whether a date was assumed because none (or a past one) was given
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
@@ -91,3 +92,16 @@ Detour sends people to Aviasales (flights) and Booking.com (stays) and earns com
 in Travelpayouts and these are set on Render as well: `TRAVELPAYOUTS_TOKEN` (the API token) and `TRAVELPAYOUTS_TRS` (the project id, a number shown in the
 project's settings). The server then turns each link into a Travelpayouts partner link through their links API (cached 12 hours, falls back to the plain
 link if the service says no). Check it works: open a Book button, and the flight address should contain `marker=` plus your id; clicks then show in the Travelpayouts statistics.
+
+### Live flight prices (Book flights)
+
+The cached prices (Aviasales Data API) are other people's old searches, so they only rank places. The Book flights screen asks for the real
+thing: `server/live.py` searches Google Flights through [SerpApi](https://serpapi.com) for the exact route and dates and the page draws real
+airlines, times and stops. Set on Render:
+
+- `SERPAPI_KEY`: your SerpApi API key. Without it the screen falls back to the cached fare and says so. `GET /api/health` shows `"live_prices": true` when it is set.
+- `SERPAPI_MONTHLY_LIMIT` (default 240): searches Detour may pay for in a month. The free plan has 250 a month and 50 an hour, a Starter plan 1,000 for $25. Spent searches are counted in the `live_usage` table, so a restart does not reset the count. Reusing a result (15 minutes, `SERPAPI_CACHE_MINUTES`) is free.
+- `SERPAPI_DEEP_SEARCH` (default 1): matches what Google Flights shows in a browser but is slower; set 0 for faster, less exact results.
+
+One visitor can make 20 live searches an hour. Booking still goes to Aviasales (with your partner marker), whose price can differ a little from Google's.
+Check pages without a browser: `tools/check_live_flights.js` (the card logic) and `tools/check_flight_page.js` (the real page in jsdom).

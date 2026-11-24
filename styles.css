@@ -5015,6 +5015,17 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
 .fl-choose { height: 46px; border: 0; border-radius: 14px; background: var(--board); color: #fff; font: 600 15px var(--body); cursor: pointer; }
 .fl-choose:hover { background: #2a3a47; }
 .fl-choose.is-on { background: #3f7d62; }
+.fl-source {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--dim);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.fl-source strong { display: block; margin-bottom: 4px; font: 600 14px var(--body); }
+.fl-source p { margin: 4px 0 0; font: 400 13.5px/1.5 var(--body); color: var(--mute); }
+.fl-return-note { margin: 10px 0 0; font: 400 13px/1.5 var(--body); color: var(--mute); }
 .fl-note { margin: 14px 0 0; font: 400 13px var(--body); color: var(--mute); }
 
 @media (max-width: 980px) {

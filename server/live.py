@@ -1,0 +1,216 @@
+"""Live flight prices: Google Flights through SerpApi (https://serpapi.com/google-flights-api).
+
+Detour's cached prices (Aviasales Data API) are only good for ranking many places. For one trip with exact dates this
+module asks for the real prices, airlines, times and stops. One search per route and dates, always for ONE adult (the
+documentation does not say whether `price` is per person or for everyone, so the page multiplies), kept 15 minutes.
+
+Settings (environment variables):
+  SERPAPI_KEY             the SerpApi key. Without it live prices are off and the page falls back to the cached fare.
+  SERPAPI_MONTHLY_LIMIT   searches Detour may pay for in a calendar month (default 240, under the free plan's 250).
+  SERPAPI_CACHE_MINUTES   how long a result is reused (default 15).
+  SERPAPI_DEEP_SEARCH     1 (default) matches what Google Flights shows in a browser but is slower; 0 is faster.
+"""
+import json
+import os
+import ssl
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timezone
+
+ENDPOINT = "https://serpapi.com/search.json"
+MAX_OPTIONS = 12
+_cache = {}   # (origin ids, destination ids, depart, return) -> (time, result)
+
+
+class LiveError(Exception):
+    """A reason live prices could not be had. `code` is what the page reacts to."""
+    code = "upstream"
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+class NotConfigured(LiveError):
+    code = "not_configured"
+
+
+class OverBudget(LiveError):
+    code = "budget"
+
+
+class Upstream(LiveError):
+    code = "upstream"
+
+
+def configured():
+    return bool(os.environ.get("SERPAPI_KEY"))
+
+
+def _ssl_context():
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+def fetch(params, timeout=55):
+    """One SerpApi request. Returns the decoded JSON, or raises Upstream. The key never appears in an error."""
+    key = os.environ.get("SERPAPI_KEY", "")
+    url = f"{ENDPOINT}?{urllib.parse.urlencode({**params, 'api_key': key})}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout, context=_ssl_context()) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", "replace")
+        try:
+            message = json.loads(body).get("error") or body
+        except ValueError:
+            message = body
+        raise Upstream(f"SerpApi answered {err.code}: {str(message)[:200]}".replace(key, "***") if key else str(message)[:200])
+    except (urllib.error.URLError, OSError, ValueError) as err:
+        raise Upstream(f"Could not reach SerpApi: {str(err)[:120]}".replace(key, "***") if key else "Could not reach SerpApi")
+
+
+# ---- reading an answer ----
+
+def _clock(text):
+    """'2026-12-23 08:15' -> a naive datetime (local time at the airport, which is all the page shows)."""
+    return datetime.strptime(str(text)[:16], "%Y-%m-%d %H:%M")
+
+
+def _minutes_from(day_start, text):
+    return int((_clock(text) - day_start).total_seconds() // 60)
+
+
+def _option(raw, from_best):
+    flights = raw.get("flights") or []
+    if not flights or not isinstance(raw.get("price"), (int, float)):
+        return None
+    try:
+        first = _clock(flights[0]["departure_airport"]["time"])
+        day_start = first.replace(hour=0, minute=0)
+        layovers = raw.get("layovers") or []
+        segments = []
+        for i, seg in enumerate(flights):
+            segments.append({
+                "from": seg["departure_airport"].get("id"), "from_name": seg["departure_airport"].get("name"),
+                "to": seg["arrival_airport"].get("id"), "to_name": seg["arrival_airport"].get("name"),
+                "depart": _minutes_from(day_start, seg["departure_airport"]["time"]),
+                "arrive": _minutes_from(day_start, seg["arrival_airport"]["time"]),
+                "number": seg.get("flight_number") or "", "airline": seg.get("airline") or "",
+                "length": int(seg.get("duration") or 0),
+                "layover": int(layovers[i].get("duration") or 0) if i < len(layovers) else 0,
+            })
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+    airlines = []
+    for seg in segments:
+        if seg["airline"] and seg["airline"] not in airlines:
+            airlines.append(seg["airline"])
+    details = []
+    for seg in flights:
+        for text in [seg.get("travel_class"), seg.get("airplane"), seg.get("legroom")] + list(seg.get("extensions") or []):
+            if text and str(text) not in details and not str(text).lower().startswith("carbon emissions"):
+                details.append(str(text))
+    emissions = (raw.get("carbon_emissions") or {}).get("this_flight")
+    total = int(raw.get("total_duration") or (segments[-1]["arrive"] - segments[0]["depart"]))
+    return {
+        "price": round(raw["price"]),
+        "carrier": " + ".join(airlines[:2]) if airlines else "Airline not given",
+        "airlines": airlines,
+        "stops": max(0, len(segments) - 1),
+        "minutes": total,
+        "depart": segments[0]["depart"],
+        "arrive": segments[-1]["arrive"],
+        "hubs": [s["to"] for s in segments[:-1]],
+        "segments": segments,
+        "co2_kg": round(emissions / 1000) if isinstance(emissions, (int, float)) else None,
+        "details": details[:8],
+        "best": from_best,
+    }
+
+
+def parse(payload):
+    """SerpApi's answer as {options, insights}. An answer with no flights gives an empty list, not an error."""
+    if not isinstance(payload, dict):
+        raise Upstream("SerpApi sent something unexpected")
+    options = []
+    for group, from_best in (("best_flights", True), ("other_flights", False)):
+        for raw in payload.get(group) or []:
+            option = _option(raw, from_best)
+            if option:
+                options.append(option)
+    if not options and payload.get("error"):
+        message = str(payload["error"])
+        if "no results" in message.lower() or "hasn't returned any results" in message.lower():
+            return {"options": [], "insights": None}
+        raise Upstream(f"SerpApi: {message[:200]}")
+    seen, unique = set(), []
+    for o in options:
+        key = (o["price"], tuple(s["number"] for s in o["segments"]), o["depart"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(o)
+    raw = payload.get("price_insights") or {}
+    typical = raw.get("typical_price_range") or []
+    insights = None
+    if raw:
+        insights = {"level": raw.get("price_level"), "lowest": raw.get("lowest_price"),
+                    "typical_low": typical[0] if len(typical) > 1 else None,
+                    "typical_high": typical[1] if len(typical) > 1 else None}
+    return {"options": unique[:MAX_OPTIONS], "insights": insights}
+
+
+# ---- the budget ----
+
+def spent_this_month(conn, today=None):
+    month = (today or date.today()).strftime("%Y-%m")
+    row = conn.execute("SELECT COALESCE(SUM(searches), 0) AS n FROM live_usage WHERE day LIKE ?", (month + "-%",)).fetchone()
+    return int(row["n"])
+
+
+def monthly_limit():
+    try:
+        return int(os.environ.get("SERPAPI_MONTHLY_LIMIT", "240"))
+    except ValueError:
+        return 240
+
+
+def record_search(conn, today=None):
+    day = (today or date.today()).isoformat()
+    conn.execute("INSERT INTO live_usage (day, searches) VALUES (?, 1) "
+                 "ON CONFLICT (day) DO UPDATE SET searches = live_usage.searches + 1", (day,))
+    conn.commit()
+
+
+# ---- the search ----
+
+def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None):
+    """Live options for one route and dates, for one adult, in euros. `depart` and `ret` are dates.
+    Raises NotConfigured, OverBudget or Upstream. Returns the parsed answer plus checked_at, cached and spent."""
+    if not configured() and fetcher is None:
+        raise NotConfigured("Live prices are not set up on this server yet.")
+    now = now or time.time()
+    key = (origin_ids, dest_ids, depart.isoformat(), ret.isoformat() if ret else None)
+    ttl = 60 * float(os.environ.get("SERPAPI_CACHE_MINUTES", "15"))
+    hit = _cache.get(key)
+    if hit and now - hit[0] < ttl:
+        return {**hit[1], "cached": True}
+    if spent_this_month(conn) >= monthly_limit():
+        raise OverBudget("Live prices are paused until next month to stay inside the search budget.")
+    params = {"engine": "google_flights", "departure_id": origin_ids, "arrival_id": dest_ids,
+              "outbound_date": depart.isoformat(), "type": 1 if ret else 2, "currency": "EUR", "hl": "en",
+              "adults": 1, "deep_search": "true" if os.environ.get("SERPAPI_DEEP_SEARCH", "1") != "0" else "false"}
+    if ret:
+        params["return_date"] = ret.isoformat()
+    payload = (fetcher or fetch)(params)
+    result = parse(payload)
+    record_search(conn)
+    result = {**result, "checked_at": datetime.fromtimestamp(now, timezone.utc).replace(microsecond=0).isoformat(),
+              "cached": False}
+    _cache[key] = (now, result)
+    return result

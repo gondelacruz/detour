@@ -15,6 +15,15 @@ PLACE_CODES = {
     "United Arab Emirates": "DXB",
 }
 
+# Google Flights wants airports, not city codes: these Aviasales codes are cities (or have a second airport).
+METRO_AIRPORTS = {"LON": "LHR,LGW,STN,LTN,LCY", "PAR": "CDG,ORY", "ROM": "FCO,CIA", "TYO": "HND,NRT",
+                  "BAK": "GYD", "IST": "IST,SAW", "BKK": "BKK,DMK"}
+
+
+def airport_ids(code):
+    """The airport codes to give a flight search for an Aviasales place code (several, comma separated, for a metro code)."""
+    return METRO_AIRPORTS.get(code, code)
+
 
 def search_link(origin_code, dest_code, departs_on=None):
     """A link to the live Aviasales search for one passenger, or None without a date (the link needs one).

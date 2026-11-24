@@ -238,6 +238,15 @@ const CARRIER_INFO = {
   'Qatar Airways': { code: 'QR', hub: 'Doha', colour: '#5c0632', budget: false },
   Ryanair: { code: 'FR', hub: 'Milan', colour: '#073590', budget: true },
 };
+// Any airline a live search returns: the known ones keep their colours, the rest get a code and a steady colour
+const CARRIER_PALETTE = ['#1c5d99', '#7a3e9d', '#0f7b6c', '#b5453a', '#a26a00', '#3b6e22', '#6b4f2a', '#2a4d69'];
+function carrierInfo(name, flightNumber) {
+  if (CARRIER_INFO[name]) return CARRIER_INFO[name];
+  const code = (flightNumber || '').split(' ')[0] || (name || '??').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase();
+  let hash = 0;
+  for (const ch of name || '') hash = (hash * 31 + ch.codePointAt(0)) | 0;
+  return { code: code.slice(0, 2) || '??', hub: '', colour: CARRIER_PALETTE[Math.abs(hash) % CARRIER_PALETTE.length], budget: false };
+}
 const SECOND_HUBS = ['Vienna', 'Zurich', 'Munich', 'Rome', 'Athens', 'Warsaw', 'Lisbon'];
 const AIRPORT_CODES = {
   Dubai: 'DXB', 'Abu Dhabi': 'AUH', Doha: 'DOH', Istanbul: 'IST', Madrid: 'MAD', Barcelona: 'BCN', Paris: 'CDG', London: 'LHR',
@@ -328,6 +337,39 @@ function flightOptions(from, to, nights, serverFare = null) {
   return rows;
 }
 
+// Real options from a live search, in the same shape as the sample rows so the cards can show either
+function liveFlightRows(live, search, nights) {
+  const fare = search.serverFare;
+  const nightly = fare && fare.stay ? Math.round(fare.stay) : Math.round(35 + seededRandom(`${search.from}|${search.to}`)() * 95);
+  return live.options.map((o, i) => ({
+    id: `live-${i}-${String((o.segments[0] || {}).number || '').replace(/\s/g, '')}`,
+    live: true,
+    best: !!o.best,
+    carrier: o.carrier,
+    discountCarrier: (o.airlines && o.airlines[0]) || o.carrier,
+    stops: o.stops,
+    out: {
+      depart: o.depart,
+      arrive: o.arrive,
+      minutes: o.minutes,
+      stops: o.stops,
+      hubs: o.hubs,
+      segments: o.segments.map((s) => ({
+        from: s.from, to: s.to, fromName: s.from_name, toName: s.to_name, depart: s.depart, arrive: s.arrive,
+        number: s.number, airline: s.airline, length: s.length, layover: s.layover,
+      })),
+    },
+    back: null,
+    depart: o.depart,
+    minutes: o.minutes,
+    ticket: o.price,
+    nightly,
+    stay: nights ? nights * nightly : null,
+    co2: o.co2_kg ? o.co2_kg * (search.back ? 2 : 1) : null,
+    details: o.details || [],
+  }));
+}
+
 function flightPriceCell(label, figure) {
   const cell = el('div');
   cell.className = 'flight-price';
@@ -343,7 +385,7 @@ const flightView = { sort: 'best', open: null, chosen: null };
 function priceFlightRow(row, from, to) {
   return {
     ...row,
-    ticket: priceWithSavings('airline', row.carrier, placeCountry(from), row.ticket),
+    ticket: priceWithSavings('airline', row.discountCarrier || row.carrier, placeCountry(from), row.ticket),
     stayPrice: row.stay === null ? null : priceWithSavings('hotel', null, placeCountry(to), row.stay),
   };
 }
@@ -366,7 +408,7 @@ function legLine(leg, label) {
   start.append(el('strong', clockText(leg.depart)), el('span', airportCode(leg.segments[0].from)));
   const end = el('div');
   end.className = 'fl-end is-right';
-  const arrive = leg.depart + leg.minutes;
+  const arrive = leg.arrive !== undefined ? leg.arrive : leg.depart + leg.minutes; // a live leg knows its local arrival
   const time = el('strong', clockText(arrive));
   if (dayMark(arrive)) time.appendChild(el('sup', dayMark(arrive)));
   end.append(time, el('span', airportCode(leg.segments[leg.segments.length - 1].to)));
@@ -400,14 +442,14 @@ function legDetail(leg, title, date) {
     const places = el('div');
     places.className = 'fl-seg-places';
     places.append(
-      el('span', `${s.from} (${airportCode(s.from)})`),
-      el('small', `${s.number} · ${hoursText(s.length)} flight`),
-      el('span', `${s.to} (${airportCode(s.to)})`)
+      el('span', s.fromName ? `${s.fromName} (${s.from})` : `${s.from} (${airportCode(s.from)})`),
+      el('small', `${s.airline ? `${s.airline} · ` : ''}${s.number} · ${hoursText(s.length)} flight`),
+      el('span', s.toName ? `${s.toName} (${s.to})` : `${s.to} (${airportCode(s.to)})`)
     );
     seg.append(times, places);
     box.appendChild(seg);
     if (s.layover) {
-      const wait = el('div', `${hoursText(s.layover)} wait in ${s.to}`);
+      const wait = el('div', `${hoursText(s.layover)} wait in ${s.toName || s.to}`);
       wait.className = 'fl-wait';
       box.appendChild(wait);
     }
@@ -425,7 +467,7 @@ function breakdownRow(label, value, cls = '') {
 function flightCard(row, search, tags) {
   const { count, depart, back } = search;
   const nights = back ? nightsBetween(depart, back) || 0 : 0;
-  const info = CARRIER_INFO[row.carrier];
+  const info = carrierInfo(row.carrier, row.live ? row.out.segments[0].number : '');
   const open = flightView.open === row.id;
   const chosen = flightView.chosen === row.id;
 
@@ -451,7 +493,7 @@ function flightCard(row, search, tags) {
   badge.className = 'fl-badge';
   badge.style.background = info.colour;
   const airlineText = el('div');
-  airlineText.append(el('strong', row.carrier), el('span', info.budget ? 'Low-cost' : 'Full service'));
+  airlineText.append(el('strong', row.carrier), el('span', row.live ? row.out.segments.map((x) => x.number).filter(Boolean).join(' · ') : `Example · ${info.budget ? 'low-cost' : 'full service'}`));
   airline.append(badge, airlineText);
 
   const legs = el('div');
@@ -514,18 +556,27 @@ function flightCard(row, search, tags) {
     legsBox.className = 'fl-detail-legs';
     legsBox.appendChild(legDetail(row.out, back ? 'Outbound' : 'One way', depart));
     if (row.back) legsBox.appendChild(legDetail(row.back, 'Return', back));
+    if (row.live && back) {
+      const returnNote = el('p', `Return on ${formatDate(back)}: the price covers both ways. You pick the return flight on Aviasales.`);
+      returnNote.className = 'fl-return-note';
+      legsBox.appendChild(returnNote);
+    }
 
     const side = el('div');
     side.className = 'fl-detail-side';
     const included = el('div');
     included.className = 'fl-included';
-    included.appendChild(el('strong', 'Included'));
-    [
-      ['Cabin bag, 7 kg', true],
-      [info.budget ? 'Checked bag, from ' + money(35) : 'Checked bag, 23 kg', !info.budget],
-      [info.budget ? 'Seat choice, paid' : 'Seat choice', !info.budget],
-      [`About ${row.co2} kg CO₂ per person`, null],
-    ].forEach(([text, yes]) => {
+    included.appendChild(el('strong', row.live ? 'Details' : 'Included'));
+    const includedItems = row.live
+      ? [...row.details.map((text) => [text, null]), ...(row.co2 ? [[`About ${row.co2} kg CO₂ per person`, null]] : []),
+         ['Bags and seat fees are on the Aviasales page', null]]
+      : [
+          ['Cabin bag, 7 kg', true],
+          [info.budget ? 'Checked bag, from ' + money(35) : 'Checked bag, 23 kg', !info.budget],
+          [info.budget ? 'Seat choice, paid' : 'Seat choice', !info.budget],
+          [`About ${row.co2} kg CO₂ per person`, null],
+        ];
+    includedItems.forEach(([text, yes]) => {
       const item = el('span', text);
       item.className = yes === null ? 'is-info' : yes ? 'is-yes' : 'is-no';
       included.appendChild(item);
@@ -555,7 +606,7 @@ function flightCard(row, search, tags) {
     });
     const bookParams = { origin: search.from, destination: search.to, depart: search.depart, adults: search.count };
     if (search.back) bookParams.return = search.back;
-    const book = bookingButton('Book on Aviasales', 'flight', bookParams, 'fl-book');
+    const book = bookingButton(row.live ? 'Book on Aviasales' : 'Check live prices on Aviasales', 'flight', bookParams, 'fl-book');
     side.append(breakdown, included, choose, book);
     detail.append(legsBox, side);
     card.appendChild(detail);
@@ -648,7 +699,8 @@ function showFlightList(search) {
   const nights = oneWay ? 0 : nightsBetween(depart, back) || 0;
   const cap = flightPrice.max;
   const costed = (row) => (flightPrice.mode === 'flight' ? row.ticket.payable : row.ticket.payable + (row.stayPrice ? row.stayPrice.payable : 0));
-  const all = flightOptions(from, to, nights, search.serverFare).map((row) => priceFlightRow(row, from, to));
+  const sample = search.live ? [] : flightOptions(from, to, nights, search.serverFare);
+  const all = (search.live ? liveFlightRows(search.live, search, nights) : sample).map((row) => priceFlightRow(row, from, to));
   const rows = all.filter((row) => cap === null || costed(row) <= cap);
 
   // Best balances price and time: an hour is counted as worth about 6% of the cheapest fare
@@ -702,27 +754,81 @@ function showFlightList(search) {
     });
     parts.push(list);
   } else {
-    parts.push(el('p', 'No flights fit your price. Try a higher limit.'));
+    parts.push(el('p', search.live && !search.live.options.length ? 'Google Flights shows no flights for these dates. Try other dates.' : 'No flights fit your price. Try a higher limit.'));
   }
   const fare = search.serverFare;
-  const fareNote = !fare ? 'Sample fares for now.'
-    : fare.kind === 'estimate' ? 'Fares are estimated for this route, not live.'
-    : `Prices start from a fare found by real searches${fare.kind === 'via_hub' ? ` (built from two flights, via ${fare.via})` : ''}, ${new Date(fare.snapshot_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`;
-  const note = el('p', `${fareNote} Airlines and times are examples until live flight search is connected.${hasSavings() ? ' Struck-through prices are before your discounts and miles.' : ''}`);
-  note.className = 'fl-note';
-  if (fare && fare.link) {
-    const live = el('a', ' See this fare on Aviasales');
-    live.href = fare.link;
-    live.target = '_blank';
-    live.rel = 'noopener';
-    note.appendChild(live);
+  parts.splice(1, 0, fareSourcePanel(fare, oneWay, hasSavings(), search));
+  if (fare && fare.link && !search.live) {
+    const live = el('p');
+    live.className = 'fl-note';
+    const link = el('a', 'See the real fare on Aviasales');
+    link.href = fare.link;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    live.appendChild(link);
+    parts.push(live);
   }
-  parts.push(note);
   resultBox.replaceChildren(...parts);
   resultBox.classList.add('fl-result');
   resultBox.hidden = false;
   // Once a search is shown, the picture and its question make way for the results
   flightArt.hidden = true;
+}
+
+// What the prices on the list really are: live from a search, or one cached fare with example cards around it.
+function fareSourcePanel(fare, oneWay, savings, search = {}) {
+  const box = el('div');
+  box.className = 'fl-source';
+  const live = search.live;
+  const problem = search.liveProblem;
+  const lines = [];
+  let title = 'Where these prices come from';
+  if (live) {
+    title = 'Live prices';
+    const at = new Date(live.checked_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    lines.push(live.options.length
+      ? `Prices, airlines, times and stops are live from Google Flights, checked at ${at}${live.cached ? ' and kept for a few minutes' : ''}. ${oneWay ? 'One way.' : 'The price covers both ways; the flights listed are the outbound ones.'}`
+      : 'Google Flights shows no flights for these dates.');
+    const level = live.insights && live.insights.level;
+    if (live.options.length && level) {
+      const typical = live.insights.typical_low && live.insights.typical_high ? `, typically ${money(live.insights.typical_low)} to ${money(live.insights.typical_high)}` : '';
+      lines.push(`Google rates these prices as ${level} for this trip${typical}.`);
+    }
+    lines.push('Booking opens Aviasales for the same dates. Its price can differ from Google\'s by some euros. Stay prices are estimates.');
+  } else {
+    if (problem) {
+      const why = {
+        not_configured: 'Live prices are not switched on yet, so this is the cached fare.',
+        budget: 'Live prices are paused until next month, so this is the cached fare.',
+        rate: 'Too many live searches from this connection just now, so this is the cached fare.',
+      }[problem.code] || 'The live search did not work just now, so this is the cached fare.';
+      lines.push(why);
+    }
+    let fact;
+    if (!fare) {
+      fact = 'These are sample prices, not found by any search.';
+    } else if (fare.kind === 'estimate') {
+      fact = 'No real search has priced this route yet, so the price level is an estimate from the distance.';
+    } else {
+      const found = new Date(fare.snapshot_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      if (fare.kind === 'via_hub') {
+        fact = `Built from two real one-way flights through ${fare.via}: ${money(fare.flight)} one way, found ${found}.`;
+      } else {
+        const day = fare.departs_on ? ` on ${shortDate(fare.departs_on)}` : '';
+        const stops = fare.transfers === 0 ? ', direct' : fare.transfers > 0 ? `, ${fare.transfers} ${fare.transfers === 1 ? 'stop' : 'stops'}` : '';
+        const dates = fare.on_dates ? 'It is within a few days of yours.' : 'It is not on your dates: it is the cheapest day found in the next two months.';
+        fact = `The lowest real fare found is ${money(fare.flight)} one way${day}${stops}, found ${found}. ${dates}`;
+      }
+    }
+    lines.push(
+      fact,
+      `The airlines, times and stops on the cards are examples, not real offers. Their prices are that fare with made-up variations${oneWay ? '' : ', and a return costs 1.7 times the one-way fare'}.`,
+      'Cached prices go out of date. The live price for your dates is on Aviasales, so check there before you plan around a number.'
+    );
+  }
+  if (savings) lines.push('Struck-through prices are before your discounts and miles.');
+  box.append(el('strong', title), ...lines.map((line) => el('p', line)));
+  return box;
 }
 
 // True when the account has any discount or loyalty balance that could change a price
@@ -756,15 +862,22 @@ flightForm.addEventListener('submit', async (event) => {
     return;
   }
 
-  // The price level comes from the server when both ends are places it knows
+  // The price level comes from the server when both ends are places it knows; so does the live search
   const origin = PLACES.find((p) => p.name.toLowerCase() === from.toLowerCase());
-  let serverFare = null;
-  if (origin && CITIES.some((c) => c.name.toLowerCase() === to.toLowerCase())) {
-    const loaded = await loadFares(origin, 0, depart);
-    const entry = loaded.info.source === 'api' ? loaded.fares.get(CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase()).name) : null;
-    if (entry) serverFare = { ...entry, info: loaded.info };
-  }
-  showFlightList({ from, to, depart, back, count: flightTravellers.list().length, serverFare });
+  const destination = CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase());
+  const known = !!(origin && destination);
+  if (known) showResult('Checking live prices', [], 'This can take up to half a minute.');
+  const [loaded, liveResult] = await Promise.all([
+    known ? loadFares(origin, 0, depart) : null,
+    known ? loadLiveFlights(origin.name, destination.name, depart, back) : null,
+  ]);
+  const entry = loaded && loaded.info.source === 'api' ? loaded.fares.get(destination.name) : null;
+  const serverFare = entry ? { ...entry, info: loaded.info } : null;
+  showFlightList({
+    from, to, depart, back, count: flightTravellers.list().length, serverFare,
+    live: liveResult && liveResult.ok ? liveResult.data : null,
+    liveProblem: liveResult && !liveResult.ok ? liveResult : null,
+  });
 });
 
 const aiForm = $('ai-form');

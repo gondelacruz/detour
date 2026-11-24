@@ -149,6 +149,8 @@ def _fare_entry(f, origin_name, dest_name, trip_factor):
         if link:
             entry["link"] = link
             entry["departs_on"] = f["departs_on"]
+    if kind == "real" and f["transfers"] is not None:
+        entry["transfers"] = f["transfers"]   # 0 = direct, as the cheapest cached ticket was found
     return entry
 
 

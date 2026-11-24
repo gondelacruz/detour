@@ -2,6 +2,7 @@
     uvicorn server.app:app --reload --port 8000
 """
 from pathlib import Path
+import time
 from datetime import date
 from typing import Any, List, Literal, Optional
 
@@ -10,8 +11,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, links, optimizer, tracking
-from .codes import PLACE_CODES
+from . import auth, links, live, optimizer, tracking
+from .codes import PLACE_CODES, airport_ids
 from .db import connect, create_schema
 from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
@@ -235,7 +236,8 @@ def delete_me(body: DeleteAccount, request: Request, response: Response, user=De
 @app.get("/api/health")
 def health(conn=Depends(get_conn)):
     places = conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"]
-    return {"ok": True, "seeded": places > 0, "hint": None if places else "Run: python -m server.seed"}
+    return {"ok": True, "seeded": places > 0, "hint": None if places else "Run: python -m server.seed",
+            "live_prices": live.configured()}
 
 
 @app.get("/api/places")
@@ -264,6 +266,57 @@ def layover(origin: str, destination: str, conn=Depends(get_conn)):
         return optimizer.layover_options(conn, origin, destination)
     except ValueError as err:
         raise HTTPException(400, str(err))
+
+
+_live_hits = {}   # client address -> times of its recent live searches
+LIVE_PER_HOUR = 20
+
+
+def _live_allowed(request: Request) -> bool:
+    """A visitor may ask for at most LIVE_PER_HOUR live searches an hour, so nobody can drain the monthly budget."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    who = forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    now = time.time()
+    recent = [t for t in _live_hits.get(who, []) if now - t < 3600]
+    if len(recent) >= LIVE_PER_HOUR:
+        _live_hits[who] = recent
+        return False
+    recent.append(now)
+    _live_hits[who] = recent
+    return True
+
+
+@app.get("/api/flights/live")
+def live_flights(request: Request, origin: str, destination: str, depart: str,
+                 ret: Optional[str] = Query(default=None, alias="return"), conn=Depends(get_conn)):
+    """Real flights and prices for one route and dates (Google Flights through SerpApi), for ONE adult, in euros.
+    A return date makes it a round trip: the price is for both ways and the flights listed are the outbound ones."""
+    try:
+        start = date.fromisoformat(depart)
+        end = date.fromisoformat(ret) if ret else None
+    except ValueError:
+        raise HTTPException(400, {"code": "bad_dates", "message": "Dates must look like 2026-12-23."})
+    if start < date.today() or (end is not None and end <= start):
+        raise HTTPException(400, {"code": "bad_dates", "message": "Pick a departure in the future, and a return after it."})
+    try:
+        a, b = optimizer._place(conn, origin), optimizer._place(conn, destination)
+    except ValueError as err:
+        raise HTTPException(400, {"code": "unknown_place", "message": str(err)})
+    codes = PLACE_CODES.get(a["name"]), PLACE_CODES.get(b["name"])
+    if not all(codes) or codes[0] == codes[1]:
+        raise HTTPException(400, {"code": "unknown_place", "message": "There is no flight to look up between those two places."})
+    if not live.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "Live prices are not set up on this server yet."})
+    if not _live_allowed(request):
+        raise HTTPException(429, {"code": "rate", "message": "Too many live searches from here. Try again in a while."})
+    try:
+        found = live.search(conn, airport_ids(codes[0]), airport_ids(codes[1]), start, end)
+    except live.OverBudget as err:
+        raise HTTPException(429, {"code": err.code, "message": err.message})
+    except live.LiveError as err:
+        raise HTTPException(503 if err.code == "not_configured" else 502, {"code": err.code, "message": err.message})
+    return {"source": "live", "currency": "EUR", "per": "adult", "depart": start.isoformat(),
+            "return": end.isoformat() if end else None, **found}
 
 
 @app.get("/api/book/flight")
