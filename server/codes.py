@@ -1,0 +1,27 @@
+"""Aviasales city/airport codes for the places we have, and link-outs to the live search."""
+import os
+
+# Aviasales city/airport code for every place we have. Countries use their main hub.
+PLACE_CODES = {
+    "Dubai": "DXB", "Abu Dhabi": "AUH", "Istanbul": "IST", "Tbilisi": "TBS", "Yerevan": "EVN", "Baku": "BAK",
+    "Cairo": "CAI", "Amman": "AMM", "Athens": "ATH", "Rome": "ROM", "Barcelona": "BCN", "Madrid": "MAD",
+    "Lisbon": "LIS", "Porto": "OPO", "Paris": "PAR", "London": "LON", "Berlin": "BER", "Vienna": "VIE",
+    "Prague": "PRG", "Budapest": "BUD", "Kraków": "KRK", "Tirana": "TIA", "Sarajevo": "SJJ", "Belgrade": "BEG",
+    "Amsterdam": "AMS", "Copenhagen": "CPH", "Bangkok": "BKK", "Tokyo": "TYO", "Kuala Lumpur": "KUL",
+    "Almaty": "ALA", "Marrakech": "RAK", "Nairobi": "NBO",
+    # Countries as origins: the biggest airport.
+    "Spain": "MAD", "United Kingdom": "LON", "Egypt": "CAI", "Turkey": "IST", "Italy": "ROM", "Germany": "BER",
+    "France": "PAR", "Jordan": "AMM", "India": "DEL", "Japan": "TYO", "Saudi Arabia": "RUH",
+    "United Arab Emirates": "DXB",
+}
+
+
+def search_link(origin_code, dest_code, departs_on=None):
+    """A link to the live Aviasales search for one passenger, or None without a date (the link needs one).
+    Set AVIASALES_MARKER to your Travelpayouts partner id to earn commission on bookings."""
+    if not departs_on or len(departs_on) < 10:
+        return None
+    ddmm = departs_on[8:10] + departs_on[5:7]
+    link = f"https://www.aviasales.com/search/{origin_code}{ddmm}{dest_code}1"
+    marker = os.environ.get("AVIASALES_MARKER")
+    return f"{link}?marker={marker}" if marker else link

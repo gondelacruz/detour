@@ -296,12 +296,14 @@ function makeLeg(rnd, carrier, stops, km, from, to) {
   return { depart, minutes, stops, hubs, segments };
 }
 
-function flightOptions(from, to, nights) {
+function flightOptions(from, to, nights, serverFare = null) {
   const rnd = seededRandom(`${from}|${to}`);
   const a = CITIES.find((c) => c.name.toLowerCase() === from.toLowerCase());
   const b = CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase());
   const km = a && b ? dashKm(a, b) : 900 + rnd() * 7000;
-  const base = 70 + km * 0.09;
+  // A fare found by real searches is the floor of what is shown; without one the distance formula stands in
+  const base = serverFare ? serverFare.flight : 70 + km * 0.09;
+  const spread = () => (serverFare ? 1 + rnd() * 0.35 : 0.85 + rnd() * 0.4);
   const nightly = Math.round(35 + rnd() * 95);
   const rows = [];
   for (let i = 0; i < 6; i += 1) {
@@ -317,7 +319,7 @@ function flightOptions(from, to, nights) {
       back,
       depart: out.depart,
       minutes: out.minutes + (back ? back.minutes : 0),
-      ticket: Math.round((base * (nights ? 1.7 : 1) * (1 + stops * 0.04) * (0.85 + rnd() * 0.4)) / 5) * 5,
+      ticket: Math.round((base * (nights ? 1.7 : 1) * (1 + stops * 0.04) * spread()) / 5) * 5,
       nightly,
       stay: nights ? nights * nightly : null,
       co2: Math.round((km * (back ? 2 : 1) * 0.09 * (1 + stops * 0.08)) / 5) * 5,
@@ -643,7 +645,7 @@ function showFlightList(search) {
   const nights = oneWay ? 0 : nightsBetween(depart, back) || 0;
   const cap = flightPrice.max;
   const costed = (row) => (flightPrice.mode === 'flight' ? row.ticket.payable : row.ticket.payable + (row.stayPrice ? row.stayPrice.payable : 0));
-  const all = flightOptions(from, to, nights).map((row) => priceFlightRow(row, from, to));
+  const all = flightOptions(from, to, nights, search.serverFare).map((row) => priceFlightRow(row, from, to));
   const rows = all.filter((row) => cap === null || costed(row) <= cap);
 
   // Best balances price and time: an hour is counted as worth about 6% of the cheapest fare
@@ -699,8 +701,19 @@ function showFlightList(search) {
   } else {
     parts.push(el('p', 'No flights fit your price. Try a higher limit.'));
   }
-  const note = el('p', `Sample fares for now. Real flights come with the flight data source.${hasSavings() ? ' Struck-through prices are before your discounts and miles.' : ''}`);
+  const fare = search.serverFare;
+  const fareNote = !fare ? 'Sample fares for now.'
+    : fare.kind === 'estimate' ? 'Fares are estimated for this route, not live.'
+    : `Prices start from a fare found by real searches${fare.kind === 'via_hub' ? ` (built from two flights, via ${fare.via})` : ''}, ${new Date(fare.snapshot_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`;
+  const note = el('p', `${fareNote} Airlines and times are examples until live flight search is connected.${hasSavings() ? ' Struck-through prices are before your discounts and miles.' : ''}`);
   note.className = 'fl-note';
+  if (fare && fare.link) {
+    const live = el('a', ' See this fare on Aviasales');
+    live.href = fare.link;
+    live.target = '_blank';
+    live.rel = 'noopener';
+    note.appendChild(live);
+  }
   parts.push(note);
   resultBox.replaceChildren(...parts);
   resultBox.classList.add('fl-result');
@@ -724,7 +737,7 @@ function showResult(title, lines, note) {
   flightArt.hidden = true;
 }
 
-flightForm.addEventListener('submit', (event) => {
+flightForm.addEventListener('submit', async (event) => {
   event.preventDefault();
 
   const data = new FormData(flightForm);
@@ -740,7 +753,15 @@ flightForm.addEventListener('submit', (event) => {
     return;
   }
 
-  showFlightList({ from, to, depart, back, count: flightTravellers.list().length });
+  // The price level comes from the server when both ends are places it knows
+  const origin = PLACES.find((p) => p.name.toLowerCase() === from.toLowerCase());
+  let serverFare = null;
+  if (origin && CITIES.some((c) => c.name.toLowerCase() === to.toLowerCase())) {
+    const loaded = await loadFares(origin, 0);
+    const entry = loaded.info.source === 'api' ? loaded.fares.get(CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase()).name) : null;
+    if (entry) serverFare = { ...entry, info: loaded.info };
+  }
+  showFlightList({ from, to, depart, back, count: flightTravellers.list().length, serverFare });
 });
 
 const aiForm = $('ai-form');
@@ -1179,7 +1200,7 @@ function renderLay() {
     { city: LAY.origin, kind: 'origin' },
     { city: LAY.dest, kind: 'stop' },
   ];
-  CITIES.filter((c) => c.name !== LAY.origin.name && c.name !== LAY.dest.name).forEach((city) => {
+  CITIES.filter((c) => c.name !== LAY.origin.name && c.name !== LAY.dest.name && LAY.legs.has(c.name)).forEach((city) => {
     const change = layChange(city);
     items.push({
       city,
@@ -1264,7 +1285,7 @@ layDatesBtn.addEventListener('click', () => {
   if (!$('lay-dates-pop').hidden) layCal.show(LAY.range.from ? parseIso(LAY.range.from) : new Date());
 });
 
-layForm.addEventListener('submit', (event) => {
+layForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   layOriginCombo.close();
   layDestCombo.close();
@@ -1293,8 +1314,21 @@ layForm.addEventListener('submit', (event) => {
       { inbound: rand(70, 460), outbound: rand(70, 460) },
     ])
   );
+  LAY.source = null;
+  // Real prices from the server; the random numbers above only stay if it cannot be reached
+  try {
+    const data = await apiGet('layover', { origin: origin.name, destination: dest.name });
+    if (data.direct) {
+      LAY.direct = data.direct.flight;
+      LAY.legs = new Map(Object.entries(data.hubs).map(([name, h]) => [name, { inbound: h.inbound.flight, outbound: h.outbound.flight }]));
+      LAY.source = { isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at, realFares: data.prices.real_fares || 0, viaHubFares: data.prices.via_hub_fares || 0, totalFares: data.prices.total_fares || 0, source: 'api' };
+    }
+  } catch (error) {
+    console.warn(`Detour server not used for layovers (${error.message})`);
+  }
 
-  layNote.hidden = true;
+  if (LAY.source) showNote(layNote, `One-way prices per person: ${fareLabel(LAY.source)}. Stops without prices are not shown.`);
+  else layNote.hidden = true;
   renderLay();
   LAY.map.fit(
     [

@@ -20,6 +20,8 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/health`: is the database seeded
 - `GET /api/places?destinations_only=true`: cities and origin countries
 - `GET /api/visa/{passport}/{destination}?residence=ES`: one visa answer, with its source and verified date
+- `GET /api/fares?origin=Dubai&nights=5`: flight and stay price to every destination. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
+- `GET /api/layover?origin=&destination=`: direct fare and the fare in and out of each possible stop city
 - `POST /api/search`: the group destination finder. Body: `travellers` (each with `passports` and `origin`), `nights`, optional `budget_per_person`, `max_friction` (`free`, `electronic`, `visa`, `banned`), `sort` (`cost` or `friction`), `limit`
 
 Flight prices are real where `python -m server.ingest_fares` has stored one (Aviasales cached prices) and an estimate from a distance model elsewhere. Every result carries `is_estimate`, `snapshot_at`, `sources`, `real_fares` and `total_fares`; a real price always wins over an estimate for the same route.
@@ -55,7 +57,7 @@ selected by the `DATABASE_URL` environment variable (use the pooled connection s
 for a month (default: next month) and stores it with `is_estimate = 0`. Needs `TRAVELPAYOUTS_TOKEN` (environment or `.env`) and
 `DATABASE_URL` for the production database. Options: `--month 2027-01`, `--origins Spain,Dubai`, `--dry-run`.
 `.github/workflows/refresh-fares.yml` runs it every Monday and can be started by hand from the Actions tab. Its secrets are
-`DATABASE_URL` and `TRAVELPAYOUTS_TOKEN`. Routes with no cached price keep their estimate. Stays are still modelled.
+`DATABASE_URL` and `TRAVELPAYOUTS_TOKEN`. A route with no cached price is built from two real legs through a hub city when one makes sense (shown as `via_hub`, never a detour of more than 1.6x the direct distance), and only then falls back to the estimate. Set `AVIASALES_MARKER` to your Travelpayouts partner id to add it to the fare links. Stays are still modelled.
 
 Tests: `python -m unittest discover -s server/tests -t .` (`pip install py-pglite` also runs the checks on a real Postgres).
 

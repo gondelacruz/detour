@@ -76,6 +76,15 @@ def fares(origin: str, nights: int = Query(default=0, ge=0, le=60), conn=Depends
         raise HTTPException(400, str(err))
 
 
+@app.get("/api/layover")
+def layover(origin: str, destination: str, conn=Depends(get_conn)):
+    """Direct fare and the fare in and out of every possible stop city (used by Find me a layover)."""
+    try:
+        return optimizer.layover_options(conn, origin, destination)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
 @app.get("/api/visa/{passport}/{destination}")
 def visa(passport: str, destination: str, residence: Optional[str] = None, conn=Depends(get_conn)):
     passport, destination = passport.upper(), destination.upper()

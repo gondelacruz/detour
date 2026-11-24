@@ -56,9 +56,18 @@ class ApiTests(unittest.TestCase):
         body = self.client.get("/api/fares", params={"origin": "Dubai", "nights": 5}).json()
         self.assertNotIn("Dubai", body["fares"])
         self.assertIn("Istanbul", body["fares"])
-        self.assertEqual(set(body["fares"]["Istanbul"]), {"flight", "stay"})
+        self.assertTrue({"flight", "stay", "kind"} <= set(body["fares"]["Istanbul"]))
         self.assertTrue(body["prices"]["is_estimate"] and body["prices"]["snapshot_at"])
         self.assertEqual(self.client.get("/api/fares", params={"origin": "Atlantis"}).status_code, 400)
+
+    def test_layover_prices(self):
+        body = self.client.get("/api/layover", params={"origin": "Dubai", "destination": "Madrid"}).json()
+        self.assertTrue(body["direct"]["flight"] > 0)
+        self.assertIn("Istanbul", body["hubs"])
+        self.assertNotIn("Madrid", body["hubs"])
+        self.assertNotIn("Dubai", body["hubs"])
+        self.assertTrue(body["hubs"]["Istanbul"]["inbound"]["flight"] > 0)
+        self.assertEqual(self.client.get("/api/layover", params={"origin": "Atlantis", "destination": "Madrid"}).status_code, 400)
 
     def test_bad_requests(self):
         self.assertEqual(self.client.post("/api/search", json={"travellers": []}).status_code, 422)

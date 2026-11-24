@@ -27,7 +27,8 @@ async function loadFares(origin, nights) {
     return {
       fares,
       info: { source: 'api', isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at,
-               realFares: data.prices.real_fares || 0, totalFares: data.prices.total_fares || 0 },
+               realFares: data.prices.real_fares || 0, viaHubFares: data.prices.via_hub_fares || 0,
+               totalFares: data.prices.total_fares || 0 },
     };
   } catch (error) {
     console.warn(`Detour server not used, showing mock fares instead (${error.message})`);
@@ -50,8 +51,9 @@ async function ensureFares(origin, nights = 5) {
 function fareLabel(info) {
   if (!info || info.source !== 'api') return '';
   let kind = info.isEstimate ? 'estimated fares' : 'fares';
-  if (info.realFares > 0 && info.realFares < info.totalFares) kind = `${info.realFares} of ${info.totalFares} fares from real searches, rest estimated`;
-  else if (info.realFares > 0) kind = 'fares from real searches';
+  const live = (info.realFares || 0) + (info.viaHubFares || 0);
+  if (live > 0 && live < info.totalFares) kind = `${live} of ${info.totalFares} fares from real searches, rest estimated`;
+  else if (live > 0) kind = 'fares from real searches';
   if (!info.snapshotAt) return kind;
   const when = new Date(info.snapshotAt);
   const day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });

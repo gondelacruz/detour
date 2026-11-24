@@ -3,6 +3,7 @@
 For every destination it prices each traveller from their own origin, checks each traveller's visa,
 and takes the strictest visa answer as the group's. Meet-halfway is the same call with different origins.
 """
+from .codes import PLACE_CODES, search_link
 from .visa import GROUP_ORDER, GROUP_RANK, STATUS_GROUP, STATUS_LABEL, group_group, traveller_check
 
 ROUND_TRIP_FACTOR = 1.7  # same factor the app's mock flights use; fares are stored one way
@@ -33,12 +34,14 @@ def _rules(conn, passports):
     return rules
 
 
-def _latest_fares(conn, origin_ids):
+DETOUR_LIMIT = 1.6   # a hub is only used when the two legs together are at most this much longer than the direct line
+DERIVED_MARK = " via "
+
+
+def _best_by_route(rows):
     """One fare per route. A real price always beats an estimate; among equals the newest snapshot wins."""
-    marks = ",".join("?" for _ in origin_ids)
-    sql = f"SELECT * FROM fares WHERE travel_date IS NULL AND origin_id IN ({marks})"
     best = {}
-    for r in conn.execute(sql, list(origin_ids)):
+    for r in rows:
         key = (r["origin_id"], r["destination_id"])
         rank = (0 if r["is_estimate"] else 1, r["snapshot_at"])
         if key not in best or rank > best[key][0]:
@@ -46,17 +49,83 @@ def _latest_fares(conn, origin_ids):
     return {key: row for key, (_, row) in best.items()}
 
 
+def _km(a, b):
+    from .seed import km_between
+    return km_between(a, b)
+
+
+def _latest_fares(conn, origin_ids):
+    """One fare per route from each origin, in this order of preference:
+    a real price; a price built from two real legs through a hub city (labelled 'via <hub>'); the estimate."""
+    marks = ",".join("?" for _ in origin_ids)
+    best = _best_by_route(conn.execute(
+        f"SELECT * FROM fares WHERE travel_date IS NULL AND origin_id IN ({marks})", list(origin_ids)))
+    missing_real = {key for key, f in best.items() if f["is_estimate"]}
+    if not missing_real:
+        return best
+
+    places = {p["id"]: p for p in conn.execute("SELECT * FROM places")}
+    hubs = [p["id"] for p in places.values() if p["is_destination"]]
+    # Real fares the hub trick can use: from the same origins to hubs, and from hubs to everywhere.
+    real = _best_by_route(conn.execute(
+        "SELECT * FROM fares WHERE travel_date IS NULL AND is_estimate = 0 AND (origin_id IN (%s) OR origin_id IN (%s))"
+        % (marks, ",".join(str(h) for h in hubs)), list(origin_ids)))
+    for key in sorted(missing_real):
+        origin_id, dest_id = key
+        direct = _km(places[origin_id], places[dest_id])
+        options = []
+        for hub in hubs:
+            first, second = real.get((origin_id, hub)), real.get((hub, dest_id))
+            if hub in key or not first or not second:
+                continue
+            if _km(places[origin_id], places[hub]) + _km(places[hub], places[dest_id]) > DETOUR_LIMIT * direct:
+                continue
+            options.append((first["flight_eur"] + second["flight_eur"], hub, first, second))
+        if options:
+            total, hub, first, second = min(options, key=lambda x: x[0])
+            base = best[key]
+            best[key] = {
+                "origin_id": origin_id, "destination_id": dest_id, "flight_eur": total,
+                "stay_nightly_eur": base["stay_nightly_eur"], "is_estimate": 0,
+                "source": f"{first['source']}{DERIVED_MARK}{places[hub]['name']}",
+                "snapshot_at": min(first["snapshot_at"], second["snapshot_at"]),
+                "departs_on": None, "transfers": None,
+            }
+    return best
+
+
+def fare_kind(f):
+    if f["is_estimate"]:
+        return "estimate"
+    return "via_hub" if DERIVED_MARK in f["source"] else "real"
+
+
 def _price_info(used):
     """Where a set of fares came from: the oldest snapshot, whether any is an estimate, and the sources."""
     if not used:
-        return {"snapshot_at": None, "is_estimate": True, "real_fares": 0, "total_fares": 0, "sources": []}
+        return {"snapshot_at": None, "is_estimate": True, "real_fares": 0, "via_hub_fares": 0, "total_fares": 0, "sources": []}
     return {
         "snapshot_at": min(f["snapshot_at"] for f in used),
         "is_estimate": any(f["is_estimate"] for f in used),
-        "real_fares": sum(1 for f in used if not f["is_estimate"]),
+        "real_fares": sum(1 for f in used if fare_kind(f) == "real"),
+        "via_hub_fares": sum(1 for f in used if fare_kind(f) == "via_hub"),
         "total_fares": len(used),
         "sources": sorted({f["source"] for f in used}),
     }
+
+
+def _fare_entry(f, origin_name, dest_name, trip_factor):
+    kind = fare_kind(f)
+    entry = {"flight": round(f["flight_eur"] * trip_factor), "stay": f["stay_nightly_eur"], "kind": kind,
+             "snapshot_at": f["snapshot_at"]}
+    if kind == "via_hub":
+        entry["via"] = f["source"].split(DERIVED_MARK, 1)[1]
+    if kind == "real" and PLACE_CODES.get(origin_name) and PLACE_CODES.get(dest_name):
+        link = search_link(PLACE_CODES[origin_name], PLACE_CODES[dest_name], f["departs_on"])
+        if link:
+            entry["link"] = link
+            entry["departs_on"] = f["departs_on"]
+    return entry
 
 
 def fares_from(conn, origin_name, nights=0):
@@ -69,7 +138,7 @@ def fares_from(conn, origin_name, nights=0):
     latest = _latest_fares(conn, [origin["id"]])
     trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
     fares = {
-        names[dest_id]: {"flight": round(f["flight_eur"] * trip_factor), "stay": f["stay_nightly_eur"]}
+        names[dest_id]: _fare_entry(f, origin["name"], names[dest_id], trip_factor)
         for (_, dest_id), f in latest.items()
     }
     return {"origin": origin["name"], "nights": nights, "fares": fares, "prices": _price_info(list(latest.values()))}
@@ -154,3 +223,27 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
         results = results[:limit]
     return {"results": results,
             "meta": {"nights": nights, "travellers": len(people), "count": len(results), "disclaimer": DISCLAIMER}}
+
+
+def layover_options(conn, origin_name, dest_name):
+    """Prices for a trip from origin to dest, direct and with a stop in each hub city.
+
+    Each hub gets the fare in and the fare out (one way, per person). Hubs without both fares are left out.
+    Returns {"direct": entry | None, "hubs": {city: {"inbound": entry, "outbound": entry}}, "prices": ...}.
+    """
+    origin, dest = _place(conn, origin_name), _place(conn, dest_name)
+    hubs = [p for p in conn.execute("SELECT * FROM places WHERE is_destination = 1")
+            if p["id"] not in (origin["id"], dest["id"])]
+    latest = _latest_fares(conn, [origin["id"]] + [h["id"] for h in hubs])
+    one_way = 1
+    direct = latest.get((origin["id"], dest["id"]))
+    out = {}
+    for hub in hubs:
+        inbound, outbound = latest.get((origin["id"], hub["id"])), latest.get((hub["id"], dest["id"]))
+        if inbound and outbound:
+            out[hub["name"]] = {"inbound": _fare_entry(inbound, origin["name"], hub["name"], one_way),
+                                "outbound": _fare_entry(outbound, hub["name"], dest["name"], one_way)}
+    used = [f for f in [direct] + [latest[(origin["id"], h["id"])] for h in hubs if h["name"] in out] if f]
+    return {"origin": origin["name"], "destination": dest["name"],
+            "direct": _fare_entry(direct, origin["name"], dest["name"], one_way) if direct else None,
+            "hubs": out, "prices": _price_info(used)}

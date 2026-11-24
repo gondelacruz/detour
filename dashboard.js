@@ -1,6 +1,6 @@
 /* Dashboard: four kinds of card for the trips you can make from where you are.
    Prices sit on split-flap tiles that roll on every price check, the way the favourites board did.
-   Fares are placeholders (randomFares in ui.js), kept for the session. */
+   Fares come from the server (api.js). Only if the server cannot be reached are placeholder fares used (randomFares in ui.js). */
 
 // Fixed dates only, so the next holiday can be worked out without a calendar service.
 const DASH_HOLIDAYS = [
@@ -11,14 +11,22 @@ const DASH_HOLIDAYS = [
 ];
 
 // How often the prices are checked again while the dashboard is open
-const DASH_CHECK_MS = 12000;
+const DASH_CHECK_MS = 60000;
 
 // fares: origin name -> (city name -> fare). live: the price tiles on screen, so a check can roll them.
 const dashState = { origin: null, ready: false, fares: new Map(), live: [], timer: null };
 
 function dashFares(origin) {
+  const fromServer = apiFareCache.get(origin.name);
+  if (fromServer) return fromServer.fares;
   if (!dashState.fares.has(origin.name)) dashState.fares.set(origin.name, randomFares(origin, CITIES));
   return dashState.fares.get(origin.name);
+}
+
+// The flight price to one city; 0 when there is none
+function dashFlight(origin, city) {
+  const fare = dashFares(origin).get(city.name);
+  return fare ? fare.flight : 0;
 }
 
 // Kilometres between two points on the earth
@@ -52,7 +60,7 @@ function dashHoliday(today) {
 // The cheapest cities to fly to from an origin
 function dashCheapest(origin, n) {
   const fares = dashFares(origin);
-  return CITIES.filter((c) => c.name !== origin.name)
+  return CITIES.filter((c) => c.name !== origin.name && fares.has(c.name))
     .map((city) => ({ city, flight: fares.get(city.name).flight }))
     .sort((a, b) => a.flight - b.flight)
     .slice(0, n);
@@ -138,7 +146,7 @@ function dashRows(origin, picks) {
     const name = el('div');
     name.className = 'dash-row-name';
     name.append(el('strong', city.name), el('small', city.country));
-    row.append(name, dashPrice(() => euro(dashFares(origin).get(city.name).flight)));
+    row.append(name, dashPrice(() => euro(dashFlight(origin, city))));
     list.appendChild(row);
   });
   return list;
@@ -182,7 +190,7 @@ function dashExploreCard(origin) {
   price.type = 'button';
   price.className = 'dash-photo-price';
   price.title = 'Find destinations';
-  price.append(el('span', 'From'), dashPrice(() => euro(dashFares(origin).get(pick.city.name).flight), 'dash-small'));
+  price.append(el('span', 'From'), dashPrice(() => euro(dashFlight(origin, pick.city)), 'dash-small'));
   price.addEventListener('click', () => {
     location.hash = '#plan/destinations';
   });
@@ -190,7 +198,7 @@ function dashExploreCard(origin) {
   const caption = el('div');
   caption.className = 'dash-photo-caption';
   const country = dashSub(pick.city.country);
-  caption.append(dashTag(`Specially cheap right now · from ${origin.name}`), el('h3', pick.city.name), country);
+  caption.append(dashTag(`One of the cheapest from ${origin.name}`), el('h3', pick.city.name), country);
   card.append(price, caption);
   return card;
 }
@@ -224,7 +232,7 @@ function dashHolidayCard(origin) {
 
 // 4. The route list: short trips, with each distance drawn as a bar
 function dashRoutesCard(origin) {
-  const near = CITIES.filter((c) => c.name !== origin.name)
+  const near = CITIES.filter((c) => c.name !== origin.name && dashFares(origin).has(c.name))
     .map((city) => ({ city, km: dashKm(origin, city) }))
     .filter((x) => x.km <= 4000)
     .sort((a, b) => a.km - b.km)
@@ -243,7 +251,7 @@ function dashRoutesCard(origin) {
     figs.className = 'dash-route-figs';
     figs.append(
       el('span', `${Math.round(km).toLocaleString('en-GB')} km`),
-      dashPrice(() => euro(dashFares(origin).get(city.name).flight), 'dash-small')
+      dashPrice(() => euro(dashFlight(origin, city)), 'dash-small')
     );
     head.append(name, figs);
     const bar = el('div');
@@ -284,23 +292,43 @@ function dashDraw() {
   columns.forEach((column) => { column.className = 'dash-col'; });
   cards.forEach((card, i) => columns[i % 2].appendChild(card));
   $('dash-grid').replaceChildren(...columns);
+  dashNote(dashState.origin);
 }
 
-// A price check: every fare moves a little, and every tile rolls to its new value
-function dashCheck() {
-  dashState.fares.forEach((cityFares) => {
-    cityFares.forEach((fare) => {
-      fare.flight = clamp(Math.round(fare.flight * (1 + (Math.random() * 0.08 - 0.04))), 100, 1500);
-    });
-  });
-  dashState.live.forEach(({ node, read }) => setFlaps(node, read(), true));
+// Says where the prices on the board come from, and when they were found
+function dashNote(origin) {
+  const grid = $('dash-grid');
+  let note = $('dash-source');
+  if (!note) {
+    note = el('p');
+    note.id = 'dash-source';
+    note.className = 'dash-source';
+    grid.insertAdjacentElement('afterend', note);
+  }
+  const cached = apiFareCache.get(origin.name);
+  note.textContent = cached ? `Prices: ${fareLabel(cached.info)}. One way, per person, before bag fees.` : 'Sample prices: the server could not be reached.';
 }
 
-function dashSetOrigin(place) {
+// A price check: asks the server again, and every tile rolls only if its price really changed
+async function dashCheck() {
+  const origin = dashState.origin;
+  const loaded = await loadFares(origin, 5);
+  if (loaded.info.source !== 'api' || origin !== dashState.origin) return;
+  apiFareCache.set(origin.name, loaded);
+  dashState.live.forEach(({ node, read }) => setFlaps(node, read(), false));
+  dashNote(origin);
+}
+
+async function dashSetOrigin(place) {
   dashState.origin = place;
   const input = $('dash-from');
   input.value = place.name;
   input.style.width = `${place.name.length + 2}ch`;
+  if (!apiFareCache.has(place.name)) {
+    $('dash-grid').replaceChildren(el('p', 'Loading prices...'));
+    await ensureFares(place);
+    if (dashState.origin !== place) return; // someone picked another place while this loaded
+  }
   dashDraw();
 }
 

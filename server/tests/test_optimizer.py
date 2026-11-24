@@ -86,7 +86,7 @@ class OptimizerTests(unittest.TestCase):
 
     def test_fares_from_one_origin(self):
         out = optimizer.fares_from(self.conn, "Home1", nights=2)
-        self.assertEqual(out["fares"]["Sunny"], {"flight": 170, "stay": 50})  # 100 one way x 1.7, 50 a night
+        self.assertEqual((out["fares"]["Sunny"]["flight"], out["fares"]["Sunny"]["stay"], out["fares"]["Sunny"]["kind"]), (170, 50, "estimate"))  # 100 one way x 1.7, 50 a night
         self.assertEqual(set(out["fares"]), {"Sunny", "Cold", "Closed"})
         self.assertEqual((out["prices"]["snapshot_at"], out["prices"]["is_estimate"]), (NOW, True))
         self.assertEqual(optimizer.fares_from(self.conn, "Home1")["fares"]["Sunny"]["flight"], 100)  # one way

@@ -5426,3 +5426,5 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
 .meet-card-flights p { display: flex; justify-content: space-between; gap: 10px; margin: 0; font: 400 13px/1.4 var(--body); }
 .meet-card-flights strong { font: 500 13px var(--mono); white-space: nowrap; }
 .meet-marker { cursor: pointer; }
+
+.dash-source { margin: 14px 4px 0; font-size: 12px; color: #7a7468; }

@@ -25,19 +25,7 @@ from .seed import REPO
 API = "https://api.travelpayouts.com"
 SOURCE = "aviasales-cache"
 
-# Aviasales city/airport code for every place we have. Countries use their main hub.
-PLACE_CODES = {
-    "Dubai": "DXB", "Abu Dhabi": "AUH", "Istanbul": "IST", "Tbilisi": "TBS", "Yerevan": "EVN", "Baku": "BAK",
-    "Cairo": "CAI", "Amman": "AMM", "Athens": "ATH", "Rome": "ROM", "Barcelona": "BCN", "Madrid": "MAD",
-    "Lisbon": "LIS", "Porto": "OPO", "Paris": "PAR", "London": "LON", "Berlin": "BER", "Vienna": "VIE",
-    "Prague": "PRG", "Budapest": "BUD", "Kraków": "KRK", "Tirana": "TIA", "Sarajevo": "SJJ", "Belgrade": "BEG",
-    "Amsterdam": "AMS", "Copenhagen": "CPH", "Bangkok": "BKK", "Tokyo": "TYO", "Kuala Lumpur": "KUL",
-    "Almaty": "ALA", "Marrakech": "RAK", "Nairobi": "NBO",
-    # Countries as origins: the biggest airport.
-    "Spain": "MAD", "United Kingdom": "LON", "Egypt": "CAI", "Turkey": "IST", "Italy": "ROM", "Germany": "BER",
-    "France": "PAR", "Jordan": "AMM", "India": "DEL", "Japan": "TYO", "Saudi Arabia": "RUH",
-    "United Arab Emirates": "DXB",
-}
+from .codes import PLACE_CODES
 
 
 def _ssl_context():
