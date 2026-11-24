@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, links, live, optimizer, tracking
+from . import auth, gflights, links, live, optimizer, tracking
 from .codes import PLACE_CODES, airport_ids
 from .db import connect, create_schema
 from .seed import seed
@@ -288,9 +288,11 @@ def _live_allowed(request: Request) -> bool:
 
 @app.get("/api/flights/live")
 def live_flights(request: Request, origin: str, destination: str, depart: str,
-                 ret: Optional[str] = Query(default=None, alias="return"), conn=Depends(get_conn)):
+                 ret: Optional[str] = Query(default=None, alias="return"),
+                 adults: int = Query(default=1, ge=1, le=9), conn=Depends(get_conn)):
     """Real flights and prices for one route and dates (Google Flights through SerpApi), for ONE adult, in euros.
-    A return date makes it a round trip: the price is for both ways and the flights listed are the outbound ones."""
+    A return date makes it a round trip: the price is for both ways and the flights listed are the outbound ones.
+    `adults` only changes the Google Flights link of each option (the prices are always for one adult)."""
     try:
         start = date.fromisoformat(depart)
         end = date.fromisoformat(ret) if ret else None
@@ -315,8 +317,10 @@ def live_flights(request: Request, origin: str, destination: str, depart: str,
         raise HTTPException(429, {"code": err.code, "message": err.message})
     except live.LiveError as err:
         raise HTTPException(503 if err.code == "not_configured" else 502, {"code": err.code, "message": err.message})
+    options = [{**o, "google_url": gflights.option_url(o, start, end, adults) or found.get("google_url")}
+               for o in found["options"]]
     return {"source": "live", "currency": "EUR", "per": "adult", "depart": start.isoformat(),
-            "return": end.isoformat() if end else None, **found}
+            "return": end.isoformat() if end else None, **{**found, "options": options}}
 
 
 @app.get("/api/book/flight")

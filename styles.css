@@ -5481,3 +5481,18 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
 .track-count { display: block; margin-top: 10px; color: #7a7468; font-size: 12px; }
 .track-source { margin: 10px 0 0; font-size: 12px; color: #7a7468; }
 .track-source a { color: inherit; text-decoration: underline; }
+
+/* ---------- Book flights: loader, links ---------- */
+.fl-loading { display: grid; gap: 12px; margin-top: 4px; }
+.fl-loading-top { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--dim); border-radius: 18px; background: #fff; }
+.fl-loading-top strong { display: block; font: 600 15px var(--body); }
+.fl-loading-top span { font: 400 13px var(--body); color: var(--mute); }
+.fl-spinner { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--dim); border-top-color: var(--board); animation: fl-spin .9s linear infinite; }
+.fl-skel { height: 96px; border-radius: 20px; background: linear-gradient(90deg, #ecebe5 25%, #f6f5f1 50%, #ecebe5 75%); background-size: 200% 100%; animation: fl-shimmer 1.4s ease-in-out infinite; }
+@keyframes fl-spin { to { transform: rotate(360deg); } }
+@keyframes fl-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .fl-spinner, .fl-skel { animation-duration: 4s; } }
+.search-btn.is-busy { opacity: .6; cursor: progress; }
+.fl-card.is-link .fl-main { cursor: pointer; }
+.fl-out { font: 600 12px var(--body); color: var(--mute); }
+.fl-card.is-link:hover .fl-out { color: var(--board); }

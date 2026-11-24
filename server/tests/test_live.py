@@ -168,6 +168,7 @@ class Api(unittest.TestCase):
         self.assertEqual((body["source"], body["currency"], body["per"]), ("live", "EUR", "adult"))
         self.assertEqual(body["options"][0]["price"], 342)
         self.assertEqual(body["return"], self.back)
+        self.assertTrue(body["options"][0]["google_url"].startswith("https://www.google.com/travel/flights/search?tfs="))
         sent = fetch.call_args[0][0]
         self.assertEqual((sent["departure_id"], sent["arrival_id"]), ("DXB", "GYD"))   # Aviasales says BAK (a city); Google wants the airport
 

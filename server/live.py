@@ -147,7 +147,7 @@ def parse(payload):
     if not options and payload.get("error"):
         message = str(payload["error"])
         if "no results" in message.lower() or "hasn't returned any results" in message.lower():
-            return {"options": [], "insights": None}
+            return {"options": [], "insights": None, "google_url": None}
         raise Upstream(f"SerpApi: {message[:200]}")
     seen, unique = set(), []
     for o in options:
@@ -162,7 +162,8 @@ def parse(payload):
         insights = {"level": raw.get("price_level"), "lowest": raw.get("lowest_price"),
                     "typical_low": typical[0] if len(typical) > 1 else None,
                     "typical_high": typical[1] if len(typical) > 1 else None}
-    return {"options": unique[:MAX_OPTIONS], "insights": insights}
+    url = (payload.get("search_metadata") or {}).get("google_flights_url")
+    return {"options": unique[:MAX_OPTIONS], "insights": insights, "google_url": url if isinstance(url, str) else None}
 
 
 # ---- the budget ----

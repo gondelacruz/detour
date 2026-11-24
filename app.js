@@ -367,6 +367,7 @@ function liveFlightRows(live, search, nights) {
     stay: nights ? nights * nightly : null,
     co2: o.co2_kg ? o.co2_kg * (search.back ? 2 : 1) : null,
     details: o.details || [],
+    googleUrl: o.google_url || null,
   }));
 }
 
@@ -379,7 +380,8 @@ function flightPriceCell(label, figure) {
 
 // The last search, so the list can be drawn again when the currency changes
 let lastFlightSearch = null;
-const flightView = { sort: 'best', open: null, chosen: null };
+const flightView = { sort: 'best' };
+let flightSearchToken = 0; // a newer search makes an older answer be dropped
 
 // One sample option, with the account's discounts and miles on its ticket and its stay
 function priceFlightRow(row, from, to) {
@@ -425,67 +427,28 @@ function legLine(leg, label) {
   return line;
 }
 
-// The flights inside a leg, with the waits between them
-function legDetail(leg, title, date) {
-  const box = el('div');
-  box.className = 'fl-detail-leg';
-  const head = el('div');
-  head.className = 'fl-detail-head';
-  head.append(el('strong', title), el('span', `${date ? `${formatDate(date)} · ` : ''}${hoursText(leg.minutes)}`));
-  box.appendChild(head);
-  leg.segments.forEach((s) => {
-    const seg = el('div');
-    seg.className = 'fl-seg';
-    const times = el('div');
-    times.className = 'fl-seg-times';
-    times.append(el('strong', clockText(s.depart)), el('i'), el('strong', clockText(s.arrive)));
-    const places = el('div');
-    places.className = 'fl-seg-places';
-    places.append(
-      el('span', s.fromName ? `${s.fromName} (${s.from})` : `${s.from} (${airportCode(s.from)})`),
-      el('small', `${s.airline ? `${s.airline} · ` : ''}${s.number} · ${hoursText(s.length)} flight`),
-      el('span', s.toName ? `${s.toName} (${s.to})` : `${s.to} (${airportCode(s.to)})`)
-    );
-    seg.append(times, places);
-    box.appendChild(seg);
-    if (s.layover) {
-      const wait = el('div', `${hoursText(s.layover)} wait in ${s.toName || s.to}`);
-      wait.className = 'fl-wait';
-      box.appendChild(wait);
-    }
-  });
-  return box;
-}
-
-function breakdownRow(label, value, cls = '') {
-  const row = el('div');
-  row.className = `fl-break-row ${cls}`;
-  row.append(el('span', label), el('strong', value));
-  return row;
-}
-
 function flightCard(row, search, tags) {
-  const { count, depart, back } = search;
-  const nights = back ? nightsBetween(depart, back) || 0 : 0;
+  const { back } = search;
   const info = carrierInfo(row.carrier, row.live ? row.out.segments[0].number : '');
-  const open = flightView.open === row.id;
-  const chosen = flightView.chosen === row.id;
 
   const card = el('article');
-  card.className = `fl-card${open ? ' is-open' : ''}${chosen ? ' is-chosen' : ''}`;
+  card.className = `fl-card${row.googleUrl ? ' is-link' : ''}`;
 
-  // The row opens the card; it is not a <button>, so the star inside it can be one
+  // A live flight opens on Google Flights, narrowed to its airline and stops. The row is not a <button>, so the star inside it can be one
   const main = el('div');
   main.className = 'fl-main';
-  main.tabIndex = 0;
-  main.setAttribute('role', 'button');
-  main.setAttribute('aria-expanded', String(open));
-  main.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      main.click();
-    }
-  });
+  if (row.googleUrl) {
+    main.tabIndex = 0;
+    main.setAttribute('role', 'link');
+    main.setAttribute('aria-label', `${row.carrier}, ${money(row.ticket.payable)}: open on Google Flights`);
+    main.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        main.click();
+      }
+    });
+    main.addEventListener('click', () => window.open(row.googleUrl, '_blank', 'noopener'));
+  }
 
   const airline = el('div');
   airline.className = 'fl-airline';
@@ -522,9 +485,7 @@ function flightCard(row, search, tags) {
   price.appendChild(priceLine('Flights', row.ticket.payable, row.ticket.original));
   if (row.stayPrice) price.appendChild(priceLine('Trip', row.ticket.payable + row.stayPrice.payable, row.ticket.original + row.stayPrice.original));
   price.appendChild(el('small', 'per person'));
-  const chevron = el('i');
-  chevron.className = 'fl-chevron';
-  price.appendChild(chevron);
+  if (row.googleUrl) price.appendChild(Object.assign(el('small', 'Open on Google Flights ↗'), { className: 'fl-out' }));
 
   // A star puts the flight in My trips, as an idea on its dates
   const starred = isFlightStarred(row, search);
@@ -543,74 +504,7 @@ function flightCard(row, search, tags) {
   airline.appendChild(star);
 
   main.append(airline, legs, price);
-  main.addEventListener('click', () => {
-    flightView.open = open ? null : row.id;
-    showFlightList(lastFlightSearch);
-  });
   card.appendChild(main);
-
-  if (open) {
-    const detail = el('div');
-    detail.className = 'fl-detail';
-    const legsBox = el('div');
-    legsBox.className = 'fl-detail-legs';
-    legsBox.appendChild(legDetail(row.out, back ? 'Outbound' : 'One way', depart));
-    if (row.back) legsBox.appendChild(legDetail(row.back, 'Return', back));
-    if (row.live && back) {
-      const returnNote = el('p', `Return on ${formatDate(back)}: the price covers both ways. You pick the return flight on Aviasales.`);
-      returnNote.className = 'fl-return-note';
-      legsBox.appendChild(returnNote);
-    }
-
-    const side = el('div');
-    side.className = 'fl-detail-side';
-    const included = el('div');
-    included.className = 'fl-included';
-    included.appendChild(el('strong', row.live ? 'Details' : 'Included'));
-    const includedItems = row.live
-      ? [...row.details.map((text) => [text, null]), ...(row.co2 ? [[`About ${row.co2} kg CO₂ per person`, null]] : []),
-         ['Bags and seat fees are on the Aviasales page', null]]
-      : [
-          ['Cabin bag, 7 kg', true],
-          [info.budget ? 'Checked bag, from ' + money(35) : 'Checked bag, 23 kg', !info.budget],
-          [info.budget ? 'Seat choice, paid' : 'Seat choice', !info.budget],
-          [`About ${row.co2} kg CO₂ per person`, null],
-        ];
-    includedItems.forEach(([text, yes]) => {
-      const item = el('span', text);
-      item.className = yes === null ? 'is-info' : yes ? 'is-yes' : 'is-no';
-      included.appendChild(item);
-    });
-
-    const breakdown = el('div');
-    breakdown.className = 'fl-break';
-    breakdown.appendChild(el('strong', 'Price per person'));
-    breakdown.appendChild(breakdownRow('Ticket', money(row.ticket.original)));
-    if (row.ticket.discount) breakdown.appendChild(breakdownRow(`Discount, ${row.ticket.discount.percent ? `${row.ticket.discount.percent}%` : 'fixed'}`, `− ${money(row.ticket.discount.saving)}`, 'is-off'));
-    if (row.ticket.units) breakdown.appendChild(breakdownRow(`${row.ticket.units.toLocaleString('en-GB')} ${row.carrier} miles`, `− ${money(row.ticket.value)}`, 'is-off'));
-    if (row.stayPrice) {
-      breakdown.appendChild(breakdownRow(`Stay, ${nights} ${nights === 1 ? 'night' : 'nights'} × ${money(row.nightly)}`, money(row.stayPrice.original)));
-      if (row.stayPrice.discount) breakdown.appendChild(breakdownRow('Hotel discount', `− ${money(row.stayPrice.discount.saving)}`, 'is-off'));
-      if (row.stayPrice.units) breakdown.appendChild(breakdownRow(`${row.stayPrice.units.toLocaleString('en-GB')} hotel points`, `− ${money(row.stayPrice.value)}`, 'is-off'));
-    }
-    const each = row.ticket.payable + (row.stayPrice ? row.stayPrice.payable : 0);
-    breakdown.appendChild(breakdownRow(row.stayPrice ? 'Trip, per person' : 'You pay', money(each), 'is-total'));
-    if (count > 1) breakdown.appendChild(breakdownRow(`For ${count} travellers`, money(each * count), 'is-group'));
-
-    const choose = el('button', chosen ? '✓ Selected' : 'Select this flight');
-    choose.type = 'button';
-    choose.className = `fl-choose${chosen ? ' is-on' : ''}`;
-    choose.addEventListener('click', () => {
-      flightView.chosen = chosen ? null : row.id;
-      showFlightList(lastFlightSearch);
-    });
-    const bookParams = { origin: search.from, destination: search.to, depart: search.depart, adults: search.count };
-    if (search.back) bookParams.return = search.back;
-    const book = bookingButton(row.live ? 'Book on Aviasales' : 'Check live prices on Aviasales', 'flight', bookParams, 'fl-book');
-    side.append(breakdown, included, choose, book);
-    detail.append(legsBox, side);
-    card.appendChild(detail);
-  }
   return card;
 }
 
@@ -675,11 +569,13 @@ function flightCityCard(search, rows) {
   text.append(title, where);
   const price = el('div');
   price.className = 'fl-city-price';
-  const stay = rows.find((r) => r.stayPrice);
+  const stay = (rows || []).find((r) => r.stayPrice);
   if (stay) {
     price.append(el('span', `Trip without flights · ${nights} ${nights === 1 ? 'night' : 'nights'}`), flipPrice(stay.stayPrice.payable, true), el('small', 'per person'));
-  } else {
+  } else if (!nights) {
     price.append(el('span', 'One way'), el('small', 'Add a return date to see the stay'));
+  } else {
+    price.append(el('span', `Trip without flights · ${nights} ${nights === 1 ? 'night' : 'nights'}`), el('small', search.loading ? 'Checking prices…' : 'No flights to price'));
   }
   const explore = itineraryButton({ stops: [city], nights: nights || 4, from: depart });
   explore.classList.add('is-solid');
@@ -687,13 +583,53 @@ function flightCityCard(search, rows) {
   return card;
 }
 
-// The result of a flight search: sort tabs, then one card per option that opens for the details.
+// The title of a flight result: the route, the dates and who is travelling
+function flightHead(search) {
+  const { from, to, depart, back, count } = search;
+  const oneWay = !back;
+  const nights = oneWay ? 0 : nightsBetween(depart, back) || 0;
+  const head = el('div');
+  head.className = 'fl-head';
+  const titles = el('div');
+  const dates = oneWay ? `One way · ${formatDate(depart)}` : `${formatDate(depart)} – ${formatDate(back)} · ${nights} ${nights === 1 ? 'night' : 'nights'}`;
+  titles.append(el('h3', `${from} → ${to}`), el('p', `${dates} · ${count} ${count === 1 ? 'traveller' : 'travellers'} · prices per person`));
+  head.appendChild(titles);
+  return head;
+}
+
+// While the live search runs: the title, the destination card and a loader under the search bar
+function showFlightLoading(search) {
+  const loading = { ...search, loading: true };
+  const parts = [flightHead(loading)];
+  const cityCard = flightCityCard(loading, []);
+  if (cityCard) parts.push(cityCard);
+  const box = el('div');
+  box.className = 'fl-loading';
+  box.setAttribute('role', 'status');
+  box.setAttribute('aria-live', 'polite');
+  const top = el('div');
+  top.className = 'fl-loading-top';
+  const spinner = el('i');
+  spinner.className = 'fl-spinner';
+  const words = el('div');
+  words.append(el('strong', 'Checking live prices'), el('span', 'Looking up real flights for your dates. This can take up to half a minute.'));
+  top.append(spinner, words);
+  box.appendChild(top);
+  for (let i = 0; i < 3; i += 1) {
+    const bar = el('div');
+    bar.className = 'fl-skel';
+    box.appendChild(bar);
+  }
+  parts.push(box);
+  resultBox.replaceChildren(...parts);
+  resultBox.classList.add('fl-result');
+  resultBox.hidden = false;
+  flightArt.hidden = true;
+}
+
+// The result of a flight search: the destination, where the prices come from, sort tabs, then one card per option.
 function showFlightList(search) {
   const { from, to, depart, back, count } = search;
-  if (!lastFlightSearch || lastFlightSearch.from !== from || lastFlightSearch.to !== to || lastFlightSearch.depart !== depart || lastFlightSearch.back !== back) {
-    flightView.open = null;
-    flightView.chosen = null;
-  }
   lastFlightSearch = search;
   const oneWay = !back;
   const nights = oneWay ? 0 : nightsBetween(depart, back) || 0;
@@ -715,14 +651,12 @@ function showFlightList(search) {
   };
   rows.sort(sorters[flightView.sort]);
 
-  const head = el('div');
-  head.className = 'fl-head';
-  const titles = el('div');
-  const dates = oneWay ? `One way · ${formatDate(depart)}` : `${formatDate(depart)} – ${formatDate(back)} · ${nights} ${nights === 1 ? 'night' : 'nights'}`;
-  titles.append(el('h3', `${from} → ${to}`), el('p', `${dates} · ${count} ${count === 1 ? 'traveller' : 'travellers'} · prices per person`));
-  head.appendChild(titles);
-
+  const head = flightHead(search);
   const parts = [head];
+  // The destination card comes first and shows whatever the flights turn out to be
+  const cityCard = flightCityCard(search, rows);
+  if (cityCard) parts.push(cityCard);
+  parts.push(fareSourcePanel(search.serverFare, oneWay, hasSavings(), search));
   if (rows.length) {
     const tabs = el('div');
     tabs.className = 'fl-sort';
@@ -743,8 +677,6 @@ function showFlightList(search) {
 
     const list = el('div');
     list.className = 'fl-list';
-    const cityCard = flightCityCard(search, rows);
-    if (cityCard) list.appendChild(cityCard);
     rows.forEach((row) => {
       const tags = [];
       if (row === bestRow) tags.push('Best');
@@ -757,8 +689,7 @@ function showFlightList(search) {
     parts.push(el('p', search.live && !search.live.options.length ? 'Google Flights shows no flights for these dates. Try other dates.' : 'No flights fit your price. Try a higher limit.'));
   }
   const fare = search.serverFare;
-  parts.splice(1, 0, fareSourcePanel(fare, oneWay, hasSavings(), search));
-  if (fare && fare.link && !search.live) {
+    if (fare && fare.link && !search.live) {
     const live = el('p');
     live.className = 'fl-note';
     const link = el('a', 'See the real fare on Aviasales');
@@ -794,7 +725,7 @@ function fareSourcePanel(fare, oneWay, savings, search = {}) {
       const typical = live.insights.typical_low && live.insights.typical_high ? `, typically ${money(live.insights.typical_low)} to ${money(live.insights.typical_high)}` : '';
       lines.push(`Google rates these prices as ${level} for this trip${typical}.`);
     }
-    lines.push('Booking opens Aviasales for the same dates. Its price can differ from Google\'s by some euros. Stay prices are estimates.');
+    lines.push('Click a flight to open it on Google Flights, narrowed to its airline and stops. Pick it there. Stay prices are estimates.');
   } else {
     if (problem) {
       const why = {
@@ -866,15 +797,32 @@ flightForm.addEventListener('submit', async (event) => {
   const origin = PLACES.find((p) => p.name.toLowerCase() === from.toLowerCase());
   const destination = CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase());
   const known = !!(origin && destination);
-  if (known) showResult('Checking live prices', [], 'This can take up to half a minute.');
-  const [loaded, liveResult] = await Promise.all([
-    known ? loadFares(origin, 0, depart) : null,
-    known ? loadLiveFlights(origin.name, destination.name, depart, back) : null,
-  ]);
+  const token = (flightSearchToken += 1);
+  const searchBtn = flightForm.querySelector('.search-btn');
+  const base = { from, to, depart, back, count: flightTravellers.list().length };
+  if (known) {
+    searchBtn.disabled = true;
+    searchBtn.classList.add('is-busy');
+    showFlightLoading(base);
+  }
+  let loaded = null;
+  let liveResult = null;
+  try {
+    [loaded, liveResult] = await Promise.all([
+      known ? loadFares(origin, 0, depart) : null,
+      known ? loadLiveFlights(origin.name, destination.name, depart, back, base.count) : null,
+    ]);
+  } finally {
+    if (token === flightSearchToken) {
+      searchBtn.disabled = false;
+      searchBtn.classList.remove('is-busy');
+    }
+  }
+  if (token !== flightSearchToken) return; // a newer search is on its way
   const entry = loaded && loaded.info.source === 'api' ? loaded.fares.get(destination.name) : null;
   const serverFare = entry ? { ...entry, info: loaded.info } : null;
   showFlightList({
-    from, to, depart, back, count: flightTravellers.list().length, serverFare,
+    ...base, serverFare,
     live: liveResult && liveResult.ok ? liveResult.data : null,
     liveProblem: liveResult && !liveResult.ok ? liveResult : null,
   });
