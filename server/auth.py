@@ -113,7 +113,7 @@ def set_password(conn, user_id, password, keep_token=None):
 
 
 def delete_user(conn, user_id):
-    for table in ("sessions", "user_data"):
+    for table in ("sessions", "user_data", "tracked_routes"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     conn.commit()

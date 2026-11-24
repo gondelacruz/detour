@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, optimizer
+from . import auth, optimizer, tracking
 from .db import connect, create_schema
 from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
@@ -172,6 +172,51 @@ def change_password(body: PasswordChange, request: Request, user=Depends(current
     if len(body.new) < 8:
         raise HTTPException(400, "Use at least 8 characters for the new password.")
     auth.set_password(conn, user["id"], body.new, keep_token=request.cookies.get(COOKIE))
+    return {"ok": True}
+
+
+class TrackRequest(BaseModel):
+    origin: str = Field(max_length=80)
+    destination: str = Field(max_length=80)
+    month: str = Field(max_length=7)
+    target_eur: Optional[float] = None
+
+
+class TargetRequest(BaseModel):
+    target_eur: Optional[float] = None
+
+
+@app.get("/api/tracking")
+def tracked(user=Depends(current_user), conn=Depends(get_conn)):
+    return {"limit": tracking.MAX_TRACKED, "routes": tracking.list_routes(conn, user["id"])}
+
+
+@app.post("/api/tracking", status_code=201)
+def track(body: TrackRequest, user=Depends(current_user), conn=Depends(get_conn)):
+    try:
+        route_id = tracking.add_route(conn, user["id"], body.origin, body.destination, body.month, body.target_eur)
+    except tracking.LimitReached as err:
+        raise HTTPException(403, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    return {"id": route_id}
+
+
+@app.patch("/api/tracking/{route_id}")
+def retarget(route_id: int, body: TargetRequest, user=Depends(current_user), conn=Depends(get_conn)):
+    try:
+        found = tracking.set_target(conn, user["id"], route_id, body.target_eur)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if not found:
+        raise HTTPException(404, "No such tracked route")
+    return {"ok": True}
+
+
+@app.delete("/api/tracking/{route_id}")
+def untrack(route_id: int, user=Depends(current_user), conn=Depends(get_conn)):
+    if not tracking.remove_route(conn, user["id"], route_id):
+        raise HTTPException(404, "No such tracked route")
     return {"ok": True}
 
 

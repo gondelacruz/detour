@@ -74,3 +74,29 @@ CREATE TABLE IF NOT EXISTS user_data (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, key)
 );
+
+-- The cheapest real price found for a route and departure month, one point per day it was checked.
+-- Append-only: this is what the price tracker draws.
+CREATE TABLE IF NOT EXISTS fare_history (
+  origin_id INTEGER NOT NULL REFERENCES places(id),
+  destination_id INTEGER NOT NULL REFERENCES places(id),
+  month TEXT NOT NULL,              -- departure month, YYYY-MM
+  day TEXT NOT NULL,                -- the day it was checked, YYYY-MM-DD
+  flight_eur REAL NOT NULL,
+  departs_on TEXT,
+  source TEXT NOT NULL,
+  snapshot_at TEXT NOT NULL,
+  PRIMARY KEY (origin_id, destination_id, month, day)
+);
+
+-- Routes people follow. Only these are re-checked every day.
+CREATE TABLE IF NOT EXISTS tracked_routes (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  origin_id INTEGER NOT NULL REFERENCES places(id),
+  destination_id INTEGER NOT NULL REFERENCES places(id),
+  month TEXT NOT NULL,
+  target_eur REAL,
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, origin_id, destination_id, month)
+);
