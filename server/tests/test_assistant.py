@@ -204,8 +204,11 @@ class Endpoint(unittest.TestCase):
 
     def test_the_health_check_says_whether_it_is_set_up(self):
         self.assertTrue(self.client.get("/api/health").json()["assistant"])
+        self.assertIsNone(self.client.get("/api/health").json()["assistant_problem"])
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
-            self.assertFalse(self.client.get("/api/health").json()["assistant"])
+            health = self.client.get("/api/health").json()
+            self.assertFalse(health["assistant"])
+            self.assertIn("not set", health["assistant_problem"])      # says what is missing, so setting it up is not guesswork
 
     def test_without_a_key_it_says_so_and_asks_nothing(self):
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):

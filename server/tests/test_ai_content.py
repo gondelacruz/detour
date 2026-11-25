@@ -223,6 +223,23 @@ class SigningIn(unittest.TestCase):
         with mock.patch.dict(os.environ, dict(self.IDS)):
             self.assertFalse(ai_content.configured())      # ids alone are not enough
 
+    def test_it_says_what_is_missing_without_showing_a_value(self):
+        with mock.patch.dict(os.environ, {}):
+            self.assertIn("not set", ai_content.setup_problem())
+        with mock.patch.dict(os.environ, {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_secret"}):
+            problem = ai_content.setup_problem()
+            self.assertIn("ANTHROPIC_ORGANIZATION_ID", problem)
+            self.assertIn("ANTHROPIC_SERVICE_ACCOUNT_ID", problem)
+            self.assertNotIn("fdrl_secret", problem)
+        with mock.patch.dict(os.environ, dict(self.IDS)):
+            self.assertIn("ANTHROPIC_IDENTITY_TOKEN_FILE is not set", ai_content.setup_problem())
+        with self.env(ANTHROPIC_IDENTITY_TOKEN_FILE=os.path.join(self.dir.name, "missing")):
+            self.assertIn("file is not there", ai_content.setup_problem())
+        with self.env():
+            self.assertEqual(ai_content.setup_problem(), "")
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-x"}):
+            self.assertEqual(ai_content.setup_problem(), "")
+
     def test_the_identity_token_is_swapped_and_the_access_token_signs_the_request(self):
         with self.env():
             self.assertEqual(self.call(), "hello")

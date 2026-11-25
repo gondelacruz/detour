@@ -77,6 +77,25 @@ def configured():
     return bool(os.environ.get("ANTHROPIC_API_KEY")) or _federation() is not None
 
 
+def setup_problem():
+    """Why the AI service is off, in a sentence that names settings but never shows a value. "" when it is on.
+    Shown by /api/health so a person setting it up can see what is missing."""
+    if configured():
+        return ""
+    env = os.environ
+    names = ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID")
+    missing = [n for n in names if not env.get(n, "").strip()]
+    if len(missing) == len(names):
+        return "No ANTHROPIC_API_KEY, and the federation settings are not set."
+    if missing:
+        return "The federation settings are incomplete: " + ", ".join(missing) + " is not set."
+    path = env.get("ANTHROPIC_IDENTITY_TOKEN_FILE", "").strip()
+    if not path and not env.get("ANTHROPIC_IDENTITY_TOKEN", "").strip():
+        return ("The federation settings are set, but the host has not provided an identity token "
+                "(ANTHROPIC_IDENTITY_TOKEN_FILE is not set). On Render this needs a Pro workspace or higher.")
+    return "ANTHROPIC_IDENTITY_TOKEN_FILE is set, but the file is not there."
+
+
 def model():
     return os.environ.get("DETOUR_AI_MODEL") or DEFAULT_MODEL
 

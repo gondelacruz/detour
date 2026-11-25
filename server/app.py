@@ -241,7 +241,8 @@ def delete_me(body: DeleteAccount, request: Request, response: Response, user=De
 def health(conn=Depends(get_conn)):
     places = conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"]
     return {"ok": True, "seeded": places > 0, "hint": None if places else "Run: python -m server.seed",
-            "live_prices": live.configured(), "assistant": ai_content.configured()}
+            "live_prices": live.configured(), "assistant": ai_content.configured(),
+            "assistant_problem": ai_content.setup_problem() or None}
 
 
 @app.get("/api/places")
