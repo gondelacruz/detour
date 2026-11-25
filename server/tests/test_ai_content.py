@@ -158,6 +158,152 @@ class Asking(unittest.TestCase):
         self.assertEqual(sent["body"]["system"], ai_content.SYSTEM)
 
 
+class SigningIn(unittest.TestCase):
+    """Signing in without a key: the host's identity token is swapped for a short-lived access token."""
+    IDS = {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_1", "ANTHROPIC_ORGANIZATION_ID": "org-uuid",
+           "ANTHROPIC_SERVICE_ACCOUNT_ID": "svac_1", "ANTHROPIC_WORKSPACE_ID": "wrkspc_1"}
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.token_file = os.path.join(self.dir.name, "token")
+        self.write_identity("jwt-one")
+        ai_content._forget_access_token()
+        self.addCleanup(ai_content._forget_access_token)
+        self.sent = []
+        self.fail_exchange = None
+        self.exchange_answer = {"access_token": "sk-ant-oat01-aaa", "token_type": "Bearer", "expires_in": 3600}
+
+    def write_identity(self, text):
+        with open(self.token_file, "w") as handle:
+            handle.write(text + "\n")
+
+    def env(self, **more):
+        values = dict(self.IDS, ANTHROPIC_IDENTITY_TOKEN_FILE=self.token_file)
+        values.update(more)
+        return mock.patch.dict(os.environ, values)
+
+    def urlopen(self, request, timeout=None, context=None):
+        body = json.loads(request.data)
+        self.sent.append({"url": request.full_url, "body": body,
+                          "headers": {k.lower(): v for k, v in request.header_items()}})
+        if request.full_url == ai_content.TOKEN_URL:
+            if self.fail_exchange:
+                raise urllib.error.HTTPError(request.full_url, self.fail_exchange, "x", {},
+                                             mock.Mock(read=lambda: b'{"error": {"message": "jwt-one is bad"}}'))
+            answer = self.exchange_answer
+        else:
+            answer = {"content": [{"type": "text", "text": "hello"}]}
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps(answer).encode()
+        return Response()
+
+    def call(self):
+        with mock.patch("urllib.request.urlopen", self.urlopen):
+            return ai_content.anthropic_call([{"role": "user", "content": "x"}])
+
+    def exchanges(self):
+        return [r for r in self.sent if r["url"] == ai_content.TOKEN_URL]
+
+    def test_it_is_set_up_only_when_the_ids_and_an_identity_token_are_there(self):
+        with self.env():
+            self.assertTrue(ai_content.configured())
+        with self.env(ANTHROPIC_FEDERATION_RULE_ID=""):
+            self.assertFalse(ai_content.configured())
+        with self.env(ANTHROPIC_SERVICE_ACCOUNT_ID=""):
+            self.assertFalse(ai_content.configured())
+        with self.env(ANTHROPIC_IDENTITY_TOKEN_FILE=os.path.join(self.dir.name, "missing")):
+            self.assertFalse(ai_content.configured())      # the host has not provided a token (for example, a plan without it)
+        with self.env(ANTHROPIC_IDENTITY_TOKEN_FILE="", ANTHROPIC_IDENTITY_TOKEN="jwt-literal"):
+            self.assertTrue(ai_content.configured())
+        with mock.patch.dict(os.environ, dict(self.IDS)):
+            self.assertFalse(ai_content.configured())      # ids alone are not enough
+
+    def test_the_identity_token_is_swapped_and_the_access_token_signs_the_request(self):
+        with self.env():
+            self.assertEqual(self.call(), "hello")
+        exchange, message = self.sent
+        self.assertEqual(exchange["body"], {
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": "jwt-one",
+            "federation_rule_id": "fdrl_1", "organization_id": "org-uuid", "service_account_id": "svac_1",
+            "workspace_id": "wrkspc_1"})
+        self.assertEqual(message["headers"]["authorization"], "Bearer sk-ant-oat01-aaa")
+        self.assertNotIn("x-api-key", message["headers"])
+        self.assertEqual(message["url"], ai_content.ENDPOINT)
+
+    def test_the_workspace_is_left_out_when_it_is_not_set(self):
+        with self.env(ANTHROPIC_WORKSPACE_ID=""):
+            self.call()
+        self.assertNotIn("workspace_id", self.exchanges()[0]["body"])
+
+    def test_the_access_token_is_reused_until_it_is_about_to_run_out(self):
+        with self.env():
+            self.call()
+            self.call()
+            self.assertEqual(len(self.exchanges()), 1)
+            self.write_identity("jwt-two")                  # the host has replaced the file
+            later = ai_content.time.time() + 3600 - ai_content.REFRESH_MARGIN + 5
+            with mock.patch("server.ai_content.time.time", return_value=later):
+                self.call()
+        self.assertEqual(len(self.exchanges()), 2)
+        self.assertEqual(self.exchanges()[1]["body"]["assertion"], "jwt-two")    # read again, not remembered
+
+    def test_a_key_wins_and_no_swap_happens(self):
+        with self.env(ANTHROPIC_API_KEY="sk-key"):
+            self.call()
+        self.assertEqual(self.exchanges(), [])
+        self.assertEqual(self.sent[0]["headers"]["x-api-key"], "sk-key")
+        self.assertNotIn("authorization", self.sent[0]["headers"])
+
+    def test_a_rejected_identity_is_an_error_without_the_token_in_it(self):
+        self.fail_exchange = 401
+        with self.env():
+            with self.assertRaises(ai_content.Refused) as caught:
+                self.call()
+        self.assertNotIn("jwt-one", caught.exception.message)
+        self.assertIn("401", caught.exception.message)
+        self.assertEqual(len(self.sent), 1)                  # no message request was made
+        self.fail_exchange = None                            # and nothing was kept: the next request tries again
+        with self.env():
+            self.assertEqual(self.call(), "hello")
+
+    def test_an_answer_with_no_access_token_is_an_error(self):
+        self.exchange_answer = {"token_type": "Bearer"}
+        with self.env():
+            with self.assertRaises(ai_content.AiError):
+                self.call()
+
+    def test_an_unreadable_or_empty_identity_token_is_an_error(self):
+        self.write_identity("")
+        with self.env():
+            with self.assertRaises(ai_content.AiError):
+                self.call()
+        self.assertEqual(self.sent, [])
+
+    def test_a_401_on_the_request_makes_the_next_one_sign_in_again_and_hides_the_token(self):
+        def refused(request, timeout=None, context=None):
+            if request.full_url == ai_content.TOKEN_URL:
+                return self.urlopen(request)
+            raise urllib.error.HTTPError(request.full_url, 401, "x", {},
+                                         mock.Mock(read=lambda: b'{"error": {"message": "expired sk-ant-oat01-aaa"}}'))
+        with self.env(), mock.patch("urllib.request.urlopen", refused):
+            with self.assertRaises(ai_content.Refused) as caught:
+                ai_content.anthropic_call([{"role": "user", "content": "x"}])
+        self.assertNotIn("sk-ant-oat01-aaa", caught.exception.message)
+        with self.env():
+            self.call()
+        self.assertEqual(len(self.exchanges()), 2)
+
+    def test_the_literal_identity_token_works_too(self):
+        with self.env(ANTHROPIC_IDENTITY_TOKEN_FILE="", ANTHROPIC_IDENTITY_TOKEN="jwt-literal"):
+            self.call()
+        self.assertEqual(self.exchanges()[0]["body"]["assertion"], "jwt-literal")
+
+
 class Keeping(unittest.TestCase):
     def setUp(self):
         self.conn = seeded()

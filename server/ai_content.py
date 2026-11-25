@@ -10,7 +10,13 @@ model writes is checked before it is kept (validate), and a deck says which plac
 person checked them.
 
 Settings (environment variables):
-  ANTHROPIC_API_KEY          the key. Without it nothing is generated and decks use the guides in content/things.json.
+  ANTHROPIC_API_KEY          a key. Without a key or the federation settings below nothing is generated and decks use the
+                             guides in content/things.json. When both are set the key is used.
+  ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID, ANTHROPIC_WORKSPACE_ID
+                             sign in without a key (workload identity federation, for example Render's managed OIDC): the
+                             server swaps the identity token the host provides (ANTHROPIC_IDENTITY_TOKEN_FILE, which Render
+                             sets itself) for a short-lived access token. The workspace id is optional when the rule covers
+                             one workspace.
   DETOUR_AI_MODEL            the model (default claude-haiku-5-5).
   DETOUR_AI_CHAT_MODEL       the model for the helper in Plan my trip (default: the same).
   DETOUR_AI_EFFORT           how hard the model thinks about a guide: low, medium, high (default: the model's own, medium).
@@ -27,6 +33,8 @@ import os
 import re
 import ssl
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -66,7 +74,7 @@ class Refused(AiError):
 
 
 def configured():
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return bool(os.environ.get("ANTHROPIC_API_KEY")) or _federation() is not None
 
 
 def model():
@@ -129,12 +137,93 @@ def _ssl_context():
         return ssl.create_default_context()
 
 
-def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_name=None, effort=None):
-    """One request to the Messages API. Returns the text of the answer, or raises AiError. The key never appears in an error.
-    `effort` (low, medium, high) sets how much the model thinks; None leaves it to DETOUR_AI_EFFORT, then to the model."""
+# ---------------------------------------------------------------- who the server is
+
+TOKEN_URL = "https://api.anthropic.com/v1/oauth/token"
+REFRESH_MARGIN = 120          # seconds: swap the identity token again this long before the access token runs out
+_access = {"token": "", "expires": 0.0}
+_access_lock = threading.Lock()
+
+
+def _federation():
+    """The settings for signing in without a key, or None unless the three ids are set and there is an identity token
+    (a file the host keeps fresh, or the token itself)."""
+    env = os.environ
+    ids = {name: env.get(name, "").strip() for name in
+           ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID")}
+    path = env.get("ANTHROPIC_IDENTITY_TOKEN_FILE", "").strip()
+    literal = env.get("ANTHROPIC_IDENTITY_TOKEN", "").strip()
+    if not all(ids.values()) or not (literal or (path and os.path.isfile(path))):
+        return None
+    return {"rule": ids["ANTHROPIC_FEDERATION_RULE_ID"], "organization": ids["ANTHROPIC_ORGANIZATION_ID"],
+            "service_account": ids["ANTHROPIC_SERVICE_ACCOUNT_ID"],
+            "workspace": env.get("ANTHROPIC_WORKSPACE_ID", "").strip(), "path": path, "literal": literal}
+
+
+def _exchange(settings, timeout=15):
+    """Swap the host's identity token for an access token. Returns (token, seconds it lasts). Raises AiError."""
+    try:
+        if settings["path"] and os.path.isfile(settings["path"]):      # read each time: the host replaces the file
+            with open(settings["path"], encoding="utf-8") as handle:
+                assertion = handle.read().strip()
+        else:
+            assertion = settings["literal"]
+    except OSError:
+        raise AiError("The identity token could not be read.")
+    if not assertion:
+        raise AiError("The identity token is empty.")
+    fields = {"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion,
+              "federation_rule_id": settings["rule"], "organization_id": settings["organization"],
+              "service_account_id": settings["service_account"]}
+    if settings["workspace"]:
+        fields["workspace_id"] = settings["workspace"]
+    request = urllib.request.Request(TOKEN_URL, data=json.dumps(fields).encode(), method="POST", headers={
+        "content-type": "application/json", "user-agent": "Detour/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=_ssl_context()) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        log.warning("The AI service did not accept this server's identity (%s). Check the federation rule and its "
+                    "authentication history in the Claude Console.", err.code)
+        raise (Refused if err.code in (400, 401, 403) else AiError)(
+            f"The AI service did not accept this server's identity ({err.code}).")
+    except (urllib.error.URLError, OSError, ValueError):
+        raise AiError("Could not reach the AI service.")
+    token = data.get("access_token") if isinstance(data, dict) else None
+    if not isinstance(token, str) or not token:
+        raise AiError("The AI service sent no access token.")
+    try:
+        lasts = float(data.get("expires_in"))
+    except (TypeError, ValueError):
+        lasts = 300.0
+    return token, lasts
+
+
+def _forget_access_token():
+    with _access_lock:
+        _access["token"], _access["expires"] = "", 0.0
+
+
+def _auth(timeout=15):
+    """(headers that sign a request, the secret to keep out of any message). A key wins over federation."""
     key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not key:
+    if key:
+        return {"x-api-key": key}, key
+    settings = _federation()
+    if settings is None:
         raise NotConfigured("AI is not set up on this server.")
+    with _access_lock:        # one swap at a time: the guide workers do not each ask
+        if not _access["token"] or time.time() >= _access["expires"] - REFRESH_MARGIN:
+            token, lasts = _exchange(settings, timeout)
+            _access["token"], _access["expires"] = token, time.time() + lasts
+        token = _access["token"]
+    return {"authorization": f"Bearer {token}"}, token
+
+
+def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_name=None, effort=None):
+    """One request to the Messages API. Returns the text of the answer, or raises AiError. The key or token never appears in an error.
+    `effort` (low, medium, high) sets how much the model thinks; None leaves it to DETOUR_AI_EFFORT, then to the model."""
+    auth_headers, secret = _auth()
     request_body = {"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS,
                     "system": system or SYSTEM, "messages": messages}
     setting = os.environ.get("DETOUR_AI_EFFORT", "").strip().lower()
@@ -143,7 +232,7 @@ def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_nam
         request_body["output_config"] = {"effort": effort}
     body = json.dumps(request_body).encode()
     request = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
-        "x-api-key": key, "anthropic-version": API_VERSION, "content-type": "application/json", "user-agent": "Detour/1.0"})
+        **auth_headers, "anthropic-version": API_VERSION, "content-type": "application/json", "user-agent": "Detour/1.0"})
     try:
         with urllib.request.urlopen(request, timeout=timeout, context=_ssl_context()) as response:
             data = json.loads(response.read().decode("utf-8"))
@@ -153,7 +242,9 @@ def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_nam
             detail = json.loads(text).get("error", {}).get("message") or text
         except ValueError:
             detail = text
-        message = f"The AI service answered {err.code}: {str(detail)[:160]}".replace(key, "***")
+        message = f"The AI service answered {err.code}: {str(detail)[:160]}".replace(secret, "***")
+        if err.code == 401 and "authorization" in auth_headers:
+            _forget_access_token()                # the next request signs in again
         raise (Refused if err.code in (400, 401, 403) else AiError)(message)
     except (urllib.error.URLError, OSError, ValueError):
         raise AiError("Could not reach the AI service.")
@@ -381,7 +472,7 @@ def main(argv=None):
     parser.add_argument("--refresh", action="store_true", help="write them again even when a recent guide is kept")
     args = parser.parse_args(argv)
     if not configured():
-        sys.exit("ANTHROPIC_API_KEY is not set.")
+        sys.exit("AI is not set up: set ANTHROPIC_API_KEY, or the federation settings (see the top of this file).")
     conn = connect()
     create_schema(conn)
     names = [n.strip() for n in args.places.split(",") if n.strip()]

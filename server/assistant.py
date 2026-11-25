@@ -10,7 +10,7 @@ It never sets anything itself. The answer goes back through the same code that r
 against Detour's own list, numbers are checked), so a wrong guess gets the usual "not understood" reply and nothing else.
 It is told not to state prices, visa rules or opening times: the app shows those from its own data.
 
-Settings: ANTHROPIC_API_KEY and DETOUR_AI_CHAT_MODEL / DETOUR_AI_MODEL (see ai_content.py), and
+Settings: ANTHROPIC_API_KEY (or the federation settings) and DETOUR_AI_CHAT_MODEL / DETOUR_AI_MODEL (see ai_content.py), and
   DETOUR_AI_CHAT_DAILY_LIMIT   questions Detour may send in a day (default 400), counted in ai_usage
   DETOUR_AI_CHAT_PER_HOUR      questions one visitor may send in an hour (default 30)
 """
