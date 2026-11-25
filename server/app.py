@@ -407,10 +407,11 @@ def _chat_allowed(request: Request) -> bool:
 
 @app.post("/api/assistant")
 def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_conn)):
-    """The helper in Plan my trip: turns a typed sentence into an answer the current question understands (and answers a short
-    travel question). Returns {answer, say}; the page feeds `answer` through the same code that reads typed answers.
+    """The helper on every screen: answers a short travel question, offers at most one button, and on Plan my trip turns a typed
+    sentence into an answer the current question understands. Returns {answer, say, action}; the page feeds `answer` through the
+    same code that reads typed answers and looks a button's place up in its own list.
     Errors carry detail.code: not_configured (503), rate or budget (429), upstream (502), bad_request (400)."""
-    if body.stage not in assistant.STAGES:
+    if not assistant.known(body.stage):
         raise HTTPException(400, {"code": "bad_request", "message": "Unknown question."})
     if not ai_content.configured():
         raise HTTPException(503, {"code": "not_configured", "message": "The helper is not set up on this server yet."})

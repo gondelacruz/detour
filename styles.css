@@ -2178,6 +2178,28 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
   max-width: 100%;
 }
 
+.helper-bar { position: relative; }
+
+/* The bar on the screens that have none of their own: floating at the bottom, see-through like the one on the maps */
+.helper-float {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 30;
+  width: min(720px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+.helper-float .ai-bar {
+  height: 50px;
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+  border-color: rgba(255, 255, 255, .8);
+  box-shadow: 0 8px 24px rgba(31, 31, 29, .1);
+}
+.helper-float .ai-bar input { font-size: 15px; }
+body.has-helper-float .view { padding-bottom: 84px; }
+
 .plan-bar {
   position: relative;
   flex: 0 0 auto;
@@ -2234,6 +2256,24 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
 }
 .ai-reply-close:hover { color: var(--ink); background: rgba(31, 31, 29, .06); }
 .ai-reply-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ai-reply-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ai-reply-actions:empty { display: none; }
+.ai-reply-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font: 500 14px/1 var(--body);
+  cursor: pointer;
+}
+.ai-reply-action::after { content: "\2192"; }
+.ai-reply-action:hover { background: #000; }
+.ai-reply-action:focus-visible { outline: 2px solid #3f8fb3; outline-offset: 2px; }
 .ai-reply-text {
   margin: 0;
   font: 400 15px/1.5 var(--body);

@@ -1,0 +1,173 @@
+/* The helper on every screen: a see-through "Detour AI" bubble above a bar. What is typed goes to the server's model
+   (POST /api/assistant), which answers a short travel question and may offer ONE button that opens a screen: Book flights
+   with a place filled in, or another screen. Nothing happens until the person presses the button, and the place on a button
+   is looked up in Detour's own places first (so it can only be a place Detour knows). The model's words are shown as text,
+   never as markup. Plan my trip uses createReply for its own bubble (plan.js); every other screen uses bindHelperBar. */
+
+// What a button can do: the screen it opens and, for two of them, the field its place goes into.
+const HELPER_ACTIONS = {
+  book_flights: { hash: 'plan/flights', open: 'Open Book flights', to: 'Book flights to', field: 'to-input' },
+  find_layover: { hash: 'plan/layover', open: 'Open Find me a layover', to: 'Find a layover to', field: 'lay-dest' },
+  plan_trip: { hash: 'plan/plan-my-trip', open: 'Open Plan my trip' },
+  find_destinations: { hash: 'plan/destinations', open: 'Open Find destinations' },
+  meet_halfway: { hash: 'plan/meet', open: 'Open Meet half way' },
+  visa_map: { hash: 'plan/visa', open: 'Open the Visa map' },
+  dashboard: { hash: 'plan/dashboard', open: 'Open the Dashboard' },
+};
+
+const REPLY_HTML =
+  '<div class="ai-reply-head">' +
+  '<svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>' +
+  '<span>Detour AI</span>' +
+  '<button class="ai-reply-close" type="button" aria-label="Close the answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+  '</div><p class="ai-reply-text"></p><div class="ai-reply-actions"></div>';
+
+// A place the helper named: one Detour has (a city of the list, or one found earlier), else the best match of the server's
+// airport search; null when there is none.
+async function helperPlace(name) {
+  const known = cityNamed(name) || findPlaceIn(name);
+  if (known) return known;
+  const found = await searchPlaces(name);
+  return found.length ? rememberPlace(found[0]) : null;
+}
+
+// What a button will say and do, or null when the page does not know that kind of button.
+async function describeAction(action) {
+  const spec = action && HELPER_ACTIONS[action.type];
+  if (!spec) return null;
+  const place = spec.field && action.place ? await helperPlace(action.place) : null;
+  return { spec, place, label: place ? `${spec.to} ${place.name}` : spec.open };
+}
+
+function runAction({ spec, place }) {
+  go(spec.hash);
+  if (place && spec.field) {
+    const input = document.getElementById(spec.field);
+    if (input) input.value = place.name;
+  }
+}
+
+// The bubble on an element made from REPLY_HTML. show(text, { thinking, action }) and hide(). A button appears once its place has
+// been looked up, and only if the bubble still shows the same answer by then.
+function createReply(root, onClose) {
+  const textEl = root.querySelector('.ai-reply-text');
+  const actionsEl = root.querySelector('.ai-reply-actions');
+  let token = 0;
+
+  function hide() {
+    token += 1;
+    root.hidden = true;
+    textEl.textContent = '';
+    actionsEl.replaceChildren();
+    root.classList.remove('is-thinking');
+  }
+
+  async function offer(action, mine) {
+    const found = await describeAction(action);
+    if (!found || mine !== token) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ai-reply-action';
+    button.textContent = found.label;
+    button.addEventListener('click', () => {
+      runAction(found);
+      hide();
+    });
+    actionsEl.append(button);
+  }
+
+  function show(message, options = {}) {
+    token += 1;
+    const mine = token;
+    textEl.textContent = message;
+    actionsEl.replaceChildren();
+    root.classList.toggle('is-thinking', !!options.thinking);
+    root.hidden = false;
+    if (options.action) offer(options.action, mine);
+  }
+
+  root.querySelector('.ai-reply-close').addEventListener('click', () => {
+    hide();
+    if (onClose) onClose();
+  });
+  return { show, hide, root };
+}
+
+// What to say when the helper cannot answer.
+function helperProblem(result) {
+  if (result.code === 'not_configured') return 'The helper is not switched on for this site yet.';
+  if (result.code === 'rate' || result.code === 'budget') return result.message || 'The helper is busy. Try again later.';
+  return 'I could not reach the helper just now. Try again in a moment.';
+}
+
+/* Makes a bar ask the helper. `screen` is the screen's id (or a function that gives it), `facts` an optional function that
+   gives a short line about what is on the form. The bubble floats just above the bar. */
+function bindHelperBar(form, input, screen, facts) {
+  const screenOf = typeof screen === 'function' ? screen : () => screen;
+  const wrap = document.createElement('div');
+  wrap.className = 'helper-bar';
+  form.parentNode.insertBefore(wrap, form);
+  const root = document.createElement('div');
+  root.className = 'ai-reply';
+  root.hidden = true;
+  root.setAttribute('role', 'status');
+  root.setAttribute('aria-live', 'polite');
+  root.innerHTML = REPLY_HTML;
+  wrap.append(root, form);
+  const bubble = createReply(root, () => input.focus());
+  let busy = false;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || busy) return;
+    input.value = '';
+    const asked = screenOf();
+    busy = true;
+    bubble.show('Thinking…', { thinking: true });
+    const result = await askAssistant(asked, text, facts ? facts() : '', '');
+    busy = false;
+    if (screenOf() !== asked) return;                    // the person moved to another screen while it thought
+    if (!result.ok) bubble.show(helperProblem(result));
+    else bubble.show(result.say || 'I did not understand that. Try different words.', { action: result.action });
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') bubble.hide();
+  });
+  window.addEventListener('hashchange', () => bubble.hide());
+  return bubble;
+}
+
+// The screen the address shows, as the server knows it: dashboard, flights, destinations, layover, meet, visa, trips,
+// itineraries, tracker, account, book or home (plan-my-trip has its own questions).
+function helperScreen() {
+  const [key, sub] = window.location.hash.replace('#', '').split('/');
+  if (key === 'plan') return PLAN_TOOLS.includes(sub) ? sub : 'plan-my-trip';
+  if (key === 'review') return REVIEW_ITEMS.includes(sub) ? sub : 'trips';
+  if (key === 'account' || key === 'book') return key;
+  return 'home';
+}
+
+// These screens have a bar of their own; every other screen gets one floating at the bottom.
+const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover'];
+
+function startGlobalHelper() {
+  const dock = document.createElement('div');
+  dock.className = 'helper-float';
+  dock.hidden = true;
+  dock.innerHTML =
+    '<form class="ai-bar" autocomplete="off">' +
+    '<input type="text" placeholder="Ask anything about your trip" aria-label="Ask Detour AI" autocomplete="off">' +
+    '<button class="ai-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
+    '</form>';
+  document.body.append(dock);
+  bindHelperBar(dock.querySelector('form'), dock.querySelector('input'), helperScreen);
+
+  function refresh() {
+    const own = HELPER_OWN_BAR.includes(helperScreen());
+    dock.hidden = own;
+    document.body.classList.toggle('has-helper-float', !own);
+  }
+  window.addEventListener('hashchange', refresh);
+  refresh();
+}

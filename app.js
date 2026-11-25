@@ -863,12 +863,11 @@ flightForm.addEventListener('submit', async (event) => {
 const aiForm = $('ai-form');
 const aiInput = $('ai-input');
 
-aiForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const text = aiInput.value.trim();
-  if (!text) return;
-  showResult('Your request', [text], '');
-  aiInput.value = '';
+// The bar asks the helper (helper.js); what is on the form goes with the question
+bindHelperBar(aiForm, aiInput, 'flights', () => {
+  const from = $('from-input').value.trim();
+  const to = $('to-input').value.trim();
+  return [from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(', ');
 });
 
 /* ---------- find destinations ---------- */
@@ -1221,12 +1220,9 @@ destForm.addEventListener('submit', async (event) => {
 const destAiForm = $('ai-form-dest');
 const destAiInput = $('ai-input-dest');
 
-destAiForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const text = destAiInput.value.trim();
-  if (!text) return;
-  showNote(destNote, `Your request: "${text}".`);
-  destAiInput.value = '';
+bindHelperBar(destAiForm, destAiInput, 'destinations', () => {
+  const from = $('dest-origin').value.trim();
+  return from ? `from ${from}` : '';
 });
 
 const setDestFullscreen = setupFullscreen(destTool, destFull, () => {
@@ -1545,12 +1541,10 @@ function layNoteText(data) {
 const layAiForm = $('ai-form-lay');
 const layAiInput = $('ai-input-lay');
 
-layAiForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const text = layAiInput.value.trim();
-  if (!text) return;
-  showNote(layNote, `Your request: "${text}".`);
-  layAiInput.value = '';
+bindHelperBar(layAiForm, layAiInput, 'layover', () => {
+  const from = $('lay-origin').value.trim();
+  const to = $('lay-dest').value.trim();
+  return [from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(', ');
 });
 
 setupFullscreen(layTool, $('lay-full'), () => {
@@ -1680,6 +1674,7 @@ document.addEventListener('click', (event) => {
 });
 
 showView();
+startGlobalHelper();   // the floating bar for the screens that have none of their own (helper.js)
 
 // A new currency redraws what is on screen. Pages that are not showing are drawn when they open.
 window.addEventListener('currencychange', () => {

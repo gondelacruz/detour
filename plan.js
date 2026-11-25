@@ -19,8 +19,7 @@ const liked = { list: [] };
 const planLog = $('plan-log');
 const planFacts = $('plan-facts');
 const planQ = $('plan-question');
-const planReply = $('plan-reply');
-const planReplyText = $('plan-reply-text');
+const planBubble = createReply($('plan-reply'), () => planText.focus());   // the bubble above the bar (helper.js)
 const planAnswer = $('plan-answer');
 const planIntro = $('plan-intro');
 const planActions = $('plan-actions');
@@ -61,20 +60,16 @@ const plan = {
 
 // What the chat bar says back (the helper's answer, a hint after a typed answer): a see-through bubble above the bar.
 // The text is set as text, never as markup: the helper's words come from a model.
-function botSay(text, thinking = false) {
+function botSay(text, thinking = false, action = null) {
   if (!text) {
     hideReply();
     return;
   }
-  planReplyText.textContent = text;
-  planReply.classList.toggle('is-thinking', thinking);
-  planReply.hidden = false;
+  planBubble.show(text, { thinking, action });
 }
 
 function hideReply() {
-  planReply.hidden = true;
-  planReplyText.textContent = '';
-  planReply.classList.remove('is-thinking');
+  planBubble.hide();
 }
 
 // The decisions so far, in one line under the title: when, who and where. Only the important ones.
@@ -827,7 +822,7 @@ async function askHelper(stage, text) {
   const handler = TYPED[stage];
   const used = result.answer && handler ? handler(result.answer) : false;
   // the handler may have moved to the next question, which clears the note: the helper's sentence goes under the new one
-  botSay(result.say || (used ? '' : HELP[stage] || 'Pick one of the options above.'));
+  botSay(result.say || (used ? '' : HELP[stage] || 'Pick one of the options above.'), false, result.action);
 }
 
 function typed(text) {
@@ -849,10 +844,6 @@ function typed(text) {
   if (!used) askHelper(plan.stage, t);
 }
 
-$('plan-reply-close').addEventListener('click', () => {
-  hideReply();
-  planText.focus();
-});
 planText.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') hideReply();
 });

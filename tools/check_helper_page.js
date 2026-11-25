@@ -161,6 +161,20 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(requests.length === n2, 'the results stage asks the helper nothing');
   ok(/Swipe the trip above/.test(note()), 'the results stage answers with its own hint, in the bubble');
 
+  // ---- a button in the bubble: a travel question that leads to Book flights with the place filled in
+  goTo('dates');
+  next = { status: 200, body: { answer: '', say: 'Hungary is mild in March. Want to look at flights to Budapest?', action: { type: 'book_flights', place: 'Budapest' } }, delay: 0 };
+  await type('what is the weather like in Hungary?', 120);
+  const planButton = d.querySelector('#plan-reply .ai-reply-action');
+  ok(!!planButton && planButton.textContent === 'Book flights to Budapest', `the answer comes with a button ${planButton && planButton.textContent}`);
+  ok(stage() === 'dates' && /flights to Budapest/.test(note()), 'the question stays and the sentence offers the button');
+  planButton.click();
+  await tick(60);
+  ok(w.location.hash === '#plan/flights' && d.getElementById('to-input').value === 'Budapest', 'pressing it opens Book flights with Budapest filled in');
+  ok(replyBox().hidden, 'and the bubble closes');
+  w.location.hash = '#plan/plan-my-trip';
+  await tick(40);
+
   // ---- the bubble above the bar
   const bar = d.getElementById('plan-bar');
   const bubble = replyBox();

@@ -50,8 +50,9 @@ async function searchPlaces(query) {
   }
 }
 
-/* The helper in Plan my trip: asks the server's model to turn a typed sentence into an answer the current question
-   understands, and to answer a short travel question. Never throws: { ok: true, answer, say } or
+/* The helper on every screen: asks the server's model to answer a short travel question, to offer one button (action:
+   { type, place } or null) and, on Plan my trip, to turn a typed sentence into an answer the current question
+   understands. `stage` is a Plan my trip question or a screen's id. Never throws: { ok: true, answer, say, action } or
    { ok: false, code, message } (code is the server's: not_configured, rate, budget, upstream, or 'offline'). */
 async function askAssistant(stage, text, facts = '', region = '') {
   const controller = new AbortController();
@@ -68,7 +69,9 @@ async function askAssistant(stage, text, facts = '', region = '') {
       const detail = body && typeof body.detail === 'object' && body.detail ? body.detail : {};
       return { ok: false, code: detail.code || 'upstream', message: detail.message || '' };
     }
-    return { ok: true, answer: String(body.answer || ''), say: String(body.say || '') };
+    const offered = body && body.action;
+    const action = offered && typeof offered.type === 'string' ? { type: offered.type, place: String(offered.place || '') } : null;
+    return { ok: true, answer: String(body.answer || ''), say: String(body.say || ''), action };
   } catch (error) {
     return { ok: false, code: 'offline', message: '' };
   } finally {
