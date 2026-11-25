@@ -50,6 +50,32 @@ async function searchPlaces(query) {
   }
 }
 
+/* The helper in Plan my trip: asks the server's model to turn a typed sentence into an answer the current question
+   understands, and to answer a short travel question. Never throws: { ok: true, answer, say } or
+   { ok: false, code, message } (code is the server's: not_configured, rate, budget, upstream, or 'offline'). */
+async function askAssistant(stage, text, facts = '', region = '') {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch('/api/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage, text, facts, region }),
+      signal: controller.signal,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = body && typeof body.detail === 'object' && body.detail ? body.detail : {};
+      return { ok: false, code: detail.code || 'upstream', message: detail.message || '' };
+    }
+    return { ok: true, answer: String(body.answer || ''), say: String(body.say || '') };
+  } catch (error) {
+    return { ok: false, code: 'offline', message: '' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* Fares per origin for the group maps, which read them without waiting. ensureFares fills the cache first
    (the map waits for it when a passenger is added); fares that came from the server are kept for the session. */
 const apiFareCache = new Map();

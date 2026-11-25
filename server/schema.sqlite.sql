@@ -135,6 +135,6 @@ CREATE TABLE IF NOT EXISTS city_content (
 
 -- How many AI requests were paid for each day (keeps the daily limit across restarts).
 CREATE TABLE IF NOT EXISTS ai_usage (
-  day TEXT PRIMARY KEY,             -- YYYY-MM-DD
+  day TEXT PRIMARY KEY,             -- YYYY-MM-DD for city guides, "chat YYYY-MM-DD" for the helper
   calls INTEGER NOT NULL
 );

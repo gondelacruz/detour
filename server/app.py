@@ -1,6 +1,7 @@
 """The Detour server. Serves the existing site and the API.   Run from the repo root:
     uvicorn server.app:app --reload --port 8000
 """
+import os
 from pathlib import Path
 import time
 from datetime import date
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import airports, auth, deck, deck_pptx, gflights, links, live, optimizer, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, gflights, links, live, optimizer, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -240,7 +241,7 @@ def delete_me(body: DeleteAccount, request: Request, response: Response, user=De
 def health(conn=Depends(get_conn)):
     places = conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"]
     return {"ok": True, "seeded": places > 0, "hint": None if places else "Run: python -m server.seed",
-            "live_prices": live.configured()}
+            "live_prices": live.configured(), "assistant": ai_content.configured()}
 
 
 @app.get("/api/places")
@@ -377,6 +378,55 @@ def trip_deck_pptx(body: DeckExportRequest, conn=Depends(get_conn)):
     name = "".join(c if c.isalnum() else "-" for c in built["title"].replace("→", "to")).strip("-")[:60] or "trip"
     return Response(content=deck_pptx.build_pptx(built, photos), media_type=deck_pptx.MIME,
                     headers={"Content-Disposition": f'attachment; filename="detour-{name}.pptx"'})
+
+
+class AssistantRequest(BaseModel):
+    stage: str = Field(max_length=20)
+    text: str = Field(min_length=1, max_length=1000)
+    facts: str = Field(default="", max_length=300)
+    region: str = Field(default="", max_length=40)
+
+
+_chat_hits = {}   # client address -> times of its recent helper questions
+CHAT_PER_HOUR = int(os.environ.get("DETOUR_AI_CHAT_PER_HOUR", "30"))
+CHAT_DAILY_LIMIT = int(os.environ.get("DETOUR_AI_CHAT_DAILY_LIMIT", "400"))
+
+
+def _chat_allowed(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    who = forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    now = time.time()
+    recent = [t for t in _chat_hits.get(who, []) if now - t < 3600]
+    allowed = len(recent) < CHAT_PER_HOUR
+    if allowed:
+        recent.append(now)
+    _chat_hits[who] = recent
+    return allowed
+
+
+@app.post("/api/assistant")
+def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_conn)):
+    """The helper in Plan my trip: turns a typed sentence into an answer the current question understands (and answers a short
+    travel question). Returns {answer, say}; the page feeds `answer` through the same code that reads typed answers.
+    Errors carry detail.code: not_configured (503), rate or budget (429), upstream (502), bad_request (400)."""
+    if body.stage not in assistant.STAGES:
+        raise HTTPException(400, {"code": "bad_request", "message": "Unknown question."})
+    if not ai_content.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "The helper is not set up on this server yet."})
+    if not _chat_allowed(request):
+        raise HTTPException(429, {"code": "rate", "message": "That is a lot of questions. Try again in a little while."})
+    if ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "budget", "message": "The helper has had its questions for today. Pick one of the options above."})
+    ai_content._count(conn, 1, "chat")        # counted when asked, so a failing request cannot be retried without limit
+    conn.commit()
+    try:
+        return assistant.reply(body.stage, body.text, body.facts, body.region)
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_request", "message": str(err)})
+    except ai_content.NotConfigured as err:
+        raise HTTPException(503, {"code": err.code, "message": err.message})
+    except ai_content.AiError as err:
+        raise HTTPException(502, {"code": err.code, "message": err.message})
 
 
 _live_hits = {}   # client address -> times of its recent live searches

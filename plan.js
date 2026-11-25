@@ -786,6 +786,34 @@ const TYPED = {
   },
 };
 
+// The helper: what a question's typed forms do not understand goes to the server's model, which turns it into one of the
+// forms (or answers a short question). The answer goes back through the same handler, so a wrong guess changes nothing.
+let helperOn = null;      // null until the server has said whether the helper is set up
+let helperBusy = false;
+
+async function askHelper(stage, text) {
+  if (helperOn === false || helperBusy) {
+    botSay(HELP[stage] || 'Pick one of the options above.');
+    return;
+  }
+  helperBusy = true;
+  botSay('Thinking…');
+  const result = await askAssistant(stage, text, planFacts.textContent, plan.region || '');
+  helperBusy = false;
+  if (plan.stage !== stage) return;                      // the person moved on while it thought
+  if (!result.ok) {
+    if (result.code === 'not_configured') helperOn = false;
+    const why = result.code === 'rate' || result.code === 'budget' ? `${result.message} ` : '';
+    botSay(`${why}${HELP[stage] || 'Pick one of the options above.'}`);
+    return;
+  }
+  helperOn = true;
+  const handler = TYPED[stage];
+  const used = result.answer && handler ? handler(result.answer) : false;
+  // the handler may have moved to the next question, which clears the note: the helper's sentence goes under the new one
+  botSay(result.say || (used ? '' : HELP[stage] || 'Pick one of the options above.'));
+}
+
 function typed(text) {
   const t = text.trim();
   if (!t) return;
@@ -802,7 +830,7 @@ function typed(text) {
 
   const handler = TYPED[plan.stage];
   const used = handler ? handler(t) : false;
-  if (!used) botSay(HELP[plan.stage] || 'Pick one of the options above.');
+  if (!used) askHelper(plan.stage, t);
 }
 
 planComposer.addEventListener('submit', (event) => {

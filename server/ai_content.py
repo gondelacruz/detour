@@ -11,7 +11,10 @@ person checked them.
 
 Settings (environment variables):
   ANTHROPIC_API_KEY          the key. Without it nothing is generated and decks use the guides in content/things.json.
-  DETOUR_AI_MODEL            the model (default claude-sonnet-5-5).
+  DETOUR_AI_MODEL            the model (default claude-haiku-5-5).
+  DETOUR_AI_CHAT_MODEL       the model for the helper in Plan my trip (default: the same).
+  DETOUR_AI_EFFORT           how hard the model thinks about a guide: low, medium, high (default: the model's own, medium).
+                             Set it to "none" to leave the setting out of the request (for a model that does not know it).
   DETOUR_AI_DAILY_LIMIT      requests Detour may make in one day (default 60), counted in table ai_usage.
   DETOUR_AI_CONTENT_DAYS     how long a guide is reused before it is written again (default 90).
   DETOUR_AI_WAIT_SECONDS     how long a deck waits for new guides before it uses what it has (default 50).
@@ -34,8 +37,9 @@ from . import airports, deck_kinds
 log = logging.getLogger("detour.ai")
 ENDPOINT = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
-DEFAULT_MODEL = "claude-sonnet-5-5"
-MAX_TOKENS = 3000
+DEFAULT_MODEL = "claude-haiku-5-5"
+# The model may think before it answers, and what it thinks counts toward this limit: leave room so the JSON is not cut off.
+MAX_TOKENS = 8000
 WORKERS = 4
 
 MIN_ITEMS, MAX_ITEMS = 4, 12
@@ -67,6 +71,10 @@ def configured():
 
 def model():
     return os.environ.get("DETOUR_AI_MODEL") or DEFAULT_MODEL
+
+
+def chat_model():
+    return os.environ.get("DETOUR_AI_CHAT_MODEL") or model()
 
 
 def _number(name, default):
@@ -121,12 +129,19 @@ def _ssl_context():
         return ssl.create_default_context()
 
 
-def anthropic_call(messages, timeout=60):
-    """One request to the Messages API. Returns the text of the answer, or raises AiError. The key never appears in an error."""
+def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_name=None, effort=None):
+    """One request to the Messages API. Returns the text of the answer, or raises AiError. The key never appears in an error.
+    `effort` (low, medium, high) sets how much the model thinks; None leaves it to DETOUR_AI_EFFORT, then to the model."""
     key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not key:
-        raise NotConfigured("AI guides are not set up on this server.")
-    body = json.dumps({"model": model(), "max_tokens": MAX_TOKENS, "system": SYSTEM, "messages": messages}).encode()
+        raise NotConfigured("AI is not set up on this server.")
+    request_body = {"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS,
+                    "system": system or SYSTEM, "messages": messages}
+    setting = os.environ.get("DETOUR_AI_EFFORT", "").strip().lower()
+    effort = (effort or setting).lower()
+    if effort and setting != "none":          # DETOUR_AI_EFFORT=none keeps the setting out of every request
+        request_body["output_config"] = {"effort": effort}
+    body = json.dumps(request_body).encode()
     request = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
         "x-api-key": key, "anthropic-version": API_VERSION, "content-type": "application/json", "user-agent": "Detour/1.0"})
     try:
@@ -142,6 +157,11 @@ def anthropic_call(messages, timeout=60):
         raise (Refused if err.code in (400, 401, 403) else AiError)(message)
     except (urllib.error.URLError, OSError, ValueError):
         raise AiError("Could not reach the AI service.")
+    if data.get("stop_reason") == "refusal":
+        raise Refused("The AI service declined this request.")
+    if data.get("stop_reason") == "max_tokens":
+        raise AiError("The AI service's answer was cut off.")
+    # the answer may start with thinking blocks: only the text blocks are the answer
     parts = [b.get("text", "") for b in data.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
     if not parts:
         raise AiError("The AI service sent no text.")
@@ -242,14 +262,19 @@ def _now():
     return datetime.now(timezone.utc).replace(microsecond=0)
 
 
-def _used_today(conn):
-    row = conn.execute("SELECT calls FROM ai_usage WHERE day = ?", (_now().date().isoformat(),)).fetchone()
+def _day_key(kind=""):
+    """The row of ai_usage for today: the date for guides, "chat 2026-11-25" for the helper (each has its own limit)."""
+    return f"{kind} {_now().date().isoformat()}" if kind else _now().date().isoformat()
+
+
+def _used_today(conn, kind=""):
+    row = conn.execute("SELECT calls FROM ai_usage WHERE day = ?", (_day_key(kind),)).fetchone()
     return row["calls"] if row else 0
 
 
-def _count(conn, n):
+def _count(conn, n, kind=""):
     conn.execute("INSERT INTO ai_usage (day, calls) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET calls = ai_usage.calls + ?",
-                 (_now().date().isoformat(), n, n))
+                 (_day_key(kind), n, n))
 
 
 def _stored(conn, names):

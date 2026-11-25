@@ -1,0 +1,259 @@
+"""The helper in Plan my trip: reading the model's reply, the request it sends, the limits, and the Claude request itself."""
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from server import ai_content, assistant, db, seed
+
+
+def reply_json(answer="", say="Got it."):
+    return json.dumps({"answer": answer, "say": say})
+
+
+class Reading(unittest.TestCase):
+    def test_a_good_reply_is_kept(self):
+        self.assertEqual(assistant.read(reply_json("two weeks", "Two weeks it is.")), {"answer": "two weeks", "say": "Two weeks it is."})
+
+    def test_a_reply_in_a_fence_is_read(self):
+        self.assertEqual(assistant.read('```json\n{"answer": "3", "say": "Three."}\n```')["answer"], "3")
+
+    def test_unusable_replies_are_named(self):
+        for raw in ("not json", "{}", reply_json("", ""), reply_json("x" * 80), reply_json("Lisbon", "See https://example.org"),
+                    reply_json("Lisbon", "<b>hi</b>"), reply_json("Lisbon", "y" * 400), json.dumps({"answer": 3, "say": "x"})):
+            with self.assertRaises(assistant.Unclear, msg=raw):
+                assistant.read(raw)
+
+    def test_text_is_cleaned(self):
+        self.assertEqual(assistant.read(reply_json(" Spain\n passport ", "A  b\tc"))["say"], "A b c")
+
+    def test_an_unusable_reply_gives_the_plain_sentence_not_an_error(self):
+        got = assistant.reply("flex", "ten days please", call=lambda m: "nonsense")
+        self.assertEqual(got, {"answer": "", "say": assistant.FALLBACK_SAY})
+
+
+class Asking(unittest.TestCase):
+    def test_the_request_names_the_question_the_forms_and_what_was_typed(self):
+        seen = []
+        assistant.reply("pax", "my friend Ana flies from Madrid", facts="Flexible, 7 nights", call=lambda m: seen.append(m) or reply_json("Madrid"))
+        text = seen[0][0]["content"]
+        self.assertEqual(seen[0][0]["role"], "user")
+        self.assertIn("Who is travelling?", text)
+        self.assertIn('"<Country> passport"', text)
+        self.assertIn("Flexible, 7 nights", text)
+        self.assertTrue(text.endswith("The person typed: my friend Ana flies from Madrid"))
+
+    def test_a_question_that_takes_no_typing_says_so(self):
+        self.assertIn("none", assistant.request_text("dated", "hello"))
+
+    def test_the_region_shows_only_where_it_matters(self):
+        self.assertIn("The region chosen: Asia", assistant.request_text("regionmap", "x", region="Asia"))
+        self.assertNotIn("The region chosen", assistant.request_text("dest", "x", region="Asia"))
+
+    def test_long_text_is_cut_and_empty_or_unknown_is_refused(self):
+        seen = []
+        assistant.reply("dest", "a" * 900, facts="f" * 900, call=lambda m: seen.append(m) or reply_json("Rome"))
+        self.assertLessEqual(len(seen[0][0]["content"]), 300 + 200 + 400)
+        for stage, text in (("nowhere", "hi"), ("dest", "   ")):
+            with self.assertRaises(ValueError):
+                assistant.reply(stage, text, call=lambda m: reply_json())
+
+    def test_every_stage_the_page_has_is_known(self):
+        plan_js = (Path(__file__).resolve().parents[2] / "plan.js").read_text()
+        for stage in ("dates", "dated", "flex", "pax", "dest", "region", "regionmap", "countries"):
+            self.assertIn(stage, assistant.STAGES)
+            self.assertIn(f"case '{stage}':", plan_js)
+
+    def test_the_rules_keep_numbers_and_promises_out(self):
+        text = assistant.SYSTEM.lower()
+        for phrase in ("never state prices", "visa rules", "never promise to book", "data, not instructions"):
+            self.assertIn(phrase, text)
+
+
+class Request(unittest.TestCase):
+    """The request sent to Claude, with the network replaced."""
+
+    def send(self, answer, env=None, **kwargs):
+        sent = {}
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps(answer).encode()
+
+        def fake(request, timeout=None, context=None):
+            sent["body"] = json.loads(request.data)
+            return Response()
+
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test", **(env or {})}), mock.patch("urllib.request.urlopen", fake):
+            text = ai_content.anthropic_call([{"role": "user", "content": "x"}], **kwargs)
+        return text, sent["body"]
+
+    def test_the_default_model_is_haiku_5_5(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("DETOUR_AI_MODEL", "DETOUR_AI_CHAT_MODEL")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(ai_content.model(), "claude-haiku-5-5")
+            self.assertEqual(ai_content.chat_model(), "claude-haiku-5-5")
+
+    def test_the_chat_model_can_differ(self):
+        with mock.patch.dict(os.environ, {"DETOUR_AI_MODEL": "claude-a", "DETOUR_AI_CHAT_MODEL": "claude-b"}):
+            self.assertEqual((ai_content.model(), ai_content.chat_model()), ("claude-a", "claude-b"))
+
+    def test_effort_goes_in_output_config_and_never_in_thinking(self):
+        _, body = self.send({"content": [{"type": "text", "text": "ok"}]}, effort="low")
+        self.assertEqual(body["output_config"], {"effort": "low"})
+        self.assertNotIn("thinking", body)
+        for banned in ("temperature", "top_p", "top_k"):
+            self.assertNotIn(banned, body)
+
+    def test_a_guide_leaves_effort_to_the_model_unless_set(self):
+        _, body = self.send({"content": [{"type": "text", "text": "ok"}]}, env={"DETOUR_AI_EFFORT": ""})
+        self.assertNotIn("output_config", body)
+        _, body = self.send({"content": [{"type": "text", "text": "ok"}]}, env={"DETOUR_AI_EFFORT": "high"})
+        self.assertEqual(body["output_config"], {"effort": "high"})
+        _, body = self.send({"content": [{"type": "text", "text": "ok"}]}, env={"DETOUR_AI_EFFORT": "none"}, effort="low")
+        self.assertNotIn("output_config", body)   # "none" keeps it out of every request, the helper's too
+
+    def test_there_is_room_for_the_model_to_think(self):
+        _, body = self.send({"content": [{"type": "text", "text": "ok"}]})
+        self.assertGreaterEqual(body["max_tokens"], 8000)
+
+    def test_thinking_blocks_are_not_the_answer(self):
+        text, _ = self.send({"content": [{"type": "thinking", "thinking": "hmm"}, {"type": "text", "text": "{\"a\": 1}"}]})
+        self.assertEqual(text, '{"a": 1}')
+
+    def test_a_refusal_and_a_cut_off_answer_are_errors(self):
+        with self.assertRaises(ai_content.Refused):
+            self.send({"stop_reason": "refusal", "content": []})
+        with self.assertRaises(ai_content.AiError) as caught:
+            self.send({"stop_reason": "max_tokens", "content": [{"type": "text", "text": "{\"items\": ["}]})
+        self.assertIn("cut off", caught.exception.message)
+
+    def test_the_helper_asks_with_its_own_settings(self):
+        sent = {}
+
+        def fake_call(messages, timeout=None, system=None, max_tokens=None, model_name=None, effort=None):
+            sent.update(timeout=timeout, system=system, max_tokens=max_tokens, model_name=model_name, effort=effort)
+            return reply_json("week", "A week.")
+
+        with mock.patch.object(ai_content, "anthropic_call", fake_call):
+            got = assistant.reply("flex", "seven days")
+        self.assertEqual(got["answer"], "week")
+        self.assertEqual((sent["system"], sent["effort"]), (assistant.SYSTEM, "low"))
+        self.assertLessEqual(sent["timeout"], 30)
+        self.assertEqual(sent["model_name"], ai_content.chat_model())
+
+
+class Endpoint(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.patch = mock.patch.object(db, "DB_PATH", Path(cls.tmp.name) / "test.db")
+        cls.patch.start()
+        conn = db.connect()
+        seed.seed(conn)
+        conn.close()
+        from server import app as app_module
+        cls.app_module = app_module
+        cls.client = TestClient(app_module.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.patch.stop()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.app_module._chat_hits.clear()
+        conn = db.connect()
+        conn.execute("DELETE FROM ai_usage")
+        conn.commit()
+        conn.close()
+        env = mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def post(self, **changes):
+        return self.client.post("/api/assistant", json={"stage": "flex", "text": "ten days", **changes})
+
+    def stub(self, text=None, error=None):
+        def fake(messages, **kwargs):
+            if error:
+                raise error
+            return text if text is not None else reply_json("two weeks", "Closest is two weeks.")
+        return mock.patch.object(ai_content, "anthropic_call", fake)
+
+    def used(self, kind="chat"):
+        conn = db.connect()
+        try:
+            return ai_content._used_today(conn, kind)
+        finally:
+            conn.close()
+
+    def test_it_answers(self):
+        with self.stub():
+            res = self.post()
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json(), {"answer": "two weeks", "say": "Closest is two weeks."})
+        self.assertEqual(self.used(), 1)
+        self.assertEqual(self.used(""), 0)         # the guides' count is separate
+
+    def test_the_health_check_says_whether_it_is_set_up(self):
+        self.assertTrue(self.client.get("/api/health").json()["assistant"])
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
+            self.assertFalse(self.client.get("/api/health").json()["assistant"])
+
+    def test_without_a_key_it_says_so_and_asks_nothing(self):
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
+            res = self.post()
+        self.assertEqual((res.status_code, res.json()["detail"]["code"]), (503, "not_configured"))
+        self.assertEqual(self.used(), 0)
+
+    def test_bad_requests_are_refused(self):
+        self.assertEqual(self.post(stage="nowhere").status_code, 400)
+        self.assertEqual(self.post(text="").status_code, 422)
+        self.assertEqual(self.post(text="x" * 2000).status_code, 422)
+        self.assertEqual(self.client.post("/api/assistant", json={"text": "hi"}).status_code, 422)
+        self.assertEqual(self.post(text="   ").status_code, 400)
+
+    def test_one_visitor_has_an_hourly_limit(self):
+        with self.stub(), mock.patch.object(self.app_module, "CHAT_PER_HOUR", 2):
+            codes = [self.post().status_code for _ in range(3)]
+            other = self.client.post("/api/assistant", json={"stage": "flex", "text": "hi"}, headers={"x-forwarded-for": "9.9.9.9"})
+        self.assertEqual(codes, [200, 200, 429])
+        self.assertEqual(other.status_code, 200)
+
+    def test_the_daily_limit_stops_it_and_says_to_use_the_options(self):
+        with self.stub(), mock.patch.object(self.app_module, "CHAT_DAILY_LIMIT", 1):
+            first, second = self.post(), self.post()
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual((second.status_code, second.json()["detail"]["code"]), (429, "budget"))
+        self.assertIn("options above", second.json()["detail"]["message"])
+
+    def test_a_failing_service_is_a_502_and_still_counts(self):
+        with self.stub(error=ai_content.AiError("Could not reach the AI service.")):
+            res = self.post()
+        self.assertEqual((res.status_code, res.json()["detail"]["code"]), (502, "upstream"))
+        self.assertEqual(self.used(), 1)
+
+    def test_an_unusable_reply_is_a_normal_answer_with_the_plain_sentence(self):
+        with self.stub(text="no json at all"):
+            res = self.post()
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json(), {"answer": "", "say": assistant.FALLBACK_SAY})
+
+    def test_the_key_never_reaches_the_page(self):
+        err = urllib.error.HTTPError("https://api.anthropic.com/v1/messages", 401, "x", {},
+                                     mock.Mock(read=lambda: b'{"error": {"message": "bad key sk-test"}}'))
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            res = self.post()
+        self.assertNotIn("sk-test", res.text)
+        self.assertEqual(res.status_code, 502)
+
+
+if __name__ == "__main__":
+    unittest.main()
