@@ -16,7 +16,24 @@ CREATE TABLE IF NOT EXISTS places (
   region TEXT,
   wiki TEXT,
   highlights TEXT,                -- JSON list
-  is_destination INTEGER NOT NULL DEFAULT 0
+  is_destination INTEGER NOT NULL DEFAULT 0,
+  iata TEXT,                      -- the code a flight search uses (an airport, or an Aviasales city code)
+  airport_type TEXT,              -- L, M, S or W (large, medium, small airport, seaplane base): set only on places made from an airport
+  norm TEXT,                      -- the name without accents, lower case: what a search matches first
+  search TEXT                     -- name, country, airport names and codes without accents: what a search matches
+);
+
+-- Every airport with scheduled passenger service. An airport belongs to one place: a place of its own, or a curated
+-- city that covers several airports (London: LHR, LGW, STN, LTN, LCY).
+CREATE TABLE IF NOT EXISTS airports (
+  iata TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  city TEXT,
+  country_code TEXT NOT NULL REFERENCES countries(code),
+  lat REAL NOT NULL,
+  lon REAL NOT NULL,
+  size TEXT NOT NULL,             -- L, M, S or W
+  place_id INTEGER NOT NULL REFERENCES places(id)
 );
 
 -- Visa status for one passport at one destination country, with where it came from and when it was checked.
@@ -105,4 +122,19 @@ CREATE TABLE IF NOT EXISTS tracked_routes (
 CREATE TABLE IF NOT EXISTS live_usage (
   day TEXT PRIMARY KEY,             -- YYYY-MM-DD
   searches INTEGER NOT NULL
+);
+
+-- A city's guide (places, areas to stay, a tip) written by an AI model. One row per place, reused by every trip until it
+-- is old (see ai_content.py). The content is the JSON of {items, stay, tip}.
+CREATE TABLE IF NOT EXISTS city_content (
+  name TEXT PRIMARY KEY,
+  content TEXT NOT NULL,
+  model TEXT NOT NULL,
+  generated_at TEXT NOT NULL
+);
+
+-- How many AI requests were paid for each day (keeps the daily limit across restarts).
+CREATE TABLE IF NOT EXISTS ai_usage (
+  day TEXT PRIMARY KEY,             -- YYYY-MM-DD
+  calls INTEGER NOT NULL
 );

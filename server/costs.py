@@ -13,20 +13,18 @@ Stay, food and transport are estimates. They come from one formula on the World 
 (International Comparison Program, 2021, world average = 100), so a cheap country costs less than an expensive one.
 The formula is rough: it knows the country, not the city, the season or the traveller's habits.
 """
+import json
+from pathlib import Path
+
 from .visa import SCHENGEN, STATUS_GROUP, STATUS_LABEL
 
-# Price level of each destination country, world average = 100 (World Bank ICP 2021, as listed on Wikipedia's
-# "List of countries by price level", read on 2026-11-24 and checked against a second source for 7 countries).
-PRICE_LEVEL = {
-    "AE": 101.9, "TR": 48.6, "GE": 42.5, "AM": 46.6, "AZ": 42.6, "EG": 39.0, "JO": 72.4, "GR": 97.5,
-    "IT": 115.7, "ES": 110.7, "PT": 100.8, "FR": 128.5, "GB": 140.5, "DE": 131.6, "AT": 133.7, "CZ": 87.8,
-    "HU": 76.9, "PL": 70.7, "AL": 82.1, "BA": 62.3, "RS": 64.8, "NL": 137.5, "DK": 157.0, "TH": 55.2,
-    "JP": 142.5, "MY": 57.9, "KZ": 48.0, "MA": 69.6, "KE": 61.2,
-    # Not destinations yet, kept so a new place does not start from the fallback
-    "US": 158.5, "IN": 44.4, "SA": 80.7,
-}
+# Price level of each country, world average = 100: the World Bank's International Comparison Program, 2021, for 189
+# countries and territories, as listed on Wikipedia's "List of countries by price level" (server/seed/price_levels.json).
+# A country that is not in the list has no price level; the model then says so instead of guessing (see price_level).
+_LEVELS = json.loads((Path(__file__).resolve().parent / "seed" / "price_levels.json").read_text(encoding="utf-8"))
+PRICE_LEVEL = _LEVELS["levels"]
 WORLD_AVERAGE = 100.0
-PRICE_LEVEL_SOURCE = "World Bank International Comparison Program 2021, via Wikipedia (read 2026-11-24)"
+PRICE_LEVEL_SOURCE = "World Bank International Comparison Program 2021, via Wikipedia (read 2026-11-25)"
 
 # Euros per person: a fixed part (what even a cheap place costs a visitor) plus a part per price-level point.
 STAY = (6.0, 0.25)        # one night in a budget shared room (a hostel bed or half of a cheap double)
@@ -159,20 +157,33 @@ def breakdown(stops, flight=None, travellers=None, nights=None):
     total_nights = sum(s["nights"] for s in stops) if nights is None else nights
     lines = [_flight_line(flight)]
 
-    # Stay, food and transport: each stop's nights at that country's daily costs
+    # Stay, food and transport: each stop's nights at that country's daily costs. A country with no price level is
+    # not priced: its nights are left out and the line says so (a guess would look like a number).
     parts = {"stay": 0.0, "food": 0.0, "transport": 0.0}
+    no_level = [s for s in stops if s["nights"] > 0 and not price_level(s["country"])[1]]
     for s in stops:
+        if s in no_level:
+            continue
         daily = daily_costs(s["country"])
         for key in parts:
             parts[key] += daily[key] * s["nights"]
-    if total_nights > 0:
+    unpriced_stops = [f"Stay, food and transport in {s['name']}" for s in no_level]
+    if total_nights > 0 and len(no_level) == len([s for s in stops if s["nights"] > 0]):
+        where = ", ".join(s["name"] for s in no_level)
+        for key, label in (("stay", "Stay"), ("food", "Food"), ("transport", "Local transport")):
+            lines.append({"key": key, "label": label, "eur": None, "basis": "unknown",
+                          "detail": f"No price level for {where} yet, so this is not priced"})
+    elif total_nights > 0:
         first = daily_costs(stops[0]["country"])
         many = len(stops) > 1
         for key, label, unit in (("stay", "Stay", "night"), ("food", "Food", "day"), ("transport", "Local transport", "day")):
             detail = (f"{total_nights} {unit}s across {len(stops)} places" if many
                       else f"€{first[key]} × {total_nights} {unit}{'s' if total_nights != 1 else ''}")
-            lines.append({"key": key, "label": label, "eur": round(parts[key]), "basis": "estimate", "detail": detail,
-                          "source": "Detour estimate from the country's price level"})
+            line = {"key": key, "label": label, "eur": round(parts[key]), "basis": "estimate", "detail": detail,
+                    "source": "Detour estimate from the country's price level"}
+            if no_level:
+                line.update(partial=True, detail=f"{detail}; not priced: {', '.join(s['name'] for s in no_level)}")
+            lines.append(line)
     else:
         lines.append({"key": "stay", "label": "Stay, food and transport", "eur": None, "basis": "unknown",
                       "detail": "Add a return date to see these"})
@@ -213,8 +224,8 @@ def breakdown(stops, flight=None, travellers=None, nights=None):
         "nights": total_nights,
         "lines": lines,
         "total_eur": sum(priced_lines),
-        "complete": not missing and not unpriced,
-        "unpriced": missing + sorted(set(unpriced)),
+        "complete": not missing and not unpriced and not unpriced_stops,
+        "unpriced": missing + unpriced_stops + sorted(set(unpriced)),
         "notes": [MODEL_NOTE],
         "travellers": visa_people,
     }

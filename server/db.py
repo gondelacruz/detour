@@ -17,6 +17,10 @@ NEW_FARE_COLUMNS = {
 }
 
 
+# Columns added to the places table after the first version (see NEW_FARE_COLUMNS).
+NEW_PLACE_COLUMNS = {"iata": "TEXT", "airport_type": "TEXT", "norm": "TEXT", "search": "TEXT"}
+
+
 class Conn:
     def __init__(self, raw, kind):
         self.raw, self.kind = raw, kind
@@ -67,7 +71,9 @@ def connect(path=None, url=None):
         # No server-side prepared statements: Neon's pooled connection strings (pgbouncer) do not support them.
         raw = psycopg.connect(url, row_factory=dict_row, connect_timeout=20, prepare_threshold=None)
         return Conn(raw, "postgres")
-    raw = sqlite3.connect(str(path or DB_PATH))
+    # A request's connection is opened by one dependency and used by the next, which the server may run on another
+    # thread (never at the same moment), so SQLite must allow that.
+    raw = sqlite3.connect(str(path or DB_PATH), check_same_thread=False)
     raw.row_factory = sqlite3.Row
     raw.execute("PRAGMA foreign_keys = ON")
     return Conn(raw, "sqlite")
@@ -81,4 +87,10 @@ def create_schema(conn):
         for column, ddl in NEW_FARE_COLUMNS.items():
             if column not in have:
                 conn.execute(f"ALTER TABLE fares ADD COLUMN {column} {ddl}")
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(places)")}
+        for column, ddl in NEW_PLACE_COLUMNS.items():
+            if column not in have:
+                conn.execute(f"ALTER TABLE places ADD COLUMN {column} {ddl}")
+        conn.execute("CREATE INDEX IF NOT EXISTS airports_place ON airports (place_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS places_iata ON places (iata)")
     conn.commit()

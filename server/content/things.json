@@ -1,0 +1,2566 @@
+{
+ "Dubai": {
+  "items": [
+   {
+    "name": "Al Fahidi Historical Neighbourhood",
+    "area": "Bur Dubai",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Wind-tower houses, courtyards and small galleries"
+   },
+   {
+    "name": "Abra boat across the Creek",
+    "area": "Bur Dubai and Deira",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A short wooden-boat crossing between the old souks"
+   },
+   {
+    "name": "Gold and Spice Souks",
+    "area": "Deira",
+    "kind": "market",
+    "hours": 2,
+    "note": "Covered lanes of gold shops, spices and incense"
+   },
+   {
+    "name": "Burj Khalifa observation deck",
+    "area": "Downtown",
+    "kind": "view",
+    "hours": 2,
+    "note": "Book a sunset slot ahead; those sell out"
+   },
+   {
+    "name": "Dubai Mall and the fountain show",
+    "area": "Downtown",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The fountain performs in the evenings, outside"
+   },
+   {
+    "name": "Museum of the Future",
+    "area": "Trade Centre",
+    "kind": "museum",
+    "hours": 2,
+    "note": "The building is as much the sight as the exhibits; book a slot"
+   },
+   {
+    "name": "Karak chai and shawarma",
+    "area": "Deira",
+    "kind": "food",
+    "hours": 1,
+    "note": "Cheap, quick and where the locals eat"
+   },
+   {
+    "name": "Kite Beach and the Jumeirah coast",
+    "area": "Jumeirah",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Public beach with a long seafront path"
+   },
+   {
+    "name": "Desert safari",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 5,
+    "note": "Dune drive and camp dinner, usually sold as an evening trip"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Deira and Bur Dubai",
+    "why": "Old Dubai: the cheapest beds, by the Creek and the metro"
+   },
+   {
+    "area": "Downtown and Business Bay",
+    "why": "Beside the Burj Khalifa; pricier, easy by metro"
+   }
+  ],
+  "tip": "A rechargeable Nol card pays for the metro, buses and water taxis."
+ },
+ "Abu Dhabi": {
+  "items": [
+   {
+    "name": "Sheikh Zayed Grand Mosque",
+    "area": "Al Rahba",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Free to enter; cover shoulders and knees"
+   },
+   {
+    "name": "Louvre Abu Dhabi",
+    "area": "Saadiyat Island",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Art from many cultures under a large domed roof"
+   },
+   {
+    "name": "Qasr Al Watan",
+    "area": "Al Ras Al Akhdar",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The presidential palace, open to visitors"
+   },
+   {
+    "name": "Corniche",
+    "area": "City centre",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A long seafront path with beaches and cafés"
+   },
+   {
+    "name": "Qasr Al Hosn",
+    "area": "City centre",
+    "kind": "museum",
+    "hours": 2,
+    "note": "The oldest stone building in the city, now a museum"
+   },
+   {
+    "name": "Heritage Village",
+    "area": "Breakwater",
+    "kind": "museum",
+    "hours": 1,
+    "note": "A small open-air look at pre-oil life"
+   },
+   {
+    "name": "Mangrove kayaking",
+    "area": "Eastern Mangroves",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A quiet paddle through the mangroves"
+   },
+   {
+    "name": "Saadiyat Beach",
+    "area": "Saadiyat Island",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A long public beach"
+   },
+   {
+    "name": "Lebanese and Emirati dinner",
+    "area": "City centre",
+    "kind": "food",
+    "hours": 2,
+    "note": "Small family-run places off the Corniche"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Corniche and Al Markaziyah",
+    "why": "Central, on the seafront, with buses to everything"
+   },
+   {
+    "area": "Saadiyat Island",
+    "why": "Beaches and the Louvre; the dearest area"
+   }
+  ],
+  "tip": "City buses run on a Hafilat card; ask your hotel where to top it up."
+ },
+ "Istanbul": {
+  "items": [
+   {
+    "name": "Hagia Sophia and the Blue Mosque",
+    "area": "Sultanahmet",
+    "kind": "sight",
+    "hours": 3,
+    "note": "Two great mosques facing each other; dress modestly"
+   },
+   {
+    "name": "Topkapı Palace",
+    "area": "Sultanahmet",
+    "kind": "museum",
+    "hours": 3,
+    "note": "The sultans' palace, with courtyards and the Harem"
+   },
+   {
+    "name": "Basilica Cistern",
+    "area": "Sultanahmet",
+    "kind": "sight",
+    "hours": 1,
+    "note": "An underground Byzantine water store with columns"
+   },
+   {
+    "name": "Grand Bazaar",
+    "area": "Beyazıt",
+    "kind": "market",
+    "hours": 2,
+    "note": "One of the largest covered markets in the world"
+   },
+   {
+    "name": "Spice Bazaar",
+    "area": "Eminönü",
+    "kind": "market",
+    "hours": 1,
+    "note": "Spices, Turkish delight and dried fruit"
+   },
+   {
+    "name": "Galata Tower and Karaköy",
+    "area": "Galata",
+    "kind": "view",
+    "hours": 2,
+    "note": "A view over the Golden Horn, then cafés downhill"
+   },
+   {
+    "name": "Bosphorus ferry",
+    "area": "Eminönü",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A public ferry up the strait is the cheap way to do it"
+   },
+   {
+    "name": "Süleymaniye Mosque",
+    "area": "Fatih",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A calmer mosque on a hill with a view"
+   },
+   {
+    "name": "Kadıköy market and food",
+    "area": "Kadıköy, Asian side",
+    "kind": "food",
+    "hours": 3,
+    "note": "Ferry across, then fish, simit and street snacks"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Sultanahmet",
+    "why": "The old sights on foot; quiet at night"
+   },
+   {
+    "area": "Karaköy and Galata",
+    "why": "Cafés and nightlife; the tram and ferries are close"
+   },
+   {
+    "area": "Kadıköy",
+    "why": "The local Asian side; cheaper and lively"
+   }
+  ],
+  "tip": "An Istanbulkart works on the metro, trams, buses and ferries."
+ },
+ "Tbilisi": {
+  "items": [
+   {
+    "name": "Old Town and Sololaki walk",
+    "area": "Old Tbilisi",
+    "kind": "walk",
+    "hours": 3,
+    "note": "Balconied houses, churches and small courtyards"
+   },
+   {
+    "name": "Narikala Fortress",
+    "area": "Old Tbilisi",
+    "kind": "view",
+    "hours": 2,
+    "note": "A cable car from Rike Park or a steep walk up"
+   },
+   {
+    "name": "Abanotubani sulphur baths",
+    "area": "Abanotubani",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Domed bathhouses; private rooms can be booked"
+   },
+   {
+    "name": "Dry Bridge market",
+    "area": "Old Tbilisi",
+    "kind": "market",
+    "hours": 1,
+    "note": "Antiques, art and Soviet souvenirs, best at the weekend"
+   },
+   {
+    "name": "Rustaveli Avenue",
+    "area": "Rustaveli",
+    "kind": "walk",
+    "hours": 2,
+    "note": "The main boulevard, with theatres and museums"
+   },
+   {
+    "name": "Khachapuri and khinkali",
+    "area": "Old Tbilisi",
+    "kind": "food",
+    "hours": 2,
+    "note": "Cheese bread and soup dumplings; try both"
+   },
+   {
+    "name": "Mtatsminda Park",
+    "area": "Mtatsminda",
+    "kind": "view",
+    "hours": 2,
+    "note": "A funicular up to the best view of the city"
+   },
+   {
+    "name": "Mtskheta day trip",
+    "area": "Mtskheta",
+    "kind": "trip",
+    "hours": 4,
+    "note": "The old capital, with Jvari monastery and Svetitskhoveli"
+   },
+   {
+    "name": "Kakheti wine region",
+    "area": "Kakheti",
+    "kind": "trip",
+    "hours": 8,
+    "note": "Cellars and clay-jar (qvevri) wine; a full day out"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Sololaki and Old Tbilisi",
+    "why": "Walkable to the sights; many small guesthouses"
+   },
+   {
+    "area": "Vera and Rustaveli",
+    "why": "Central, with cafés and the metro"
+   }
+  ],
+  "tip": "The metro and buses take a rechargeable Metromoney card."
+ },
+ "Yerevan": {
+  "items": [
+   {
+    "name": "Republic Square",
+    "area": "Kentron",
+    "kind": "walk",
+    "hours": 1,
+    "note": "The main square, with the fountains lit up in the evening"
+   },
+   {
+    "name": "Cascade Complex",
+    "area": "Kentron",
+    "kind": "view",
+    "hours": 2,
+    "note": "A giant stairway with art, and a view towards Mount Ararat on clear days"
+   },
+   {
+    "name": "Matenadaran",
+    "area": "Kentron",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A museum of old Armenian manuscripts"
+   },
+   {
+    "name": "Vernissage market",
+    "area": "Kentron",
+    "kind": "market",
+    "hours": 1,
+    "note": "Crafts and souvenirs; busiest at the weekend"
+   },
+   {
+    "name": "Genocide Memorial and Museum",
+    "area": "Tsitsernakaberd",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A memorial hill and a museum; a sobering visit"
+   },
+   {
+    "name": "GUM market",
+    "area": "Kentron",
+    "kind": "market",
+    "hours": 1,
+    "note": "A covered market for fruit, dried fruit and cheese"
+   },
+   {
+    "name": "Khor Virap monastery",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 4,
+    "note": "A monastery with a view of Ararat, an easy half-day trip"
+   },
+   {
+    "name": "Garni temple and Geghard monastery",
+    "area": "Kotayk",
+    "kind": "trip",
+    "hours": 5,
+    "note": "A Greek-style temple and a monastery cut into the rock"
+   },
+   {
+    "name": "Lavash and khorovats",
+    "area": "Kentron",
+    "kind": "food",
+    "hours": 2,
+    "note": "Flatbread and grilled meat, cheap in small restaurants"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Kentron",
+    "why": "The centre: walkable to most sights and the metro"
+   },
+   {
+    "area": "Near Republic Square",
+    "why": "Cafés and restaurants on your doorstep"
+   }
+  ],
+  "tip": "The compact centre is easy on foot; taxis through ride-hailing apps are cheap."
+ },
+ "Baku": {
+  "items": [
+   {
+    "name": "Icherisheher (Old City)",
+    "area": "Old City",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A walled old town, a UNESCO site, with narrow lanes"
+   },
+   {
+    "name": "Maiden Tower",
+    "area": "Old City",
+    "kind": "view",
+    "hours": 1,
+    "note": "A stone tower with a view over the old town"
+   },
+   {
+    "name": "Palace of the Shirvanshahs",
+    "area": "Old City",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A 15th-century royal complex"
+   },
+   {
+    "name": "Flame Towers",
+    "area": "Highland Park",
+    "kind": "view",
+    "hours": 1,
+    "note": "Three towers that light up at night"
+   },
+   {
+    "name": "Heydar Aliyev Center",
+    "area": "Baku",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A curving white building by Zaha Hadid"
+   },
+   {
+    "name": "Baku Boulevard",
+    "area": "Seaside",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A long seafront promenade with parks"
+   },
+   {
+    "name": "Gobustan rock art and mud volcanoes",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 5,
+    "note": "Prehistoric rock carvings and bubbling mud cones"
+   },
+   {
+    "name": "Ateshgah Fire Temple",
+    "area": "Surakhani",
+    "kind": "sight",
+    "hours": 1,
+    "note": "An old temple built around a natural gas fire"
+   },
+   {
+    "name": "Plov and tea",
+    "area": "Old City",
+    "kind": "food",
+    "hours": 2,
+    "note": "Rice dishes and tea in a courtyard"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Old City",
+    "why": "Atmospheric and central; the busiest area"
+   },
+   {
+    "area": "Near Fountain Square",
+    "why": "Shops and cafés, near the metro"
+   }
+  ],
+  "tip": "The BakuCard works on the metro and city buses."
+ },
+ "Cairo": {
+  "items": [
+   {
+    "name": "Giza pyramids and the Sphinx",
+    "area": "Giza",
+    "kind": "sight",
+    "hours": 4,
+    "note": "Go early to beat the heat; agree prices before any ride"
+   },
+   {
+    "name": "Grand Egyptian Museum",
+    "area": "Giza",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Check which collections are open before you go"
+   },
+   {
+    "name": "Khan el-Khalili bazaar",
+    "area": "Islamic Cairo",
+    "kind": "market",
+    "hours": 2,
+    "note": "A maze of shops; good for lamps, spices and tea"
+   },
+   {
+    "name": "Al-Muizz Street and Islamic Cairo",
+    "area": "Islamic Cairo",
+    "kind": "walk",
+    "hours": 3,
+    "note": "Mosques and medieval gates along one street"
+   },
+   {
+    "name": "Citadel of Saladin",
+    "area": "Citadel",
+    "kind": "sight",
+    "hours": 3,
+    "note": "A hilltop fortress with the Muhammad Ali Mosque"
+   },
+   {
+    "name": "Coptic Cairo",
+    "area": "Old Cairo",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Old churches, including the Hanging Church"
+   },
+   {
+    "name": "Nile felucca at sunset",
+    "area": "Garden City",
+    "kind": "view",
+    "hours": 1,
+    "note": "A sailboat on the river; agree the price first"
+   },
+   {
+    "name": "Koshary",
+    "area": "Downtown",
+    "kind": "food",
+    "hours": 1,
+    "note": "Rice, lentils and pasta with a spicy tomato sauce"
+   },
+   {
+    "name": "Saqqara and Dahshur",
+    "area": "South of Giza",
+    "kind": "trip",
+    "hours": 5,
+    "note": "The step pyramid and the bent pyramid"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Downtown",
+    "why": "Old-fashioned centre; cheap hostels and the metro"
+   },
+   {
+    "area": "Zamalek",
+    "why": "Calmer island with cafés; pricier"
+   },
+   {
+    "area": "Giza",
+    "why": "Close to the pyramids; far from the rest"
+   }
+  ],
+  "tip": "Ride-hailing apps like Uber and Careem are widely used and avoid haggling."
+ },
+ "Amman": {
+  "items": [
+   {
+    "name": "Roman Theatre",
+    "area": "Downtown",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A 6,000-seat theatre in the middle of the city"
+   },
+   {
+    "name": "The Citadel",
+    "area": "Jabal al-Qal'a",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A hilltop with the Temple of Hercules and views"
+   },
+   {
+    "name": "Rainbow Street",
+    "area": "Jabal Amman",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Cafés, bookshops and a lively evening scene"
+   },
+   {
+    "name": "Downtown souks",
+    "area": "Downtown",
+    "kind": "market",
+    "hours": 2,
+    "note": "Spices, sweets, clothes and street food"
+   },
+   {
+    "name": "Hashem restaurant",
+    "area": "Downtown",
+    "kind": "food",
+    "hours": 1,
+    "note": "A famous cheap place for falafel and hummus"
+   },
+   {
+    "name": "Jordan Museum",
+    "area": "Ras al-Ain",
+    "kind": "museum",
+    "hours": 2,
+    "note": "The country's history, including old scrolls and statues"
+   },
+   {
+    "name": "Petra",
+    "area": "Wadi Musa",
+    "kind": "trip",
+    "hours": 10,
+    "note": "A very long day trip or an overnight stay; leave early"
+   },
+   {
+    "name": "Jerash",
+    "area": "Jerash",
+    "kind": "trip",
+    "hours": 5,
+    "note": "A well-preserved Roman city an hour north"
+   },
+   {
+    "name": "Dead Sea float",
+    "area": "Dead Sea",
+    "kind": "trip",
+    "hours": 5,
+    "note": "Public beaches or resort day passes"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Downtown",
+    "why": "The cheapest beds, close to the old sights"
+   },
+   {
+    "area": "Jabal Amman",
+    "why": "Cafés and shops, calmer and hillier"
+   }
+  ],
+  "tip": "Ride-hailing apps such as Uber and Careem are cheap and avoid haggling."
+ },
+ "Athens": {
+  "items": [
+   {
+    "name": "Acropolis and the Parthenon",
+    "area": "Acropolis",
+    "kind": "sight",
+    "hours": 3,
+    "note": "Go at opening time; there is little shade"
+   },
+   {
+    "name": "Acropolis Museum",
+    "area": "Makrygianni",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Finds from the hill, with views of it"
+   },
+   {
+    "name": "Ancient Agora",
+    "area": "Monastiraki",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The old marketplace, with a well-kept temple"
+   },
+   {
+    "name": "Plaka and Anafiotika",
+    "area": "Plaka",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Narrow lanes under the Acropolis"
+   },
+   {
+    "name": "Monastiraki flea market",
+    "area": "Monastiraki",
+    "kind": "market",
+    "hours": 1,
+    "note": "Souvenirs, vintage finds and street food"
+   },
+   {
+    "name": "Lycabettus Hill",
+    "area": "Kolonaki",
+    "kind": "view",
+    "hours": 2,
+    "note": "The best sunset view over the city"
+   },
+   {
+    "name": "National Archaeological Museum",
+    "area": "Exarcheia",
+    "kind": "museum",
+    "hours": 3,
+    "note": "The main collection of ancient Greek finds"
+   },
+   {
+    "name": "Souvlaki and meze",
+    "area": "Monastiraki",
+    "kind": "food",
+    "hours": 2,
+    "note": "Cheap grilled meat in pitta, or small plates to share"
+   },
+   {
+    "name": "Temple of Poseidon, Cape Sounion",
+    "area": "Sounion",
+    "kind": "trip",
+    "hours": 4,
+    "note": "A temple on a cliff over the sea, best near sunset"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Plaka and Monastiraki",
+    "why": "Under the Acropolis; everything on foot"
+   },
+   {
+    "area": "Koukaki",
+    "why": "A local area beside the Acropolis Museum"
+   }
+  ],
+  "tip": "A single ticket covers 90 minutes on the metro, buses and trams."
+ },
+ "Rome": {
+  "items": [
+   {
+    "name": "Colosseum, Forum and Palatine Hill",
+    "area": "Colosseo",
+    "kind": "sight",
+    "hours": 4,
+    "note": "Book ahead; one ticket covers all three"
+   },
+   {
+    "name": "Vatican Museums and the Sistine Chapel",
+    "area": "Vatican",
+    "kind": "museum",
+    "hours": 4,
+    "note": "Book ahead; queues can be long"
+   },
+   {
+    "name": "St Peter's Basilica",
+    "area": "Vatican",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Free to enter; cover shoulders and knees"
+   },
+   {
+    "name": "Pantheon",
+    "area": "Centro Storico",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A 2,000-year-old temple with an open dome"
+   },
+   {
+    "name": "Trevi Fountain and the Spanish Steps",
+    "area": "Centro Storico",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Go early or late; they are packed at midday"
+   },
+   {
+    "name": "Borghese Gallery and Villa Borghese",
+    "area": "Villa Borghese",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Timed entry only, so book first"
+   },
+   {
+    "name": "Trastevere in the evening",
+    "area": "Trastevere",
+    "kind": "food",
+    "hours": 3,
+    "note": "Small streets of trattorie and bars"
+   },
+   {
+    "name": "Testaccio market",
+    "area": "Testaccio",
+    "kind": "food",
+    "hours": 2,
+    "note": "Local food stalls and a quieter neighbourhood"
+   },
+   {
+    "name": "Appian Way",
+    "area": "South of the centre",
+    "kind": "walk",
+    "hours": 3,
+    "note": "An ancient road, best by bike on a quiet day"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Monti",
+    "why": "Central and lively, close to the Colosseum"
+   },
+   {
+    "area": "Trastevere",
+    "why": "Evening atmosphere; a short walk to the centre"
+   },
+   {
+    "area": "Near Termini station",
+    "why": "The cheapest beds and the best transport links"
+   }
+  ],
+  "tip": "A single metro or bus ticket is valid for 100 minutes."
+ },
+ "Barcelona": {
+  "items": [
+   {
+    "name": "Sagrada Família",
+    "area": "Eixample",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Book a timed ticket ahead; towers cost extra"
+   },
+   {
+    "name": "Park Güell",
+    "area": "Gràcia",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The mosaic terrace needs a timed ticket"
+   },
+   {
+    "name": "Gothic Quarter",
+    "area": "Barri Gòtic",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Medieval lanes around the cathedral"
+   },
+   {
+    "name": "La Boqueria market",
+    "area": "La Rambla",
+    "kind": "market",
+    "hours": 1,
+    "note": "Fruit, ham and juice stalls; side streets are cheaper"
+   },
+   {
+    "name": "Casa Batlló and Casa Milà",
+    "area": "Passeig de Gràcia",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Two Gaudí houses on one grand avenue"
+   },
+   {
+    "name": "Picasso Museum",
+    "area": "El Born",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Early work, in medieval palaces"
+   },
+   {
+    "name": "Montjuïc",
+    "area": "Montjuïc",
+    "kind": "view",
+    "hours": 3,
+    "note": "Gardens, the castle and a sea view; a cable car goes up"
+   },
+   {
+    "name": "Barceloneta beach",
+    "area": "Barceloneta",
+    "kind": "walk",
+    "hours": 3,
+    "note": "The city beach, with seafood restaurants behind it"
+   },
+   {
+    "name": "Montserrat",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 6,
+    "note": "A mountain monastery an hour away by train"
+   },
+   {
+    "name": "Tapas and vermut",
+    "area": "El Born",
+    "kind": "food",
+    "hours": 2,
+    "note": "Small bars; the lunchtime menu of the day is the cheaper meal"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Gràcia",
+    "why": "Village feel, cafés and squares; the metro is close"
+   },
+   {
+    "area": "El Born and the Gothic Quarter",
+    "why": "Central and on foot to the sights"
+   },
+   {
+    "area": "Eixample",
+    "why": "Grid streets and Gaudí houses; the most hotels"
+   }
+  ],
+  "tip": "A T-casual card gives 10 trips on the metro, buses and trams."
+ },
+ "Madrid": {
+  "items": [
+   {
+    "name": "Prado Museum",
+    "area": "Paseo del Prado",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Spanish masters, including Velázquez and Goya"
+   },
+   {
+    "name": "Reina Sofía Museum",
+    "area": "Atocha",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Picasso's Guernica and modern Spanish art"
+   },
+   {
+    "name": "Retiro Park",
+    "area": "Retiro",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Rowing boats, a glass palace and shady paths"
+   },
+   {
+    "name": "Royal Palace",
+    "area": "Austrias",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A huge palace still used for state occasions"
+   },
+   {
+    "name": "Plaza Mayor and Puerta del Sol",
+    "area": "Austrias",
+    "kind": "walk",
+    "hours": 2,
+    "note": "The old centre's squares, a few minutes apart"
+   },
+   {
+    "name": "Mercado de San Miguel",
+    "area": "Austrias",
+    "kind": "food",
+    "hours": 1,
+    "note": "A covered market of small tapas stalls"
+   },
+   {
+    "name": "El Rastro flea market",
+    "area": "La Latina",
+    "kind": "market",
+    "hours": 2,
+    "note": "Sundays and public holidays only"
+   },
+   {
+    "name": "Templo de Debod at sunset",
+    "area": "Moncloa",
+    "kind": "view",
+    "hours": 1,
+    "note": "An Egyptian temple with a sunset view"
+   },
+   {
+    "name": "Toledo",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 6,
+    "note": "A walled hill town, 30 minutes by fast train"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Malasaña and Chueca",
+    "why": "Lively streets, bars and cafés"
+   },
+   {
+    "area": "La Latina and Lavapiés",
+    "why": "Old Madrid with tapas bars, close to the centre"
+   }
+  ],
+  "tip": "The Prado, Reina Sofía and Retiro Park are within a 20-minute walk of each other."
+ },
+ "Lisbon": {
+  "items": [
+   {
+    "name": "Alfama and São Jorge Castle",
+    "area": "Alfama",
+    "kind": "walk",
+    "hours": 3,
+    "note": "Steep lanes and a hilltop castle with city views"
+   },
+   {
+    "name": "Belém Tower and Jerónimos Monastery",
+    "area": "Belém",
+    "kind": "sight",
+    "hours": 3,
+    "note": "Two landmarks of the age of exploration"
+   },
+   {
+    "name": "Pastéis de Belém",
+    "area": "Belém",
+    "kind": "food",
+    "hours": 1,
+    "note": "The original custard tarts; expect a queue"
+   },
+   {
+    "name": "Tram 28",
+    "area": "Graça to Estrela",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A vintage tram through the old quarters; ride early"
+   },
+   {
+    "name": "Miradouro viewpoints",
+    "area": "Graça and Santa Luzia",
+    "kind": "view",
+    "hours": 2,
+    "note": "Terraces over the rooftops and the river"
+   },
+   {
+    "name": "LX Factory",
+    "area": "Alcântara",
+    "kind": "market",
+    "hours": 2,
+    "note": "Shops, cafés and a bookshop in an old factory"
+   },
+   {
+    "name": "Time Out Market",
+    "area": "Cais do Sodré",
+    "kind": "food",
+    "hours": 2,
+    "note": "Stalls from many of the city's chefs"
+   },
+   {
+    "name": "Oceanário",
+    "area": "Parque das Nações",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A large aquarium"
+   },
+   {
+    "name": "Sintra",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 7,
+    "note": "Palaces in the hills; start early and take the train"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Baixa and Chiado",
+    "why": "Flat and central; the metro and trams are close"
+   },
+   {
+    "area": "Alfama and Graça",
+    "why": "Old Lisbon, steep and atmospheric"
+   }
+  ],
+  "tip": "A rechargeable Viva Viagem card covers the metro, trams and buses."
+ },
+ "Porto": {
+  "items": [
+   {
+    "name": "Ribeira and the Dom Luís I Bridge",
+    "area": "Ribeira",
+    "kind": "walk",
+    "hours": 2,
+    "note": "The river front; walk across the top deck of the bridge"
+   },
+   {
+    "name": "Livraria Lello",
+    "area": "Clérigos",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A famous ornate bookshop; a ticket is needed"
+   },
+   {
+    "name": "Port cellars in Vila Nova de Gaia",
+    "area": "Gaia",
+    "kind": "food",
+    "hours": 3,
+    "note": "Tours and tastings across the river"
+   },
+   {
+    "name": "São Bento station",
+    "area": "Centro",
+    "kind": "sight",
+    "hours": 1,
+    "note": "Blue tile murals in the entrance hall"
+   },
+   {
+    "name": "Clérigos Tower",
+    "area": "Clérigos",
+    "kind": "view",
+    "hours": 1,
+    "note": "A climb for a view over the old town"
+   },
+   {
+    "name": "Bolhão market",
+    "area": "Centro",
+    "kind": "market",
+    "hours": 1,
+    "note": "A renovated food market with small stalls"
+   },
+   {
+    "name": "Foz do Douro",
+    "area": "Foz",
+    "kind": "walk",
+    "hours": 3,
+    "note": "Where the river meets the sea, with a seafront path"
+   },
+   {
+    "name": "Douro river cruise",
+    "area": "Ribeira",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A short boat trip under the six bridges"
+   },
+   {
+    "name": "Francesinha",
+    "area": "Centro",
+    "kind": "food",
+    "hours": 1,
+    "note": "The local sandwich with meat, cheese and a hot sauce"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Ribeira and Baixa",
+    "why": "By the river, walkable, and the busiest"
+   },
+   {
+    "area": "Cedofeita",
+    "why": "Cafés, galleries and a calmer feel"
+   }
+  ],
+  "tip": "The old town is hilly; wear shoes you can walk in on cobbles."
+ },
+ "Paris": {
+  "items": [
+   {
+    "name": "Eiffel Tower",
+    "area": "7th arrondissement",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Book ahead for the top; the Champ de Mars has a free view"
+   },
+   {
+    "name": "Louvre Museum",
+    "area": "1st arrondissement",
+    "kind": "museum",
+    "hours": 4,
+    "note": "Book a timed slot; choose a few wings"
+   },
+   {
+    "name": "Notre-Dame and Île de la Cité",
+    "area": "4th arrondissement",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The cathedral has reopened after its fire; check entry times"
+   },
+   {
+    "name": "Sainte-Chapelle",
+    "area": "Île de la Cité",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A small chapel with a wall of stained glass"
+   },
+   {
+    "name": "Montmartre and Sacré-Cœur",
+    "area": "18th arrondissement",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A hilltop village with a view of the city"
+   },
+   {
+    "name": "Musée d'Orsay",
+    "area": "7th arrondissement",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Impressionists in an old railway station"
+   },
+   {
+    "name": "Le Marais",
+    "area": "3rd and 4th arrondissements",
+    "kind": "walk",
+    "hours": 3,
+    "note": "Old streets, small museums and falafel"
+   },
+   {
+    "name": "Seine walk and bouquinistes",
+    "area": "Left Bank",
+    "kind": "walk",
+    "hours": 2,
+    "note": "The riverside book stalls"
+   },
+   {
+    "name": "Versailles",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 6,
+    "note": "The palace and gardens by RER; go early"
+   },
+   {
+    "name": "Crêpes and bakery lunches",
+    "area": "Latin Quarter",
+    "kind": "food",
+    "hours": 1,
+    "note": "A crêpe or a baguette sandwich is the cheap meal"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Le Marais and Bastille",
+    "why": "Central and lively; many small hotels"
+   },
+   {
+    "area": "Latin Quarter",
+    "why": "Student area with cheap food and bookshops"
+   },
+   {
+    "area": "Montmartre",
+    "why": "A village feel on a hill; steep streets"
+   }
+  ],
+  "tip": "A Navigo Easy card pays for metro, bus and RER rides inside Paris; check the current fares at the station."
+ },
+ "London": {
+  "items": [
+   {
+    "name": "British Museum",
+    "area": "Bloomsbury",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Free entry; the Rosetta Stone and the Egyptian rooms"
+   },
+   {
+    "name": "National Gallery",
+    "area": "Trafalgar Square",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Free entry; Van Gogh, Turner and the old masters"
+   },
+   {
+    "name": "Tower of London",
+    "area": "Tower Hill",
+    "kind": "sight",
+    "hours": 3,
+    "note": "A castle with the Crown Jewels; book ahead"
+   },
+   {
+    "name": "Borough Market",
+    "area": "Southwark",
+    "kind": "food",
+    "hours": 2,
+    "note": "Street food and small stalls; best on weekdays"
+   },
+   {
+    "name": "South Bank walk",
+    "area": "Southwark",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Along the river from Westminster to Tower Bridge"
+   },
+   {
+    "name": "Westminster and Big Ben",
+    "area": "Westminster",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Parliament and the Abbey, best seen from the outside"
+   },
+   {
+    "name": "Camden Market",
+    "area": "Camden",
+    "kind": "market",
+    "hours": 2,
+    "note": "Stalls, street food and live music"
+   },
+   {
+    "name": "Hampstead Heath",
+    "area": "Hampstead",
+    "kind": "view",
+    "hours": 3,
+    "note": "A big park with a hill and a view of the skyline"
+   },
+   {
+    "name": "Greenwich",
+    "area": "Greenwich",
+    "kind": "trip",
+    "hours": 4,
+    "note": "The Observatory, the Cutty Sark and a river boat back"
+   }
+  ],
+  "stay": [
+   {
+    "area": "King's Cross and Bloomsbury",
+    "why": "Central, with good transport links and hostels"
+   },
+   {
+    "area": "Shoreditch and the East End",
+    "why": "Nightlife and cafés; cheaper than the centre"
+   },
+   {
+    "area": "Zones 2 to 3",
+    "why": "Better value if you are happy to ride the tube"
+   }
+  ],
+  "tip": "Contactless cards and phones work on the tube and buses, and fares are capped each day."
+ },
+ "Berlin": {
+  "items": [
+   {
+    "name": "Brandenburg Gate and the Reichstag dome",
+    "area": "Mitte",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The dome is free but needs registration ahead"
+   },
+   {
+    "name": "Museum Island",
+    "area": "Mitte",
+    "kind": "museum",
+    "hours": 4,
+    "note": "Five museums on one island; choose one or two"
+   },
+   {
+    "name": "East Side Gallery",
+    "area": "Friedrichshain",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A long stretch of the Wall covered in murals"
+   },
+   {
+    "name": "Berlin Wall Memorial",
+    "area": "Bernauer Straße",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Where the Wall stood, with a viewing tower"
+   },
+   {
+    "name": "Memorial to the Murdered Jews of Europe",
+    "area": "Mitte",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A field of concrete blocks, with an information centre"
+   },
+   {
+    "name": "Tempelhofer Feld",
+    "area": "Tempelhof",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A former airport turned into a huge park"
+   },
+   {
+    "name": "Markthalle Neun",
+    "area": "Kreuzberg",
+    "kind": "food",
+    "hours": 2,
+    "note": "A market hall with a street-food night on Thursdays"
+   },
+   {
+    "name": "Kreuzberg and Neukölln",
+    "area": "Kreuzberg",
+    "kind": "walk",
+    "hours": 3,
+    "note": "Street art, cafés and late-night bars"
+   },
+   {
+    "name": "Potsdam and Sanssouci",
+    "area": "Potsdam",
+    "kind": "trip",
+    "hours": 5,
+    "note": "A palace park a short train ride away"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Mitte and Prenzlauer Berg",
+    "why": "Central and tidy; best for first visits"
+   },
+   {
+    "area": "Kreuzberg and Friedrichshain",
+    "why": "Nightlife and cheaper hostels"
+   }
+  ],
+  "tip": "The centre is big: use the U-Bahn and S-Bahn between areas, and walk within them."
+ },
+ "Vienna": {
+  "items": [
+   {
+    "name": "Schönbrunn Palace",
+    "area": "Hietzing",
+    "kind": "sight",
+    "hours": 3,
+    "note": "The imperial summer palace and its gardens"
+   },
+   {
+    "name": "Hofburg Palace",
+    "area": "Innere Stadt",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The old imperial seat in the centre"
+   },
+   {
+    "name": "St Stephen's Cathedral",
+    "area": "Innere Stadt",
+    "kind": "sight",
+    "hours": 1,
+    "note": "The Gothic cathedral at the heart of the old town"
+   },
+   {
+    "name": "Belvedere",
+    "area": "Landstraße",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Klimt's The Kiss, in a baroque palace"
+   },
+   {
+    "name": "Kunsthistorisches Museum",
+    "area": "Ringstraße",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Old masters, in a grand building"
+   },
+   {
+    "name": "Naschmarkt",
+    "area": "Mariahilf",
+    "kind": "market",
+    "hours": 2,
+    "note": "Food stalls and cafés along a long market street"
+   },
+   {
+    "name": "Ringstraße by tram",
+    "area": "Ring",
+    "kind": "walk",
+    "hours": 1,
+    "note": "Tram 1 or 2 passes most of the big buildings"
+   },
+   {
+    "name": "Café and Sachertorte",
+    "area": "Innere Stadt",
+    "kind": "food",
+    "hours": 2,
+    "note": "A traditional coffee house with cake"
+   },
+   {
+    "name": "Prater and the giant wheel",
+    "area": "Leopoldstadt",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A park with an old fairground"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Mariahilf and Neubau",
+    "why": "Cafés and shops, close to the centre"
+   },
+   {
+    "area": "Leopoldstadt",
+    "why": "A lively neighbourhood across the canal"
+   }
+  ],
+  "tip": "Vienna's tap water comes from mountain springs and is fine to drink."
+ },
+ "Prague": {
+  "items": [
+   {
+    "name": "Old Town Square and the Astronomical Clock",
+    "area": "Staré Město",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Watch the clock strike on the hour"
+   },
+   {
+    "name": "Charles Bridge",
+    "area": "Staré Město to Malá Strana",
+    "kind": "walk",
+    "hours": 1,
+    "note": "Go at dawn; it is packed later"
+   },
+   {
+    "name": "Prague Castle and St Vitus Cathedral",
+    "area": "Hradčany",
+    "kind": "sight",
+    "hours": 3,
+    "note": "The largest castle complex in the world"
+   },
+   {
+    "name": "Josefov Jewish Quarter",
+    "area": "Josefov",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Synagogues and an old cemetery; one ticket for several"
+   },
+   {
+    "name": "Petřín Hill",
+    "area": "Malá Strana",
+    "kind": "view",
+    "hours": 2,
+    "note": "A small lookout tower and a funicular"
+   },
+   {
+    "name": "Vyšehrad",
+    "area": "Vyšehrad",
+    "kind": "view",
+    "hours": 2,
+    "note": "A quiet fort over the river with a cemetery"
+   },
+   {
+    "name": "Letná Park beer garden",
+    "area": "Letná",
+    "kind": "food",
+    "hours": 2,
+    "note": "A view over the bridges and cheap beer"
+   },
+   {
+    "name": "Lennon Wall",
+    "area": "Malá Strana",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A wall covered in graffiti and messages"
+   },
+   {
+    "name": "Kutná Hora",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 6,
+    "note": "A medieval silver town with a bone church"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Nové Město and Vinohrady",
+    "why": "Local streets, well connected, better value"
+   },
+   {
+    "area": "Malá Strana",
+    "why": "Beneath the castle; beautiful but expensive"
+   }
+  ],
+  "tip": "Tram 22 passes many of the main sights and is cheap sightseeing."
+ },
+ "Budapest": {
+  "items": [
+   {
+    "name": "Buda Castle and Fisherman's Bastion",
+    "area": "Castle Hill",
+    "kind": "sight",
+    "hours": 3,
+    "note": "A hilltop quarter with views over the Danube"
+   },
+   {
+    "name": "Hungarian Parliament",
+    "area": "Pest",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Visit by guided tour; book ahead"
+   },
+   {
+    "name": "Széchenyi thermal bath",
+    "area": "City Park",
+    "kind": "sight",
+    "hours": 3,
+    "note": "Outdoor hot pools; bring a swimsuit"
+   },
+   {
+    "name": "Chain Bridge walk",
+    "area": "Danube",
+    "kind": "walk",
+    "hours": 1,
+    "note": "Cross on foot between Buda and Pest"
+   },
+   {
+    "name": "Great Market Hall",
+    "area": "Fővám tér",
+    "kind": "market",
+    "hours": 2,
+    "note": "Paprika, salami and langos on the upper floor"
+   },
+   {
+    "name": "Shoes on the Danube",
+    "area": "Danube bank",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A short, quiet memorial to the victims of 1944-45"
+   },
+   {
+    "name": "Gellért Hill",
+    "area": "Buda",
+    "kind": "view",
+    "hours": 2,
+    "note": "The best viewpoint over both halves of the city"
+   },
+   {
+    "name": "Ruin bars of the Jewish Quarter",
+    "area": "District VII",
+    "kind": "food",
+    "hours": 3,
+    "note": "Bars in half-ruined buildings; best in the evening"
+   },
+   {
+    "name": "Danube evening cruise",
+    "area": "Danube",
+    "kind": "view",
+    "hours": 1,
+    "note": "The lit-up Parliament from the water"
+   }
+  ],
+  "stay": [
+   {
+    "area": "District V and VI",
+    "why": "Central and walkable, close to the metro"
+   },
+   {
+    "area": "District VII (Jewish Quarter)",
+    "why": "Nightlife and cheap hostels; noisy at night"
+   }
+  ],
+  "tip": "Thermal baths are best in the evening or on a weekday morning to avoid the crowds."
+ },
+ "Kraków": {
+  "items": [
+   {
+    "name": "Main Market Square and Cloth Hall",
+    "area": "Old Town",
+    "kind": "sight",
+    "hours": 2,
+    "note": "One of Europe's largest medieval squares"
+   },
+   {
+    "name": "Wawel Castle and Cathedral",
+    "area": "Wawel",
+    "kind": "sight",
+    "hours": 3,
+    "note": "The old royal seat on a hill over the river"
+   },
+   {
+    "name": "Kazimierz",
+    "area": "Kazimierz",
+    "kind": "walk",
+    "hours": 3,
+    "note": "The old Jewish quarter, now cafés and galleries"
+   },
+   {
+    "name": "Schindler's Factory",
+    "area": "Podgórze",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A museum of the city under occupation; book ahead"
+   },
+   {
+    "name": "St Mary's Basilica",
+    "area": "Old Town",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A Gothic church with a famous carved altarpiece"
+   },
+   {
+    "name": "Planty Park walk",
+    "area": "Old Town",
+    "kind": "walk",
+    "hours": 1,
+    "note": "A green ring around the old centre"
+   },
+   {
+    "name": "Pierogi and zapiekanka",
+    "area": "Kazimierz",
+    "kind": "food",
+    "hours": 2,
+    "note": "Dumplings and open sandwiches at low prices"
+   },
+   {
+    "name": "Wieliczka Salt Mine",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 4,
+    "note": "Chapels carved from salt, underground"
+   },
+   {
+    "name": "Auschwitz-Birkenau Memorial",
+    "area": "Oświęcim",
+    "kind": "trip",
+    "hours": 6,
+    "note": "Entry is by booked slot; reserve well ahead"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Kazimierz",
+    "why": "Atmospheric and full of cafés, close to the centre"
+   },
+   {
+    "area": "Old Town",
+    "why": "Everything on foot; the busiest and dearest"
+   }
+  ],
+  "tip": "The compact Old Town is best on foot; trams cover the rest."
+ },
+ "Tirana": {
+  "items": [
+   {
+    "name": "Skanderbeg Square",
+    "area": "Centre",
+    "kind": "walk",
+    "hours": 1,
+    "note": "The main square, with the Et'hem Bey Mosque beside it"
+   },
+   {
+    "name": "Blloku",
+    "area": "Blloku",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Once the communist elite's area, now cafés and bars"
+   },
+   {
+    "name": "Bunk'Art 2",
+    "area": "Centre",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A Cold War bunker, now a museum about policing under communism"
+   },
+   {
+    "name": "Bunk'Art 1",
+    "area": "Outskirts",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A large nuclear bunker turned into a museum"
+   },
+   {
+    "name": "Dajti Ekspres cable car",
+    "area": "Mount Dajti",
+    "kind": "view",
+    "hours": 3,
+    "note": "A cable car up the mountain above the city"
+   },
+   {
+    "name": "The Pyramid of Tirana",
+    "area": "Centre",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A strange building from the communist era, now being redeveloped"
+   },
+   {
+    "name": "Grand Park and the lake",
+    "area": "Grand Park",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A green area with a lake, for a slower afternoon"
+   },
+   {
+    "name": "Fërgesë and byrek",
+    "area": "Centre",
+    "kind": "food",
+    "hours": 1,
+    "note": "Baked pepper and cheese dishes and flaky pastry"
+   },
+   {
+    "name": "Berat day trip",
+    "area": "Berat",
+    "kind": "trip",
+    "hours": 8,
+    "note": "A hillside town of 'a thousand windows'; a long day by bus"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Blloku and the centre",
+    "why": "Cafés and food within a short walk"
+   },
+   {
+    "area": "Near Skanderbeg Square",
+    "why": "Everything on foot; good for a first visit"
+   }
+  ],
+  "tip": "The centre is compact: most of what is listed is walkable."
+ },
+ "Sarajevo": {
+  "items": [
+   {
+    "name": "Baščaršija",
+    "area": "Old Town",
+    "kind": "walk",
+    "hours": 2,
+    "note": "The Ottoman-era bazaar and its coppersmith streets"
+   },
+   {
+    "name": "Latin Bridge",
+    "area": "Old Town",
+    "kind": "sight",
+    "hours": 1,
+    "note": "The bridge near where Franz Ferdinand was shot in 1914"
+   },
+   {
+    "name": "Sarajevo Tunnel Museum",
+    "area": "Butmir",
+    "kind": "museum",
+    "hours": 2,
+    "note": "The siege tunnel under the airport, now a museum"
+   },
+   {
+    "name": "Gazi Husrev-beg Mosque",
+    "area": "Old Town",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A 16th-century mosque; cover up to enter"
+   },
+   {
+    "name": "Yellow Fortress viewpoint",
+    "area": "Old Town",
+    "kind": "view",
+    "hours": 1,
+    "note": "A short climb for the best view over the city"
+   },
+   {
+    "name": "War Childhood Museum",
+    "area": "Centre",
+    "kind": "museum",
+    "hours": 1,
+    "note": "Personal objects and stories from children of the siege"
+   },
+   {
+    "name": "Ćevapi and burek",
+    "area": "Baščaršija",
+    "kind": "food",
+    "hours": 1,
+    "note": "Grilled meat in bread and pastry; cheap and filling"
+   },
+   {
+    "name": "Vrelo Bosne",
+    "area": "Ilidža",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A park around the spring of the river Bosna"
+   },
+   {
+    "name": "Mostar day trip",
+    "area": "Mostar",
+    "kind": "trip",
+    "hours": 9,
+    "note": "The old bridge and the old town; a full day, leave early"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Baščaršija",
+    "why": "In the old bazaar; the most atmospheric"
+   },
+   {
+    "area": "Marijin Dvor and the centre",
+    "why": "Central, with trams and cheaper beds"
+   }
+  ],
+  "tip": "The tram runs along the main street between the old town and the western suburbs."
+ },
+ "Belgrade": {
+  "items": [
+   {
+    "name": "Kalemegdan Fortress",
+    "area": "Stari Grad",
+    "kind": "sight",
+    "hours": 3,
+    "note": "A fortress at the meeting of two rivers, with a big park"
+   },
+   {
+    "name": "Knez Mihailova Street",
+    "area": "Stari Grad",
+    "kind": "walk",
+    "hours": 1,
+    "note": "A long pedestrian street of shops and cafés"
+   },
+   {
+    "name": "Skadarlija",
+    "area": "Stari Grad",
+    "kind": "food",
+    "hours": 2,
+    "note": "An old bohemian street with restaurants and music"
+   },
+   {
+    "name": "Temple of Saint Sava",
+    "area": "Vračar",
+    "kind": "sight",
+    "hours": 1,
+    "note": "One of the largest Orthodox churches in the world"
+   },
+   {
+    "name": "Nikola Tesla Museum",
+    "area": "Vračar",
+    "kind": "museum",
+    "hours": 1,
+    "note": "A small museum with guided demonstrations"
+   },
+   {
+    "name": "Zemun",
+    "area": "Zemun",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A riverside old town on the other side of the Danube"
+   },
+   {
+    "name": "Splavovi river clubs",
+    "area": "Danube and Sava",
+    "kind": "food",
+    "hours": 3,
+    "note": "Floating bars and clubs along the rivers; best in summer"
+   },
+   {
+    "name": "Ada Ciganlija",
+    "area": "Ada Ciganlija",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A river island with a city beach"
+   },
+   {
+    "name": "Novi Sad day trip",
+    "area": "Novi Sad",
+    "kind": "trip",
+    "hours": 8,
+    "note": "A university town with a fortress, by train"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Stari Grad",
+    "why": "The old centre, close to everything"
+   },
+   {
+    "area": "Dorćol",
+    "why": "A quieter area by the river, good cafés"
+   }
+  ],
+  "tip": "Buses and trams run on a BusPlus card, but the centre is easy on foot."
+ },
+ "Amsterdam": {
+  "items": [
+   {
+    "name": "Rijksmuseum",
+    "area": "Museumplein",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Rembrandt and Vermeer; book a slot"
+   },
+   {
+    "name": "Van Gogh Museum",
+    "area": "Museumplein",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Timed tickets only; book well ahead"
+   },
+   {
+    "name": "Anne Frank House",
+    "area": "Jordaan",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Tickets are released weeks ahead and sell out"
+   },
+   {
+    "name": "Canal ring walk",
+    "area": "Canal Ring",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A UNESCO site; the best way to see it is on foot"
+   },
+   {
+    "name": "Jordaan and the Noordermarkt",
+    "area": "Jordaan",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Small streets and a Saturday market"
+   },
+   {
+    "name": "Vondelpark",
+    "area": "Oud-Zuid",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A big city park, good for a picnic"
+   },
+   {
+    "name": "Albert Cuyp Market",
+    "area": "De Pijp",
+    "kind": "market",
+    "hours": 2,
+    "note": "Cheap food, stroopwafels and cheese"
+   },
+   {
+    "name": "A'DAM Lookout and the ferry",
+    "area": "Noord",
+    "kind": "view",
+    "hours": 2,
+    "note": "A free ferry behind Central Station and a rooftop view"
+   },
+   {
+    "name": "Zaanse Schans",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 4,
+    "note": "Windmills a short train ride away"
+   },
+   {
+    "name": "Herring, chips and stroopwafels",
+    "area": "City centre",
+    "kind": "food",
+    "hours": 1,
+    "note": "Cheap street snacks, from stalls and markets"
+   }
+  ],
+  "stay": [
+   {
+    "area": "De Pijp",
+    "why": "Cafés, restaurants and a market; popular with students"
+   },
+   {
+    "area": "Jordaan",
+    "why": "Pretty canals, but pricier"
+   },
+   {
+    "area": "Amsterdam Noord or West",
+    "why": "Cheaper beds; a short tram or ferry ride away"
+   }
+  ],
+  "tip": "Walk or use trams: cycling in the busy centre takes practice."
+ },
+ "Copenhagen": {
+  "items": [
+   {
+    "name": "Nyhavn",
+    "area": "Nyhavn",
+    "kind": "walk",
+    "hours": 1,
+    "note": "The colourful harbour, crowded but pretty"
+   },
+   {
+    "name": "Tivoli Gardens",
+    "area": "City centre",
+    "kind": "sight",
+    "hours": 3,
+    "note": "An old amusement park, lovely in the evening"
+   },
+   {
+    "name": "Rosenborg Castle and the King's Garden",
+    "area": "City centre",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A small royal castle with a park"
+   },
+   {
+    "name": "Round Tower",
+    "area": "City centre",
+    "kind": "view",
+    "hours": 1,
+    "note": "A tower with a spiral ramp and a view"
+   },
+   {
+    "name": "Christiania",
+    "area": "Christianshavn",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A freetown with its own rules; no photos on the main street"
+   },
+   {
+    "name": "Torvehallerne",
+    "area": "Nørreport",
+    "kind": "food",
+    "hours": 1,
+    "note": "A market hall with open sandwiches and coffee"
+   },
+   {
+    "name": "The Little Mermaid",
+    "area": "Langelinie",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A small statue on the seafront"
+   },
+   {
+    "name": "Harbour baths",
+    "area": "Islands Brygge",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Free swimming in the harbour in summer"
+   },
+   {
+    "name": "Kronborg Castle",
+    "area": "Helsingør",
+    "kind": "trip",
+    "hours": 5,
+    "note": "A castle linked to Hamlet, by train"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Nørrebro",
+    "why": "Multicultural and lively, with cafés"
+   },
+   {
+    "area": "Vesterbro",
+    "why": "Nightlife and cheaper hostels, near the station"
+   }
+  ],
+  "tip": "One ticket covers the metro, trains and buses within the zones you cross."
+ },
+ "Bangkok": {
+  "items": [
+   {
+    "name": "Grand Palace and Wat Phra Kaew",
+    "area": "Rattanakosin",
+    "kind": "sight",
+    "hours": 3,
+    "note": "Strict dress code: cover shoulders and knees; go at opening"
+   },
+   {
+    "name": "Wat Pho",
+    "area": "Rattanakosin",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The reclining Buddha, with a massage school next door"
+   },
+   {
+    "name": "Wat Arun",
+    "area": "Thonburi",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A temple tower on the river; cross by the cross-river ferry"
+   },
+   {
+    "name": "Chao Phraya river boat",
+    "area": "Chao Phraya",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The public express boat is a cheap way to see the river"
+   },
+   {
+    "name": "Chatuchak weekend market",
+    "area": "Chatuchak",
+    "kind": "market",
+    "hours": 4,
+    "note": "Thousands of stalls; weekends only"
+   },
+   {
+    "name": "Chinatown street food",
+    "area": "Yaowarat",
+    "kind": "food",
+    "hours": 3,
+    "note": "Come in the evening for the stalls"
+   },
+   {
+    "name": "Jim Thompson House",
+    "area": "Pathum Wan",
+    "kind": "museum",
+    "hours": 1,
+    "note": "A traditional Thai house and garden"
+   },
+   {
+    "name": "Lumphini Park",
+    "area": "Silom",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A city park with monitor lizards and morning exercisers"
+   },
+   {
+    "name": "Ayutthaya",
+    "area": "Ayutthaya",
+    "kind": "trip",
+    "hours": 8,
+    "note": "The ruins of the old capital, by train"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Rattanakosin and Banglamphu",
+    "why": "Old city by the main temples, with many hostels"
+   },
+   {
+    "area": "Silom and Sathorn",
+    "why": "Central, with skytrain and metro nearby"
+   },
+   {
+    "area": "Sukhumvit",
+    "why": "Many restaurants and nightlife; a skytrain line runs through it"
+   }
+  ],
+  "tip": "The BTS skytrain and MRT metro avoid the traffic; insist on the meter or use a ride-hailing app for taxis."
+ },
+ "Tokyo": {
+  "items": [
+   {
+    "name": "Senso-ji Temple",
+    "area": "Asakusa",
+    "kind": "sight",
+    "hours": 2,
+    "note": "Tokyo's oldest temple, with a market street leading up to it"
+   },
+   {
+    "name": "Meiji Shrine",
+    "area": "Shibuya",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A forest shrine in the middle of the city"
+   },
+   {
+    "name": "Shibuya Crossing",
+    "area": "Shibuya",
+    "kind": "sight",
+    "hours": 1,
+    "note": "The famous scramble; view it from the station or a cafe above"
+   },
+   {
+    "name": "Shinjuku and Omoide Yokocho",
+    "area": "Shinjuku",
+    "kind": "food",
+    "hours": 3,
+    "note": "Narrow lanes of small grill bars"
+   },
+   {
+    "name": "Tsukiji Outer Market",
+    "area": "Tsukiji",
+    "kind": "food",
+    "hours": 2,
+    "note": "Sushi, eggs and seafood skewers; go in the morning"
+   },
+   {
+    "name": "teamLab Planets or Borderless",
+    "area": "Toyosu or Azabudai",
+    "kind": "museum",
+    "hours": 3,
+    "note": "Digital art; book a time slot ahead"
+   },
+   {
+    "name": "Akihabara",
+    "area": "Akihabara",
+    "kind": "walk",
+    "hours": 2,
+    "note": "Electronics, anime shops and arcades"
+   },
+   {
+    "name": "Ueno Park and museums",
+    "area": "Ueno",
+    "kind": "museum",
+    "hours": 3,
+    "note": "A park with the national museum and zoo"
+   },
+   {
+    "name": "Kamakura",
+    "area": "Kamakura",
+    "kind": "trip",
+    "hours": 7,
+    "note": "The Great Buddha and seaside temples, about an hour by train"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Asakusa and Ueno",
+    "why": "The cheapest beds, good for the older parts of the city"
+   },
+   {
+    "area": "Shinjuku",
+    "why": "Big hub with many trains and nightlife"
+   },
+   {
+    "area": "Shibuya",
+    "why": "Busy and central; pricier"
+   }
+  ],
+  "tip": "An IC card (Suica or PASMO) pays for trains, metro and many shops."
+ },
+ "Kuala Lumpur": {
+  "items": [
+   {
+    "name": "Petronas Twin Towers",
+    "area": "KLCC",
+    "kind": "view",
+    "hours": 2,
+    "note": "The skybridge needs a timed ticket; the park below is free"
+   },
+   {
+    "name": "Batu Caves",
+    "area": "Gombak",
+    "kind": "sight",
+    "hours": 3,
+    "note": "A big Hindu shrine in a limestone cave; modest dress"
+   },
+   {
+    "name": "Merdeka Square and Sultan Abdul Samad Building",
+    "area": "Old KL",
+    "kind": "walk",
+    "hours": 2,
+    "note": "The colonial centre, with old buildings"
+   },
+   {
+    "name": "Chinatown and Petaling Street",
+    "area": "Chinatown",
+    "kind": "market",
+    "hours": 2,
+    "note": "Market stalls, street food and shops"
+   },
+   {
+    "name": "Jalan Alor",
+    "area": "Bukit Bintang",
+    "kind": "food",
+    "hours": 2,
+    "note": "A street of food stalls that is lively at night"
+   },
+   {
+    "name": "KL Tower",
+    "area": "Bukit Nanas",
+    "kind": "view",
+    "hours": 2,
+    "note": "A tower with a view from the hill"
+   },
+   {
+    "name": "Islamic Arts Museum",
+    "area": "Lake Gardens",
+    "kind": "museum",
+    "hours": 2,
+    "note": "A museum of Islamic art, in a large building"
+   },
+   {
+    "name": "Perdana Botanical Garden",
+    "area": "Lake Gardens",
+    "kind": "walk",
+    "hours": 2,
+    "note": "A park with a bird park and orchid garden nearby"
+   },
+   {
+    "name": "Little India (Brickfields)",
+    "area": "Brickfields",
+    "kind": "food",
+    "hours": 2,
+    "note": "South Indian food and sari shops"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Bukit Bintang",
+    "why": "Central, with food and the monorail"
+   },
+   {
+    "area": "Chinatown",
+    "why": "Cheap hostels near the old town and the LRT"
+   }
+  ],
+  "tip": "The LRT, MRT and monorail are cheap; use a ride-hailing app like Grab for taxis."
+ },
+ "Almaty": {
+  "items": [
+   {
+    "name": "Zenkov Cathedral and Panfilov Park",
+    "area": "Central",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A colourful wooden cathedral in a park"
+   },
+   {
+    "name": "Green Bazaar",
+    "area": "Central",
+    "kind": "market",
+    "hours": 2,
+    "note": "A covered market for fruit, nuts, meat and honey"
+   },
+   {
+    "name": "Kok Tobe",
+    "area": "Kok Tobe",
+    "kind": "view",
+    "hours": 2,
+    "note": "A cable car up a hill for a city view"
+   },
+   {
+    "name": "Arbat (Zhibek Zholy)",
+    "area": "Central",
+    "kind": "walk",
+    "hours": 1,
+    "note": "A pedestrian street with shops and cafés"
+   },
+   {
+    "name": "Museum of Arts",
+    "area": "Central",
+    "kind": "museum",
+    "hours": 2,
+    "note": "Kazakh art and history"
+   },
+   {
+    "name": "Medeu skating rink",
+    "area": "Medeu",
+    "kind": "view",
+    "hours": 3,
+    "note": "A high-altitude rink in the mountains, with a hike above it"
+   },
+   {
+    "name": "Shymbulak ski resort",
+    "area": "Shymbulak",
+    "kind": "trip",
+    "hours": 5,
+    "note": "Skiing in winter, hiking in summer"
+   },
+   {
+    "name": "Big Almaty Lake",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 6,
+    "note": "A turquoise mountain lake; check access first"
+   },
+   {
+    "name": "Charyn Canyon",
+    "area": "Outside the city",
+    "kind": "trip",
+    "hours": 12,
+    "note": "A far day trip or an overnight; leave early"
+   },
+   {
+    "name": "Beshbarmak and manti",
+    "area": "Central",
+    "kind": "food",
+    "hours": 2,
+    "note": "The Kazakh meat-and-noodle dish and steamed dumplings"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Central Almaty",
+    "why": "Walkable to the sights, with good cafés"
+   },
+   {
+    "area": "Near the Metro (Raimbek and Abay)",
+    "why": "Close to the metro"
+   }
+  ],
+  "tip": "Onay is the city transit card; buses and the metro take it."
+ },
+ "Marrakech": {
+  "items": [
+   {
+    "name": "Jemaa el-Fnaa",
+    "area": "Medina",
+    "kind": "sight",
+    "hours": 2,
+    "note": "The main square; lively at dusk with food stalls"
+   },
+   {
+    "name": "Souks of the medina",
+    "area": "Medina",
+    "kind": "market",
+    "hours": 3,
+    "note": "Lanes of leather, lamps and spices; bargaining is normal"
+   },
+   {
+    "name": "Bahia Palace",
+    "area": "Medina",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A 19th-century palace with tiled courtyards"
+   },
+   {
+    "name": "Saadian Tombs",
+    "area": "Kasbah",
+    "kind": "sight",
+    "hours": 1,
+    "note": "Royal tombs in a small garden; the queue can be long"
+   },
+   {
+    "name": "Majorelle Garden",
+    "area": "Gueliz",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A blue villa and cactus garden; book a time slot"
+   },
+   {
+    "name": "Ben Youssef Madrasa",
+    "area": "Medina",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A 16th-century Quranic school with a carved courtyard"
+   },
+   {
+    "name": "Hammam",
+    "area": "Medina",
+    "kind": "sight",
+    "hours": 2,
+    "note": "A public bathhouse; cheaper than spa hammams"
+   },
+   {
+    "name": "Mint tea and tagine",
+    "area": "Medina",
+    "kind": "food",
+    "hours": 2,
+    "note": "Rooftop cafés and small family-run restaurants"
+   },
+   {
+    "name": "Ouzoud Falls or Atlas villages",
+    "area": "High Atlas",
+    "kind": "trip",
+    "hours": 9,
+    "note": "A day trip into the mountains"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Medina riads",
+    "why": "Small guesthouses around courtyards; book ahead"
+   },
+   {
+    "area": "Gueliz",
+    "why": "Modern district with shops, cafés and cheaper chain hotels"
+   }
+  ],
+  "tip": "Agree a price before taking a taxi or a guide, and ask your riad for a fair figure."
+ },
+ "Nairobi": {
+  "items": [
+   {
+    "name": "Nairobi National Park",
+    "area": "Langata",
+    "kind": "trip",
+    "hours": 4,
+    "note": "Lions and giraffes with the city skyline behind them"
+   },
+   {
+    "name": "David Sheldrick Elephant Orphanage",
+    "area": "Langata",
+    "kind": "sight",
+    "hours": 1,
+    "note": "Orphaned baby elephants at feeding time; book ahead"
+   },
+   {
+    "name": "Giraffe Centre",
+    "area": "Langata",
+    "kind": "sight",
+    "hours": 1,
+    "note": "Feed and meet Rothschild's giraffes"
+   },
+   {
+    "name": "Karura Forest",
+    "area": "Gigiri",
+    "kind": "walk",
+    "hours": 3,
+    "note": "A big forest with trails, a waterfall and caves"
+   },
+   {
+    "name": "Nairobi National Museum",
+    "area": "Museum Hill",
+    "kind": "museum",
+    "hours": 2,
+    "note": "History and nature, and the snake park"
+   },
+   {
+    "name": "Kazuri Beads",
+    "area": "Karen",
+    "kind": "sight",
+    "hours": 1,
+    "note": "A workshop making ceramic beads"
+   },
+   {
+    "name": "Maasai Market",
+    "area": "Rotating locations",
+    "kind": "market",
+    "hours": 2,
+    "note": "Crafts and souvenirs; it moves by day of the week"
+   },
+   {
+    "name": "Nyama choma",
+    "area": "Various",
+    "kind": "food",
+    "hours": 2,
+    "note": "Grilled meat and ugali at a local grill"
+   },
+   {
+    "name": "Hell's Gate National Park",
+    "area": "Naivasha",
+    "kind": "trip",
+    "hours": 9,
+    "note": "Cycling and walking among cliffs and zebras; a long day"
+   }
+  ],
+  "stay": [
+   {
+    "area": "Westlands",
+    "why": "Restaurants and nightlife, with decent value"
+   },
+   {
+    "area": "Kilimani and Kileleshwa",
+    "why": "Quiet residential areas with cafés"
+   },
+   {
+    "area": "Karen",
+    "why": "Close to the giraffes and elephants; far from the centre"
+   }
+  ],
+  "tip": "Use ride-hailing apps such as Uber or Bolt for getting around; avoid walking at night."
+ }
+}

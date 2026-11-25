@@ -36,6 +36,20 @@ async function loadFares(origin, nights, depart = null) {
   }
 }
 
+/* Places that match what someone typed, from the server's list of every airport with scheduled flights: a city, an
+   airport's name or code, or a country. Returns [{ name, country, lat, lon, iata, airports, kind, is_airport }], best
+   first, or [] when the server cannot be reached (the pickers then use the built-in list alone). */
+async function searchPlaces(query) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return [];
+  try {
+    const data = await apiGet('places/search', { q, limit: 8 });
+    return Array.isArray(data.results) ? data.results : [];
+  } catch (error) {
+    return [];
+  }
+}
+
 /* Fares per origin for the group maps, which read them without waiting. ensureFares fills the cache first
    (the map waits for it when a passenger is added); fares that came from the server are kept for the session. */
 const apiFareCache = new Map();

@@ -7,7 +7,7 @@ a route with no real price yet says so instead of drawing a made-up line.
 import re
 from datetime import datetime, timezone
 
-from .codes import PLACE_CODES, search_link
+from .codes import PLACE_CODES, place_code, search_link
 
 MAX_TRACKED = 5          # per free account: every tracked route costs a request every day
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -51,11 +51,12 @@ def _seed_history(conn, origin_id, dest_id, month):
 def add_route(conn, user_id, origin_name, dest_name, month, target_eur=None):
     """Starts tracking. Returns the new route's id. Raises ValueError for bad input, LimitReached at the limit."""
     origin, dest = _place(conn, origin_name), _place(conn, dest_name)
-    if not dest["is_destination"]:
-        raise ValueError(f"{dest['name']} is not one of the places Detour can track flights to yet.")
+    if dest["kind"] == "country":
+        raise ValueError(f"{dest['name']} is a country: pick a city or an airport to track flights to.")
     if origin["id"] == dest["id"]:
         raise ValueError("From and to are the same place.")
-    if not (PLACE_CODES.get(origin["name"]) and PLACE_CODES.get(dest["name"])) or PLACE_CODES[origin["name"]] == PLACE_CODES[dest["name"]]:
+    codes = place_code(origin), place_code(dest)
+    if not all(codes) or codes[0] == codes[1]:
         raise ValueError("There is no flight to track between those two places.")
     if not MONTH_RE.match(month or "") or not 0 <= _months_ahead(month) <= 11:
         raise ValueError("Pick a month within the next 12 months.")
@@ -105,7 +106,8 @@ def _status(prices):
 def list_routes(conn, user_id):
     out = []
     rows = conn.execute(
-        "SELECT t.*, o.name AS origin, d.name AS destination FROM tracked_routes t "
+        "SELECT t.*, o.name AS origin, d.name AS destination, o.iata AS origin_iata, d.iata AS destination_iata "
+        "FROM tracked_routes t "
         "JOIN places o ON o.id = t.origin_id JOIN places d ON d.id = t.destination_id "
         "WHERE t.user_id = ? ORDER BY t.id", (user_id,)).fetchall()
     for t in rows:
@@ -122,7 +124,8 @@ def list_routes(conn, user_id):
         target = t["target_eur"]
         link = None
         if latest:
-            link = search_link(PLACE_CODES.get(t["origin"]), PLACE_CODES.get(t["destination"]), latest["departs_on"])
+            link = search_link(PLACE_CODES.get(t["origin"]) or t["origin_iata"],
+                               PLACE_CODES.get(t["destination"]) or t["destination_iata"], latest["departs_on"])
         out.append({
             "id": t["id"], "origin": t["origin"], "destination": t["destination"], "month": t["month"],
             "target_eur": target, "created_at": t["created_at"], "status": _status(prices),

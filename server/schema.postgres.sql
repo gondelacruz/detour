@@ -15,8 +15,30 @@ CREATE TABLE IF NOT EXISTS places (
   region TEXT,
   wiki TEXT,
   highlights TEXT,
-  is_destination INTEGER NOT NULL DEFAULT 0
+  is_destination INTEGER NOT NULL DEFAULT 0,
+  iata TEXT,
+  airport_type TEXT,
+  norm TEXT,
+  search TEXT
 );
+-- A database made before airports existed gets the columns here
+ALTER TABLE places ADD COLUMN IF NOT EXISTS iata TEXT;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS airport_type TEXT;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS norm TEXT;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS search TEXT;
+
+CREATE TABLE IF NOT EXISTS airports (
+  iata TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  city TEXT,
+  country_code TEXT NOT NULL REFERENCES countries(code),
+  lat DOUBLE PRECISION NOT NULL,
+  lon DOUBLE PRECISION NOT NULL,
+  size TEXT NOT NULL,
+  place_id INTEGER NOT NULL REFERENCES places(id)
+);
+CREATE INDEX IF NOT EXISTS airports_place ON airports (place_id);
+CREATE INDEX IF NOT EXISTS places_iata ON places (iata);
 
 CREATE TABLE IF NOT EXISTS visa_rules (
   passport TEXT NOT NULL REFERENCES countries(code),
@@ -96,4 +118,16 @@ CREATE TABLE IF NOT EXISTS tracked_routes (
 CREATE TABLE IF NOT EXISTS live_usage (
   day TEXT PRIMARY KEY,
   searches INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS city_content (
+  name TEXT PRIMARY KEY,
+  content TEXT NOT NULL,
+  model TEXT NOT NULL,
+  generated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  day TEXT PRIMARY KEY,
+  calls INTEGER NOT NULL
 );

@@ -9,6 +9,7 @@ import math
 import subprocess
 from datetime import datetime, timezone
 
+from . import airports
 from .costs import daily_costs
 from .db import DB_PATH, HERE, connect, create_schema
 
@@ -41,6 +42,16 @@ def km_between(a, b):
     d_lat, d_lon = rad(b["lat"] - a["lat"]), rad(b["lon"] - a["lon"])
     h = math.sin(d_lat / 2) ** 2 + math.cos(rad(a["lat"])) * math.cos(rad(b["lat"])) * math.sin(d_lon / 2) ** 2
     return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def model_flight_eur(origin, dest):
+    """The modelled one-way fare between two places (rows or dicts with name, lat, lon), or None when they are under
+    50 km apart. The same number every time, so the seeded prices and the ones worked out on request agree."""
+    km = km_between(origin, dest)
+    if km < 50:
+        return None
+    base = 70 + km * 0.09
+    return round(base * (0.85 + unit(origin["name"], dest["name"]) * 0.4) / 5) * 5
 
 
 def seed(conn):
@@ -81,25 +92,25 @@ def seed(conn):
                      "VALUES (?, ?, ?, ?, ?, ?)", rules)
 
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    place_rows = conn.execute("SELECT * FROM places").fetchall()
+    airport_summary = airports.import_airports(conn)
+    place_rows = conn.execute("SELECT * FROM places WHERE airport_type IS NULL").fetchall()
     conn.execute("DELETE FROM fares WHERE is_estimate = 1")
     fares = []
     for origin in place_rows:
         for dest in place_rows:
             if not dest["is_destination"] or dest["id"] == origin["id"]:
                 continue
-            km = km_between(origin, dest)
-            if km < 50:
+            flight = model_flight_eur(origin, dest)
+            if flight is None:
                 continue
-            base = 70 + km * 0.09
-            flight = round(base * (0.85 + unit(origin["name"], dest["name"]) * 0.4) / 5) * 5
             nightly = daily_costs(dest["country_code"])["stay"]
             fares.append((origin["id"], dest["id"], None, flight, nightly, FARE_SOURCE, 1, now))
     conn.executemany("INSERT INTO fares (origin_id, destination_id, travel_date, flight_eur, stay_nightly_eur, "
                      "source, is_estimate, snapshot_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", fares)
     real = conn.execute("SELECT COUNT(*) AS n FROM fares WHERE is_estimate = 0").fetchone()["n"]
     conn.commit()
-    return {"countries": len(rows), "places": len(places), "visa_rules": len(rules), "estimated_fares": len(fares), "real_fares_kept": real}
+    return {"countries": len(rows), "places": len(places), "visa_rules": len(rules), "estimated_fares": len(fares),
+            "real_fares_kept": real, "airports": airport_summary["airports"]}
 
 
 if __name__ == "__main__":

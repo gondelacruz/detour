@@ -141,7 +141,7 @@ def ingest(conn, fetch, month, origins=None, pause=0.12, log=print, now=None, mo
     so a search for particular dates can use the price for those days, and adds a point to the price history.
     Returns counts."""
     now = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    places = list(conn.execute("SELECT id, name, is_destination FROM places ORDER BY id"))
+    places = list(conn.execute("SELECT id, name, is_destination FROM places WHERE airport_type IS NULL ORDER BY id"))
     wanted = {o.lower() for o in origins} if origins else None
     counts = {"routes": 0, "stored": 0, "dated_rows": 0, "history_points": 0, "no_price": 0, "errors": 0,
               "wrong_currency": 0}
@@ -203,12 +203,14 @@ def ingest_tracked(conn, fetch, pause=0.12, log=print, now=None):
     This is the daily job. Leaves the prices the finder uses alone; the weekly job refreshes those."""
     now = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     wanted = conn.execute(
-        "SELECT DISTINCT t.origin_id, t.destination_id, t.month, o.name AS origin, d.name AS destination "
+        "SELECT DISTINCT t.origin_id, t.destination_id, t.month, o.name AS origin, d.name AS destination, "
+        "o.iata AS origin_iata, d.iata AS destination_iata "
         "FROM tracked_routes t JOIN places o ON o.id = t.origin_id JOIN places d ON d.id = t.destination_id "
         "WHERE t.month >= ? ORDER BY t.origin_id, t.destination_id, t.month", (now[:7],)).fetchall()
     counts = {"routes": len(wanted), "recorded": 0, "no_price": 0, "errors": 0}
     for r in wanted:
-        a, b = PLACE_CODES.get(r["origin"]), PLACE_CODES.get(r["destination"])
+        a = PLACE_CODES.get(r["origin"]) or r["origin_iata"]
+        b = PLACE_CODES.get(r["destination"]) or r["destination_iata"]
         if not a or not b or a == b:
             continue
         offers, failed = _fetch_offers(fetch, a, b, r["month"], pause, counts, log, f"{r['origin']} -> {r['destination']}")

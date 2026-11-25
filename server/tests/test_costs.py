@@ -28,6 +28,29 @@ class ModelTests(unittest.TestCase):
         x = costs.daily_costs("ZZ")   # level 100: 31, 27, 8
         self.assertEqual((x["stay"], x["food"], x["transport"], x["index_known"]), (31, 27, 8, False))
 
+    def test_the_price_levels_cover_the_world_and_keep_the_old_values(self):
+        self.assertGreaterEqual(len(costs.PRICE_LEVEL), 189)
+        self.assertTrue(all(isinstance(v, float) and 20 < v < 200 for v in costs.PRICE_LEVEL.values()))
+        for code, level in {"AE": 101.9, "TR": 48.6, "GB": 140.5, "JP": 142.5, "KE": 61.2, "US": 158.5, "IN": 44.4}.items():
+            self.assertEqual(costs.PRICE_LEVEL[code], level, code)       # the values read on 2026-11-24 did not change
+        self.assertGreater(costs.PRICE_LEVEL["CH"], costs.PRICE_LEVEL["ES"])
+        self.assertLess(costs.PRICE_LEVEL["NP"], costs.PRICE_LEVEL["ES"])
+
+    def test_a_trip_to_a_country_without_a_price_level_is_not_priced_and_says_so(self):
+        out = costs.breakdown([{"country": "ZZ", "name": "Nowhere", "nights": 3}], {"eur": 100, "basis": "estimate"})
+        for key in ("stay", "food", "transport"):
+            self.assertEqual((line(out, key)["eur"], line(out, key)["basis"]), (None, "unknown"))
+            self.assertIn("Nowhere", line(out, key)["detail"])
+        self.assertEqual(out["total_eur"], 100)                           # nothing is guessed into the total
+        self.assertFalse(out["complete"])
+        self.assertIn("Stay, food and transport in Nowhere", out["unpriced"])
+
+    def test_one_unpriced_stop_makes_the_others_a_minimum(self):
+        out = costs.breakdown([{"country": "ES", "name": "Madrid", "nights": 2}, {"country": "ZZ", "name": "Nowhere", "nights": 3}])
+        self.assertEqual((line(out, "stay")["eur"], line(out, "stay").get("partial")), (34 * 2, True))
+        self.assertIn("not priced: Nowhere", line(out, "stay")["detail"])
+        self.assertFalse(out["complete"])
+
     def test_visa_fee_cases(self):
         self.assertEqual((costs.visa_fee("ES", "F")["eur"], costs.visa_fee("ES", "F")["basis"]), (0.0, "none"))
         self.assertEqual(costs.visa_fee("ES", "S")["eur"], 0.0)

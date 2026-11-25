@@ -156,7 +156,7 @@ const returnInput = $('return-input');
 const resultBox = $('flight-result');
 const flightArt = $('flight-art');
 
-// The From and To fields suggest cities and countries, as the destinations search does.
+// The From and To fields suggest cities, airports and countries, as the destinations search does.
 setupPlaceCombo($('from-wrap'), $('from-input'), $('from-list'));
 setupPlaceCombo($('to-wrap'), $('to-input'), $('to-list'));
 
@@ -307,8 +307,8 @@ function makeLeg(rnd, carrier, stops, km, from, to) {
 
 function flightOptions(from, to, nights, serverFare = null) {
   const rnd = seededRandom(`${from}|${to}`);
-  const a = CITIES.find((c) => c.name.toLowerCase() === from.toLowerCase());
-  const b = CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase());
+  const a = cityNamed(from);
+  const b = cityNamed(to);
   const km = a && b ? dashKm(a, b) : 900 + rnd() * 7000;
   // A fare found by real searches is the floor of what is shown; without one the distance formula stands in
   const base = serverFare ? serverFare.flight : 70 + km * 0.09;
@@ -531,7 +531,7 @@ function toggleFlightStar(row, search) {
   if (index >= 0) {
     savedStore.list.splice(index, 1);
   } else {
-    const city = CITIES.find((c) => c.name.toLowerCase() === search.to.toLowerCase());
+    const city = cityNamed(search.to);
     const stop = city
       ? { name: city.name, country: city.country, wiki: city.wiki, lat: city.lat, lon: city.lon }
       : { name: search.to, country: '', wiki: search.to };
@@ -562,7 +562,7 @@ function toggleFlightStar(row, search) {
 // Above the flights: the destination, the cost of the stay alone, and its itinerary idea
 function flightCityCard(search, rows) {
   const { to, depart, back } = search;
-  const city = CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase());
+  const city = cityNamed(to);
   if (!city) return null;
   const nights = back ? nightsBetween(depart, back) || 0 : 0;
   const card = el('section');
@@ -827,7 +827,7 @@ flightForm.addEventListener('submit', async (event) => {
 
   // The price level comes from the server when both ends are places it knows; so does the live search
   const origin = PLACES.find((p) => p.name.toLowerCase() === from.toLowerCase());
-  const destination = CITIES.find((c) => c.name.toLowerCase() === to.toLowerCase());
+  const destination = cityNamed(to);
   const known = !!(origin && destination);
   const token = (flightSearchToken += 1);
   const searchBtn = flightForm.querySelector('.search-btn');

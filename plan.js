@@ -968,6 +968,11 @@ function tripCard(trip) {
     explore.classList.add('is-solid', 'hinge-itin');
     grab.appendChild(explore);
   }
+  if (typeof deckButton === 'function') {
+    const deckWrap = deckButton(() => tripDeckOptions(trip));
+    deckWrap.classList.add('hinge-itin');
+    grab.appendChild(deckWrap);
+  }
   body.appendChild(grab);
 
   const flights = el('ul');
@@ -1585,6 +1590,7 @@ function renderBookTrip(trip) {
     stops.appendChild(item);
   });
   route.appendChild(stops);
+  if (typeof deckButton === 'function') route.appendChild(deckButton(() => tripDeckOptions(trip)));
   card.appendChild(route);
 
   const dates = el('div');

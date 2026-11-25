@@ -9,10 +9,11 @@ from typing import Any, List, Literal, Optional
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+from typing_extensions import Annotated
 
-from . import auth, gflights, links, live, optimizer, tracking
-from .codes import PLACE_CODES, airport_ids
+from . import airports, auth, deck, deck_pptx, gflights, links, live, optimizer, tracking
+from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
@@ -38,6 +39,8 @@ def startup():
     create_schema(conn)
     if conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"] == 0:
         seed(conn)
+    else:
+        airports.ensure(conn)   # a database made before airports existed gets them now
     conn.close()
 
 
@@ -241,11 +244,26 @@ def health(conn=Depends(get_conn)):
 
 
 @app.get("/api/places")
-def places(destinations_only: bool = False, conn=Depends(get_conn)):
-    sql = "SELECT name, kind, country_code, lat, lon, region, is_destination FROM places"
+def places(destinations_only: bool = False, with_airports: bool = False, conn=Depends(get_conn)):
+    """The curated cities and countries. Every airport is a place too, but they are many: ask for them with
+    with_airports, or find one by name or code with /api/places/search."""
+    sql = "SELECT name, kind, country_code, lat, lon, region, is_destination, iata FROM places"
+    where = []
     if destinations_only:
-        sql += " WHERE is_destination = 1"
+        where.append("is_destination = 1")
+    if not with_airports:
+        where.append("airport_type IS NULL")
+    if where:
+        sql += " WHERE " + " AND ".join(where)
     return [dict(r) for r in conn.execute(sql + " ORDER BY name")]
+
+
+@app.get("/api/places/search")
+def places_search(q: str = Query(default="", max_length=60), limit: int = Query(default=8, ge=1, le=25),
+                  conn=Depends(get_conn)):
+    """Places that match what someone typed: a city, an airport's name, an airport code or a country (2+ characters).
+    Best match first; each place lists its airports."""
+    return {"query": q, "results": airports.search(conn, q, limit)}
 
 
 @app.get("/api/fares")
@@ -310,6 +328,57 @@ def trip_cost(body: CostRequest, conn=Depends(get_conn)):
         raise HTTPException(400, str(err))
 
 
+class DeckRequest(BaseModel):
+    stops: List[TripStop] = Field(min_length=1, max_length=8)
+    travellers: List[CostTraveller] = Field(default_factory=list, max_length=30)
+    people: Optional[int] = Field(default=None, ge=1, le=30)
+    depart: Optional[date] = None
+    flight: Optional[TripFlight] = None
+    discounts: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=20)
+
+
+@app.post("/api/trip-deck")
+def trip_deck(body: DeckRequest, conn=Depends(get_conn)):
+    """The deck for one trip: cover, route, visas, costs, day by day, stays, photos to look up, tips and a checklist.
+    Built from the same cost and visa data as the rest of the app; the viewer and the exports read this one JSON."""
+    try:
+        return deck.build_deck(conn, {"stops": [s.model_dump() for s in body.stops],
+                                      "travellers": [t.model_dump() for t in body.travellers],
+                                      "people": body.people, "depart": body.depart,
+                                      "flight": body.flight.model_dump() if body.flight else None,
+                                      "discounts": body.discounts})
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
+class DeckPhoto(BaseModel):
+    """A photo the viewer found for the deck, with the credit line it showed. The server only downloads it from Wikimedia."""
+    query: Annotated[str, StringConstraints(max_length=200)]
+    url: Annotated[str, StringConstraints(max_length=500)]
+    credit: Annotated[str, StringConstraints(max_length=400)]
+
+
+class DeckExportRequest(DeckRequest):
+    photos: List[DeckPhoto] = Field(default_factory=list, max_length=12)
+
+
+@app.post("/api/trip-deck/pptx")
+def trip_deck_pptx(body: DeckExportRequest, conn=Depends(get_conn)):
+    """The same deck as a PowerPoint file. Photos are downloaded from Wikimedia only; one that cannot be fetched is left out."""
+    try:
+        built = deck.build_deck(conn, {"stops": [s.model_dump() for s in body.stops],
+                                       "travellers": [t.model_dump() for t in body.travellers],
+                                       "people": body.people, "depart": body.depart,
+                                       "flight": body.flight.model_dump() if body.flight else None,
+                                       "discounts": body.discounts})
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    photos = deck_pptx.fetch_photos([p.model_dump() for p in body.photos])
+    name = "".join(c if c.isalnum() else "-" for c in built["title"].replace("→", "to")).strip("-")[:60] or "trip"
+    return Response(content=deck_pptx.build_pptx(built, photos), media_type=deck_pptx.MIME,
+                    headers={"Content-Disposition": f'attachment; filename="detour-{name}.pptx"'})
+
+
 _live_hits = {}   # client address -> times of its recent live searches
 LIVE_PER_HOUR = 20
 
@@ -346,7 +415,7 @@ def live_flights(request: Request, origin: str, destination: str, depart: str,
         a, b = optimizer._place(conn, origin), optimizer._place(conn, destination)
     except ValueError as err:
         raise HTTPException(400, {"code": "unknown_place", "message": str(err)})
-    codes = PLACE_CODES.get(a["name"]), PLACE_CODES.get(b["name"])
+    codes = place_code(a), place_code(b)
     if not all(codes) or codes[0] == codes[1]:
         raise HTTPException(400, {"code": "unknown_place", "message": "There is no flight to look up between those two places."})
     if not live.configured():
@@ -373,7 +442,7 @@ def book_flight(origin: str, destination: str, depart: Optional[str] = None, ret
         a, b = optimizer._place(conn, origin), optimizer._place(conn, destination)
     except ValueError as err:
         raise HTTPException(400, str(err))
-    codes = PLACE_CODES.get(a["name"]), PLACE_CODES.get(b["name"])
+    codes = place_code(a), place_code(b)
     if not all(codes) or codes[0] == codes[1]:
         raise HTTPException(400, "There is no flight to look up between those two places.")
     start, end, dated = links.trip_dates(depart, ret)
@@ -392,7 +461,7 @@ def book_stay(city: str, checkin: Optional[str] = None, checkout: Optional[str] 
     start, end, dated = links.trip_dates(checkin, checkout)
     if end is None:
         end = start + links.timedelta(days=2)
-    url, tracking_kind = links.with_tracking(links.stay_url(place["name"], start, end, adults), "stay")
+    url, tracking_kind = links.with_tracking(links.stay_url(airports.stay_search_text(conn, place), start, end, adults), "stay")
     return {"url": url, "tracking": tracking_kind, "assumed_date": not dated, "date": start.isoformat()}
 
 

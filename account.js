@@ -27,11 +27,28 @@ function newAccount(name, email) {
     travellers: [],
     loyalty: [],
     discounts: [],
+    places: {},
   };
 }
 
 let accountData = readStore(ACCOUNT_KEY, null);
 let liveTravellers = [];
+let placesRestoredFor = null;
+
+/* An airport picked as the home city or a traveller's start is kept inside the account (the page only knows the built-in
+   cities by heart), so it comes back on another device too. */
+function keepAccountPlaces(acc) {
+  const kept = {};
+  [acc.profile.city, ...acc.travellers.map((t) => t.origin)].forEach((name) => {
+    const place = FOUND_PLACES.find((f) => f.name === name);
+    if (place) kept[name] = { country: place.country, lat: place.lat, lon: place.lon, iata: place.iata, airport: place.airport };
+  });
+  acc.places = kept;
+}
+
+function restoreAccountPlaces(acc) {
+  Object.entries(acc.places || {}).forEach(([name, place]) => rememberPlace({ name, ...place }));
+}
 
 // The signed-in person's account, or null when nobody is signed in
 function currentAccount() {
@@ -40,6 +57,10 @@ function currentAccount() {
   if (!accountData) {
     accountData = newAccount(user.name, user.email);
     saveAccounts();
+  }
+  if (placesRestoredFor !== accountData) {
+    placesRestoredFor = accountData;
+    restoreAccountPlaces(accountData);
   }
   return accountData;
 }
@@ -75,6 +96,7 @@ function persist() {
   const acc = currentAccount();
   if (!acc) return;
   acc.travellers = liveTravellers.map(travellerToSaved);
+  keepAccountPlaces(acc);
   saveAccounts();
 }
 
@@ -714,6 +736,7 @@ function renderProfile(flash) {
     p.phone = phone.value.trim();
     p.city = home.input.value.trim();
     p.nationalities = mine.map((c) => c.name);
+    keepAccountPlaces(accountData);
     saveAccounts();
     updateAccountIcon();
     renderProfile('Changes saved');

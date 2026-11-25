@@ -20,6 +20,17 @@ METRO_AIRPORTS = {"LON": "LHR,LGW,STN,LTN,LCY", "PAR": "CDG,ORY", "ROM": "FCO,CI
                   "BAK": "GYD", "IST": "IST,SAW", "BKK": "BKK,DMK"}
 
 
+def place_code(place):
+    """The code a flight search uses for a place row: the curated Aviasales code, else the airport's own code."""
+    code = PLACE_CODES.get(place["name"])
+    if code:
+        return code
+    try:
+        return place["iata"]
+    except (KeyError, IndexError):
+        return None
+
+
 def airport_ids(code):
     """The airport codes to give a flight search for an Aviasales place code (several, comma separated, for a metro code)."""
     return METRO_AIRPORTS.get(code, code)

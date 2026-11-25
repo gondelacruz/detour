@@ -113,6 +113,58 @@ const UNDO_ICON =
 // Places you can type: cities and countries, with the country a city is in.
 const PLACES = CITIES.concat(ORIGIN_COUNTRIES);
 
+/* Every airport with scheduled flights is a place too, but they live on the server (api.js searchPlaces). A place the
+   person picks is remembered here, and in this browser, so the rest of the page can look it up by name like a city. */
+const FOUND_KEY = 'detour.found-places';
+const FOUND_LIMIT = 80;
+const FOUND_PLACES = [];
+
+// A place the server found, in the shape the page uses; null when it is not usable
+function foundPlace(raw) {
+  const lat = Number(raw && raw.lat);
+  const lon = Number(raw && raw.lon);
+  if (!raw || typeof raw.name !== 'string' || !raw.name || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const airport = Array.isArray(raw.airports) && raw.airports[0] ? raw.airports[0].name : raw.airport || '';
+  return {
+    name: raw.name, country: typeof raw.country === 'string' ? raw.country : '', lat, lon,
+    iata: typeof raw.iata === 'string' ? raw.iata : '', airport: typeof airport === 'string' ? airport : '',
+    wiki: null, highlights: [], found: true,
+  };
+}
+
+// Adds a found place to the page's places (once) and returns the place the page knows by that name
+function rememberPlace(raw) {
+  const place = foundPlace(raw);
+  if (!place) return null;
+  const known = PLACES.find((p) => p.name.toLowerCase() === place.name.toLowerCase());
+  if (known) return known;
+  PLACES.push(place);
+  FOUND_PLACES.push(place);
+  if (FOUND_PLACES.length > FOUND_LIMIT) {
+    const dropped = FOUND_PLACES.shift();
+    const at = PLACES.indexOf(dropped);
+    if (at >= 0) PLACES.splice(at, 1);
+  }
+  writeStore(FOUND_KEY, FOUND_PLACES);
+  return place;
+}
+
+const savedFound = readStore(FOUND_KEY, []);
+(Array.isArray(savedFound) ? savedFound : []).slice(-FOUND_LIMIT).forEach((raw) => {
+  const place = foundPlace(raw);
+  if (place && !PLACES.some((p) => p.name.toLowerCase() === place.name.toLowerCase())) {
+    PLACES.push(place);
+    FOUND_PLACES.push(place);
+  }
+});
+
+// A city of the built-in list, or a place found by the search, by name; null when there is none
+function cityNamed(name) {
+  const q = String(name || '').trim().toLowerCase();
+  if (!q) return null;
+  return CITIES.find((c) => c.name.toLowerCase() === q) || FOUND_PLACES.find((c) => c.name.toLowerCase() === q) || null;
+}
+
 function findPlaceIn(text, places = PLACES) {
   const q = text.trim().toLowerCase();
   return places.find((place) => place.name.toLowerCase() === q) || null;
@@ -394,20 +446,36 @@ function makeRangeCalendar(root, range, onChange) {
 
 /* ---------- place suggestions (From and To fields) ---------- */
 
-// A typed field with a custom list of matching places. resolve() returns the place typed.
+// A typed field with a list of matching places. resolve() returns the place typed.
+// With the page's full list the field also asks the server, which knows every airport; the built-in matches show first
+// and the server's answer, best match first, replaces them a moment later.
+const PLACE_SEARCH_DELAY_MS = 180;
+const PLACE_ROWS = 8;
+
+// The grey line under a place: its country, and for an airport the airport's name
+function placeNote(place) {
+  if (place.kind === 'country' || (!place.country && !place.airport)) return place.country || 'Country';
+  const first = Array.isArray(place.airports) && place.airports[0] ? place.airports[0].name : '';
+  const airport = place.is_airport || place.found ? place.airport || first : '';
+  return [place.country, airport].filter(Boolean).join(' · ');
+}
+
 function setupPlaceCombo(wrap, input, menu, places = PLACES) {
+  const remote = places === PLACES;
+  let timer = null;
+  let token = 0;
+
   function close() {
+    token += 1;
+    clearTimeout(timer);
     menu.hidden = true;
     input.setAttribute('aria-expanded', 'false');
   }
 
-  function open(query) {
-    const q = query.trim().toLowerCase();
-    const rows = places.filter((place) => !q || place.name.toLowerCase().includes(q)).slice(0, 8);
-
+  function draw(rows) {
     menu.replaceChildren();
     if (!rows.length) {
-      const none = el('p', 'No match. Try a city or a country.');
+      const none = el('p', 'No match. Try a city, an airport or a country.');
       none.className = 'menu-empty';
       menu.appendChild(none);
     } else {
@@ -417,19 +485,39 @@ function setupPlaceCombo(wrap, input, menu, places = PLACES) {
         const option = el('button');
         option.type = 'button';
         option.className = 'menu-option';
-        option.append(el('span', place.name), el('small', place.country ? place.country : 'Country'));
+        option.append(el('span', place.name), el('small', placeNote(place)));
         option.addEventListener('click', () => {
-          input.value = place.name;
+          const picked = rememberPlace(place) || place;
+          input.value = picked.name;
           close();
         });
         list.appendChild(option);
       });
       menu.appendChild(list);
     }
-
     menu.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     lift(menu, wrap, { align: 'left', placement: menu.dataset.placement || 'down' });
+  }
+
+  function localRows(query) {
+    const q = query.trim().toLowerCase();
+    return places.filter((place) => !q || place.name.toLowerCase().includes(q));
+  }
+
+  function open(query) {
+    draw(localRows(query).slice(0, PLACE_ROWS));
+    clearTimeout(timer);
+    token += 1;
+    const mine = token;
+    if (!remote || query.trim().length < 2) return;
+    timer = setTimeout(async () => {
+      const found = await searchPlaces(query);
+      if (mine !== token || menu.hidden || !found.length) return;
+      const names = new Set(found.map((r) => r.name.toLowerCase()));
+      const extra = localRows(query).filter((p) => !names.has(p.name.toLowerCase()));
+      draw(found.concat(extra).slice(0, PLACE_ROWS));
+    }, PLACE_SEARCH_DELAY_MS);
   }
 
   input.addEventListener('focus', () => open(input.value));
