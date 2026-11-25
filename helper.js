@@ -149,7 +149,18 @@ function helperScreen() {
 }
 
 // These screens have a bar of their own; every other screen gets one floating at the bottom.
-const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover'];
+const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa'];
+
+/* Where the floating bar goes: the same width as Plan my trip's bar, the page's content box less the same side margin
+   (CSS: --bar-inset, clamp(16px, 4vw, 48px)). rect is the page's box; null when the page has no size yet (then CSS decides). */
+function helperFloatBox(rect, viewportWidth) {
+  if (!rect || !(rect.width > 0) || !(viewportWidth > 0)) return null;
+  const inset = Math.min(48, Math.max(16, viewportWidth * 0.04));
+  const left = Math.round(rect.left + inset);
+  const right = Math.round(viewportWidth - rect.right + inset);
+  if (left < 0 || right < 0 || viewportWidth - left - right < 200) return null;
+  return { left, right };
+}
 
 function startGlobalHelper() {
   const dock = document.createElement('div');
@@ -163,11 +174,28 @@ function startGlobalHelper() {
   document.body.append(dock);
   bindHelperBar(dock.querySelector('form'), dock.querySelector('input'), helperScreen);
 
+  // Lines up with the page's panel (beside the side menu, wherever it is) so the bar is as wide as the one in Plan my trip
+  function place() {
+    if (dock.hidden) return;
+    const view = document.querySelector('[data-view]:not([hidden])');
+    const area = view && (view.querySelector('.panel') || view);
+    const box = area ? helperFloatBox(area.getBoundingClientRect(), document.documentElement.clientWidth) : null;
+    dock.style.left = box ? `${box.left}px` : '';
+    dock.style.right = box ? `${box.right}px` : '';
+  }
+
   function refresh() {
     const own = HELPER_OWN_BAR.includes(helperScreen());
     dock.hidden = own;
     document.body.classList.toggle('has-helper-float', !own);
+    place();
   }
   window.addEventListener('hashchange', refresh);
+  window.addEventListener('resize', place);
+  // the side menu folds and opens with a short animation: follow the panel while it moves
+  if (typeof ResizeObserver === 'function') {
+    const watcher = new ResizeObserver(place);
+    document.querySelectorAll('[data-view] .panel, [data-view].page, [data-view].home-intro').forEach((node) => watcher.observe(node));
+  }
   refresh();
 }

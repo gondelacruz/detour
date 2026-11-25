@@ -2,6 +2,7 @@
    The DETOUR logo and the dark board panels are the only expressive pieces. */
 
 :root {
+  --bar-inset: clamp(16px, 4vw, 48px);   /* the side margin of the bar at the bottom of every screen: the same as Plan my trip's */
   --bg: #f4f3ef;
   --ink: #1f1f1d;
   --mute: #7a7870;
@@ -2183,11 +2184,10 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
 /* The bar on the screens that have none of their own: floating at the bottom, see-through like the one on the maps */
 .helper-float {
   position: fixed;
-  left: 50%;
+  left: var(--bar-inset);
+  right: var(--bar-inset);
   bottom: 20px;
   z-index: 30;
-  width: min(720px, calc(100vw - 32px));
-  transform: translateX(-50%);
 }
 .helper-float .ai-bar {
   height: 50px;
@@ -3462,7 +3462,7 @@ body.has-helper-float .view { padding-bottom: 84px; }
   position: relative;
   z-index: 3;
   margin-top: auto;
-  padding: 0 clamp(24px, 5vw, 64px) 28px;
+  padding: 0 var(--bar-inset) 28px;
   background: none;
 }
 
@@ -5815,3 +5815,36 @@ body.has-helper-float .view { padding-bottom: 84px; }
 .deck-export-note { flex-basis: 100%; margin: 0; text-align: right; font: 400 12px var(--body); color: #a33a30; }
 .deck-head { flex-wrap: wrap; }
 @media print { .deck-export-note { display: none !important; } }
+
+/* ---------- the bar at the bottom of every screen: the same width as Plan my trip's ---------- */
+.tool[data-tool-panel="flights"] > .ai-dock {
+  margin-left: calc(var(--bar-inset) - clamp(24px, 5vw, 64px));
+  margin-right: calc(var(--bar-inset) - clamp(24px, 5vw, 64px));
+}
+.tool[data-tool-panel="flights"] > .ai-dock > .ai-bar { margin: 0; }
+
+/* the Visa map's legend sits above its bar */
+.tool.has-map .map-legend { bottom: 92px; }
+
+/* ---------- Meet half way: a smaller panel, the dates button across the top with Add passenger beside it ---------- */
+#meet-float:not(:has(.pax-builder.is-collapsed)) { padding: 12px; gap: 10px; }
+#meet-float .meet-top { flex-wrap: nowrap; gap: 10px; }
+#meet-float .meet-top .meet-dates { flex: 1 1 auto; min-width: 0; }
+#meet-float .meet-dates-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 16px;
+  border-color: var(--rule);
+  background: #fff;
+  text-align: left;
+}
+#meet-float .meet-dates-btn:hover { border-color: var(--ink); }
+#meet-float .meet-dates-btn svg { flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#meet-float .meet-dates-btn span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#meet-float .meet-top > .pill.solid { flex: 0 0 auto; min-height: 42px; padding: 0 18px; white-space: nowrap; }
+#meet-float .pax-builder .pax-form { gap: 8px; }
+#meet-float .pax-builder .map-actions:has(> .map-note:empty) { display: none; }
+#meet-float > .map-actions:has(> .map-note:empty:only-child) { display: none; }

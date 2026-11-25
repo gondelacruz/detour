@@ -1547,6 +1547,10 @@ bindHelperBar(layAiForm, layAiInput, 'layover', () => {
   return [from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(', ');
 });
 
+// Meet half way and the Visa map have a bar of their own too, like the other map pages
+bindHelperBar($('ai-form-meet'), $('ai-input-meet'), 'meet');
+bindHelperBar($('ai-form-visa'), $('ai-input-visa'), 'visa');
+
 setupFullscreen(layTool, $('lay-full'), () => {
   if (LAY.map) LAY.map.invalidate();
 });

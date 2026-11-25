@@ -67,7 +67,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
 
   // ---- the floating bar is on every screen that has no bar of its own
   const FLOATING = [
-    ['#home', 'home'], ['#plan/dashboard', 'dashboard'], ['#plan/meet', 'meet'], ['#plan/visa', 'visa'],
+    ['#home', 'home'], ['#plan/dashboard', 'dashboard'],
     ['#review/trips', 'trips'], ['#review/itineraries', 'itineraries'], ['#review/tracker', 'tracker'],
     ['#account/profile', 'account'], ['#book', 'book'],
   ];
@@ -82,11 +82,47 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
     ok(say(float) === `Answer for ${id}.`, `${id}: the answer shows in the bubble above the bar`);
   }
 
+  // ---- the floating bar is as wide as the page's panel less Plan my trip's side margin (the page has no layout here, so the sizes are made up)
+  const box = (r, vw) => JSON.stringify(w.eval(`helperFloatBox(${JSON.stringify(r)}, ${vw})`));
+  ok(box({ left: 260, right: 1180, width: 920 }, 1280) === '{"left":308,"right":148}', 'beside a side menu: left edge after the menu, 48px in from each side at this width');
+  ok(box({ left: 0, right: 390, width: 390 }, 390) === '{"left":16,"right":16}', 'on a phone: 16px in from each side');
+  ok(box({ left: 64, right: 1000, width: 936 }, 1000) === '{"left":104,"right":40}', 'a folded side menu: the margin grows with the window (4%)');
+  ok(box({ left: 0, right: 0, width: 0 }, 1280) === 'null' && box(null, 1280) === 'null' && box({ left: 0, right: 100, width: 100 }, 0) === 'null', 'no size yet: CSS decides');
+  ok(box({ left: 0, right: 150, width: 150 }, 1280) === 'null', 'a page too narrow for a bar leaves it to CSS');
+  Object.defineProperty(d.documentElement, 'clientWidth', { configurable: true, value: 1280 });
+  const panelOf = (view) => d.querySelector(`[data-view="${view}"] .panel`);
+  panelOf('review').getBoundingClientRect = () => ({ left: 260, right: 1180, width: 920, top: 0, bottom: 800, height: 800 });
+  await goTo('#review/trips');
+  ok(float.style.left === '308px' && float.style.right === '148px', `the bar on My trips lines up with the panel ${float.style.left} ${float.style.right}`);
+  panelOf('review').getBoundingClientRect = () => ({ left: 64, right: 1280, width: 1216, top: 0, bottom: 800, height: 800 });
+  w.dispatchEvent(new w.Event('resize'));
+  ok(float.style.left === '112px' && float.style.right === '48px', 'and follows it when the side menu folds');
+  await goTo('#home');
+  ok(float.style.left === '' || float.style.left.endsWith('px'), 'a page with no panel still gets a bar');
+  delete panelOf('review').getBoundingClientRect;
+
+  // ---- Meet half way: one row on top, the dates button across it and Add passenger at its right
+  w.eval('buildMeetPanel()');
+  const meet = d.getElementById('meet-float');
+  const top = meet.querySelector(':scope > .meet-top');
+  ok(!!top && top.children.length === 2 && top.children[0].classList.contains('meet-dates') && /Add passenger/.test(top.children[1].textContent) && top.children[1].classList.contains('solid'),
+    'the top row holds the dates and the Add passenger button');
+  const datesBtn = top.querySelector('.meet-dates-btn');
+  ok(!!datesBtn && datesBtn.textContent.trim() === 'Pick dates' && !!datesBtn.querySelector('svg'), 'the dates button says Pick dates, with a calendar icon');
+  ok(!meet.querySelector('.pax-form').textContent.includes('Add passenger') && meet.querySelectorAll('button.solid').length === 1, 'and the form below has no second Add passenger button');
+  ok(top.children[1].disabled === true, 'Add passenger waits for a place to fly from, as before');
+  ok(meet.children.length === 3 && meet.children[0] === top && meet.children[1].classList.contains('pax-builder'), 'the panel is the top row, the passenger form and the note line');
+  w.eval('buildVisaPanel()');
+  ok(d.getElementById('visa-float').querySelector('.pax-form .pill.solid').textContent === 'Add passenger', 'the Visa map keeps its own Add passenger button in the form');
+  ok(!!d.querySelector('[data-tool-panel="meet"] > .ai-dock #ai-form-meet') && !!d.querySelector('[data-tool-panel="visa"] > .ai-dock #ai-form-visa'), 'Meet half way and the Visa map have a bar at the bottom like the other map pages');
+
   // ---- the bars that were already there ask the helper too, and the floating one steps aside
   const OWN = [
     ['#plan/flights', 'flights', 'ai-form', 'ai-input'],
     ['#plan/destinations', 'destinations', 'ai-form-dest', 'ai-input-dest'],
     ['#plan/layover', 'layover', 'ai-form-lay', 'ai-input-lay'],
+    ['#plan/meet', 'meet', 'ai-form-meet', 'ai-input-meet'],
+    ['#plan/visa', 'visa', 'ai-form-visa', 'ai-input-visa'],
   ];
   for (const [hash, id, formId, inputId] of OWN) {
     await goTo(hash);

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=54">
+  <link rel="stylesheet" href="styles.css?v=55">
 </head>
 <body>
 
@@ -540,11 +540,27 @@
           <div class="tool has-map" data-tool-panel="meet" hidden>
             <div class="dest-stage"><div class="dest-map" id="meet-map"></div></div>
             <div class="map-float" id="meet-float"></div>
+            <div class="ai-dock">
+              <form class="ai-bar" id="ai-form-meet">
+                <input id="ai-input-meet" type="text" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask Detour AI" autocomplete="off">
+                <button class="ai-send" type="submit" aria-label="Send">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+              </form>
+            </div>
           </div>
           <div class="tool has-map" data-tool-panel="visa" hidden>
             <div class="dest-stage"><div class="dest-map" id="visa-map"></div></div>
             <div class="map-float" id="visa-float"></div>
             <div class="map-legend" id="visa-legend"></div>
+            <div class="ai-dock">
+              <form class="ai-bar" id="ai-form-visa">
+                <input id="ai-input-visa" type="text" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Detour AI" autocomplete="off">
+                <button class="ai-send" type="submit" aria-label="Send">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+              </form>
+            </div>
           </div>
 
         </div>
@@ -609,26 +625,26 @@
 
   </main>
 
-  <script src="countries.js?v=54"></script>
-  <script src="cities.js?v=54"></script>
+  <script src="countries.js?v=55"></script>
+  <script src="cities.js?v=55"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=54"></script>
-  <script src="api.js?v=54"></script>
-  <script src="helper.js?v=54"></script>
-  <script src="costs.js?v=54"></script>
-  <script src="auth.js?v=54"></script>
-  <script src="map.js?v=54"></script>
-  <script src="visa-data.js?v=54"></script>
-  <script src="visa.js?v=54"></script>
-  <script src="plan.js?v=54"></script>
-  <script src="group-maps.js?v=54"></script>
-    <script src="regions.js?v=54"></script>
-    <script src="dashboard.js?v=54"></script>
-  <script src="account.js?v=54"></script>
-  <script src="review.js?v=54"></script>
-  <script src="itinerary.js?v=54"></script>
-  <script src="stopflights.js?v=54"></script>
-  <script src="deck.js?v=54"></script>
-  <script src="app.js?v=54"></script>
+  <script src="ui.js?v=55"></script>
+  <script src="api.js?v=55"></script>
+  <script src="helper.js?v=55"></script>
+  <script src="costs.js?v=55"></script>
+  <script src="auth.js?v=55"></script>
+  <script src="map.js?v=55"></script>
+  <script src="visa-data.js?v=55"></script>
+  <script src="visa.js?v=55"></script>
+  <script src="plan.js?v=55"></script>
+  <script src="group-maps.js?v=55"></script>
+    <script src="regions.js?v=55"></script>
+    <script src="dashboard.js?v=55"></script>
+  <script src="account.js?v=55"></script>
+  <script src="review.js?v=55"></script>
+  <script src="itinerary.js?v=55"></script>
+  <script src="stopflights.js?v=55"></script>
+  <script src="deck.js?v=55"></script>
+  <script src="app.js?v=55"></script>
 </body>
 </html>

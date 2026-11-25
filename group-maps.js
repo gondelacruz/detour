@@ -147,7 +147,7 @@ function removePassenger(list, traveller) {
 // One passenger form: name, passports and flies from. Add puts the passenger on the map and resets the form for the next one.
 // The form can fold into a single button (compact). It opens again when the button is pressed,
 // or, with autoCollapse, folds away when the pointer moves off it onto the map or elsewhere.
-function passengerBuilder({ travellers, max, onChange, compactLabel, autoCollapse = false, extraSummary = () => [] }) {
+function passengerBuilder({ travellers, max, onChange, compactLabel, autoCollapse = false, extraSummary = () => [], addOutside = false }) {
   const root = el('div');
   root.className = 'pax-builder';
   // Folded, the form is a thin see-through strip with the key facts: Dates | Josemaría | Passenger from Ecuador
@@ -179,7 +179,9 @@ function passengerBuilder({ travellers, max, onChange, compactLabel, autoCollaps
   add.className = 'pill solid';
   const actions = el('div');
   actions.className = 'map-actions';
-  actions.append(note, add);
+  // addOutside: the caller puts the Add passenger button in a row of its own (Meet half way: beside the dates)
+  if (addOutside) actions.append(note);
+  else actions.append(note, add);
   form.append(draftBox, actions);
   root.append(compact, form);
 
@@ -245,6 +247,7 @@ function passengerBuilder({ travellers, max, onChange, compactLabel, autoCollaps
   drawStrip();
   return {
     node: root,
+    addButton: add,
     collapse() {
       drawStrip();
       root.classList.add('is-collapsed');
@@ -575,8 +578,11 @@ function buildMeetPanel() {
   dates.className = 'meet-dates';
   const trigger = el('button');
   trigger.type = 'button';
-  trigger.className = 'pill';
+  trigger.className = 'pill meet-dates-btn';
   trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></svg>';
+  const triggerText = el('span');
+  trigger.appendChild(triggerText);
   const pop = el('div');
   pop.className = 'pop pop-cal align-left';
   pop.setAttribute('role', 'dialog');
@@ -586,7 +592,7 @@ function buildMeetPanel() {
   dates.append(trigger, pop);
   const label = () => {
     const { from, to } = meetState.range;
-    trigger.textContent = from && to ? `${shortDate(from)} – ${shortDate(to)}` : from ? `From ${shortDate(from)}` : 'Pick dates';
+    triggerText.textContent = from && to ? `${shortDate(from)} – ${shortDate(to)}` : from ? `From ${shortDate(from)}` : 'Pick dates';
   };
   const setDatesOpen = makePopover(dates, trigger, pop, label);
   makeRangeCalendar(calBox, meetState.range, () => {
@@ -602,6 +608,7 @@ function buildMeetPanel() {
     onChange: refreshMeet,
     compactLabel: 'Show the passengers',
     autoCollapse: true,
+    addOutside: true,
     // The dates lead the folded strip: 1–5 Dec
     extraSummary: () => {
       const { from, to } = meetState.range;
@@ -614,9 +621,10 @@ function buildMeetPanel() {
   meetState.note = el('p');
   meetState.note.className = 'map-note';
 
+  // One row on top: the dates button takes the width, Add passenger sits at its right
   const top = el('div');
-  top.className = 'map-actions';
-  top.appendChild(dates);
+  top.className = 'map-actions meet-top';
+  top.append(dates, meetState.builder.addButton);
   const bottom = el('div');
   bottom.className = 'map-actions';
   bottom.appendChild(meetState.note);
