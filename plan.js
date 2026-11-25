@@ -19,7 +19,8 @@ const liked = { list: [] };
 const planLog = $('plan-log');
 const planFacts = $('plan-facts');
 const planQ = $('plan-question');
-const planNote = $('plan-note');
+const planReply = $('plan-reply');
+const planReplyText = $('plan-reply-text');
 const planAnswer = $('plan-answer');
 const planIntro = $('plan-intro');
 const planActions = $('plan-actions');
@@ -27,6 +28,7 @@ const planStart = $('plan-start');
 const planStartOver = $('plan-start-over');
 const planSeeLiked = $('plan-see-liked');
 const planResults = $('plan-results');
+const planBar = $('plan-bar');
 const planComposer = $('plan-composer');
 const planText = $('plan-text');
 const planLiked = $('plan-liked');
@@ -57,9 +59,22 @@ const plan = {
 
 
 
-// A short note under the question (for example, a hint after a typed answer).
-function botSay(text) {
-  planNote.textContent = text;
+// What the chat bar says back (the helper's answer, a hint after a typed answer): a see-through bubble above the bar.
+// The text is set as text, never as markup: the helper's words come from a model.
+function botSay(text, thinking = false) {
+  if (!text) {
+    hideReply();
+    return;
+  }
+  planReplyText.textContent = text;
+  planReply.classList.toggle('is-thinking', thinking);
+  planReply.hidden = false;
+}
+
+function hideReply() {
+  planReply.hidden = true;
+  planReplyText.textContent = '';
+  planReply.classList.remove('is-thinking');
 }
 
 // The decisions so far, in one line under the title: when, who and where. Only the important ones.
@@ -76,7 +91,7 @@ function renderFacts() {
 
 function closeCurrent() {
   planAnswer.replaceChildren();
-  planNote.textContent = '';
+  hideReply();
 }
 
 // One question at a time: the question sits in the middle and its answers beneath it.
@@ -473,6 +488,7 @@ function finishDates() {
 }
 
 function renderStage() {
+  hideReply();           // an answer belongs to the question it was asked at
   // Each stage shows one thing: the intro, one question, the trip cards, the liked trips or the compare table.
   const stage = plan.stage;
   const intro = stage === 'intro';
@@ -491,7 +507,7 @@ function renderStage() {
   planResults.hidden = !results;
   planLiked.hidden = !inLiked;
   planCompare.hidden = !inCompare;
-  planComposer.hidden = intro || inLiked || inCompare;
+  planBar.hidden = intro || inLiked || inCompare;
 
   plan.paxRender = null;
 
@@ -797,7 +813,7 @@ async function askHelper(stage, text) {
     return;
   }
   helperBusy = true;
-  botSay('Thinking…');
+  botSay('Thinking…', true);
   const result = await askAssistant(stage, text, planFacts.textContent, plan.region || '');
   helperBusy = false;
   if (plan.stage !== stage) return;                      // the person moved on while it thought
@@ -817,14 +833,14 @@ async function askHelper(stage, text) {
 function typed(text) {
   const t = text.trim();
   if (!t) return;
+  hideReply();                                           // an older answer is not left hanging over a new question
 
   if (plan.stage === 'results') {
     if (/\b(start|again|restart|change)\b/i.test(t)) {
       startPlan();
       return;
     }
-    const note = planResults.querySelector('.swipe-hint');
-    if (note) note.textContent = 'Swipe the trip above, or type "start again" to change your answers.';
+    botSay('Swipe the trip above, or type "start again" to change your answers.');
     return;
   }
 
@@ -832,6 +848,14 @@ function typed(text) {
   const used = handler ? handler(t) : false;
   if (!used) askHelper(plan.stage, t);
 }
+
+$('plan-reply-close').addEventListener('click', () => {
+  hideReply();
+  planText.focus();
+});
+planText.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') hideReply();
+});
 
 planComposer.addEventListener('submit', (event) => {
   event.preventDefault();

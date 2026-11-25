@@ -1,4 +1,5 @@
-// Renders the real page in jsdom and checks the helper in Plan my trip: what happens to a sentence the question does not understand.
+// Renders the real page in jsdom and checks the helper in Plan my trip: what happens to a sentence the question does not understand,
+// and the see-through bubble above the chat bar that shows what the helper says.
 //   JSDOM=/path/to/node_modules/jsdom node tools/check_helper_page.js
 // The network is faked: /api/assistant answers with whatever the test sets in `next`.
 const { JSDOM, VirtualConsole } = require(process.env.JSDOM || 'jsdom');
@@ -46,7 +47,8 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const real = errors.filter((e) => !e.includes('Could not load'));
   ok(real.length === 0, `no script errors while the page loads ${real.length ? JSON.stringify(real.slice(0, 2)) : ''}`);
   const stage = () => w.eval('plan.stage');
-  const note = () => d.getElementById('plan-note').textContent;
+  const replyBox = () => d.getElementById('plan-reply');
+  const note = () => (replyBox().hidden ? '' : d.getElementById('plan-reply-text').textContent);   // what the bubble above the bar says
   const question = () => d.getElementById('plan-question').textContent;
   const goTo = (s) => { w.eval(`helperBusy = false; plan.stage = '${s}'; renderStage();`); };
   const type = async (text, wait = 60) => {
@@ -138,7 +140,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   goTo('dest');
   next = { status: 200, body: { answer: '', say: 'Late sentence.' }, delay: 150 };
   await type('slow one', 10);
-  ok(note() === 'Thinking…', 'while it thinks the note says so');
+  ok(note() === 'Thinking…' && replyBox().classList.contains('is-thinking'), 'while it thinks the bubble says so');
   w.eval("plan.stage = 'region'; renderStage();");
   await tick(250);
   ok(stage() === 'region' && note() !== 'Late sentence.' && note() !== 'Thinking…', 'an answer that arrives after the person moved on is dropped');
@@ -157,6 +159,49 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const n2 = requests.length;
   await type('something about the trips');
   ok(requests.length === n2, 'the results stage asks the helper nothing');
+  ok(/Swipe the trip above/.test(note()), 'the results stage answers with its own hint, in the bubble');
+
+  // ---- the bubble above the bar
+  const bar = d.getElementById('plan-bar');
+  const bubble = replyBox();
+  ok(bubble.parentElement === bar && bar.lastElementChild === d.getElementById('plan-composer') && bubble.nextElementSibling === d.getElementById('plan-composer'),
+    'the bubble sits in the bar\'s wrapper, right above the text box');
+  ok(!!bubble.textContent.match(/Detour AI/) && bubble.getAttribute('role') === 'status', 'it is labelled Detour AI and announced politely');
+  goTo('dest');
+  ok(bubble.hidden, 'it is hidden until the helper says something');
+  next = { status: 200, body: { answer: '', say: 'Prague is cold in January, so pack a warm coat.' }, delay: 100 };
+  await type('is it cold in prague in january?', 10);
+  ok(!bubble.hidden && bubble.classList.contains('is-thinking') && note() === 'Thinking…', 'a question shows the bubble at once, thinking');
+  await tick(200);
+  ok(!bubble.hidden && !bubble.classList.contains('is-thinking') && note() === 'Prague is cold in January, so pack a warm coat.', 'then the answer');
+  ok(stage() === 'dest' && question() === 'Do you have a destination or region in mind?', 'and the question underneath stays');
+  d.getElementById('plan-reply-close').click();
+  ok(bubble.hidden && d.getElementById('plan-reply-text').textContent === '', 'the close button hides it');
+  next = { status: 200, body: { answer: '', say: 'Another answer.' }, delay: 0 };
+  await type('anything else to know?');
+  ok(!bubble.hidden, 'it comes back with the next answer');
+  d.getElementById('plan-text').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(bubble.hidden, 'Escape in the text box hides it');
+  next = { status: 200, body: { answer: '', say: 'Old answer.' }, delay: 0 };
+  await type('one more question');
+  d.getElementById('plan-text').value = 'surprise me';
+  d.getElementById('plan-composer').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await tick(30);
+  ok(note() !== 'Old answer.', 'a new question does not leave the old answer hanging');
+  next = { status: 200, body: { answer: '', say: 'Move on.' }, delay: 0 };
+  goTo('flex');
+  await type('hmm, what now?');
+  ok(!bubble.hidden, 'an answer is showing before the person moves on');
+  d.querySelector('#plan-answer button, #plan-answer [role="button"], #plan-answer .pill, #plan-answer .option')?.click();
+  await tick(30);
+  if (stage() === 'flex') w.eval("plan.stage = 'dest'; renderStage();");
+  ok(bubble.hidden, 'moving to another question hides it');
+  next = { status: 200, body: { answer: '', say: '<img src="x" id="evil"> <b>bold</b> **hi**' }, delay: 0 };
+  await type('can you show me something fancy?');
+  ok(d.getElementById('evil') === null && d.querySelector('#plan-reply b') === null && note() === '<img src="x" id="evil"> <b>bold</b> **hi**',
+    'the helper\'s words are shown as plain text, never as markup');
+  w.eval("plan.stage = 'intro'; renderStage();");
+  ok(bar.hidden && bubble.hidden, 'on the introduction neither the bar nor the bubble shows');
 
   const late = errors.filter((e) => !e.includes('Could not load'));
   ok(late.length === 0, `no script errors at any point ${late.length ? JSON.stringify(late.slice(0, 2)) : ''}`);

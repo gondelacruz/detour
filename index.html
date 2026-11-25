@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=51">
+  <link rel="stylesheet" href="styles.css?v=52">
 </head>
 <body>
 
@@ -221,7 +221,6 @@
 
             <div class="plan-stage" id="plan-log" hidden>
               <h3 class="q-question" id="plan-question"></h3>
-              <p class="q-note" id="plan-note" aria-live="polite"></p>
               <div class="q-answer" id="plan-answer"></div>
             </div>
 
@@ -231,12 +230,25 @@
 
             <div class="plan-compare" id="plan-compare" hidden></div>
 
-            <form class="ai-bar plan-composer" id="plan-composer" autocomplete="off">
-              <input id="plan-text" type="text" placeholder="Type an answer, for example London, or 3 people" aria-label="Type your answer" autocomplete="off">
-              <button class="ai-send" type="submit" aria-label="Send">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-              </button>
-            </form>
+            <div class="plan-bar" id="plan-bar">
+              <!-- The helper's answer: a see-through bubble above the bar -->
+              <div class="ai-reply" id="plan-reply" role="status" aria-live="polite" hidden>
+                <div class="ai-reply-head">
+                  <svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>
+                  <span>Detour AI</span>
+                  <button class="ai-reply-close" type="button" id="plan-reply-close" aria-label="Close the answer">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                  </button>
+                </div>
+                <p class="ai-reply-text" id="plan-reply-text"></p>
+              </div>
+              <form class="ai-bar plan-composer" id="plan-composer" autocomplete="off">
+                <input id="plan-text" type="text" placeholder="Type an answer, for example London, or 3 people" aria-label="Type your answer" autocomplete="off">
+                <button class="ai-send" type="submit" aria-label="Send">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+              </form>
+            </div>
           </div>
 
           <!-- Book flights -->
@@ -596,25 +608,25 @@
 
   </main>
 
-  <script src="countries.js?v=51"></script>
-  <script src="cities.js?v=51"></script>
+  <script src="countries.js?v=52"></script>
+  <script src="cities.js?v=52"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=51"></script>
-  <script src="api.js?v=51"></script>
-  <script src="costs.js?v=51"></script>
-  <script src="auth.js?v=51"></script>
-  <script src="map.js?v=51"></script>
-  <script src="visa-data.js?v=51"></script>
-  <script src="visa.js?v=51"></script>
-  <script src="plan.js?v=51"></script>
-  <script src="group-maps.js?v=51"></script>
-    <script src="regions.js?v=51"></script>
-    <script src="dashboard.js?v=51"></script>
-  <script src="account.js?v=51"></script>
-  <script src="review.js?v=51"></script>
-  <script src="itinerary.js?v=51"></script>
-  <script src="stopflights.js?v=51"></script>
-  <script src="deck.js?v=51"></script>
-  <script src="app.js?v=51"></script>
+  <script src="ui.js?v=52"></script>
+  <script src="api.js?v=52"></script>
+  <script src="costs.js?v=52"></script>
+  <script src="auth.js?v=52"></script>
+  <script src="map.js?v=52"></script>
+  <script src="visa-data.js?v=52"></script>
+  <script src="visa.js?v=52"></script>
+  <script src="plan.js?v=52"></script>
+  <script src="group-maps.js?v=52"></script>
+    <script src="regions.js?v=52"></script>
+    <script src="dashboard.js?v=52"></script>
+  <script src="account.js?v=52"></script>
+  <script src="review.js?v=52"></script>
+  <script src="itinerary.js?v=52"></script>
+  <script src="stopflights.js?v=52"></script>
+  <script src="deck.js?v=52"></script>
+  <script src="app.js?v=52"></script>
 </body>
 </html>

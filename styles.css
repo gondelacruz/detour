@@ -2178,10 +2178,73 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
   max-width: 100%;
 }
 
-.plan-composer {
+.plan-bar {
+  position: relative;
   flex: 0 0 auto;
   width: 100%;
   margin-top: 12px;
+}
+.plan-composer { width: 100%; }
+
+/* The helper's answer: a see-through bubble that floats just above the chat bar */
+.ai-reply {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  width: min(620px, 100%);
+  max-height: 42vh;
+  margin: 0 auto;
+  padding: 12px 14px 14px 18px;
+  overflow: auto;
+  background: linear-gradient(135deg, rgba(159, 211, 232, .34), rgba(255, 255, 255, .58) 58%);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, .8);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(31, 31, 29, .14);
+  animation: ai-reply-in .18s ease-out;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ai-reply { background: rgba(255, 255, 255, .95); }
+}
+.ai-reply-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font: 500 12px/1 var(--body);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.ai-reply-icon { width: 14px; height: 14px; fill: #3f8fb3; }
+.ai-reply-close {
+  width: 28px;
+  height: 28px;
+  margin: -6px -4px -6px auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+.ai-reply-close:hover { color: var(--ink); background: rgba(31, 31, 29, .06); }
+.ai-reply-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ai-reply-text {
+  margin: 0;
+  font: 400 15px/1.5 var(--body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ai-reply.is-thinking .ai-reply-text { color: var(--mute); animation: ai-reply-pulse 1.2s ease-in-out infinite; }
+@keyframes ai-reply-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ai-reply-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ai-reply, .ai-reply.is-thinking .ai-reply-text { animation: none; }
 }
 
 /* the cards take the space the chat leaves */
