@@ -328,7 +328,7 @@ function openTripDrawer(item) {
   });
   const itineraryHead = el('h4', 'Itinerary');
   itineraryHead.className = 'rvt-drawer-h';
-  const explore = itineraryButton(() => ({ stops: item.trip.stops, nights: item.nights, from: item.trip.dates && item.trip.dates.from }));
+  const explore = itineraryButton(() => ({ stops: item.trip.stops, nights: item.nights, stopNights: itinStopNights(item.trip), from: item.trip.dates && item.trip.dates.from }));
   body.append(title, sub, facts, price, people, itineraryHead, stops, explore, tripActions(item, () => { closeTripDrawer(); renderTrips(); }));
   drawer.replaceChildren(photo, body);
   drawer.hidden = false;
@@ -748,7 +748,7 @@ function renderItineraries() {
   if (stays.length) step(dayDate(item.nights + 1), `Fly home to ${origin}`, null, 'move');
   detail.appendChild(days);
   const actions = tripActions(item, renderItineraries, false);
-  actions.prepend(itineraryButton(() => ({ stops: item.trip.stops, nights: item.nights, from: item.trip.dates && item.trip.dates.from }), 'Explore day by day'));
+  actions.prepend(itineraryButton(() => ({ stops: item.trip.stops, nights: item.nights, stopNights: itinStopNights(item.trip), from: item.trip.dates && item.trip.dates.from }), 'Explore day by day'));
   detail.appendChild(actions);
   layout.append(list, detail);
   root.appendChild(layout);

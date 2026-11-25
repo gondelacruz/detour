@@ -353,6 +353,22 @@ def trip_deck(body: DeckRequest, conn=Depends(get_conn)):
         raise HTTPException(400, str(err))
 
 
+class ItineraryRequest(BaseModel):
+    stops: List[TripStop] = Field(min_length=1, max_length=8)
+    depart: Optional[date] = None
+
+
+@app.post("/api/itinerary")
+def itinerary(body: ItineraryRequest, conn=Depends(get_conn)):
+    """The day-by-day plan of a trip (the Explore itinerary pop-up): the same guides and day planner as the trip deck. A city nobody
+    has asked for yet has its guide written first, which can take up to a minute; the answer says which places were written by an
+    AI model. Errors: 400 for an unknown place."""
+    try:
+        return deck.build_itinerary(conn, {"stops": [s.model_dump() for s in body.stops], "depart": body.depart})
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
 class DeckPhoto(BaseModel):
     """A photo the viewer found for the deck, with the credit line it showed. The server only downloads it from Wikimedia."""
     query: Annotated[str, StringConstraints(max_length=200)]

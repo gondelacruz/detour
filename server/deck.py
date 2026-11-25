@@ -340,6 +340,26 @@ def guide_summary(stops, content):
             "generated_at": dates[-1] if dates else None, "note": " ".join(sentences)}
 
 
+def build_itinerary(conn, trip, guides=None):
+    """The day-by-day plan of a trip without the rest of the deck: what the Explore itinerary pop-up shows.
+
+    trip: {stops: [{name, nights}], depart (date or None)}. The places, areas and tips are the guides' (AI-written or hand-written,
+    said in `note`), arranged by the same day planner as the deck, so the two never disagree. No prices, visa rules or fees.
+    Returns {title, nights, days, tips: {place: {text, ai}}, guide, note}. Raises ValueError for an unknown place."""
+    stops = _resolve(conn, trip["stops"])
+    content = ai_content.guides_for(conn, stops) if guides is None else guides
+    guide = guide_summary(stops, content)
+    days = plan_days(stops, trip.get("depart"), content)
+    tips = {}
+    for s in stops:
+        entry = content.get(s["name"], {})
+        if entry.get("tip") and (s["nights"] > 0 or len(stops) == 1):
+            tips[s["name"]] = {"text": entry["tip"], "ai": entry.get("source") == "ai"}
+    return {"title": " → ".join(s["name"] for s in stops), "nights": sum(s["nights"] for s in stops), "days": days, "tips": tips,
+            "guide": {k: guide[k] for k in ("ai", "curated", "none", "model", "generated_at")},
+            "note": f"{ASK_NOTE} {guide['note']}".strip()}
+
+
 def build_deck(conn, trip, guides=None):
     """The deck for one trip.
 

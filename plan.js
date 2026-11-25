@@ -1007,7 +1007,7 @@ function tripCard(trip) {
   grab.append(eyebrow, heading, price);
   // The itinerary idea, day by day, from the top of the card
   if (typeof itineraryButton === 'function') {
-    const explore = itineraryButton(() => ({ stops: trip.stops, nights: trip.nights, from: trip.dates && trip.dates.from }));
+    const explore = itineraryButton(() => ({ stops: trip.stops, nights: trip.nights, stopNights: itinStopNights(trip), from: trip.dates && trip.dates.from }));
     explore.classList.add('is-solid', 'hinge-itin');
     grab.appendChild(explore);
   }

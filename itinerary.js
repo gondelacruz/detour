@@ -1,6 +1,8 @@
 /* Detour: an itinerary idea for any destination, day by day, in a pop-up.
    A line of days at the top (one circle per day, arrows to move), then pictures on the left and the plan
-   for the day on the right. The plan is a sample built from each city's highlights; real ones come later. */
+   for the day on the right. The plan comes from the server (POST /api/itinerary): the same guides and day planner as
+   the trip deck, so the places are the AI-written guide's (or the hand-written one's) and the pop-up says which.
+   When the server cannot be reached, or does not know a place, the old fixed outline is shown instead and says so. */
 
 const ITIN_AFTERNOONS = [
   'Wander the old quarter with no plan',
@@ -109,9 +111,88 @@ function buildItinerary(stops, nights) {
   return days;
 }
 
+/* The fixed outline's days in the pop-up's shape: { city, title, slots: [{ when, name, area, hours, note }], tip, index } */
+function itinTemplateDays(cities, nights) {
+  return buildItinerary(cities, nights).map((d) => ({
+    city: d.city,
+    title: d.title,
+    slots: d.parts.map(([when, name]) => ({ when, name, area: '', hours: 0, note: '' })),
+    tip: d.tip,
+    index: d.index,
+  }));
+}
+
+/* Nights for each place: the ones the caller gave (the trip's own split), else the total shared out evenly. At most 20 in all. */
+function itinNights(count, nights, given) {
+  let left = 20;
+  const cap = (n) => { const k = Math.max(0, Math.min(left, Math.round(Number.isFinite(n) ? n : 0))); left -= k; return k; };
+  if (Array.isArray(given) && given.length === count && given.every((n) => Number.isFinite(n))) return given.map(cap);
+  const total = Math.max(1, Math.min(20, Math.round(nights || 4)));
+  const base = Math.floor(total / count);
+  const extra = total % count;
+  return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/* The trip's own night split, for the callers that have a trip card; null when it cannot be worked out. */
+function itinStopNights(trip) {
+  try {
+    const list = typeof tripStopsWithNights === 'function' ? tripStopsWithNights(trip) : null;
+    if (list && list.length === trip.stops.length && list.every((x) => Number.isFinite(x.nights))) return list.map((x) => x.nights);
+  } catch (error) { /* a trip without nights: the total is shared out evenly */ }
+  return null;
+}
+
+/* Asks the server for the plan. Never throws: { ok: true, data } or { ok: false, message }. */
+async function loadItinerary(stops, from) {
+  const controller = new AbortController();
+  // a city nobody has asked for yet gets its guide written first, which can take most of a minute
+  const timer = setTimeout(() => controller.abort(), 75000);
+  try {
+    const request = { stops };
+    if (from) request.depart = from;
+    const response = await fetch('/api/itinerary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal: controller.signal,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) return { ok: false, message: typeof body.detail === 'string' ? body.detail : `The server answered ${response.status}` };
+    if (!body || !Array.isArray(body.days) || !body.days.length) return { ok: false, message: 'The server sent no days.' };
+    return { ok: true, data: body };
+  } catch (error) {
+    return { ok: false, message: error.name === 'AbortError' ? 'The plan took too long to write.' : 'Could not reach the server.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* The server's days in the pop-up's shape. A place's tip shows on its first day only. */
+function itinDaysFromPlan(plan, cities) {
+  const byName = new Map(cities.map((c) => [c.name.toLowerCase(), c]));
+  const seen = new Map();
+  const tipped = new Set();
+  return plan.days.map((d) => {
+    const city = byName.get(String(d.stop).toLowerCase()) || cities[cities.length - 1];
+    const index = seen.get(city.name) || 0;
+    seen.set(city.name, index + 1);
+    const tip = plan.tips && plan.tips[d.stop] && !tipped.has(d.stop) ? plan.tips[d.stop].text : '';
+    if (tip) tipped.add(d.stop);
+    return {
+      city,
+      title: String(d.title || ''),
+      slots: (d.slots || []).map((x) => ({ when: String(x.when || ''), name: String(x.name || ''), area: String(x.area || ''), hours: Number(x.hours) || 0, note: String(x.note || '') })),
+      tip,
+      index,
+    };
+  });
+}
+
 let itinBox = null;
+let itinToken = 0;
 
 function closeItinerary() {
+  itinToken += 1;     // a plan still on its way is dropped
   if (itinBox) {
     itinBox.remove();
     itinBox = null;
@@ -122,26 +203,29 @@ function closeItinerary() {
 function itinKeys(event) {
   if (!itinBox) return;
   if (event.key === 'Escape') closeItinerary();
-  if (event.key === 'ArrowRight') itinBox.go(1);
-  if (event.key === 'ArrowLeft') itinBox.go(-1);
+  else if (event.key === 'ArrowRight' && itinBox.go) itinBox.go(1);
+  else if (event.key === 'ArrowLeft' && itinBox.go) itinBox.go(-1);
 }
 
-// options: { stops: [{ name, country, wiki, highlights }], nights, from: 'YYYY-MM-DD' or null, people }
-function openItinerary({ stops, nights, from = null }) {
+/* options: { stops: [{ name, country, wiki, highlights }] or names, nights, stopNights: [nights per stop], from: 'YYYY-MM-DD' or null }
+   The pop-up opens at once and says it is writing the plan; the plan replaces that when the server answers. */
+function openItinerary(options) {
+  const { stops, nights, stopNights = null, from = null } = options;
   closeItinerary();
   const cities = stops.map((s) => {
     const full = typeof s === 'string' ? CITIES.find((c) => c.name === s) : CITIES.find((c) => c.name === s.name) || s;
     return full ? { name: full.name, country: full.country, wiki: full.wiki || full.name, highlights: full.highlights || [] } : null;
   }).filter(Boolean);
   if (!cities.length) return;
-  const days = buildItinerary(cities, nights);
-  const start = from ? parseIso(typeof from === 'string' ? from : isoDay(from)) : null;
-  let current = 0;
+  const split = itinNights(cities.length, nights, stopNights && stopNights.length === stops.length ? stopNights : null);
+  const fromIso = from ? (typeof from === 'string' ? from : isoDay(from)) : null;
+  const start = fromIso ? parseIso(fromIso) : null;
+  const token = itinToken;
 
   const overlay = el('div');
   overlay.className = 'itin-overlay';
   const box = el('div');
-  box.className = 'itin';
+  box.className = 'itin is-loading';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', 'Itinerary idea');
@@ -149,15 +233,49 @@ function openItinerary({ stops, nights, from = null }) {
   const head = el('div');
   head.className = 'itin-head';
   const titles = el('div');
-  const name = cities.map((c) => c.name).join(' · ');
-  const sub = `${days.length} days${start ? ` · ${shortRange(start, addDays(start, days.length - 1))}` : ''} · an itinerary idea`;
-  titles.append(el('h3', name), el('p', sub));
+  const subtitle = el('p', 'Writing the day plan…');
+  titles.append(el('h3', cities.map((c) => c.name).join(' · ')), subtitle);
   const close = el('button', '×');
   close.type = 'button';
   close.className = 'itin-close';
   close.setAttribute('aria-label', 'Close');
   close.addEventListener('click', closeItinerary);
   head.append(titles, close);
+
+  const waiting = el('div');
+  waiting.className = 'itin-wait';
+  waiting.setAttribute('role', 'status');
+  waiting.append(el('b', 'Writing the itinerary'), el('p', 'A city for the first time can take up to a minute while its guide is written. After that it opens at once.'));
+  box.append(head, waiting);
+  overlay.appendChild(box);
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) closeItinerary(); });
+  document.body.appendChild(overlay);
+  itinBox = overlay;
+  document.addEventListener('keydown', itinKeys);
+  close.focus();
+
+  const request = cities.map((c, i) => ({ name: c.name, nights: split[i] }));
+  loadItinerary(request, fromIso).then((result) => {
+    if (token !== itinToken || itinBox !== overlay) return;
+    let days;
+    let note;
+    let problem = '';
+    if (result.ok) {
+      days = itinDaysFromPlan(result.data, cities);
+      note = String(result.data.note || '');
+    } else {
+      days = itinTemplateDays(cities, split.reduce((a, b) => a + b, 0));
+      problem = result.message;
+      note = 'A general outline, not written for these places: Detour could not load its guides for this trip.';
+    }
+    drawItinerary({ overlay, box, head, subtitle, waiting, days, cities, start, note, problem, retry: () => openItinerary(options) });
+  });
+}
+
+function drawItinerary({ overlay, box, subtitle, waiting, days, start, note, problem, retry }) {
+  let current = 0;
+  box.classList.remove('is-loading');
+  subtitle.textContent = `${days.length} days${start ? ` · ${shortRange(start, addDays(start, days.length - 1))}` : ''} · an itinerary idea`;
 
   // The line of days
   const track = el('div');
@@ -206,6 +324,22 @@ function openItinerary({ stops, nights, from = null }) {
     node.style.backgroundImage = url ? `url("${url}")` : tone;
   }
 
+  // What is said about where the plan came from, under every day
+  function source() {
+    const wrap = el('div');
+    wrap.className = `itin-source${problem ? ' is-problem' : ''}`;
+    wrap.appendChild(el('p', note));
+    if (problem) {
+      wrap.appendChild(el('small', problem));
+      const again = el('button', 'Try again');
+      again.type = 'button';
+      again.className = 'itin-retry';
+      again.addEventListener('click', retry);
+      wrap.appendChild(again);
+    }
+    return wrap;
+  }
+
   function show(i) {
     current = Math.max(0, Math.min(days.length - 1, i));
     const day = days[current];
@@ -244,29 +378,32 @@ function openItinerary({ stops, nights, from = null }) {
     const title = el('h4', day.title);
     const list = el('ol');
     list.className = 'itin-parts';
-    day.parts.forEach(([part, what]) => {
+    day.slots.forEach((slot) => {
       const li = el('li');
-      li.className = `is-${part.toLowerCase()}`;
-      li.append(el('span', part), el('strong', what));
+      li.className = `is-${slot.when.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+      li.append(el('span', slot.when), el('strong', slot.name));
+      const where = [slot.area, slot.hours ? `about ${slot.hours} h` : ''].filter(Boolean).join(' · ');
+      if (where) li.appendChild(el('small', where));
+      if (slot.note) li.appendChild(el('em', slot.note));
       list.appendChild(li);
     });
-    const tip = el('p');
-    tip.className = 'itin-tip';
-    tip.append(el('b', 'Tip '), day.tip);
-    text.replaceChildren(kicker, title, list, tip);
+    const parts = [kicker, title, list];
+    if (day.tip) {
+      const tip = el('p');
+      tip.className = 'itin-tip';
+      tip.append(el('b', 'Tip '), day.tip);
+      parts.push(tip);
+    }
+    parts.push(source());
+    text.replaceChildren(...parts);
+    text.scrollTop = 0;
   }
 
   prev.addEventListener('click', () => show(current - 1));
   next.addEventListener('click', () => show(current + 1));
-  box.append(head, track, body);
-  overlay.appendChild(box);
-  overlay.addEventListener('click', (event) => { if (event.target === overlay) closeItinerary(); });
-  document.body.appendChild(overlay);
-  itinBox = overlay;
-  itinBox.go = (step) => show(current + step);
-  document.addEventListener('keydown', itinKeys);
+  waiting.replaceWith(track, body);
+  overlay.go = (step) => show(current + step);
   show(0);
-  close.focus();
 }
 
 // A small button that opens the itinerary idea, for any card that shows a destination
