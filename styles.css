@@ -1620,7 +1620,7 @@ body {
 }
 
 .sbar-layover {
-  grid-template-columns: 1.2fr 1.3fr 1.3fr 1.1fr auto;
+  grid-template-columns: 1.2fr 1.3fr 1.3fr 1.1fr 1fr auto;
 }
 
 @media (max-width: 1180px) {
@@ -5525,3 +5525,47 @@ body:has([data-view="plan"]:not([hidden]) .plan-tool:not([hidden])) {
 .cost-visas li a { color: var(--ink); text-underline-offset: 2px; }
 .cost-visas li small { color: var(--mute); }
 @media (max-width: 560px) { .cost-line { grid-template-columns: 1fr 72px; } .cost-chip { grid-column: 1 / -1; justify-self: start; } }
+
+
+/* Stopovers: ticket type, risks and the cost of the stop (Find me a layover) */
+.lay-ticket { display: grid; gap: 8px; padding: 12px 14px; background: #f7f6f2; border-radius: 12px; }
+.lay-ticket-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.lay-ticket-head strong { font: 600 13px/1.2 var(--body); color: var(--ink); }
+.lay-ticket p { margin: 0; font: 400 13px/1.45 var(--body); color: var(--mute); }
+.lay-risk { padding: 3px 9px; border-radius: 999px; font: 600 11px var(--body); white-space: nowrap; }
+.lay-risk.is-low { background: #e2f0e7; color: #24503e; }
+.lay-risk.is-medium { background: #f6e9c8; color: #6b4e0b; }
+.lay-risk.is-high { background: #f3d9d2; color: #8a3b2a; }
+.lay-risks { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.lay-risks li { padding-left: 10px; border-left: 3px solid var(--dim); font: 400 13px/1.45 var(--body); color: var(--ink); }
+.lay-risks li.is-low { border-left-color: #6aa586; }
+.lay-risks li.is-medium { border-left-color: #d9a93c; }
+.lay-risks li.is-high { border-left-color: #c4553d; }
+.lay-small { font: 400 12px/1.45 var(--body); color: var(--mute); }
+
+
+/* Book flights through a stop (the window opened from Find me a layover) */
+.sfl { display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(880px, 100%); max-height: calc(100vh - 48px); border-radius: 28px; background: #fff; box-shadow: 0 40px 90px rgba(20, 28, 36, .35); overflow: hidden; animation: itin-up .25s ease-out; }
+.sfl .itin-head h3 { font-size: 28px; }
+.sfl-body { display: grid; gap: 18px; align-content: start; padding: 8px 28px 28px; overflow-y: auto; }
+.sfl-note { margin: 0; padding: 10px 14px; border-radius: 12px; background: #f6e9c8; color: #6b4e0b; font: 500 13px/1.45 var(--body); }
+.sfl-leg { display: grid; gap: 10px; }
+.sfl-leg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.sfl-leg-head h4 { margin: 0; font: 600 16px var(--body); }
+.sfl-leg-head span { font: 500 13px var(--mono); color: var(--mute); }
+.sfl-leg-body { display: grid; gap: 10px; }
+.sfl .fl-main { grid-template-columns: 170px minmax(0, 1fr) 150px; gap: 16px; padding: 14px 16px; }
+.sfl-loading { display: flex; align-items: center; gap: 12px; padding: 14px 4px; font: 400 14px var(--body); color: var(--mute); }
+.sfl-problem { margin: 0; padding: 12px 14px; border-radius: 12px; background: #f7f6f2; font: 400 14px/1.45 var(--body); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.sfl-problem p { margin: 0; }
+.sfl-more { margin: 0; font: 400 12.5px/1.45 var(--body); color: var(--mute); }
+.sfl-summary { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; background: #f7f6f2; }
+.sfl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font: 400 14px/1.4 var(--body); }
+.sfl-row strong { font: 500 15px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sfl-row.is-total { padding-top: 8px; font-weight: 600; }
+.sfl-row.is-total strong { font-size: 20px; }
+.sfl-row.is-estimate strong { color: var(--mute); }
+.sfl-direct { display: grid; gap: 10px; justify-items: start; }
+.sfl-direct .sfl-leg { justify-self: stretch; }
+.sfl-direct .sfl-row { justify-self: stretch; padding: 12px 16px; border-radius: 16px; background: #f7f6f2; }
+@media (max-width: 760px) { .sfl .fl-main { grid-template-columns: 1fr; gap: 10px; } .sfl-body { padding: 8px 18px 22px; } }

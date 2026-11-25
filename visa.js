@@ -101,14 +101,13 @@ function checkText(check, traveller) {
 }
 
 // Lines for a trip card: the strictest group for each stop, from the nationalities a trip lists.
-function tripVisaLines(nationalityNames, stopNames) {
-  const travellers = [{
-    origin: null,
-    nationalities: nationalityNames
-      .map((name) => codeOfCountry(name))
-      .filter(Boolean)
-      .map((code) => ({ code: code.toLowerCase() })),
-  }];
+function tripVisaLines(travellerPassports, stopNames) {
+  // One entry per traveller: a passport (country name) or, for someone with several, a list of them. The line for
+  // each stop is the strictest answer across the group, so one traveller who needs a visa is never hidden by another.
+  const travellers = travellerPassports
+    .map((entry) => [].concat(entry).map((name) => codeOfCountry(name)).filter(Boolean))
+    .filter((codes) => codes.length)
+    .map((codes) => ({ origin: null, nationalities: codes.map((code) => ({ code: code.toLowerCase() })) }));
   return stopNames.map((name) => {
     const dest = codeOfCountry(name);
     if (!dest) return `${name}: no visa data`;

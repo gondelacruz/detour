@@ -260,10 +260,15 @@ def fares(origin: str, nights: int = Query(default=0, ge=0, le=60),
 
 
 @app.get("/api/layover")
-def layover(origin: str, destination: str, conn=Depends(get_conn)):
-    """Direct fare and the fare in and out of every possible stop city (used by Find me a layover)."""
+def layover(origin: str, destination: str, nights: int = Query(default=1, ge=0, le=7),
+            depart: Optional[date] = None, flex: int = Query(default=3, ge=0, le=14),
+            passport: list[str] = Query(default=[], max_length=30), conn=Depends(get_conn)):
+    """Direct fare, and every stop city worth stopping in, each labelled as two separate tickets with its risks and
+    cost (used by Find me a layover). nights: nights in the stop (0 = same-day change). depart: date of the first
+    flight. passport: repeat once per traveller (code or country name) to check each stop's entry rules."""
     try:
-        return optimizer.layover_options(conn, origin, destination)
+        return optimizer.layover_options(conn, origin, destination, nights, depart.isoformat() if depart else None,
+                                         passport, flex)
     except ValueError as err:
         raise HTTPException(400, str(err))
 

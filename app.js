@@ -1250,15 +1250,19 @@ const LAY = {
   origin: null,
   dest: null,
   range: { from: '', to: '' },
-  direct: 0,        // the direct flight, per person
-  legs: new Map(),  // city name → { inbound, outbound } fares through that city
+  nights: 1,        // nights in the stop; 0 is a same-day change
+  depart: '',       // the first flight's date, as it was when the search was made
+  adults: 1,        // travellers, as they were when the search was made
+  direct: 0,        // the direct flight, per person, one way
+  legs: new Map(),  // city name → what the server says about a stop there: both flights, ticket type, risks, costs
+  token: 0,         // a search that was started earlier never draws over a newer one
   selected: null,   // the layover the user clicked
   map: null,
 };
 
+// What the two flights through a city cost against the direct flight, per person
 function layChange(city) {
-  const legs = LAY.legs.get(city.name);
-  return legs.inbound + legs.outbound - LAY.direct;
+  return LAY.legs.get(city.name).vs_direct_eur;
 }
 
 function changeText(value) {
@@ -1312,31 +1316,95 @@ function renderLay() {
   LAY.map.setRoute(layPoints(LAY.selected), false);
 }
 
-function layCard(city) {
-  const legs = LAY.legs.get(city.name);
-  const names = [...new Set(layTravellers.list().filter(Boolean).map((c) => c.name))];
+const RISK_WORD = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
 
+function nightsText(n) {
+  return n === 0 ? 'a same-day change' : `${n} night${n === 1 ? '' : 's'}`;
+}
+
+function layTicketBox(stop, city) {
+  const box = el('div');
+  box.className = 'lay-ticket';
+
+  const head = el('div');
+  head.className = 'lay-ticket-head';
+  const level = el('span', RISK_WORD[stop.risk]);
+  level.className = `lay-risk is-${stop.risk}`;
+  head.append(el('strong', stop.ticket_label), level);
+  box.appendChild(head);
+
+  const basis = (leg) => (leg.kind === 'real' ? 'a real fare' : 'an estimate');
+  box.appendChild(el('p', `${LAY.origin.name} to ${city.name}: ${euro(stop.inbound.flight)}, ${basis(stop.inbound)}. ` +
+    `${city.name} to ${LAY.dest.name}: ${euro(stop.outbound.flight)}, ${basis(stop.outbound)}.`));
+
+  const list = el('ul');
+  list.className = 'lay-risks';
+  stop.risks.forEach((risk) => {
+    const item = el('li', risk.text);
+    item.className = `is-${risk.level}`;
+    list.appendChild(item);
+  });
+  box.appendChild(list);
+
+  if (stop.nights > 0) {
+    const t = stop.time_there;
+    const line = el('p', `${nightsText(stop.nights)} in ${city.name}: stay ${euro(t.stay)}, food ${euro(t.food)}, ` +
+      `local transport ${euro(t.transport)}. These are estimates, for one person.`);
+    line.className = 'lay-small';
+    box.appendChild(line);
+  }
+  return box;
+}
+
+function layVisaBox(stop) {
   const visa = el('div');
   visa.className = 'visa-box';
-  visa.appendChild(el('strong', 'Visa'));
-  if (names.length) {
-    tripVisaLines(names, [city.country || city.name]).forEach((line) => visa.appendChild(el('p', line)));
-  } else {
-    visa.appendChild(el('p', 'Add your travellers’ nationalities to see visa information here.'));
+  visa.appendChild(el('strong', 'Entry'));
+  if (!stop.visa) {
+    visa.appendChild(el('p', 'Add your travellers’ nationalities and search again to check whether everyone can enter.'));
+    return visa;
   }
+  const seen = new Set();
+  let anyFee = false;
+  stop.visa.travellers.forEach((t) => {
+    const key = `${t.name}|${t.status}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    let fee = '';
+    if (t.fee_eur > 0) { fee = ` (about ${euro(Math.round(t.fee_eur))})`; anyFee = true; }
+    else if (t.fee_basis === 'unknown' && t.status) { fee = ' (fee not priced yet)'; anyFee = true; }
+    visa.appendChild(el('p', `${t.name}: ${t.label.toLowerCase()}${fee}`));
+  });
+  if (anyFee) {
+    const small = el('p', 'Fees change. Check with the embassy before you pay.');
+    small.className = 'lay-small';
+    visa.appendChild(small);
+  }
+  return visa;
+}
 
+function layCard(city) {
+  const stop = LAY.legs.get(city.name);
   return makeCard({
     wiki: city.wiki,
     title: city.name,
     subtitle: city.country,
     stats: [
-      ['Leg in', euro(legs.inbound)],
-      ['Leg out', euro(legs.outbound)],
-      ['Versus direct', changeText(layChange(city))],
+      ['Both flights, about', euro(stop.flights_eur)],
+      ['Vs direct, about', changeText(stop.vs_direct_eur)],
+      ['All in vs direct, about', changeText(stop.extra_eur)],
     ],
-    note: `Direct flight ${euro(LAY.direct)} per person`,
+    note: `Direct flight about ${euro(LAY.direct)} per person, one ticket. “All in” adds ${stop.nights ? `${nightsText(stop.nights)} there` : 'nothing for a stay'} and the entry fee where it is priced. These prices are approximate, from searches other people made: the button below checks the real ones.`,
     chips: city.highlights,
-    extra: [visa, itineraryButton({ stops: [city], nights: 2 }, 'Explore a stopover itinerary')],
+    extra: [
+      layTicketBox(stop, city),
+      layVisaBox(stop),
+      stopFlightsButton(() => ({
+        origin: LAY.origin.name, stop: city.name, dest: LAY.dest.name, nights: stop.nights, depart: LAY.depart, adults: LAY.adults,
+        approx: { flights: stop.flights_eur, nights: stop.nights, stay: stop.time_there.eur },
+      }), city.name),
+      itineraryButton({ stops: [city], nights: Math.max(stop.nights, 1) }, 'Explore a stopover itinerary'),
+    ],
     onClose: clearLay,
   });
 }
@@ -1399,32 +1467,21 @@ layForm.addEventListener('submit', async (event) => {
 
   if (!ensureLayMap()) return;
 
+  const token = ++LAY.token;
   LAY.origin = origin;
   LAY.dest = dest;
+  LAY.nights = Number($('lay-nights').value);
+  LAY.depart = LAY.range.from;
+  LAY.adults = Math.max(1, layTravellers.list().length);
   LAY.searched = true;
   LAY.selected = null;
-  LAY.direct = rand(200, 900);
-  LAY.legs = new Map(
-    CITIES.filter((c) => c.name !== origin.name && c.name !== dest.name).map((c) => [
-      c.name,
-      { inbound: rand(70, 460), outbound: rand(70, 460) },
-    ])
-  );
+  LAY.direct = 0;
+  LAY.legs = new Map();
   LAY.source = null;
-  // Real prices from the server; the random numbers above only stay if it cannot be reached
-  try {
-    const data = await apiGet('layover', { origin: origin.name, destination: dest.name });
-    if (data.direct) {
-      LAY.direct = data.direct.flight;
-      LAY.legs = new Map(Object.entries(data.hubs).map(([name, h]) => [name, { inbound: h.inbound.flight, outbound: h.outbound.flight }]));
-      LAY.source = { isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at, realFares: data.prices.real_fares || 0, viaHubFares: data.prices.via_hub_fares || 0, totalFares: data.prices.total_fares || 0, source: 'api' };
-    }
-  } catch (error) {
-    console.warn(`Detour server not used for layovers (${error.message})`);
-  }
-
-  if (LAY.source) showNote(layNote, `One-way prices per person: ${fareLabel(LAY.source)}. Stops without prices are not shown.`);
-  else layNote.hidden = true;
+  showNote(layNote, 'Looking for stops…');
+  const button = layForm.querySelector('.search-btn');
+  button.classList.add('is-busy');
+  button.disabled = true;
   renderLay();
   LAY.map.fit(
     [
@@ -1433,7 +1490,57 @@ layForm.addEventListener('submit', async (event) => {
     ],
     { padding: [80, 80], maxZoom: 4 }
   );
+
+  // Real prices from the server. Nothing is made up when it cannot be reached.
+  let data = null;
+  try {
+    data = await apiGet('layover', layParams(origin, dest));
+  } catch (error) {
+    console.warn(`Detour server not used for layovers (${error.message})`);
+  }
+  if (token !== LAY.token) return;   // a newer search has started
+  button.classList.remove('is-busy');
+  button.disabled = false;
+  layShow(data);
 });
+
+// What the server is asked: the route, the nights, the first flight's date and one passport per traveller
+function layParams(origin, dest) {
+  const params = [['origin', origin.name], ['destination', dest.name], ['nights', String(LAY.nights)]];
+  if (LAY.range.from) params.push(['depart', LAY.range.from]);
+  layTravellers.list().filter(Boolean).forEach((c) => params.push(['passport', c.code.toUpperCase()]));
+  return params;
+}
+
+function layShow(data) {
+  if (!data) {
+    showNote(layNote, 'The prices could not be loaded. Check your connection and search again.');
+  } else if (!data.direct) {
+    showNote(layNote, `There is no fare on file for ${LAY.origin.name} to ${LAY.dest.name}, so stops cannot be compared with it.`);
+  } else {
+    LAY.direct = data.direct.flight;
+    LAY.legs = new Map(Object.entries(data.hubs));
+    LAY.source = { isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at, realFares: data.prices.real_fares || 0, viaHubFares: data.prices.via_hub_fares || 0, totalFares: data.prices.total_fares || 0, source: 'api' };
+    showNote(layNote, layNoteText(data));
+  }
+  renderLay();
+}
+
+function layNoteText(data) {
+  const parts = [`Approximate one-way prices per person: ${fareLabel(LAY.source)}.`];
+  parts.push(LAY.legs.size
+    ? 'Every stop is two separate tickets (a self-transfer). Click one to see what that risks, and to check the real prices.'
+    : 'No stop has prices for this trip.');
+  const names = (reason) => data.skipped.filter((s) => s.reason === reason).map((s) => s.hub);
+  const blocked = names('visa');
+  if (blocked.length) {
+    const shown = blocked.slice(0, 5).join(', ') + (blocked.length > 5 ? ` and ${blocked.length - 5} more` : '');
+    parts.push(`Not shown, because someone in your group would need a visa first: ${shown}.`);
+  }
+  if (names('detour').length) parts.push(`${names('detour').length} more are too far out of the way.`);
+  if (!data.travellers_checked) parts.push('Add passports to check whether you can enter each stop.');
+  return parts.join(' ');
+}
 
 const layAiForm = $('ai-form-lay');
 const layAiInput = $('ai-input-lay');

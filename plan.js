@@ -994,7 +994,7 @@ function tripCard(trip) {
   const visa = el('ul');
   visa.className = 'liked-breakdown';
   const visaLines = trip.nationalities.length
-    ? tripVisaLines(trip.nationalities, trip.stops.map((s) => s.country))
+    ? tripVisaLines(trip.travellers ? trip.travellers.map((t) => t.passports) : trip.nationalities, trip.stops.map((s) => s.country))
     : ['Add passports to see visas.'];
   visaLines.forEach((line) => visa.appendChild(el('li', line)));
   body.appendChild(hingeSection('Visas', visa));

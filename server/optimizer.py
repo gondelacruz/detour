@@ -5,7 +5,7 @@ and takes the strictest visa answer as the group's. Meet-halfway is the same cal
 """
 from datetime import date, timedelta
 
-from . import costs
+from . import costs, stopovers
 from .codes import PLACE_CODES, search_link
 from .visa import GROUP_ORDER, GROUP_RANK, STATUS_GROUP, STATUS_LABEL, group_group, traveller_check
 
@@ -264,28 +264,97 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
             "meta": {"nights": nights, "travellers": len(people), "count": len(results), "disclaimer": DISCLAIMER}}
 
 
-def layover_options(conn, origin_name, dest_name):
-    """Prices for a trip from origin to dest, direct and with a stop in each hub city.
+def layover_options(conn, origin_name, dest_name, nights=1, depart=None, passports=None, flex=3):
+    """The direct fare, and every stop city worth stopping in, each labelled and costed (see stopovers.py).
 
-    Each hub gets the fare in and the fare out (one way, per person). Hubs without both fares are left out.
-    Returns {"direct": entry | None, "hubs": {city: {"inbound": entry, "outbound": entry}}, "prices": ...}.
+    nights: nights spent in the stop (0 = a same-day change). depart: first flight date; the second flight is priced
+    for depart + nights. passports: one per traveller (codes or country names), to check entry to each stop.
+    Returns {"direct", "hubs": {city: {inbound, outbound, ticket, risks, ...}}, "skipped", "notes", "prices", ...}.
+    Stops with no fare on either flight are left out; stops too far out of the way, or that a traveller cannot enter,
+    are listed in "skipped" with the reason.
     """
     origin, dest = _place(conn, origin_name), _place(conn, dest_name)
     hubs = [p for p in conn.execute("SELECT * FROM places WHERE is_destination = 1")
             if p["id"] not in (origin["id"], dest["id"])]
-    latest = _latest_fares(conn, [origin["id"]] + [h["id"] for h in hubs])
-    one_way = 1
-    direct = latest.get((origin["id"], dest["id"]))
-    out = {}
+    second_depart = (date.fromisoformat(depart) + timedelta(days=nights)).isoformat() if depart else None
+
+    codes, countries = _passport_codes(conn, passports or [])
+    rules = _rules(conn, sorted(set(codes))) if codes else {}
+
+    leg_in = _latest_fares(conn, [origin["id"]], depart, flex)
+    leg_out = _latest_fares(conn, [h["id"] for h in hubs], second_depart, flex)
+    direct = leg_in.get((origin["id"], dest["id"]))
+    direct_entry = _fare_entry(direct, origin["name"], dest["name"], 1) if direct else None
+    if direct_entry:
+        direct_entry["ticket"], direct_entry["ticket_label"] = "single", stopovers.TICKET_LABEL["single"]
+    direct_km = _km(origin, dest)
+
+    out, skipped, shown_fares, no_fare = {}, [], [], 0
     for hub in hubs:
-        inbound, outbound = latest.get((origin["id"], hub["id"])), latest.get((hub["id"], dest["id"]))
-        if inbound and outbound:
-            out[hub["name"]] = {"inbound": _fare_entry(inbound, origin["name"], hub["name"], one_way),
-                                "outbound": _fare_entry(outbound, hub["name"], dest["name"], one_way)}
-    used = [f for f in [direct] + [latest[(origin["id"], h["id"])] for h in hubs if h["name"] in out] if f]
-    return {"origin": origin["name"], "destination": dest["name"],
-            "direct": _fare_entry(direct, origin["name"], dest["name"], one_way) if direct else None,
-            "hubs": out, "prices": _price_info(used)}
+        inbound, outbound = leg_in.get((origin["id"], hub["id"])), leg_out.get((hub["id"], dest["id"]))
+        if not inbound or not outbound:
+            no_fare += 1
+            continue
+        if stopovers.is_detour(direct_km, _km(origin, hub) + _km(hub, dest)):
+            skipped.append({"hub": hub["name"], "reason": "detour", "text": f"{hub['name']}: too far out of the way"})
+            continue
+        if fare_kind(inbound) == "via_hub" or fare_kind(outbound) == "via_hub":
+            skipped.append({"hub": hub["name"], "reason": "chained",
+                            "text": f"{hub['name']}: one flight is already two tickets, which would make three"})
+            continue
+
+        entry = None
+        if codes:
+            people = []
+            for code in codes:
+                check = traveller_check(rules, [code], hub["country_code"], origin["country_code"])
+                people.append({"name": f"{countries[code]} passport", "status": check["status"] if check else None})
+            entry = stopovers.hub_entry(hub["name"], hub["country_code"], people)
+            if entry["blocked"]:
+                skipped.append({"hub": hub["name"], "reason": "visa", "text": "; ".join(entry["blocked"])})
+                continue
+
+        first = _fare_entry(inbound, origin["name"], hub["name"], 1)
+        second = _fare_entry(outbound, hub["name"], dest["name"], 1)
+        flights = first["flight"] + second["flight"]
+        vs_direct = flights - direct_entry["flight"] if direct_entry else None
+        time_there = stopovers.time_in_stop(hub["country_code"], nights)
+        found, level = stopovers.risks(hub["name"], nights, entry)
+        extra = None if vs_direct is None else vs_direct + time_there["eur"] + ((entry or {}).get("fee_eur") or 0)
+        out[hub["name"]] = {
+            "inbound": first, "outbound": second,
+            "ticket": "self_transfer", "ticket_label": stopovers.TICKET_LABEL["self_transfer"],
+            "flights_eur": flights, "vs_direct_eur": vs_direct,
+            "detour": round((_km(origin, hub) + _km(hub, dest)) / direct_km, 2) if direct_km > 0 else None,
+            "nights": nights, "time_there": time_there,
+            "visa": entry, "extra_eur": None if extra is None else round(extra),
+            "priced_on": "real" if first["kind"] == "real" and second["kind"] == "real" else "estimate",
+            "risks": found, "risk": level,
+        }
+        shown_fares += [inbound, outbound]
+    out = dict(sorted(out.items(), key=lambda kv: (kv[1]["vs_direct_eur"] is None, kv[1]["vs_direct_eur"] or 0)))
+
+    notes = list(stopovers.NOTES)
+    if not codes:
+        notes.append("Add each traveller's passport to check whether they can enter the stops.")
+    used = ([direct] if direct else []) + shown_fares
+    return {"origin": origin["name"], "destination": dest["name"], "nights": nights,
+            "depart": depart, "second_depart": second_depart, "travellers_checked": len(codes),
+            "direct": direct_entry, "hubs": out, "skipped": skipped, "no_fare": no_fare,
+            "notes": notes, "prices": _price_info(used)}
+
+
+def _passport_codes(conn, passports):
+    """Country codes for passports given as codes or country names; ValueError for one we do not know."""
+    countries = {r["code"]: r["name"] for r in conn.execute("SELECT code, name FROM countries")}
+    by_name = {name.lower(): code for code, name in countries.items()}
+    codes = []
+    for p in passports:
+        code = p.upper() if p.upper() in countries else by_name.get(p.lower())
+        if not code:
+            raise ValueError(f"Unknown passport country: {p}")
+        codes.append(code)
+    return codes, countries
 
 
 def trip_cost(conn, stops, flight=None, travellers=None):
@@ -302,18 +371,11 @@ def trip_cost(conn, stops, flight=None, travellers=None):
             raise ValueError(f"Unknown place: {s['name']}")
         resolved.append({"country": row["country_code"], "name": row["name"], "nights": s["nights"]})
 
-    countries = {r["code"]: r["name"] for r in conn.execute("SELECT code, name FROM countries")}
-    by_name = {name.lower(): code for code, name in countries.items()}
     prepared = []
     for t in travellers or []:
         if not t.get("passports"):
             continue
-        codes = []
-        for p in t["passports"]:
-            code = p.upper() if p.upper() in countries else by_name.get(p.lower())
-            if not code:
-                raise ValueError(f"Unknown passport country: {p}")
-            codes.append(code)
+        codes, _ = _passport_codes(conn, t["passports"])
         prepared.append({"name": t.get("name"), "passports": codes, "origin": _place(conn, t["origin"])})
 
     people = None
