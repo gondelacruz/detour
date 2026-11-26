@@ -224,8 +224,7 @@ function tripActions(item, after, withItinerary = true) {
   plan.addEventListener('click', (e) => {
     e.stopPropagation();
     closeTripDrawer();
-    reviewState.itinerary = item.id;
-    go('review/itineraries');
+    go(`itinerary/${encodeURIComponent(item.id)}`);
   });
   const remove = el('button');
   remove.type = 'button';
@@ -666,8 +665,7 @@ function renderTrips() {
 
 /* ---------- Itineraries ---------- */
 
-const reviewState = { itinerary: null };
-
+/* The trips that have (or can have) an itinerary, as cards. Each opens that trip's own page (workspace.js). */
 function renderItineraries() {
   seedExamples();
   const root = $('review-itineraries');
@@ -676,7 +674,7 @@ function renderItineraries() {
   const head = el('header');
   head.className = 'review-head';
   const text = el('div');
-  text.append(el('h2', 'Itineraries'), el('p', 'Day by day, for every trip you have booked or starred. Open a day to change it.'));
+  text.append(el('h2', 'Itineraries'), el('p', 'One for each trip you have booked or starred. Open one for the days, where you sleep and your flights.'));
   head.appendChild(text);
   root.appendChild(head);
   if (!trips.length) {
@@ -686,17 +684,27 @@ function renderItineraries() {
     root.appendChild(empty);
     return;
   }
-  if (!trips.some((t) => t.id === reviewState.itinerary)) {
-    reviewState.itinerary = trips[0].id;
-    wsReset();
-  }
-  root.appendChild(wsTripStrip(trips));
-  const item = trips.find((t) => t.id === reviewState.itinerary);
-  const host = el('div');
-  host.className = 'ws';
-  root.appendChild(host);
-  drawWorkspace(host, item);
-  root.appendChild(tripActions(item, renderItineraries, false));
+  const grid = el('div');
+  grid.className = 'ipl-grid';
+  trips.forEach((t) => {
+    const doc = itinGet(t.id);
+    const card = el('a');
+    card.className = 'ipl-card';
+    card.href = `#itinerary/${encodeURIComponent(t.id)}`;
+    const photo = el('span');
+    photo.className = 'ipl-photo';
+    paintTrip(photo, t);
+    photo.appendChild(statusBadge(t));
+    const body = el('span');
+    body.className = 'ipl-body';
+    const when = el('small', `${t.from ? shortRange(t.from, t.to) : 'No dates yet'} · ${t.people} ${t.people === 1 ? 'traveller' : 'travellers'}`);
+    const state = el('em', doc ? `${doc.days.length} days planned` : 'Not planned yet');
+    if (doc) state.className = 'is-ready';
+    body.append(el('strong', t.title), when, state);
+    card.append(photo, body);
+    grid.appendChild(card);
+  });
+  root.appendChild(grid);
 }
 
 /* ---------- Flight tracker ---------- */

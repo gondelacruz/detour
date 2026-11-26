@@ -1,7 +1,8 @@
-// Renders the real page in jsdom and drives the itinerary workspace (Review my plans > Itineraries). Needs: npm i jsdom (anywhere), then
+// Renders the real page in jsdom and drives the itinerary page (#itinerary/<trip id>) and the list of trips. Needs: npm i jsdom (anywhere), then
 //   python -m tools.itinerary_sample > /tmp/itin.json
 //   JSDOM=/path/to/node_modules/jsdom node tools/check_workspace.js /tmp/itin.json
-// The network is faked: /api/itinerary/document answers with the server's own documents (sample.doc_two / doc_solo), whatever `answer` says.
+// The network is faked: /api/itinerary/document answers with the server's own documents, the map service answers from the box it is
+// asked about, and Leaflet (a CDN script) is a small stand-in that records what is put on the map.
 const { JSDOM, VirtualConsole } = require(process.env.JSDOM || 'jsdom');
 const path = require('path');
 const fs = require('fs');
@@ -11,15 +12,56 @@ const errors = [];
 const vc = new VirtualConsole();
 vc.on('jsdomError', (e) => { const text = String(e.message || e); if (!text.includes('L is not defined') && !text.includes('Could not load')) errors.push(text.slice(0, 200)); });
 
-const asked = [];        // POST /api/itinerary/document bodies
-const fetched = [];      // other API urls
+const asked = [];          // POST /api/itinerary/document bodies
+const fetched = [];        // other API urls
+const looked = [];         // look-ups at the map service: { q, viewbox }
 let answer = (body) => ({ status: 200, body: { ...sample.doc_two, id: body.trip_id }, delay: 0 });
+let mapService = 'ok';     // 'ok', or 'down'
+const maps = [];           // every map the page made
+const groups = [];         // every layer group: [0] the pins, [1] the day's route
+
+function geocode(params) {
+  const q = params.get('q');
+  if (mapService === 'down') return Promise.reject(new TypeError('network down'));
+  looked.push({ q, viewbox: params.get('viewbox'), bounded: params.get('bounded') });
+  const [left, top, right, bottom] = params.get('viewbox').split(',').map(Number);
+  if (/Nowhere/.test(q)) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
+  let h = 0;
+  for (const ch of q.split(',')[0]) h = (h * 31 + ch.codePointAt(0)) % 1000;
+  const lat = (top + bottom) / 2 + ((h % 21) - 10) * 0.002;
+  const lon = (left + right) / 2 + (((h >> 2) % 21) - 10) * 0.002;
+  if (/Faraway/.test(q)) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ lat: String(lat + 3), lon: String(lon), display_name: 'Far' }]) });
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ lat: String(lat), lon: String(lon), display_name: 'Here' }]) });
+}
+
+function leaflet() {
+  const group = () => { const g = { items: [], addTo() { return g; }, clearLayers() { g.items.length = 0; } }; groups.push(g); return g; };
+  return {
+    map: () => {
+      const m = { fits: [], views: [], removed: false, setView(...a) { m.views.push(a); return m; }, fitBounds(b) { m.fits.push(b); }, invalidateSize() {}, remove() { m.removed = true; } };
+      maps.push(m);
+      return m;
+    },
+    tileLayer: () => ({ addTo() { return this; } }),
+    control: { zoom: () => ({ addTo() { return this; } }) },
+    layerGroup: group,
+    marker: (ll, o) => {
+      const mk = { ll, o, tip: '', on(ev, fn) { mk.fire = fn; return mk; }, bindTooltip(t) { mk.tip = t.textContent; return mk; }, addTo(g) { g.items.push(mk); return mk; }, getLatLng() { return { lat: ll[0], lng: ll[1] }; }, getElement() { return null; } };
+      return mk;
+    },
+    divIcon: (o) => o,
+    polyline: (pts) => ({ pts, addTo(g) { g.items.push(this); return this; } }),
+    latLngBounds: (pts) => pts,
+  };
+}
 
 JSDOM.fromFile(path.join(repo, 'index.html'), {
   runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: vc,
   beforeParse(window) {
+    window.L = leaflet();
     window.fetch = (url, options = {}) => {
       const u = new URL(String(url), 'http://x');
+      if (u.host === 'nominatim.openstreetmap.org') return geocode(u.searchParams);
       if (u.pathname === '/api/itinerary/document') {
         const body = JSON.parse(options.body);
         asked.push(body);
@@ -45,219 +87,249 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
     Object.defineProperty(window, 'localStorage', { value: fake, configurable: true });
   },
 }).then((dom) => new Promise((resolve) => dom.window.addEventListener('load', () => setTimeout(() => resolve(dom), 500)))).then(async (dom) => {
-  const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
   const w = dom.window;
   const d = w.document;
+  const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
   const text = (node) => (node ? node.textContent.replace(/\s+/g, ' ').trim() : '');
   const $$ = (sel, root = d) => [...root.querySelectorAll(sel)];
   const click = (node) => node.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
   const button = (label, root = d) => $$('button', root).find((b) => text(b) === label);
-  const stored = () => JSON.parse(w.localStorage.getItem('detour.itineraries') || '{}');
-  const dayDots = () => $$('.ws-dot');
-  const items = () => $$('.ws-item');
-  const names = () => items().map((li) => text(li.querySelector('.ws-name')));
+  const submit = (form) => form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  const type = (input, value) => { input.value = value; input.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  const open = async (id) => { w.eval(`go('itinerary/${encodeURIComponent(id)}')`); await tick(); };
+  const page = () => d.querySelector('.itinerary-view');
+  const rows = () => $$('.ip-dayrow');
+  const items = () => $$('.ip-it:not(.ip-night)');
+  const names = () => items().map((li) => text(li.querySelector('h3')));
+  const doc = () => w.eval(`itinGet(${JSON.stringify(TRIP)})`);
+  const TRIP = 'sample-Tbilisi-25';
+  w.eval('ITIN_PAUSE = 4');
   ok(errors.length === 0, `no script errors while the page loads ${errors.length ? JSON.stringify(errors.slice(0, 2)) : ''}`);
   ok(w.eval('SYNC_KEYS["detour.itineraries"]') === 'itineraries', 'itineraries are among the keys kept in the account');
 
-  // ---- the empty state asks nothing by itself
+  // ---- the list of trips: plain cards, no strip, no Book button or bin
   w.eval(`go('review/itineraries')`);
   await tick();
-  ok($$('.ws-trip').length === 6, `a card for each of the six example trips (${$$('.ws-trip').length})`);
-  ok($$('.ws-trip').every((b) => /Not planned yet/.test(text(b))), 'none of them is planned yet');
-  ok(!!d.querySelector('.ws-empty') && !!button('Create the itinerary'), 'the workspace offers to create the itinerary');
-  ok(asked.length === 0, 'opening the screen does not ask the server (a model) for anything');
+  const cards = $$('.ipl-card');
+  ok(cards.length === 6, `a card for each of the six example trips (${cards.length})`);
+  ok(cards.every((c) => /^#itinerary\//.test(c.getAttribute('href'))) && cards.every((c) => /Not planned yet/.test(text(c))), 'each links to its own page and says it is not planned yet');
+  ok(!d.querySelector('#review-itineraries .rvt-actions, #review-itineraries .acc-icon-btn, .ws-strip, .ws'), 'no Book button, no bin, no strip of other trips');
+  ok(asked.length === 0, 'opening the list does not ask the server (a model) for anything');
 
-  // ---- creating one
-  const strip = $$('.ws-trip');
-  click(strip[0]);
-  await tick();
-  const first = d.querySelector('.ws-hero h3').textContent;
+  // ---- the page of one trip
+  await open(TRIP);
+  ok(!page().hidden && d.querySelector('[data-view="review"]').hidden && !!d.querySelector('.ip-media'), 'a trip opens on a page of its own');
+  ok(d.querySelector('[data-tab="review"]').getAttribute('aria-current') === 'page', 'under Review my plans in the top bar');
+  ok(text(d.querySelector('.ip-title')) === 'Tbilisi' && d.querySelector('.ip-back').getAttribute('href') === '#review/itineraries', 'the card has the trip and a way back');
+  ok(!d.querySelector('.ip-cities'), 'one city, so no city buttons');
+  ok(!!button('Create the itinerary') && asked.length === 0 && d.querySelector('.ip-toggle').hidden, 'it offers to create the itinerary; nothing asked yet, and no map toggle until there is one');
+  ok(w.eval('helperScreen()') === 'itineraries', 'the bar at the bottom knows it is the itineraries screen');
   click(button('Create the itinerary'));
-  ok(!!d.querySelector('.ws-loading[role="status"]') && /Writing the itinerary/.test(text(d.querySelector('.ws-loading'))), 'it says it is writing the itinerary while it waits');
+  ok(!!d.querySelector('.ip-loading[role="status"]') && /Writing the itinerary/.test(text(d.querySelector('.ip-loading'))), 'it says it is writing the itinerary while it waits');
   await tick(100);
-  ok(asked.length === 1 && /^[A-Za-z0-9_.:-]+$/.test(asked[0].trip_id) && asked[0].stops.length >= 1 && asked[0].stops.every((s) => typeof s.name === 'string' && Number.isInteger(s.nights)),
-    `one request, with the trip id, the places and their nights ${JSON.stringify(asked[0])}`);
-  ok(Number.isInteger(asked[0].people) && asked[0].people >= 1 && (asked[0].depart === undefined || /^\d{4}-\d{2}-\d{2}$/.test(asked[0].depart)), 'and the travellers and the date when there is one');
+  ok(asked.length === 1 && asked[0].trip_id === TRIP && asked[0].stops.length === 1 && asked[0].stops[0].nights === 6 && asked[0].people === 3, `one request with the trip, its places and nights ${JSON.stringify(asked[0])}`);
   const days = sample.doc_two.days.length;
-  ok(!d.querySelector('.ws-loading') && dayDots().length === days + 1, `a circle for the overview and one for each of the ${days} days (${dayDots().length})`);
-  ok(dayDots()[0].getAttribute('aria-current') === 'step' && /Trip overview/.test(dayDots()[0].getAttribute('aria-label')), 'the overview circle is the current one');
-  ok($$('.ws-stat').length === 4 && /^6/.test(text($$('.ws-stat')[0])), 'four numbers about the trip, starting with the days');
-  ok($$('.ws-daycard').length === days, 'a card for each day');
-  ok(/Day 1/.test(text($$('.ws-daycard')[0])) && /Arrive in Berlin/.test(text($$('.ws-daycard')[0])), 'day 1 is the arrival');
-  ok($$('.ws-stay').length >= 3 && $$('.ws-stay strong').some((n) => /Mitte/.test(text(n))), 'areas to stay in, from the guide');
-  ok(/Search hotels in Mitte/.test(text(d.querySelector('.ws-stays'))) && !/hotel (named|called)/i.test(text(d.querySelector('.ws-stays'))), 'each opens a hotel search; no hotel is named');
-  ok(!/€|\$|£/.test(text(d.querySelector('.ws-body'))), 'no prices anywhere on the overview');
-  ok(/example trip/.test(text(d.querySelector('.ws-kept'))), 'it says the example trip is not kept');
-  ok(w.localStorage.getItem('detour.itineraries') === null, 'and an example trip\'s itinerary is not written to storage (so it never reaches an account)');
-  ok(/days planned/.test(text($$('.ws-trip')[0])) && $$('.ws-trip')[0].getAttribute('aria-pressed') === 'true', 'its card in the strip now says it is planned');
-  ok(first.length > 0 && /AI model/.test(text(d.querySelector('.ws-note'))), 'it says an AI model wrote parts of it');
+  ok(rows().length === days && text(rows()[0].querySelector('.ip-num')) === '01', `the days run down the page, numbered (${rows().length})`);
+  ok($$('.ip-city').length === 2 && /Berlin/.test(text($$('.ip-city')[0])) && /3 nights/.test(text($$('.ip-city')[0])) && /30 Mar – 2 Apr/.test(text($$('.ip-city')[0])), 'with each city and its nights and dates above its days');
+  ok(/Mon 29 Mar|Tue 30 Mar|30 Mar/.test(text(rows()[0])) && /Arrive in Berlin/.test(text(rows()[0])), 'each day has its date and title');
+  ok(/Brandenburg Gate/.test(text(rows()[0])), 'and the places planned in it');
+  ok(rows().slice(0, -1).every((r) => /No hotel added yet/.test(text(r.querySelector('.ip-stay')))) && !rows()[rows().length - 1].querySelector('.ip-stay'), 'every night has a hotel line; the last day has none');
+  ok(!/An idea built from|not a booked plan|claude-haiku|Check opening times and tickets/.test(page().textContent), 'the long note is gone');
+  ok(!d.querySelector('.ws-stat, .ip-stats, .ip-note'), 'and so are the four numbers');
+  ok($$('.ip-foot').length === 1 && /marked AI/.test(text(d.querySelector('.ip-foot'))) && text(d.querySelector('.ip-foot')).length < 220, 'one short line says what AI means');
+  ok(!d.querySelector('.rvt-actions') && !d.querySelector('.ip .acc-icon-btn'), 'no Book button or bin on the page');
+  ok(!d.querySelector('.ip-toggle').hidden && $$('.ip-toggle button').length === 2, 'the photo can be turned into a map');
+  ok(w.localStorage.getItem('detour.itineraries') === null, 'an example trip\'s itinerary is not written to storage');
 
-  // ---- another trip is not shown on this trip's day
-  click($$('.ws-daycard')[3]);
-  await tick();
-  click($$('.ws-trip')[2]);
-  await tick();
-  ok(!!d.querySelector('.ws-empty'), 'a trip with no itinerary shows the empty state');
-  w.eval('reviewState.itinerary = allTrips()[0].id; renderItineraries()');
-  await tick();
-  ok(dayDots()[0].getAttribute('aria-current') === 'step', 'coming back to a trip starts at its overview, not at the day left open on another one');
-
-  // ---- the hotel search carries the area and the dates
-  click(button('Search hotels in Mitte and Prenzlauer Berg'));
+  // ---- where they sleep
+  const hotels = $$('.ip-hotel');
+  ok(hotels.length === 2 && /Berlin/.test(text(hotels[0])) && /Search hotels/.test(text(hotels[0])), 'a card for each city with searches for the areas the guide suggests');
+  ok(/Mitte/.test(text(hotels[0])) && !/Hotel (Adlon|Berlin)/i.test(text(hotels[0])), 'areas, never a hotel Detour made up');
+  click(button('Search hotels', hotels[0]));
   await tick(80);
   const stay = fetched.find((u) => u.startsWith('/api/book/stay'));
-  ok(!!stay && /city=Berlin/.test(stay) && /area=Mitte/.test(stay) && /checkin=2027-03-30/.test(stay) && /checkout=2027-04-02/.test(stay), `the hotel search is for the area and the stop's own dates ${stay}`);
-  const prague = fetched.length;
-  click(button('Search hotels in Prague'));
-  await tick(80);
-  const stay2 = fetched.slice(prague).find((u) => u.startsWith('/api/book/stay'));
-  ok(!!stay2 && /city=Prague/.test(stay2) && /checkin=2027-04-02/.test(stay2) && /checkout=2027-04-04/.test(stay2), `and the next stop starts when the last one ends ${stay2}`);
+  ok(!!stay && /city=Berlin/.test(stay) && /area=Mitte/.test(stay) && /checkin=2027-03-30/.test(stay) && /checkout=2027-04-02/.test(stay), `the search is for the area and the stop's dates ${stay}`);
+  click(button('I already have a hotel here', hotels[0]));
+  const hform = d.querySelector('.ip-hotelform');
+  type(hform.querySelectorAll('input')[0], '<i>Hotel Sol</i>');
+  type(hform.querySelectorAll('input')[1], 'Mitte, near the station');
+  submit(hform);
+  ok(/Hotel Sol/.test(text(d.querySelector('.ip-mine'))) && !d.querySelector('.ip-mine i') && /near the station/.test(text(d.querySelector('.ip-mine'))), 'the hotel is shown as typed, as text only');
+  ok(rows().slice(0, 3).every((r) => /Staying at/.test(text(r.querySelector('.ip-stay')))) && /No hotel added yet/.test(text(rows()[3].querySelector('.ip-stay'))), 'and on each night of that city\'s days, not the next city\'s');
 
-  // ---- into a day
-  click($$('.ws-daycard')[1]);
-  await tick();
-  ok(dayDots()[2].getAttribute('aria-current') === 'step' && /Day 2/.test(text(d.querySelector('.ws-dayhead'))), 'a day card opens that day');
-  ok($$('.ws-point.is-reached').length === 3, 'the line is filled up to the day you are on');
-  ok(names().includes('Museum Island') && /Morning/.test(text(items()[0])), 'the day lists its places with their part of the day');
-  const maps = $$('.ws-links a').filter((a) => /Open in Maps/.test(a.textContent)).map((a) => a.href);
-  ok(maps.length >= 2 && maps.every((h) => h.startsWith('https://www.google.com/maps/search/?api=1&query=')) && /Museum%20Island/.test(maps[0]) && /Berlin/.test(decodeURIComponent(maps[0])), 'each place opens in Google Maps by name and town');
-  ok($$('.ws-links a').every((a) => a.rel.includes('noopener') && a.target === '_blank'), 'links open in a new tab, safely');
-  ok($$('.ws-links a').some((a) => /Find tickets/.test(a.textContent) && a.title), 'museums and sights have a ticket search, labelled as a search');
-  ok($$('.ws-ai').length >= 1 && /not checked by a person/.test($$('.ws-ai')[0].title), 'AI-written places are marked');
+  // ---- flights, by their code
+  click($$('.ip-plus').find((b) => /Add a flight/.test(text(b))));
+  const fform = () => d.querySelector('.ip-flightform');
+  const field = (name) => fform().querySelector(`[name="${name}"]`);
+  type(field('code'), 'nonsense'); field('date').value = '2027-03-30';
+  submit(fform());
+  ok(/two letters and the number/.test(text(d.querySelector('.ip-problem'))) && !$$('.ip-flight').length, 'a bad code is refused with what a code looks like');
+  type(field('code'), 'ek-924'); field('date').value = '2027-03-30'; type(field('from'), 'Dubai');
+  submit(fform());
+  ok(/three letters/.test(text(d.querySelector('.ip-problem'))), 'and a bad airport too');
+  type(field('code'), 'ek-924'); field('date').value = '2027-03-30'; type(field('from'), 'dxb'); type(field('to'), 'ber'); type(field('dep'), '08:05'); type(field('arr'), '12:20');
+  submit(fform());
+  const flight = d.querySelector('.ip-flight');
+  ok(!!flight && /EK 924/.test(text(flight)) && /Emirates/.test(text(flight)) && /DXB 08:05/.test(text(flight)) && /BER 12:20/.test(text(flight)) && /on day 1/.test(text(flight)), `the flight shows below the itinerary ${text(flight)}`);
+  ok(/EK 924/.test(text(rows()[0].querySelector('.ip-fl'))) && !rows()[1].querySelector('.ip-fl'), 'and on the day it leaves');
+  ok(doc().flights.length === 1 && doc().flights[0].code === 'EK 924' && doc().flights[0].from === 'DXB', 'kept in the itinerary, tidied');
 
-  // ---- changing the day
-  const before = names();
-  click(d.querySelector('.ws-plus'));
+  // ---- one day opened
+  const dayOne = doc().days[0].items.length;
+  click(rows()[0].closest('li').querySelector('.ip-dayrow'));
   await tick();
-  ok(!!d.querySelector('.ws-add') && $$('.ws-idea').length >= 1, 'the + button opens ideas from the guide');
-  const idea = $$('.ws-idea')[0];
+  ok(!!d.querySelector('.ip-dayview') && text(d.querySelector('.ip-bignum')) === '01' && /Arrive in Berlin/.test(text(d.querySelector('.ip-dayhead h2'))), 'a day opens on its own timeline');
+  ok(items().length === dayOne && !d.querySelector('.ip-tools') && !d.querySelector('.ip-add'), 'with its places, and no editing tools until Edit day is pressed');
+  ok(/EK 924/.test(text(d.querySelector('.ip-flightday'))), 'the flight of that day is on top');
+  ok(d.querySelector('[aria-label="Previous day"]').disabled && !d.querySelector('[aria-label="Next day"]').disabled, 'no day before the first');
+  const night = d.querySelector('.ip-night');
+  ok(!!night && /Tonight in Berlin/.test(text(night)) && /Hotel Sol/.test(text(night)), 'the night at the end shows the hotel typed in');
+  const first = names();
+  click(button('Edit day'));
+  ok($$('.ip-tools').length === items().length && button('Done'), 'Edit day shows the tools on every place');
+  // moving past a place of another part of the day first joins that part, then swaps
+  for (let tries = 0; tries < 2 && names()[1] !== first[0]; tries += 1) click(d.querySelector('[data-act="move-down"]'));
+  ok(names()[1] === first[0] && names()[0] === first[1], 'a place moves down');
+  ok(doc().days[0].items[1].name === first[0], 'and the itinerary changes with it');
+  ok(w.localStorage.getItem('detour.itineraries') === null, 'an example trip is still not written to storage');
+  const removed = names()[0];
+  click(d.querySelector('[data-act="remove"]'));
+  ok(!names().includes(removed) && /Removed/.test(text(d.querySelector('.ip-undo'))), 'removing says so and offers Undo');
+  click(button('Undo', d.querySelector('.ip-undo')));
+  ok(names().includes(removed) && names().length === first.length && !d.querySelector('.ip-undo'), 'Undo puts it back');
+  const mover = d.querySelector('[aria-label^="Move to another day"]');
+  const moving = names()[0];
+  mover.value = '1';
+  mover.dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok(!names().includes(moving) && doc().days[1].items.some((i) => i.name === moving), 'a place goes to another day');
+  const whenSelect = d.querySelector('[aria-label^="Part of the day"]');
+  whenSelect.value = 'Evening';
+  whenSelect.dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok(doc().days[0].items[0].when === 'Evening', 'and its part of the day changes');
+  click(button('Done', d.querySelector('.ip-daybar')));
+  ok(!d.querySelector('.ip-tools'), 'Done hides the tools');
+
+  // ---- adding to the day
+  const openAdd = () => { if (!d.querySelector('.ip-add')) click($$('.ip-plus').find((b) => /Add something/.test(text(b)))); return d.querySelector('.ip-add'); };
+  openAdd();
+  ok($$('.ip-idea').length > 0 && /From the guide for Berlin/.test(text(d.querySelector('.ip-add'))), 'the guide\'s places are offered for that city');
+  const idea = d.querySelector('.ip-idea');
   const ideaName = text(idea.querySelector('strong'));
+  const sizeBefore = doc().days[0].items.length;
   click(idea);
-  await tick();
-  ok(names().length === before.length + 1 && names().includes(ideaName), `adding an idea puts it in the day (${ideaName})`);
-  ok(!!d.querySelector('.ws-undo') && /Added/.test(text(d.querySelector('.ws-undo'))), 'and offers an undo');
-  click(button('Undo'));
-  await tick();
-  ok(JSON.stringify(names()) === JSON.stringify(before) && !d.querySelector('.ws-undo'), 'undo brings the day back');
-  ok(!$$('.ws-idea').some((b) => text(b.querySelector('strong')) === ideaName) === false || true, 'the idea is on offer again');
+  const added = doc().days[0].items.find((i) => i.name === ideaName);
+  ok(doc().days[0].items.length === sizeBefore + 1 && added && added.source === 'guide', 'one tap adds a place from the guide');
+  const own = openAdd().querySelector('form');
+  submit(own);
+  ok(doc().days[0].items.length === sizeBefore + 1, 'an empty name adds nothing');
+  type(own.querySelector('[aria-label="What to add"]'), '<b>Dinner with Anna</b>');
+  submit(own);
+  const mine = doc().days[0].items.find((i) => /Dinner with Anna/.test(i.name));
+  ok(!!mine && mine.source === 'manual' && mine.ai === false && !/[<>]/.test(mine.name), 'a place typed in is kept as text, and is not marked as AI');
+  ok(!d.querySelector('.ip-line b'), 'and shown as text, not markup');
+  ok(!$$('.ip-it').find((li) => /Dinner with Anna/.test(text(li))).querySelector('.ip-ai'), 'with no AI mark');
 
-  click(d.querySelector('.ws-plus'));
-  await tick();
-  click(d.querySelector('.ws-plus'));
-  await tick();
-  const input = d.querySelector('.ws-form input');
-  input.value = '<b>Dinner</b> at Ana\'s';
-  input.dispatchEvent(new w.Event('input', { bubbles: true }));
-  d.querySelector('.ws-form select').value = 'food';
-  d.querySelector('.ws-form select').dispatchEvent(new w.Event('change', { bubbles: true }));
-  d.querySelector('.ws-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-  await tick();
-  ok(names().includes('<b>Dinner</b> at Ana\'s') && !d.querySelector('.ws-name b'), 'a place typed by hand is shown as text, never as markup');
-  const mine = items().find((li) => /Dinner/.test(text(li)));
-  ok(/Evening/.test(text(mine.querySelector('.ws-when'))) && !mine.querySelector('.ws-ai'), 'food goes to the evening and is not marked as AI');
-  ok(items().indexOf(mine) === items().length - 1, 'and sorts after the day\'s earlier parts');
-  const empty = d.querySelector('.ws-form input');
-  empty.value = '   ';
-  d.querySelector('.ws-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-  await tick();
-  ok(names().filter((n) => !n.trim()).length === 0, 'an empty name adds nothing');
+  // ---- the hotel from the night row, then walking through the days
+  click(button('Change', d.querySelector('.ip-night')));
+  ok(/Hotel Sol/.test(d.querySelector('.ip-hotelform input').value), 'the hotel can be changed from the night');
+  click(d.querySelector('.ip-hotelform .is-remove'));
+  ok(doc().hotels.length === 0 && /No hotel added yet/.test(text(d.querySelector('.ip-night'))), 'or removed, which brings the suggestion back');
+  click(d.querySelector('[aria-label="Next day"]'));
+  ok(text(d.querySelector('.ip-bignum')) === '02' && !d.querySelector('[aria-label="Next day"]').disabled, 'next day');
+  while (!d.querySelector('[aria-label="Next day"]').disabled) click(d.querySelector('[aria-label="Next day"]'));
+  ok(!d.querySelector('.ip-night') && text(d.querySelector('.ip-bignum')) === String(doc().days.length).padStart(2, '0'), 'the last day has no night after it');
+  click(button('All days'));
+  ok(rows().length === doc().days.length && !d.querySelector('.ip-dayview'), 'All days goes back to the overview');
+  ok(/Add a flight/.test(text(page())) && $$('.ip-flight').length === 1, 'the flight is still there');
+  click(d.querySelector('[aria-label="Remove flight EK 924"]'));
+  ok(doc().flights.length === 0 && !rows()[0].querySelector('.ip-fl') && /No flights added yet/.test(text(page())), 'a flight can be removed');
 
-  const second = items()[1];
-  const secondName = text(second.querySelector('.ws-name'));
-  const firstPart = text(items()[0].querySelector('.ws-when'));
-  click(second.querySelector('[data-act="move-up"]'));
-  await tick();
-  ok(text(items().find((li) => text(li.querySelector('.ws-name')) === secondName).querySelector('.ws-when')) === firstPart, 'move up from the start of a part of the day joins the part above');
-  click(items().find((li) => text(li.querySelector('.ws-name')) === secondName).querySelector('[data-act="move-up"]'));
-  await tick();
-  ok(names()[0] === secondName, 'and moving up again swaps it with the one above');
-  ok(items()[0].querySelector('[data-act="move-up"]').disabled, 'the first one cannot go higher');
-  const target = items()[items().length - 1];
-  const targetName = text(target.querySelector('.ws-name'));
-  const select = target.querySelectorAll('.ws-tools select')[1];
-  select.value = '2';
-  select.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await tick();
-  ok(!names().includes(targetName) && /Moved .* to day 3/.test(text(d.querySelector('.ws-undo'))), 'it can be moved to another day, with an undo');
-  click(button('Undo'));
-  await tick();
-  ok(names().includes(targetName), 'undo puts it back');
-  select.value = '';
-  const target2 = items()[items().length - 1];
-  const select2 = target2.querySelectorAll('.ws-tools select')[1];
-  select2.value = '2';
-  select2.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await tick();
-  click(dayDots()[3]);
-  await tick();
-  ok(names().includes(targetName), 'and it is on the other day');
-  click(dayDots()[2]);
-  await tick();
-  click(items()[0].querySelector('[data-act="remove"]'));
-  await tick();
-  ok(/Removed/.test(text(d.querySelector('.ws-undo'))), 'removing says so and offers an undo');
+  // ---- the map
+  const draws = groups.length;
+  click(d.querySelector('[data-show="map"]'));
+  await tick(30);
+  ok(maps.length === 1 && d.querySelector('.ip-media').classList.contains('is-map') && !d.querySelector('.ip-map').hidden, 'the photo turns into a map');
+  await tick(400);
+  const pinned = (kind) => doc().days.reduce((n, day) => n + day.items.filter((i) => !['travel', 'free', 'note', 'stay', 'flight'].includes(i.kind) && Number.isFinite(i.lat)).length, 0);
+  ok(looked.length > 0 && looked.every((l) => l.bounded === '1' && /^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/.test(l.viewbox)), `places with no position were looked up, inside the city's area (${looked.length})`);
+  ok(looked.every((l) => /, (Berlin|Prague)/.test(l.q)), 'each search names the city');
+  ok(/places on the map/.test(text(d.querySelector('.ip-status'))), `it says how many are on the map: ${text(d.querySelector('.ip-status'))}`);
+  const pins = groups[draws].items;
+  ok(pins.length > 3 && pins.length === pinned(), `a pin for each place found (${pins.length})`);
+  ok(pins.every((p) => /^\d+$/.test(p.o.icon.html.replace(/<[^>]+>/g, ''))), 'numbered by day on the overview');
+  ok(doc().days[0].items.some((i) => Number.isFinite(i.lat)) && w.localStorage.getItem('detour.itineraries') === null, 'the positions are saved onto the places (in memory for an example trip)');
+  const calls = looked.length;
+  click(d.querySelector('[data-show="photo"]'));
+  ok(!d.querySelector('.ip-media').classList.contains('is-map') && d.querySelector('.ip-maptools').hidden, 'and back to the photo');
+  click(d.querySelector('[data-show="map"]'));
+  await tick(300);
+  ok(looked.length === calls, 'places already found are not looked up again');
 
-  // ---- keyboard
-  const row = d.querySelector('.ws-line ol');
-  row.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  await tick();
-  ok(dayDots()[3].getAttribute('aria-current') === 'step', 'the right arrow goes to the next day');
-  d.querySelector('.ws-line ol').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-  d.querySelector('.ws-line ol').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-  await tick();
-  ok(dayDots()[1].getAttribute('aria-current') === 'step', 'and the left arrow goes back');
-  click(button('← Overview'));
-  await tick();
-  ok(dayDots()[0].getAttribute('aria-current') === 'step', 'the first day\'s back button goes to the overview');
+  // a day on the map
+  click(rows()[0]);
+  await tick(60);
+  const dayPins = groups[draws].items;
+  ok(dayPins.length === doc().days[0].items.filter((i) => !['travel', 'free', 'note', 'stay', 'flight'].includes(i.kind)).length && dayPins.every((p, n) => p.o.icon.html.replace(/<[^>]+>/g, '') === String(n + 1)), 'one day shows its own places, numbered 1, 2, 3');
+  ok(groups[draws + 1].items.length === 1 && /google\.com\/maps\/dir\//.test((d.querySelector('.ip-route a') || {}).href || ''), 'with the walk between them and a link to the day in Google Maps');
 
-  // ---- a real (not example) trip is kept in storage and survives a redraw
-  w.eval(`savedStore.list.forEach((t) => { delete t.sample; }); bookedTrips.forEach((t) => { delete t.sample; });`);
-  w.eval('renderItineraries()');
-  await tick();
-  click($$('.ws-trip')[1]);
-  await tick();
-  ok(!!d.querySelector('.ws-empty'), 'another trip starts empty');
-  answer = () => ({ status: 502, body: { detail: 'The model did not answer.' }, delay: 0 });
+  // a place the map service cannot find, one it puts in another country, then the service going away
+  const addByName = (name) => { const f = openAdd().querySelector('form'); type(f.querySelector('[aria-label="What to add"]'), name); submit(f); };
+  addByName('Nowhere special');
+  await tick(300);
+  ok(/could not be found/.test(text(d.querySelector('.ip-status'))), `a place nobody can find is said to be missing: ${text(d.querySelector('.ip-status'))}`);
+  const lost = doc().days[0].items.find((i) => i.name === 'Nowhere special');
+  ok(!!lost && !Number.isFinite(lost.lat), 'and gets no made-up position');
+  addByName('Faraway cafe');
+  await tick(300);
+  ok(!Number.isFinite(doc().days[0].items.find((i) => i.name === 'Faraway cafe').lat), 'a result hundreds of kilometres from the city is not used');
+  mapService = 'down';
+  addByName('Third place');
+  addByName('Fourth place');
+  addByName('Fifth place');
+  await tick(400);
+  ok(/could not be reached/.test(text(d.querySelector('.ip-status'))), `a map service that is down is said to be down: ${text(d.querySelector('.ip-status'))}`);
+  ok(!d.querySelector('.ip-media').hidden && !!d.querySelector('.ip-dayview'), 'and the page keeps working');
+  mapService = 'ok';
+
+  // ---- the list again, a city chooser, a trip that is gone, leaving
+  go_review: {
+    w.eval(`go('review/itineraries')`);
+    await tick();
+    ok(maps[0].removed, 'leaving the page lets go of the map');
+    const ready = $$('.ipl-card').find((c) => /Tbilisi/.test(text(c)));
+    ok(/\d+ days planned/.test(text(ready)) && ready.querySelector('.is-ready'), 'the list says which trips have an itinerary');
+    ok($$('.ipl-card').filter((c) => c.querySelector('.is-ready')).length === 1, 'and only that one');
+  }
+  await open('sample-Lisbon-Porto-81');
+  ok(text(d.querySelector('.ip-title')) === 'Lisbon & Porto' || /Lisbon/.test(text(d.querySelector('.ip-title'))), 'another trip opens on its own state');
+  ok(!!button('Create the itinerary') && !d.querySelector('.ip-days'), 'with nothing carried over from the first');
+  const chips = $$('.ip-cities button');
+  ok(chips.length === 2 && chips[0].getAttribute('aria-pressed') === 'true', 'a trip with two places has a button for each, the first chosen');
+  click(chips[1]);
+  ok($$('.ip-cities button')[1].getAttribute('aria-pressed') === 'true' && $$('.ip-cities button')[0].getAttribute('aria-pressed') === 'false', 'and choosing the second shows that one');
+  await open('sample-Tbilisi-25');
+  ok(rows().length === doc().days.length && $$('.ip-hotel').length === 2, 'the first trip is as it was left');
+  await open('no-such-trip');
+  ok(/not in your plans any more/.test(text(page())) && page().querySelector('a').getAttribute('href') === '#review/itineraries', 'a trip that does not exist says so, and the way back');
+
+  // ---- an itinerary that fails
+  asked.length = 0;
+  answer = () => ({ status: 503, body: { detail: 'The writing service is busy.' }, delay: 0 });
+  await open('sample-Marrakech-60');
   click(button('Create the itinerary'));
   await tick(100);
-  ok(!!d.querySelector('.ws-problem[role="alert"]') && /did not answer/.test(text(d.querySelector('.ws-problem'))) && !!button('Try again'), 'a failure says what happened and offers to try again');
-  ok(w.localStorage.getItem('detour.itineraries') === null, 'and keeps nothing');
-  answer = (body) => ({ status: 200, body: { ...sample.doc_solo, id: body.trip_id }, delay: 0 });
+  ok(/Try again/.test(text(page())) && !!d.querySelector('.ip-problem[role="alert"]'), 'a failed attempt shows what went wrong and offers Try again');
+  answer = (body) => ({ status: 200, body: { ...sample.doc_solo, id: body.trip_id }, delay: 60 });
   click(button('Try again'));
-  await tick(100);
-  const saved = stored();
-  const keys = Object.keys(saved);
-  ok(keys.length === 1 && saved[keys[0]].rev === 1 && saved[keys[0]].days.length === sample.doc_solo.days.length, 'a real trip\'s itinerary is kept in storage, revision 1');
-  ok(/Saved in this browser/.test(text(d.querySelector('.ws-kept'))), 'and says where it is kept (this browser, as nobody is signed in)');
-  ok(/Day 1/.test(text(d.querySelector('.ws-body'))) && !/Day 1 · Day 1/.test(text(d.querySelector('.ws-body'))) && /Day 1/.test(text(dayDots()[1].parentNode)), 'a trip without dates says Day 1, Day 2, not dates');
-  click($$('.ws-daycard')[0]);
-  await tick();
-  click(d.querySelector('.ws-plus'));
-  await tick();
-  d.querySelector('.ws-form input').value = 'Hammam booking';
-  d.querySelector('.ws-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-  await tick();
-  ok(stored()[keys[0]].rev === 2 && stored()[keys[0]].days[0].items.some((i) => i.name === 'Hammam booking' && i.source === 'manual' && i.ai === false), 'every change is saved at once (revision 2)');
-  w.eval('renderItineraries()');
-  await tick();
-  const askedBefore = asked.length;
-  w.eval('renderItineraries()');
-  await tick();
-  ok(!!d.querySelector('.ws-dot') && asked.length === askedBefore, 'drawing it again does not ask the server');
+  ok(!!d.querySelector('.ip-loading') && !button('Try again') && !button('Create the itinerary'), 'while it writes there is no button to press a second time');
+  await tick(200);
+  ok(asked.length === 2, `one more request, not two (${asked.length})`);
+  ok(rows().length === sample.doc_solo.days.length, 'and the new itinerary shows');
 
-  // ---- writing it again asks first and keeps the old one if it fails
-  click(button('Write it again with AI'));
-  ok(/changes to this one are replaced/.test(text(d.querySelector('.ws-bar'))), 'writing it again asks before replacing');
-  click(button('Keep mine'));
-  ok(asked.length === askedBefore && !!button('Write it again with AI'), 'keeping the current one asks the server nothing');
-  answer = () => ({ status: 502, body: { detail: 'The model did not answer.' }, delay: 0 });
-  click(button('Write it again with AI'));
-  click(button('Write a new one'));
-  ok(!!d.querySelector('.ws-loading') && /stays as it is/.test(text(d.querySelector('.ws-loading'))), 'while it writes, the old one is said to stay');
-  await tick(100);
-  ok(stored()[keys[0]].days[0].items.some((i) => i.name === 'Hammam booking'), 'a failed rewrite leaves the itinerary as it was');
-
-  ok(errors.length === 0, `no script errors at the end ${errors.length ? JSON.stringify(errors.slice(0, 2)) : ''}`);
-  dom.window.close();
-}).catch((e) => { console.error(e); process.exit(1); });
+  // ---- the footnote, and the rest is gone
+  ok(!/An idea built from|not a booked plan|claude-haiku|have not been checked by a person\. Check that a place is open before you plan around it\. [A-Z]/.test(page().textContent), 'the long note is nowhere on the page');
+  ok(errors.length === 0, `no script errors ${errors.length ? JSON.stringify(errors.slice(0, 3)) : ''}`);
+  w.close();
+  process.exit(process.exitCode || 0);
+}).catch((e) => { console.error('crashed:', e); process.exit(2); });

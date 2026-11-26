@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp, mock.patch.object(db, "DB_PATH", Path
     two = deck.build_itinerary(conn, {"stops": [{"name": "Berlin", "nights": 3}, {"name": "Prague", "nights": 2}],
                                       "depart": date(2027, 3, 30)}, guides=guides)
     solo = deck.build_itinerary(conn, {"stops": [{"name": "Istanbul", "nights": 3}], "depart": None}, guides=guides)
-    stops_two = [{"name": "Berlin", "nights": 3}, {"name": "Prague", "nights": 2}]
+    stops_two = [{"name": "Berlin", "nights": 3, "lat": 52.52, "lon": 13.405}, {"name": "Prague", "nights": 2, "lat": 50.0755, "lon": 14.4378}]
     doc_two = itinerary.document_from_plan(two, "trip-x", stops_two, None, 2, "2027-03-30")
-    doc_solo = itinerary.document_from_plan(solo, "trip-x", [{"name": "Istanbul", "nights": 3}], None, 1, None)
+    doc_solo = itinerary.document_from_plan(solo, "trip-x", [{"name": "Istanbul", "nights": 3, "lat": 41.0082, "lon": 28.9784}], None, 1, None)
     print(json.dumps({"two": two, "solo": solo, "doc_two": doc_two, "doc_solo": doc_solo}))

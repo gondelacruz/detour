@@ -144,6 +144,7 @@ function helperScreen() {
   const [key, sub] = window.location.hash.replace('#', '').split('/');
   if (key === 'plan') return PLAN_TOOLS.includes(sub) ? sub : 'plan-my-trip';
   if (key === 'review') return REVIEW_ITEMS.includes(sub) ? sub : 'trips';
+  if (key === 'itinerary') return 'itineraries';
   if (key === 'account' || key === 'book') return key;
   return 'home';
 }

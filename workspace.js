@@ -1,486 +1,58 @@
-/* Detour: the itinerary workspace (Review my plans > Itineraries).
+/* Detour: the itinerary page (#itinerary/<trip id>).
 
-   One trip at a time: a photo header, then a line of circles (Overview, Day 1, Day 2 ...). The overview shows the whole trip:
-   the days at a glance, where to stay, places to eat, tips. A day opens as a timeline you can change: add, remove, move.
-   The documents themselves live in itinerary-store.js (every change is saved there at once); this file only draws.
+   Its own page, one trip: on the left a card with the city's photo that turns into a map of the trip's places; on the right
+   the days, one under the other, with where they sleep, then hotels, tips, food and flights. A day opens into a timeline
+   that can be changed. The documents are kept by itinerary-store.js; this file builds the page and the left card,
+   workspace-days.js the days and workspace-trip.js hotels, flights and the rest.
 
-   Nothing here asks a model by itself. Writing an itinerary happens when the person presses the button, because it can
-   cost a model call, and an itinerary is never rewritten without asking. */
+   Nothing here asks a model by itself: writing an itinerary happens when the person presses the button. */
 
-const WS_KIND = {
+const IP_KIND = {
   sight: 'Sight', museum: 'Museum', walk: 'Walk', view: 'Viewpoint', market: 'Market', food: 'Food', trip: 'Day trip',
   travel: 'Travel', free: 'Free time', stay: 'Stay', flight: 'Flight', note: 'Note',
 };
-const WS_ADD_KINDS = ['sight', 'museum', 'walk', 'view', 'market', 'food', 'trip', 'note'];
+// One quiet colour for each day on the overview map
+const IP_DAY_COLOURS = ['#d8695d', '#dca03f', '#5aa079', '#4a91b5', '#7e6fc4', '#c4689a', '#6d8896', '#a98253'];
 
-// What the workspace is showing right now. `day` is 'overview' or a day's index.
-const wsState = { trip: null, day: 'overview', adding: null, busy: null, error: '', undo: null, confirm: false };
-let wsHost = null;
-let wsItem = null;
+// What the page is showing. `day` is 'overview' or a day's index; `stop` is the place whose photo is shown.
+const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', placing: '' };
+let ipItem = null;
+const ipUi = {};
+const ipMapState = { map: null, layer: null, route: null, pins: new Map(), centres: new Map() };
 
-function wsRefresh() {
-  if (wsHost && wsHost.isConnected && wsItem) drawWorkspace(wsHost, wsItem);
-}
-
-function wsReset() {
-  Object.assign(wsState, { day: 'overview', adding: null, error: '', undo: null, confirm: false });
-}
-
-function wsNode(tag, className, text) {
+function ipNode(tag, className, text) {
   const node = el(tag, text);
   if (className) node.className = className;
   return node;
 }
 
-/* ---------- dates ---------- */
+// An inline icon: the shapes are fixed here, nothing from outside goes into the markup
+const IP_ICONS = {
+  plane: '<path d="M2.5 13.5 21 4.5l-3.5 15-5-4-3 3.5v-5L2.5 13.5Z"/><path d="m11.5 14 6-6.5"/>',
+  bed: '<path d="M3 18V7M3 14h18v4M21 14v-2.5A2.5 2.5 0 0 0 18.5 9H11v5"/><circle cx="7" cy="11" r="1.6"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  out: '<path d="M7 17 17 7M9 7h8v8"/>',
+  pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
+  photo: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>',
+  map: '<path d="m3.5 6.5 5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/>',
+};
 
-function wsDate(doc, index) {
-  const start = doc.depart ? parseIso(doc.depart) : null;
-  return start && !Number.isNaN(start.getTime()) ? addDays(start, index) : null;
+function ipIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'ip-icon');
+  svg.innerHTML = IP_ICONS[name] || '';
+  return svg;
 }
 
-// "Day 3 · Thu 2 Apr", or just "Day 3" when the trip has no dates
-function wsDayLabel(doc, index, long = false) {
-  return wsDate(doc, index) ? `Day ${index + 1} · ${wsDayText(doc, index, long)}` : `Day ${index + 1}`;
-}
-
-function wsDayText(doc, index, long = false) {
-  const date = wsDate(doc, index);
-  if (!date) return `Day ${index + 1}`;
-  return date.toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
-}
-
-// Each place with its nights and, when the trip has a date, the hotel dates: [{ name, nights, checkin, checkout }]
-function wsStops(doc) {
-  const start = doc.depart ? parseIso(doc.depart) : null;
-  let used = 0;
-  return doc.stops.map((s) => {
-    const row = { name: s.name, nights: s.nights, checkin: null, checkout: null };
-    if (start && !Number.isNaN(start.getTime()) && s.nights > 0) {
-      row.checkin = isoDay(addDays(start, used));
-      row.checkout = isoDay(addDays(start, used + s.nights));
-    }
-    used += s.nights;
-    return row;
-  });
-}
-
-function wsHours(day) {
-  return day.items.filter(ITIN_REAL).reduce((sum, i) => sum + (i.hours || 0), 0);
-}
-
-/* ---------- the trip strip ---------- */
-
-function wsTripStrip(trips) {
-  const strip = wsNode('div', 'ws-strip');
-  strip.setAttribute('role', 'group');
-  strip.setAttribute('aria-label', 'Your trips');
-  trips.forEach((t) => {
-    const b = el('button');
-    b.type = 'button';
-    b.className = 'ws-trip';
-    b.setAttribute('aria-pressed', String(t.id === reviewState.itinerary));
-    const thumb = el('i');
-    paintTrip(thumb, t);
-    const text = el('span');
-    const doc = itinGet(t.id);
-    text.append(el('strong', t.title), el('small', t.from ? shortRange(t.from, t.to) : 'No dates yet'));
-    text.appendChild(wsNode('em', doc ? 'is-ready' : '', doc ? `${doc.days.length} days planned` : 'Not planned yet'));
-    b.append(thumb, text);
-    b.addEventListener('click', () => {
-      if (t.id === reviewState.itinerary) return;
-      reviewState.itinerary = t.id;
-      wsReset();
-      renderItineraries();
-    });
-    strip.appendChild(b);
-  });
-  return strip;
-}
-
-/* ---------- the workspace ---------- */
-
-function drawWorkspace(host, item) {
-  wsHost = host;
-  wsItem = item;
-  host.replaceChildren();
-  if (wsState.trip !== item.id) {          // another trip than the one drawn last: start at its overview
-    wsReset();
-    wsState.trip = item.id;
-  }
-  const doc = itinGet(item.id);
-  if (doc && wsState.day !== 'overview' && !doc.days[wsState.day]) wsState.day = 'overview';
-  host.appendChild(wsHero(item, doc));
-  if (wsState.busy === item.id) {
-    host.appendChild(wsLoading(item, doc));
-    return;
-  }
-  if (!doc) {
-    host.appendChild(wsEmpty(item));
-    return;
-  }
-  host.appendChild(wsBar(item));
-  host.appendChild(wsDayLine(doc));
-  const body = wsNode('div', 'ws-body');
-  body.id = 'ws-body';
-  body.setAttribute('role', 'region');
-  body.setAttribute('aria-label', wsState.day === 'overview' ? 'Trip overview' : `Day ${wsState.day + 1}`);
-  body.appendChild(wsState.day === 'overview' ? wsOverview(item, doc) : wsDayView(item, doc, wsState.day));
-  host.appendChild(body);
-}
-
-function wsHero(item, doc) {
-  const hero = wsNode('header', 'ws-hero');
-  paintTrip(hero, item, 'rgba(20, 28, 36, .45)');
-  const text = el('div');
-  const bits = [datesText(item), `${item.people} ${item.people === 1 ? 'traveller' : 'travellers'}`];
-  if (doc) bits.push(`${doc.days.length} days`, `${itinPlaceCount(doc)} places`);
-  text.append(statusBadge(item), el('h3', item.title), el('p', bits.join(' · ')));
-  hero.appendChild(text);
-  return hero;
-}
-
-// What is true about where this itinerary is kept, said plainly
-function wsKeptText(item) {
-  if (item.sample) return 'This is an example trip, so its itinerary is only kept until you leave the page.';
-  return authUser() ? 'Saved to your account as you change it.' : 'Saved in this browser. Sign in to keep it on all your devices.';
-}
-
-function wsBar(item) {
-  const bar = wsNode('div', 'ws-bar');
-  bar.appendChild(wsNode('p', 'ws-kept', wsKeptText(item)));
-  const actions = el('div');
-  if (wsState.confirm) {
-    actions.append(wsNode('span', 'ws-ask', 'Write a new one? Your changes to this one are replaced.'));
-    const yes = reviewButton('Write a new one');
-    yes.addEventListener('click', () => wsCreate(item));
-    const no = reviewButton('Keep mine', 'outline');
-    no.addEventListener('click', () => { wsState.confirm = false; wsRefresh(); });
-    actions.append(yes, no);
-  } else {
-    const again = reviewButton('Write it again with AI', 'outline');
-    again.addEventListener('click', () => { wsState.confirm = true; wsRefresh(); });
-    actions.appendChild(again);
-  }
-  bar.appendChild(actions);
-  return bar;
-}
-
-function wsEmpty(item) {
-  const box = wsNode('div', 'ws-empty');
-  box.append(
-    el('h4', 'No itinerary for this trip yet'),
-    el('p', 'Detour plans the days from its city guides: what to see, which areas to stay in and a few tips. It takes a moment, and you can change every part of it after.'),
-  );
-  if (wsState.error) {
-    const problem = wsNode('p', 'ws-problem', wsState.error);
-    problem.setAttribute('role', 'alert');
-    box.appendChild(problem);
-  }
-  const make = reviewButton(wsState.error ? 'Try again' : 'Create the itinerary');
-  make.addEventListener('click', () => wsCreate(item));
-  if (wsState.busy) {                      // one at a time: each can take up to a minute
-    make.disabled = true;
-    box.appendChild(wsNode('p', 'ws-sub', 'Another itinerary is being written. This one can start when it is done.'));
-  }
-  box.appendChild(make);
-  return box;
-}
-
-function wsLoading(item, doc) {
-  const box = wsNode('div', 'ws-loading');
-  box.setAttribute('role', 'status');
-  box.append(
-    wsNode('span', 'ws-spin'),
-    el('strong', `Writing the itinerary for ${item.title}`),
-    el('p', doc ? 'Your current itinerary stays as it is until the new one is ready.' : 'Reading the guides and planning the days. A city nobody has asked about before can take up to a minute.'),
-  );
-  return box;
-}
-
-async function wsCreate(item) {
-  if (wsState.busy) return;
-  wsState.busy = item.id;
-  wsState.error = '';
-  wsState.confirm = false;
-  wsRefresh();
-  const result = await itinCreate(item);
-  wsState.busy = null;
-  const here = wsItem && wsItem.id === item.id;
-  if (result.ok) {
-    itinPut(result.doc, item.sample);
-    if (here) Object.assign(wsState, { day: 'overview', adding: null, undo: null });
-  } else {
-    wsState.error = result.message || 'The itinerary could not be written.';
-  }
-  if (here) {
-    if (result.ok) renderItineraries();      // the trip strip says "planned" now
-    else wsRefresh();
-  }
-}
-
-/* ---------- the line of days ---------- */
-
-function wsDayLine(doc) {
-  const nav = wsNode('nav', 'ws-line');
-  nav.setAttribute('aria-label', 'Days of the trip');
-  const list = el('ol');
-  const active = wsState.day === 'overview' ? 0 : wsState.day + 1;
-  const points = [{ key: 'overview', top: 'Trip', bottom: 'Overview', label: 'Trip overview', city: '' }];
-  doc.days.forEach((d, i) => {
-    const date = wsDate(doc, i);
-    points.push({
-      key: i,
-      top: String(i + 1),
-      bottom: date ? date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : `Day ${i + 1}`,
-      label: `Day ${i + 1}, ${d.title}`,
-      city: i === 0 || doc.days[i - 1].stop !== d.stop ? d.stop : '',
-    });
-  });
-  points.forEach((p, n) => {
-    const li = wsNode('li', 'ws-point');
-    if (n <= active) li.classList.add('is-reached');
-    li.appendChild(wsNode('span', 'ws-city', p.city));
-    const dot = el('button');
-    dot.type = 'button';
-    dot.className = `ws-dot${p.key === 'overview' ? ' is-overview' : ''}`;
-    dot.setAttribute('aria-label', p.label);
-    dot.dataset.point = String(p.key);
-    if (n === active) dot.setAttribute('aria-current', 'step');
-    dot.appendChild(el('b', p.top));
-    dot.addEventListener('click', () => wsGo(p.key));
-    li.append(dot, el('small', p.bottom));
-    list.appendChild(li);
-  });
-  list.addEventListener('keydown', (e) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    const to = active + step;
-    if (to < 0 || to >= points.length) return;
-    e.preventDefault();
-    wsGo(points[to].key, true);
-  });
-  nav.appendChild(list);
-  requestAnimationFrame(() => {
-    const here = nav.querySelector('[aria-current]');
-    if (here && here.scrollIntoView) here.scrollIntoView({ inline: 'center', block: 'nearest' });
-  });
-  return nav;
-}
-
-function wsGo(key, keepFocus = false) {
-  wsState.day = key;
-  wsState.adding = null;
-  wsState.undo = null;
-  wsRefresh();
-  if (keepFocus && wsHost) {
-    const dot = wsHost.querySelector('.ws-dot[aria-current]');
-    if (dot) dot.focus();
-  }
-}
-
-/* ---------- the overview ---------- */
-
-function wsSection(title, sub) {
-  const sec = wsNode('section', 'ws-sec');
-  sec.appendChild(el('h4', title));
-  if (sub) sec.appendChild(wsNode('p', 'ws-sub', sub));
-  return sec;
-}
-
-function wsOverview(item, doc) {
-  const wrap = wsNode('div', 'ws-over');
-  const stats = wsNode('div', 'ws-stats');
-  const places = new Set(doc.days.flatMap((d) => d.items.filter(ITIN_REAL).map((i) => i.name.toLowerCase())));
-  const cities = new Set(doc.days.map((d) => d.stop)).size;
-  [[doc.days.length, 'days'], [cities, cities === 1 ? 'city' : 'cities'], [places.size, 'places planned'], [doc.stay.length, 'areas to stay in']]
-    .forEach(([n, label]) => {
-      const tile = wsNode('div', 'ws-stat');
-      tile.append(el('strong', String(n)), el('span', label));
-      stats.appendChild(tile);
-    });
-  wrap.appendChild(stats);
-  if (doc.note) wrap.appendChild(wsNode('p', 'ws-note', doc.note));
-  wrap.appendChild(wsGlance(doc));
-  wrap.appendChild(wsStay(item, doc));
-  const eat = wsEat(doc);
-  if (eat) wrap.appendChild(eat);
-  const tips = wsTips(doc);
-  if (tips) wrap.appendChild(tips);
-  return wrap;
-}
-
-function wsGlance(doc) {
-  const sec = wsSection('The days at a glance', 'Press a day to open it and change it.');
-  const stops = wsStops(doc);
-  itinStopsOf(doc).forEach((group) => {
-    const info = stops.find((s) => s.name === group.stop);
-    const head = wsNode('h5', 'ws-group', group.stop);
-    if (info && info.nights) head.appendChild(wsNode('small', '', `${info.nights} ${info.nights === 1 ? 'night' : 'nights'}`));
-    sec.appendChild(head);
-    const grid = wsNode('div', 'ws-days');
-    group.days.forEach((i) => {
-      const day = doc.days[i];
-      const card = el('button');
-      card.type = 'button';
-      card.className = 'ws-daycard';
-      card.dataset.day = String(i);
-      card.append(wsNode('small', '', wsDayLabel(doc, i)), el('strong', day.title));
-      const real = day.items.filter(ITIN_REAL);
-      const list = el('ul');
-      real.slice(0, 3).forEach((it) => list.appendChild(wsNode('li', `ws-k-${it.kind}`, it.name)));
-      if (real.length > 3) list.appendChild(wsNode('li', 'ws-more', `+ ${real.length - 3} more`));
-      if (!real.length) list.appendChild(wsNode('li', 'ws-more', 'Nothing planned yet'));
-      card.appendChild(list);
-      card.addEventListener('click', () => wsGo(i));
-      grid.appendChild(card);
-    });
-    sec.appendChild(grid);
-  });
-  return sec;
-}
-
-function wsStay(item, doc) {
-  const sec = wsSection('Where to stay', 'Areas the city guides suggest. Detour does not list hotels yet: each button opens a hotel search for that area, with your dates.');
-  const adults = Math.max(1, Math.min(9, item.people || 1));
-  const cards = wsNode('div', 'ws-stays');
-  wsStops(doc).forEach((stop) => {
-    if (stop.nights < 1 && doc.stops.length > 1) return;
-    const areas = doc.stay.filter((s) => s.stop === stop.name);
-    const searchParams = (area) => {
-      const p = { city: stop.name, adults };
-      if (area) p.area = area;
-      if (stop.checkin) Object.assign(p, { checkin: stop.checkin, checkout: stop.checkout });
-      return p;
-    };
-    areas.forEach((a) => {
-      const card = wsNode('div', 'ws-stay');
-      card.append(wsNode('small', '', itinTown(stop.name)), el('strong', a.area), el('p', a.why || ''));
-      card.appendChild(bookingButton(`Search hotels in ${a.area}`, 'stay', () => searchParams(a.area), 'book-link ws-book'));
-      cards.appendChild(card);
-    });
-    const all = wsNode('div', 'ws-stay is-all');
-    all.append(wsNode('small', '', itinTown(stop.name)), el('strong', areas.length ? 'Anywhere in town' : 'Hotels'));
-    all.appendChild(el('p', areas.length ? `${stop.nights} ${stop.nights === 1 ? 'night' : 'nights'}.` : `No areas suggested for ${itinTown(stop.name)} yet.`));
-    all.appendChild(bookingButton(`Search hotels in ${itinTown(stop.name)}`, 'stay', () => searchParams(null), 'book-link ws-book'));
-    cards.appendChild(all);
-  });
-  sec.appendChild(cards);
-  return sec;
-}
-
-// Where the food and markets of the guides are, with the day each one is planned for (if any)
-function wsEat(doc) {
-  const rows = [];
-  const seen = new Set();
-  const planned = new Map();
-  doc.days.forEach((d, i) => d.items.forEach((it) => { if (!planned.has(it.name.toLowerCase())) planned.set(it.name.toLowerCase(), i); }));
-  const take = (it, stop) => {
-    const key = it.name.toLowerCase();
-    if (seen.has(key) || (it.kind !== 'food' && it.kind !== 'market')) return;
-    seen.add(key);
-    rows.push({ it, stop, day: planned.has(key) ? planned.get(key) : null });
-  };
-  doc.days.forEach((d) => d.items.forEach((it) => take(it, d.stop)));
-  Object.keys(doc.pool).forEach((stop) => doc.pool[stop].forEach((it) => take(it, stop)));
-  if (!rows.length) return null;
-  const sec = wsSection('Food and markets', 'From the city guides. They open in Google Maps.');
-  const list = wsNode('ul', 'ws-eat');
-  rows.slice(0, 12).forEach(({ it, stop, day }) => {
-    const li = el('li');
-    const link = el('a', it.name);
-    link.href = itinMapsLink(it, itinTown(stop));
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    li.append(link, wsNode('small', '', [it.area, day === null ? '' : `Day ${day + 1}`].filter(Boolean).join(' · ')));
-    list.appendChild(li);
-  });
-  sec.appendChild(list);
-  return sec;
-}
-
-function wsTips(doc) {
-  if (!doc.tips.length) return null;
-  const sec = wsSection('Good to know');
-  const list = wsNode('ul', 'ws-tips');
-  doc.tips.forEach((t) => {
-    const li = el('li');
-    li.append(wsNode('strong', '', itinTown(t.stop)), el('span', t.text));
-    if (t.ai) li.appendChild(wsAiBadge());
-    list.appendChild(li);
-  });
-  sec.appendChild(list);
-  return sec;
-}
-
-function wsAiBadge() {
-  const badge = wsNode('span', 'ws-ai', 'AI');
-  badge.title = 'Written by an AI model and not checked by a person. Check opening times before you go.';
-  return badge;
-}
-
-/* ---------- a day ---------- */
-
-// Saves a changed itinerary; `before` is what Undo brings back (null when the change needs no undo)
-function wsChange(next, undoText, before) {
-  if (!next) return;
-  wsState.undo = undoText && before ? { text: undoText, doc: before } : null;
-  itinPut(next, wsItem.sample);
-  wsRefresh();
-}
-
-function wsDayView(item, doc, index) {
-  const day = doc.days[index];
-  const wrap = wsNode('div', 'ws-dayview');
-
-  const head = wsNode('div', 'ws-dayhead');
-  const prev = reviewButton(index === 0 ? '← Overview' : `← Day ${index}`, 'outline');
-  prev.addEventListener('click', () => wsGo(index === 0 ? 'overview' : index - 1));
-  const next = reviewButton(index === doc.days.length - 1 ? 'Overview →' : `Day ${index + 2} →`, 'outline');
-  next.addEventListener('click', () => wsGo(index === doc.days.length - 1 ? 'overview' : index + 1));
-  const title = el('div');
-  const hours = wsHours(day);
-  title.append(
-    wsNode('small', '', `${wsDayLabel(doc, index, true)} · ${itinTown(day.stop)}`),
-    el('h4', day.title),
-    wsNode('span', 'ws-sum', `${day.items.filter(ITIN_REAL).length} places${hours ? ` · about ${hours} h` : ''}`),
-  );
-  head.append(prev, title, next);
-  wrap.appendChild(head);
-
-  if (wsState.undo) {
-    const bar = wsNode('div', 'ws-undo');
-    bar.setAttribute('role', 'status');
-    bar.appendChild(el('span', wsState.undo.text));
-    const back = el('button', 'Undo');
-    back.type = 'button';
-    back.addEventListener('click', () => {
-      const saved = wsState.undo.doc;
-      wsState.undo = null;
-      itinPut(saved, wsItem.sample);
-      wsRefresh();
-    });
-    bar.appendChild(back);
-    wrap.appendChild(bar);
-  }
-
-  const list = wsNode('ol', 'ws-items');
-  if (!day.items.length) list.appendChild(wsNode('li', 'ws-none', 'Nothing in this day yet. Add something below.'));
-  day.items.forEach((it, pos) => list.appendChild(wsItemRow(doc, index, it, pos, day.items.length)));
-  wrap.appendChild(list);
-
-  const add = wsNode('button', 'ws-plus');
-  add.type = 'button';
-  add.setAttribute('aria-expanded', String(wsState.adding === index));
-  add.append(wsNode('b', '', wsState.adding === index ? '−' : '+'), el('span', wsState.adding === index ? 'Close' : 'Add something to this day'));
-  add.addEventListener('click', () => { wsState.adding = wsState.adding === index ? null : index; wsRefresh(); });
-  wrap.appendChild(add);
-  if (wsState.adding === index) wrap.appendChild(wsAddPanel(doc, index));
-  return wrap;
-}
-
-function wsLink(text, href, title) {
-  const a = el('a', text);
+function ipLinkOut(text, href, title) {
+  const a = ipNode('a', 'ip-out');
+  a.append(document.createTextNode(text), ipIcon('out'));
   a.href = href;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
@@ -488,118 +60,276 @@ function wsLink(text, href, title) {
   return a;
 }
 
-function wsItemRow(doc, dayIndex, it, pos, total) {
-  const li = wsNode('li', `ws-item ws-k-${it.kind}`);
-  li.dataset.id = it.id;
-  li.appendChild(wsNode('span', 'ws-when', it.when));
-  const card = wsNode('div', 'ws-card');
-  const top = wsNode('div', 'ws-card-top');
-  top.appendChild(wsNode('span', 'ws-kind', WS_KIND[it.kind] || 'Place'));
-  if (it.ai) top.appendChild(wsAiBadge());
-  card.append(top, wsNode('strong', 'ws-name', it.name));
-  const meta = [it.area, it.hours ? `about ${it.hours} h` : ''].filter(Boolean).join(' · ');
-  if (meta) card.appendChild(wsNode('span', 'ws-meta', meta));
-  if (it.note) card.appendChild(wsNode('p', 'ws-text', it.note));
+/* ---------- opening the page ---------- */
 
-  const town = itinTown(doc.days[dayIndex].stop);
-  if (ITIN_REAL(it)) {
-    const links = wsNode('div', 'ws-links');
-    links.appendChild(wsLink('Open in Maps', itinMapsLink(it, town)));
-    if (ITIN_TICKET_KINDS.includes(it.kind)) links.appendChild(wsLink('Find tickets', itinTicketsLink(it, town), 'A web search. Detour does not sell tickets yet.'));
-    card.appendChild(links);
-  }
-
-  const tools = wsNode('div', 'ws-tools');
-  const small = (label, text, onClick, disabled = false) => {
-    const b = el('button', text);
-    b.type = 'button';
-    b.dataset.act = label.toLowerCase().replace(/\s+/g, '-');
-    b.setAttribute('aria-label', `${label}: ${it.name}`);
-    b.disabled = disabled;
-    b.addEventListener('click', onClick);
-    return b;
-  };
-  tools.append(
-    small('Move up', '↑', () => wsChange(itinMoveItem(doc, dayIndex, it.id, -1)), pos === 0),
-    small('Move down', '↓', () => wsChange(itinMoveItem(doc, dayIndex, it.id, 1)), pos === total - 1),
-  );
-  const when = el('select');
-  when.setAttribute('aria-label', `Part of the day: ${it.name}`);
-  ITIN_WHENS.forEach((w) => { const o = el('option', w); o.value = w; o.selected = w === it.when; when.appendChild(o); });
-  when.addEventListener('change', () => wsChange(itinSetWhen(doc, dayIndex, it.id, when.value)));
-  tools.appendChild(when);
-  if (doc.days.length > 1) {
-    const move = el('select');
-    move.setAttribute('aria-label', `Move to another day: ${it.name}`);
-    const first = el('option', 'Move to…');
-    first.value = '';
-    move.appendChild(first);
-    doc.days.forEach((d, n) => {
-      if (n === dayIndex) return;
-      const o = el('option', wsDayLabel(doc, n));
-      o.value = String(n);
-      o.disabled = d.items.length >= ITIN_MAX_ITEMS;
-      move.appendChild(o);
-    });
-    move.addEventListener('change', () => {
-      if (move.value === '') return;
-      wsChange(itinMoveToDay(doc, dayIndex, it.id, Number(move.value)), `Moved ${it.name} to day ${Number(move.value) + 1}.`, doc);
-    });
-    tools.appendChild(move);
-  }
-  tools.appendChild(small('Remove', 'Remove', () => wsChange(itinRemoveItem(doc, dayIndex, it.id), `Removed ${it.name}.`, doc)));
-  card.appendChild(tools);
-  li.appendChild(card);
-  return li;
+function ipAddress(id) {
+  return `#itinerary/${encodeURIComponent(id)}`;
 }
 
-function wsAddPanel(doc, dayIndex) {
-  const day = doc.days[dayIndex];
-  const panel = wsNode('div', 'ws-add');
-  if (day.items.length >= ITIN_MAX_ITEMS) {
-    panel.appendChild(el('p', `This day already has ${ITIN_MAX_ITEMS} things. Remove one or move it to another day first.`));
-    return panel;
+// Called by app.js when the address is #itinerary/<id>
+function showItinerary(sub) {
+  seedExamples();
+  const host = $('itinerary-page');
+  ipLeave();
+  let id = '';
+  try { id = decodeURIComponent(sub || ''); } catch (error) { id = ''; }
+  const item = allTrips().find((t) => t.id === id);
+  host.replaceChildren();
+  if (!item) {
+    const gone = ipNode('div', 'ip-gone');
+    const back = ipNode('a', 'ip-backlink', 'Back to your itineraries');
+    back.href = '#review/itineraries';
+    gone.append(el('h2', 'This trip is not in your plans any more'), el('p', 'It may have been removed, or it was made on another device that has not synced yet.'), back);
+    host.appendChild(gone);
+    return;
   }
-  const aiStop = (doc.guide.ai || []).includes(day.stop);
-  const ideas = itinIdeas(doc, day.stop);
-  if (ideas.length) {
-    panel.appendChild(el('h5', `From the guide for ${itinTown(day.stop)}`));
-    const chips = wsNode('div', 'ws-ideas');
-    ideas.slice(0, 10).forEach((p) => {
-      const b = el('button');
-      b.type = 'button';
-      b.className = `ws-idea ws-k-${p.kind}`;
-      b.append(el('strong', p.name), wsNode('small', '', [p.area, WS_KIND[p.kind] || ''].filter(Boolean).join(' · ')));
-      b.addEventListener('click', () => wsChange(itinAddItem(doc, dayIndex, { ...p, source: 'guide', ai: aiStop }), `Added ${p.name}.`, doc));
-      chips.appendChild(b);
-    });
-    panel.appendChild(chips);
+  if (ipState.trip !== item.id) {
+    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '' });
   }
+  ipItem = item;
+  ipBuild(host);
+}
 
-  panel.appendChild(el('h5', 'Or add your own'));
-  const form = wsNode('form', 'ws-form');
-  const name = el('input');
-  name.type = 'text';
-  name.maxLength = 80;
-  name.placeholder = 'A place, a plan, a reservation…';
-  name.setAttribute('aria-label', 'What to add');
-  const kind = el('select');
-  kind.setAttribute('aria-label', 'What kind of thing');
-  WS_ADD_KINDS.forEach((k) => { const o = el('option', WS_KIND[k]); o.value = k; kind.appendChild(o); });
-  const when = el('select');
-  when.setAttribute('aria-label', 'Part of the day');
-  ITIN_WHENS.forEach((w) => { const o = el('option', w); o.value = w; when.appendChild(o); });
-  when.value = itinDefaultWhen(kind.value);
-  kind.addEventListener('change', () => { when.value = itinDefaultWhen(kind.value); });
-  const submit = reviewButton('Add');
-  submit.type = 'submit';
-  form.append(name, kind, when, submit);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const text = name.value.trim();
-    if (!text) { name.focus(); return; }
-    wsChange(itinAddItem(doc, dayIndex, { name: text, kind: kind.value, when: when.value, source: 'manual', ai: false }), `Added ${text}.`, doc);
+// Leaving the page: stop looking places up and let go of the map
+function ipLeave() {
+  itinStopPlacing();
+  if (ipMapState.map) {
+    try { ipMapState.map.remove(); } catch (error) { /* already gone */ }
+  }
+  Object.assign(ipMapState, { map: null, layer: null, route: null });
+  ipMapState.pins.clear();
+}
+
+function ipBuild(host) {
+  const page = ipNode('div', 'ip');
+  page.append(ipMedia(), ipNode('div', 'ip-main'));
+  host.appendChild(page);
+  ipUi.main = page.querySelector('.ip-main');
+  ipPaintMedia();
+  ipRenderMain();
+  if (ipState.map) ipShowMap(true);
+}
+
+/* ---------- the card on the left: the city, or its map ---------- */
+
+function ipMedia() {
+  const card = ipNode('aside', 'ip-media');
+  ipUi.media = card;
+  ipUi.photo = ipNode('div', 'ip-photo');
+  ipUi.mapBox = ipNode('div', 'ip-map');
+  ipUi.mapBox.hidden = true;
+  const veil = ipNode('div', 'ip-veil');
+  const back = ipNode('a', 'ip-back');
+  back.href = '#review/itineraries';
+  back.append(ipIcon('back'), document.createTextNode('Itineraries'));
+
+  const toggle = ipNode('div', 'ip-toggle');
+  toggle.setAttribute('role', 'group');
+  toggle.setAttribute('aria-label', 'Show');
+  [['photo', 'Photo'], ['map', 'Map']].forEach(([key, label]) => {
+    const b = ipNode('button');
+    b.type = 'button';
+    b.dataset.show = key;
+    b.append(ipIcon(key), document.createTextNode(label));
+    b.addEventListener('click', () => ipShowMap(key === 'map'));
+    toggle.appendChild(b);
   });
-  panel.appendChild(form);
-  return panel;
+  ipUi.toggle = toggle;
+
+  const cap = ipNode('div', 'ip-cap');
+  ipUi.cap = cap;
+  ipUi.tools = ipNode('div', 'ip-maptools');
+  ipUi.tools.hidden = true;
+  ipUi.status = ipNode('span', 'ip-status');
+  ipUi.route = ipNode('span', 'ip-route');
+  ipUi.tools.append(ipUi.status, ipUi.route);
+  card.append(ipUi.photo, ipUi.mapBox, veil, back, toggle, cap, ipUi.tools);
+  return card;
+}
+
+function ipFacts(doc) {
+  const bits = [datesText(ipItem), `${ipItem.people} ${ipItem.people === 1 ? 'traveller' : 'travellers'}`];
+  if (doc) bits.splice(1, 0, `${doc.days.length} days`);
+  return bits.join(' · ');
+}
+
+// Photo, title and the place chips; also what the toggle says
+function ipPaintMedia() {
+  const doc = itinGet(ipItem.id);
+  const stops = ipItem.trip.stops;
+  const stop = stops[Math.min(ipState.stop, stops.length - 1)] || stops[0];
+  const [a, b] = tripTone(ipItem);
+  ipUi.photo.style.backgroundImage = `linear-gradient(135deg, ${a}, ${b})`;
+  const wanted = stop.name;
+  loadPhoto(stop.wiki).then((url) => {
+    if (!url || ipState.stop === undefined || (ipItem.trip.stops[ipState.stop] || stops[0]).name !== wanted) return;
+    ipUi.photo.style.backgroundImage = `url("${url}")`;
+    // the page's own thumbnail is small: ask for a larger one and swap it in when it has loaded
+    const large = url.replace(/\/\d+px-/, '/960px-');
+    if (large !== url) {
+      const img = new Image();
+      img.onload = () => { if ((ipItem.trip.stops[ipState.stop] || stops[0]).name === wanted) ipUi.photo.style.backgroundImage = `url("${large}")`; };
+      img.src = large;
+    }
+  });
+
+  ipUi.cap.replaceChildren();
+  ipUi.cap.append(ipNode('small', '', 'Itinerary'), ipNode('h2', 'ip-title', ipItem.title), ipNode('p', 'ip-facts', ipFacts(doc)));
+  if (stops.length > 1) {
+    const chips = ipNode('div', 'ip-cities');
+    stops.forEach((s, i) => {
+      const chip = ipNode('button', '', itinTown(s.name));
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(i === ipState.stop));
+      chip.addEventListener('click', () => { ipState.stop = i; ipPaintMedia(); if (ipState.map) ipFitMap(); });
+      chips.appendChild(chip);
+    });
+    ipUi.cap.appendChild(chips);
+  }
+  ipUi.toggle.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.show === 'map') === ipState.map)));
+  ipUi.media.classList.toggle('is-map', ipState.map);
+  ipUi.toggle.hidden = !doc;
+}
+
+/* ---------- the map ---------- */
+
+function ipShowMap(on) {
+  ipState.map = on;
+  if (on && !ipEnsureMap()) {
+    ipState.map = false;
+    ipUi.status.textContent = 'The map could not be loaded. Check your connection and try again.';
+    ipUi.tools.hidden = false;
+    ipPaintMedia();
+    return;
+  }
+  ipUi.mapBox.hidden = !on;
+  ipUi.tools.hidden = !on;
+  ipPaintMedia();
+  if (!on) { itinStopPlacing(); return; }
+  setTimeout(() => { if (ipMapState.map) { ipMapState.map.invalidateSize(); ipDrawPins(true); } }, 30);
+  ipStartPlacing();
+}
+
+function ipEnsureMap() {
+  if (typeof L === 'undefined') return false;
+  if (ipMapState.map) return true;
+  const map = L.map(ipUi.mapBox, { zoomControl: false, minZoom: 3 }).setView([30, 31], 11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  ipMapState.map = map;
+  ipMapState.layer = L.layerGroup().addTo(map);
+  ipMapState.route = L.layerGroup().addTo(map);
+  return true;
+}
+
+// The places on the map now: the open day's, or every day's on the overview. [{ item, day, number }]
+function ipPinScope(doc) {
+  const days = ipState.day === 'overview' ? doc.days.map((d, i) => i) : [ipState.day];
+  const list = [];
+  days.forEach((d) => {
+    let number = 0;
+    doc.days[d].items.forEach((it) => {
+      if (ITIN_NO_PIN.includes(it.kind)) return;
+      number += 1;
+      list.push({ item: it, day: d, number });
+    });
+  });
+  return list;
+}
+
+function ipPinIcon(label, colour) {
+  const span = document.createElement('span');
+  span.textContent = String(label);
+  span.style.setProperty('--c', colour);
+  const wrap = document.createElement('div');
+  wrap.appendChild(span);
+  return L.divIcon({ className: 'ip-pin', html: wrap.innerHTML, iconSize: [30, 30], iconAnchor: [15, 15] });
+}
+
+function ipDrawPins(fit) {
+  if (!ipMapState.map) return;
+  const doc = itinGet(ipItem.id);
+  ipMapState.layer.clearLayers();
+  ipMapState.route.clearLayers();
+  ipMapState.pins.clear();
+  if (!doc) return;
+  const overview = ipState.day === 'overview';
+  const points = [];
+  ipPinScope(doc).forEach(({ item, day, number }) => {
+    if (!Number.isFinite(item.lat) || !Number.isFinite(item.lon)) return;
+    const colour = overview ? IP_DAY_COLOURS[day % IP_DAY_COLOURS.length] : '#1c2630';
+    const marker = L.marker([item.lat, item.lon], { icon: ipPinIcon(overview ? day + 1 : number, colour), keyboard: true, title: item.name });
+    const tip = document.createElement('span');
+    tip.textContent = overview ? `Day ${day + 1} · ${item.name}` : item.name;
+    marker.bindTooltip(tip, { direction: 'top', offset: [0, -14] });
+    marker.on('click', () => (overview ? ipGo(day) : ipFlash(item.id)));
+    marker.addTo(ipMapState.layer);
+    ipMapState.pins.set(item.id, { marker, day });
+    points.push([item.lat, item.lon]);
+  });
+  if (!overview && points.length > 1) L.polyline(points, { color: '#1c2630', weight: 3, opacity: 0.5, dashArray: '6 9' }).addTo(ipMapState.route);
+  if (fit) ipFitMap(points);
+}
+
+// Zoom to the pins on show, or to the place whose photo is shown when there are none yet
+function ipFitMap(points) {
+  if (!ipMapState.map) return;
+  const shown = points || [...ipMapState.pins.values()].map((p) => p.marker.getLatLng());
+  const list = shown.map((p) => (Array.isArray(p) ? p : [p.lat, p.lng]));
+  if (list.length) {
+    ipMapState.map.fitBounds(L.latLngBounds(list), { padding: [60, 60], maxZoom: 15 });
+    return;
+  }
+  const stop = ipItem.trip.stops[Math.min(ipState.stop, ipItem.trip.stops.length - 1)];
+  if (stop && Number.isFinite(stop.lat) && Number.isFinite(stop.lon)) ipMapState.map.setView([stop.lat, stop.lon], 12);
+}
+
+async function ipCentre(name) {
+  if (ipMapState.centres.has(name)) return ipMapState.centres.get(name);
+  const doc = itinGet(ipItem.id);
+  const own = doc && doc.stops.find((s) => s.name === name && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const trip = ipItem.trip.stops.find((s) => s.name === name && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const found = own || trip;
+  const centre = found ? { lat: found.lat, lon: found.lon } : null;
+  ipMapState.centres.set(name, centre);
+  return centre;
+}
+
+// Looks up the places that have no position yet, the open day first, and puts each on the map as it is found
+function ipStartPlacing() {
+  const doc = itinGet(ipItem.id);
+  if (!doc || !ipState.map) return;
+  const all = doc.days.map((d, i) => i);
+  const order = ipState.day === 'overview' ? all : [ipState.day, ...all.filter((i) => i !== ipState.day)];
+  const wanted = ipPinScope(doc).length;
+  const refreshStatus = (text) => { ipUi.status.textContent = text; };
+  const settle = () => {
+    const now = itinGet(ipItem.id);
+    const scope = now ? ipPinScope(now) : [];
+    const placed = scope.filter((p) => Number.isFinite(p.item.lat)).length;
+    refreshStatus(scope.length ? `${placed} of ${scope.length} places on the map` : 'No places to show yet');
+  };
+  settle();
+  const route = ipState.day === 'overview' ? null : itinDayRouteLink(doc, ipState.day);
+  ipUi.route.replaceChildren();
+  if (route) ipUi.route.appendChild(ipLinkOut('Open this day in Google Maps', route));
+  if (!wanted) return;
+  itinPlaceAll(ipItem.id, order, {
+    centre: ipCentre,
+    found: (item, point) => {
+      if (!ipMapState.map) return;
+      ipDrawPins(false);
+      if (ipMapState.pins.size === 1) ipFitMap();
+    },
+    progress: (done, total) => { if (total && done < total) refreshStatus(`Finding places on the map… ${done} of ${total}`); },
+    stopped: (why) => {
+      settle();
+      if (why === 'offline') refreshStatus(`${ipUi.status.textContent}. The map service could not be reached for the rest.`);
+      else {
+        const now = itinGet(ipItem.id);
+        const missed = now ? ipPinScope(now).filter((p) => itinWantsPin(p.item)).length : 0;
+        if (missed) refreshStatus(`${ipUi.status.textContent}. ${missed === 1 ? 'One place' : `${missed} places`} could not be found.`);
+      }
+    },
+  });
 }

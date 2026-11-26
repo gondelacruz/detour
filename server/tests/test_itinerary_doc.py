@@ -128,6 +128,57 @@ class Cleaning(unittest.TestCase):
             itinerary.clean_store({f"t{i}": doc(id=f"t{i}") for i in range(itinerary.MAX_DOCS + 1)})
 
 
+class FlightsAndHotels(unittest.TestCase):
+    def test_a_flight_code_is_tidied_to_the_airline_and_the_number(self):
+        for typed in ("ek924", "EK 924", " ek-0924 ", "EK0924"):
+            got = itinerary.clean_flight({"code": typed, "date": "2027-03-30"})
+            self.assertEqual(got["code"], "EK 924", typed)
+        self.assertEqual(itinerary.clean_flight({"code": "u2 1234a", "date": "2027-03-30"})["code"], "U2 1234A")
+        self.assertEqual(itinerary.clean_flight({"code": "6E 204", "date": "2027-03-30"})["code"], "6E 204")
+
+    def test_a_bad_flight_code_or_date_is_refused(self):
+        for code in ("", "E", "EKK924", "EK", "EK 99999", "EK 0", "<b>", "924 EK", None, 924):
+            with self.assertRaises(ValueError, msg=str(code)):
+                itinerary.clean_flight({"code": code, "date": "2027-03-30"})
+        for day in (None, "", "soon", "2027-13-40", 20270330):
+            with self.assertRaises(ValueError, msg=str(day)):
+                itinerary.clean_flight({"code": "EK 924", "date": day})
+        with self.assertRaises(ValueError):
+            itinerary.clean_flight("EK 924")
+
+    def test_airports_and_times_are_kept_only_when_they_look_right(self):
+        got = itinerary.clean_flight({"code": "EK 924", "date": "2027-03-30", "from": "dxb", "to": "CAI", "dep": "08:05", "arr": "10:20", "arr_days": 1, "note": "<i>Window</i>"})
+        self.assertEqual((got["from"], got["to"], got["dep"], got["arr"], got["arr_days"], got["note"]), ("DXB", "CAI", "08:05", "10:20", 1, "iWindow/i"))
+        bad = itinerary.clean_flight({"code": "EK 924", "date": "2027-03-30", "from": "Dubai", "to": "C4", "dep": "25:00", "arr": "9:5", "arr_days": 9})
+        self.assertEqual((bad["from"], bad["to"], bad["dep"], bad["arr"], bad["arr_days"]), ("", "", "", "", 2))
+
+    def test_flights_are_kept_in_the_document_in_date_order_with_their_own_ids(self):
+        got = itinerary.clean_document(doc(flights=[{"code": "ek 925", "date": "2027-04-02", "dep": "22:10"}, {"code": "ek 924", "date": "2027-03-30", "id": "f_same1"},
+                                                    {"code": "ek 926", "date": "2027-04-02", "dep": "07:00", "id": "f_same1"}]))
+        self.assertEqual([f["code"] for f in got["flights"]], ["EK 924", "EK 926", "EK 925"])
+        self.assertEqual(len({f["id"] for f in got["flights"]}), 3)
+
+    def test_one_bad_flight_refuses_the_document_and_says_which(self):
+        with self.assertRaises(ValueError) as caught:
+            itinerary.clean_document(doc(flights=[{"code": "EK 924", "date": "2027-03-30"}, {"code": "nonsense", "date": "2027-03-30"}]))
+        self.assertIn("Flight 2", str(caught.exception))
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(flights=[{"code": f"EK {n}", "date": "2027-03-30"} for n in range(1, itinerary.MAX_FLIGHTS + 2)]))
+        self.assertEqual(itinerary.clean_document(doc())["flights"], [])
+
+    def test_a_hotel_is_text_the_person_typed_one_per_place(self):
+        got = itinerary.clean_document(doc(hotels=[{"stop": "Lisbon", "name": " <b>Hotel</b> Sol ", "address": "Rua 1", "note": "x" * 500},
+                                                   {"stop": "Lisbon", "name": "Second hotel"}, {"stop": "Madrid", "name": ""}, {"stop": "", "name": "Nameless place"}, "no"]))
+        self.assertEqual(len(got["hotels"]), 1)
+        self.assertEqual((got["hotels"][0]["stop"], got["hotels"][0]["name"], len(got["hotels"][0]["note"])), ("Lisbon", "bHotel/b Sol", 160))
+        self.assertEqual(itinerary.clean_document(doc())["hotels"], [])
+
+    def test_a_place_keeps_its_position_as_a_pair_or_not_at_all(self):
+        got = itinerary.clean_document(doc(stops=[{"name": "Lisbon", "nights": 3, "lat": 38.7139, "lon": -9.1334}, {"name": "Porto", "nights": 2, "lat": 41.1}]))
+        self.assertEqual((got["stops"][0]["lat"], got["stops"][0]["lon"]), (38.7139, -9.1334))
+        self.assertNotIn("lat", got["stops"][1])
+
+
 class FromPlan(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -214,6 +265,9 @@ class Api(unittest.TestCase):
         data = res.json()
         self.assertEqual((data["id"], data["title"], data["people"], data["depart"]), ("trip-1", "My Lisbon trip", 3, "2027-03-30"))
         self.assertEqual(len(data["days"]), 4)
+        self.assertEqual(data["flights"], [])
+        self.assertAlmostEqual(data["stops"][0]["lat"], 38.7, delta=0.5)         # its own position, from Detour's places
+        self.assertAlmostEqual(data["stops"][0]["lon"], -9.1, delta=0.5)
         self.assertEqual(data["days"][0]["items"][0]["source"], "guide")
         self.assertEqual(itinerary.clean_document(data), data)     # what it sends is already what would be kept
 

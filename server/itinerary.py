@@ -11,8 +11,14 @@ A document is plain JSON:
    pool  {place: [guide place]}      every place in that city's guide: what the + button offers without asking a model
    stay  [{stop, area, why}]         where to stay, from the guides (areas, never a hotel name)
    tips  [{stop, text, ai}],
+   hotels  [{stop, name, address, note}]   where the person is staying, as they typed it (one per place; never looked up)
+   flights [{id, code, from, to, date, dep, arr, arr_days, note}]   flights the person added by their code; nothing is looked up,
+                                                                  so the route and times are what they typed
    guide {ai, curated, none, model, generated_at}   where the places came from, so the page can say so
    note}
+
+  stop: {name, nights, lat?, lon?}   the position (both or neither) is the place's own, from Detour's places, so the page can tell
+                                    a looked-up pin that is in the right city from one that is not
 
   item: {id, when, kind, name, area, hours, note, source, ai, lat, lon}
     when     Morning, Afternoon, Late afternoon, Evening or All day
@@ -43,10 +49,15 @@ MAX_ITEMS_PER_DAY = 12
 MAX_POOL_PER_STOP = 14
 MAX_STAY = 12
 MAX_TIPS = 8
+MAX_HOTELS = 8
+MAX_FLIGHTS = 12
 
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}$")
 CTRL = re.compile(r"[\x00-\x1f\x7f]")
+FLIGHT_RE = re.compile(r"^([A-Z0-9]{2})0*([0-9]{1,4})([A-Z]?)$")
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+AIRPORT_RE = re.compile(r"^[A-Z]{3}$")
 
 
 def new_id(prefix="i"):
@@ -104,6 +115,32 @@ def clean_item(raw):
     return item
 
 
+def clean_flight(raw):
+    """A flight the person added by its code. Raises ValueError saying what is wrong. Nothing is looked up: the airports and the
+    times are what they typed (and may be left out), so a flight is never shown as checked."""
+    if not isinstance(raw, dict):
+        raise ValueError("A flight must be an object.")
+    typed = re.sub(r"[\s-]+", "", plain(raw.get("code"), 12)).upper()
+    found = FLIGHT_RE.match(typed)
+    if not found or not found.group(2).strip("0"):
+        raise ValueError("A flight code is the airline's two letters and the number, for example EK 924.")
+    day = _iso_day(raw.get("date"))
+    if day is None:
+        raise ValueError("A flight needs its date.")
+    airports = {}
+    for key in ("from", "to"):
+        text = plain(raw.get(key), 12).upper()     # longer than a code is not a code (not cut down to one)
+        airports[key] = text if AIRPORT_RE.match(text) else ""
+    times = {}
+    for key in ("dep", "arr"):
+        text = plain(raw.get(key), 5)
+        times[key] = text if TIME_RE.match(text) else ""
+    flight_id = raw.get("id") if isinstance(raw.get("id"), str) and ITEM_ID_RE.match(raw["id"]) else new_id("f")
+    return {"id": flight_id, "code": f"{found.group(1)} {found.group(2).lstrip('0')}{found.group(3)}", "from": airports["from"],
+            "to": airports["to"], "date": day, "dep": times["dep"], "arr": times["arr"],
+            "arr_days": _whole(raw.get("arr_days"), 0, 2, 0), "note": plain(raw.get("note"), 120)}
+
+
 def clean_pool_item(raw):
     """A guide place in the pool: an item without its position in a day."""
     item = clean_item(raw)
@@ -132,7 +169,11 @@ def clean_document(raw, key=None):
     stops = []
     for s in (raw.get("stops") if isinstance(raw.get("stops"), list) else [])[:MAX_STOPS]:
         if isinstance(s, dict) and plain(s.get("name"), 80):
-            stops.append({"name": plain(s.get("name"), 80), "nights": _whole(s.get("nights"), 0, 60, 0)})
+            stop = {"name": plain(s.get("name"), 80), "nights": _whole(s.get("nights"), 0, 60, 0)}
+            lat, lon = _coordinate(s.get("lat"), 90), _coordinate(s.get("lon"), 180)
+            if lat is not None and lon is not None:
+                stop["lat"], stop["lon"] = lat, lon
+            stops.append(stop)
     if not stops:
         raise ValueError("An itinerary needs at least one place.")
 
@@ -175,6 +216,26 @@ def clean_document(raw, key=None):
         if isinstance(x, dict) and plain(x.get("text"), 260):
             tips.append({"stop": plain(x.get("stop"), 80), "text": plain(x.get("text"), 260), "ai": x.get("ai") is True})
 
+    hotels, hotel_stops = [], set()
+    for x in (raw.get("hotels") if isinstance(raw.get("hotels"), list) else [])[:MAX_HOTELS]:
+        if isinstance(x, dict) and plain(x.get("name"), 80) and plain(x.get("stop"), 80) and plain(x.get("stop"), 80) not in hotel_stops:
+            hotel_stops.add(plain(x.get("stop"), 80))
+            hotels.append({"stop": plain(x.get("stop"), 80), "name": plain(x.get("name"), 80), "address": plain(x.get("address"), 120),
+                           "note": plain(x.get("note"), 160)})
+
+    flights, flight_ids = [], set()
+    raw_flights = raw.get("flights") if isinstance(raw.get("flights"), list) else []
+    if len(raw_flights) > MAX_FLIGHTS:
+        raise ValueError(f"An itinerary can have at most {MAX_FLIGHTS} flights.")
+    for k, f in enumerate(raw_flights, 1):
+        try:
+            flight = clean_flight(f)
+        except ValueError as err:
+            raise ValueError(f"Flight {k}: {err}")
+        flight["id"] = _fresh(flight["id"], flight_ids, "f")
+        flights.append(flight)
+    flights.sort(key=lambda f: (f["date"], f["dep"]))
+
     source = raw.get("guide") if isinstance(raw.get("guide"), dict) else {}
 
     def names(value):
@@ -188,7 +249,7 @@ def clean_document(raw, key=None):
             "depart": _iso_day(raw.get("depart")), "people": _whole(raw.get("people"), 1, 30, 1), "stops": stops,
             "created": plain(raw.get("created"), 40) or stamp, "updated": plain(raw.get("updated"), 40) or stamp,
             "rev": _whole(raw.get("rev"), 0, 10_000_000, 0), "days": days, "pool": pool, "stay": stay, "tips": tips,
-            "guide": guide, "note": plain(raw.get("note"), 700)}
+            "hotels": hotels, "flights": flights, "guide": guide, "note": plain(raw.get("note"), 700)}
 
 
 def clean_store(value):

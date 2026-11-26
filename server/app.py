@@ -386,7 +386,11 @@ def itinerary_document(body: ItineraryDocumentRequest, conn=Depends(get_conn)):
     stops = [s.model_dump() for s in body.stops]
     try:
         plan = deck.build_itinerary(conn, {"stops": stops, "depart": body.depart})
-        return itinerary_doc.document_from_plan(plan, body.trip_id, stops, body.title, body.people,
+        placed = []                 # each place with its own position, so the page can check a looked-up pin against it
+        for s in stops:
+            row = optimizer._place(conn, s["name"])
+            placed.append({**s, "lat": row["lat"], "lon": row["lon"]})
+        return itinerary_doc.document_from_plan(plan, body.trip_id, placed, body.title, body.people,
                                                 body.depart.isoformat() if body.depart else None)
     except ValueError as err:
         raise HTTPException(400, str(err))

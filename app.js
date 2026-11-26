@@ -8,6 +8,7 @@ const VIEWS = {
   review: 'Review my plans',
   book: 'Book your trip',
   account: 'Account',
+  itinerary: 'Itinerary',
 };
 
 const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa'];
@@ -37,11 +38,13 @@ function showView() {
     showReview(lastTool.review);
   }
 
+  if (view !== 'itinerary' && typeof ipLeave === 'function') ipLeave();    // stop looking places up for a map nobody sees
+  if (view === 'itinerary') showItinerary(sub);
   if (view === 'book') renderBook();
   if (view === 'account') showAccount(sub);
 
   // The tabs open the place you were last in.
-  const tab = view === 'book' ? 'plan' : view;
+  const tab = view === 'book' ? 'plan' : view === 'itinerary' ? 'review' : view;
   document.querySelectorAll('[data-tab]').forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
