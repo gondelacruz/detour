@@ -115,6 +115,14 @@ class LinkApi(unittest.TestCase):
         self.assertIn("group_adults=3", res["url"])
         self.assertEqual(self.client.get("/api/book/stay", params={"city": "Atlantis"}).status_code, 400)
 
+    def test_stay_link_can_be_narrowed_to_an_area_of_the_city(self):
+        res = self.client.get("/api/book/stay", params={"city": "Lisbon", "area": "Alfama <>", "checkin": self.soon, "checkout": self.back}).json()
+        self.assertIn("ss=Alfama%2C%20Lisbon&", res["url"])
+        self.assertNotIn("%3C", res["url"])
+        plain = self.client.get("/api/book/stay", params={"city": "Lisbon", "area": "   ", "checkin": self.soon, "checkout": self.back}).json()
+        self.assertIn("ss=Lisbon&", plain["url"])
+        self.assertEqual(self.client.get("/api/book/stay", params={"city": "Lisbon", "area": "x" * 61}).status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

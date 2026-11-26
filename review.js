@@ -676,7 +676,7 @@ function renderItineraries() {
   const head = el('header');
   head.className = 'review-head';
   const text = el('div');
-  text.append(el('h2', 'Itineraries'), el('p', 'Day by day, for every trip you have booked or starred.'));
+  text.append(el('h2', 'Itineraries'), el('p', 'Day by day, for every trip you have booked or starred. Open a day to change it.'));
   head.appendChild(text);
   root.appendChild(head);
   if (!trips.length) {
@@ -686,72 +686,17 @@ function renderItineraries() {
     root.appendChild(empty);
     return;
   }
-  if (!trips.some((t) => t.id === reviewState.itinerary)) reviewState.itinerary = trips[0].id;
-
-  const layout = el('div');
-  layout.className = 'iti';
-  const list = el('div');
-  list.className = 'iti-list';
-  trips.forEach((t) => {
-    const b = el('button');
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(t.id === reviewState.itinerary));
-    const thumb = el('i');
-    paintTrip(thumb, t);
-    const txt = el('span');
-    txt.append(el('strong', t.title), el('small', t.from ? shortRange(t.from, t.to) : 'No dates yet'));
-    b.append(thumb, txt, statusBadge(t));
-    b.addEventListener('click', () => { reviewState.itinerary = t.id; renderItineraries(); });
-    list.appendChild(b);
-  });
-
+  if (!trips.some((t) => t.id === reviewState.itinerary)) {
+    reviewState.itinerary = trips[0].id;
+    wsReset();
+  }
+  root.appendChild(wsTripStrip(trips));
   const item = trips.find((t) => t.id === reviewState.itinerary);
-  const detail = el('div');
-  detail.className = 'iti-detail';
-  const hero = el('div');
-  hero.className = 'iti-hero';
-  paintTrip(hero, item, 'rgba(20, 28, 36, .4)');
-  const heroText = el('div');
-  heroText.append(statusBadge(item), el('h3', item.title), el('p', `${datesText(item)} · ${item.people} ${item.people === 1 ? 'traveller' : 'travellers'}`));
-  hero.appendChild(heroText);
-  detail.appendChild(hero);
-
-  const days = el('ol');
-  days.className = 'iti-days';
-  const origin = item.trip.origin || 'home';
-  const dayDate = (n) => (item.from ? addDays(item.from, n - 1).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : `Day ${n}`);
-  const step = (label, title, text, kind, chips = []) => {
-    const li = el('li');
-    li.className = `iti-step is-${kind}`;
-    const when = el('span', label);
-    when.className = 'iti-when';
-    const box = el('div');
-    box.className = 'iti-box';
-    box.append(el('strong', title));
-    if (text) box.appendChild(el('p', text));
-    if (chips.length) {
-      const row = el('div');
-      row.className = 'iti-chips';
-      chips.forEach((c) => row.appendChild(el('span', c)));
-      box.appendChild(row);
-    }
-    li.append(when, box);
-    days.appendChild(li);
-  };
-  const stays = item.trip.days || [];
-  stays.forEach((d, i) => {
-    const fromPlace = i === 0 ? origin : stays[i - 1].city.name;
-    step(dayDate(d.from), `${i === 0 ? 'Fly' : 'Travel'} from ${fromPlace} to ${d.city.name}`, null, 'move');
-    const nightsHere = d.to - d.from + 1;
-    step(d.from === d.to ? dayDate(d.from) : `${dayDate(d.from)} – ${dayDate(d.to)}`, d.city.name, `${nightsHere} ${nightsHere === 1 ? 'night' : 'nights'} here`, 'stay', d.city.highlights || []);
-  });
-  if (stays.length) step(dayDate(item.nights + 1), `Fly home to ${origin}`, null, 'move');
-  detail.appendChild(days);
-  const actions = tripActions(item, renderItineraries, false);
-  actions.prepend(itineraryButton(() => ({ stops: item.trip.stops, nights: item.nights, stopNights: itinStopNights(item.trip), from: item.trip.dates && item.trip.dates.from }), 'Explore day by day'));
-  detail.appendChild(actions);
-  layout.append(list, detail);
-  root.appendChild(layout);
+  const host = el('div');
+  host.className = 'ws';
+  root.appendChild(host);
+  drawWorkspace(host, item);
+  root.appendChild(tripActions(item, renderItineraries, false));
 }
 
 /* ---------- Flight tracker ---------- */

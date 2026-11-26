@@ -345,17 +345,23 @@ def build_itinerary(conn, trip, guides=None):
 
     trip: {stops: [{name, nights}], depart (date or None)}. The places, areas and tips are the guides' (AI-written or hand-written,
     said in `note`), arranged by the same day planner as the deck, so the two never disagree. No prices, visa rules or fees.
-    Returns {title, nights, days, tips: {place: {text, ai}}, guide, note}. Raises ValueError for an unknown place."""
+    Returns {title, nights, days, tips: {place: {text, ai}}, stay: [{stop, area, why}], pool: {place: [every place in its guide]},
+    guide, note}. Raises ValueError for an unknown place."""
     stops = _resolve(conn, trip["stops"])
     content = ai_content.guides_for(conn, stops) if guides is None else guides
     guide = guide_summary(stops, content)
     days = plan_days(stops, trip.get("depart"), content)
-    tips = {}
+    tips, stay, pool = {}, [], {}
     for s in stops:
         entry = content.get(s["name"], {})
-        if entry.get("tip") and (s["nights"] > 0 or len(stops) == 1):
+        stays_here = s["nights"] > 0 or len(stops) == 1
+        if entry.get("tip") and stays_here:
             tips[s["name"]] = {"text": entry["tip"], "ai": entry.get("source") == "ai"}
+        if stays_here and s["name"] not in pool:
+            stay += [{"stop": s["name"], "area": x["area"], "why": x["why"]} for x in entry.get("stay", [])]
+            pool[s["name"]] = [{k: i[k] for k in ("name", "area", "kind", "hours", "note")} for i in entry.get("items", [])]
     return {"title": " → ".join(s["name"] for s in stops), "nights": sum(s["nights"] for s in stops), "days": days, "tips": tips,
+            "stay": stay, "pool": pool,
             "guide": {k: guide[k] for k in ("ai", "curated", "none", "model", "generated_at")},
             "note": f"{ASK_NOTE} {guide['note']}".strip()}
 

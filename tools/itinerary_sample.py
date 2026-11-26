@@ -2,6 +2,7 @@
     python -m tools.itinerary_sample > /tmp/itin.json
 two: Berlin (marked as written by an AI model) then Prague (hand-written), 3 and 2 nights, dated.
 solo: three nights in Istanbul, no dates, hand-written guide.
+doc_two, doc_solo: the same plans as saveable itinerary documents (for tools/check_workspace.js).
 """
 import json
 import tempfile
@@ -9,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from server import db, deck, seed
+from server import db, deck, itinerary, seed
 
 with tempfile.TemporaryDirectory() as tmp, mock.patch.object(db, "DB_PATH", Path(tmp) / "sample.db"):
     conn = db.connect()
@@ -19,4 +20,7 @@ with tempfile.TemporaryDirectory() as tmp, mock.patch.object(db, "DB_PATH", Path
     two = deck.build_itinerary(conn, {"stops": [{"name": "Berlin", "nights": 3}, {"name": "Prague", "nights": 2}],
                                       "depart": date(2027, 3, 30)}, guides=guides)
     solo = deck.build_itinerary(conn, {"stops": [{"name": "Istanbul", "nights": 3}], "depart": None}, guides=guides)
-    print(json.dumps({"two": two, "solo": solo}))
+    stops_two = [{"name": "Berlin", "nights": 3}, {"name": "Prague", "nights": 2}]
+    doc_two = itinerary.document_from_plan(two, "trip-x", stops_two, None, 2, "2027-03-30")
+    doc_solo = itinerary.document_from_plan(solo, "trip-x", [{"name": "Istanbul", "nights": 3}], None, 1, None)
+    print(json.dumps({"two": two, "solo": solo, "doc_two": doc_two, "doc_solo": doc_solo}))

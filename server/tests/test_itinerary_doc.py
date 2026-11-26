@@ -1,0 +1,268 @@
+"""The saved itinerary: its cleaning rules, a new one built from the trip deck's plan, the endpoint, and keeping it in an account."""
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from server import ai_content, auth, db, deck, itinerary, seed
+
+
+def item(name, area="Centre", kind="sight", hours=2, note="A place"):
+    return {"name": name, "area": area, "kind": kind, "hours": hours, "note": note}
+
+
+def guide(source="ai"):
+    return {"items": [item("Old Gate", "Old town"), item("City Museum", "Old town", "museum", 3), item("Hill Park", "Hill", "walk"),
+                      item("Corner Market", "Old town", "food", 1), item("View Point", "Hill", "view", 1),
+                      item("Lake Castle", "Lakeside", "trip", 6), item("Tile Museum", "East", "museum", 2),
+                      item("Fish Street", "Port", "food", 1)],
+            "stay": [{"area": "Old town", "why": "Walkable."}, {"area": "Hill", "why": "Quiet."}], "tip": "Buy a weekly pass.",
+            "source": source, "model": "claude-haiku-5-5" if source == "ai" else None,
+            "generated_at": "2026-11-25T10:00:00+00:00" if source == "ai" else None}
+
+
+def doc(**changes):
+    base = {"id": "trip-1", "title": "Lisbon", "depart": "2027-03-30", "people": 2, "stops": [{"name": "Lisbon", "nights": 3}],
+            "days": [{"stop": "Lisbon", "title": "Arrive in Lisbon", "items": [
+                {"when": "Afternoon", "kind": "sight", "name": "Old Gate", "area": "Old town", "hours": 2, "note": "x", "source": "guide", "ai": True}]}]}
+    base.update(changes)
+    return base
+
+
+class Cleaning(unittest.TestCase):
+    def test_an_item_loses_markup_and_control_characters_and_is_bounded(self):
+        got = itinerary.clean_item({"name": "  <b>Tower</b>\n of  London ", "area": "A" * 200, "note": "x" * 999, "hours": 99})
+        self.assertEqual(got["name"], "bTower/b of London")
+        self.assertEqual(len(got["area"]), 60)
+        self.assertEqual(len(got["note"]), 240)
+        self.assertEqual(got["hours"], 12)
+        self.assertNotIn("<", str(got))
+
+    def test_an_item_needs_a_name_and_an_unknown_kind_or_part_of_day_gets_a_default(self):
+        with self.assertRaises(ValueError):
+            itinerary.clean_item({"name": "   "})
+        with self.assertRaises(ValueError):
+            itinerary.clean_item("a string")
+        got = itinerary.clean_item({"name": "X", "kind": "casino", "when": "Midnight", "source": "robot"})
+        self.assertEqual((got["kind"], got["when"], got["source"], got["ai"]), ("sight", "Afternoon", "manual", False))
+
+    def test_coordinates_come_as_a_pair_inside_the_world_or_not_at_all(self):
+        self.assertEqual(itinerary.clean_item({"name": "X", "lat": 38.7139, "lon": -9.1334})["lat"], 38.7139)
+        for bad in ({"lat": 38.7}, {"lon": 9.1}, {"lat": 91, "lon": 0}, {"lat": 0, "lon": 181}, {"lat": "38", "lon": "9"},
+                    {"lat": float("nan"), "lon": 0}, {"lat": True, "lon": 0}):
+            got = itinerary.clean_item({"name": "X", **bad})
+            self.assertNotIn("lat", got, bad)
+            self.assertNotIn("lon", got, bad)
+
+    def test_item_ids_are_kept_when_good_and_made_when_not(self):
+        self.assertEqual(itinerary.clean_item({"name": "X", "id": "i_abc123"})["id"], "i_abc123")
+        for bad in ("a b", "x", "../../etc", "é" * 6, 5, None):
+            got = itinerary.clean_item({"name": "X", "id": bad})["id"]
+            self.assertRegex(got, r"^i_[0-9a-f]{8}$")
+
+    def test_a_document_keeps_what_it_should_and_drops_the_rest(self):
+        raw = doc(evil="<script>", rev=3, note="n" * 2000, guide={"ai": ["Lisbon"], "model": "claude-haiku-5-5", "generated_at": "2026-11-25T10:00:00"},
+                  pool={"Lisbon": [item("Gate")]}, stay=[{"stop": "Lisbon", "area": "Alfama", "why": "Old"}],
+                  tips=[{"stop": "Lisbon", "text": "Walk", "ai": True}])
+        got = itinerary.clean_document(raw)
+        self.assertNotIn("evil", got)
+        self.assertEqual((got["v"], got["rev"], got["people"], got["depart"]), (1, 3, 2, "2027-03-30"))
+        self.assertEqual(len(got["note"]), 700)
+        self.assertEqual(got["guide"], {"ai": ["Lisbon"], "curated": [], "none": [], "model": "claude-haiku-5-5", "generated_at": "2026-11-25"})
+        self.assertEqual(got["pool"], {"Lisbon": [item("Gate")]})
+        self.assertEqual(got["stay"][0]["area"], "Alfama")
+        self.assertEqual(got["tips"], [{"stop": "Lisbon", "text": "Walk", "ai": True}])
+
+    def test_a_document_needs_an_id_a_place_and_matches_its_key(self):
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(id=""))
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(id="has space"))
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(stops=[]))
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(stops=[{"name": "  ", "nights": 2}]))
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(), key="another-id")
+        self.assertEqual(itinerary.clean_document(doc(), key="trip-1")["id"], "trip-1")
+
+    def test_a_bad_date_people_or_nights_get_safe_values(self):
+        got = itinerary.clean_document(doc(depart="soon", people=999, stops=[{"name": "Lisbon", "nights": -4}]))
+        self.assertEqual((got["depart"], got["people"], got["stops"][0]["nights"]), (None, 30, 0))
+        self.assertEqual(itinerary.clean_document(doc(people="x"))["people"], 1)
+
+    def test_size_limits(self):
+        many_days = [{"stop": "Lisbon", "title": "d", "items": []} for _ in range(itinerary.MAX_DAYS + 1)]
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(days=many_days))
+        crowded = [{"stop": "Lisbon", "title": "d", "items": [{"name": f"P{i}"} for i in range(itinerary.MAX_ITEMS_PER_DAY + 1)]}]
+        with self.assertRaises(ValueError):
+            itinerary.clean_document(doc(days=crowded))
+        got = itinerary.clean_document(doc(stops=[{"name": f"C{i}", "nights": 1} for i in range(20)],
+                                           pool={f"C{i}": [item(f"P{j}") for j in range(40)] for i in range(20)}))
+        self.assertEqual(len(got["stops"]), itinerary.MAX_STOPS)
+        self.assertEqual(len(got["pool"]), itinerary.MAX_STOPS)
+        self.assertTrue(all(len(v) == itinerary.MAX_POOL_PER_STOP for v in got["pool"].values()))
+
+    def test_ids_are_unique_across_the_document(self):
+        days = [{"id": "d_same1", "stop": "L", "title": "a", "items": [{"name": "A", "id": "i_dupe1"}, {"name": "B", "id": "i_dupe1"}]},
+                {"id": "d_same1", "stop": "L", "title": "b", "items": [{"name": "C", "id": "i_dupe1"}]}]
+        got = itinerary.clean_document(doc(days=days))
+        item_ids = [i["id"] for d in got["days"] for i in d["items"]]
+        self.assertEqual(len(set(item_ids)), 3)
+        self.assertEqual(item_ids[0], "i_dupe1")
+        self.assertEqual(len({d["id"] for d in got["days"]}), 2)
+
+    def test_the_store_is_a_bounded_object_of_documents(self):
+        self.assertEqual(itinerary.clean_store(None), {})
+        self.assertEqual(list(itinerary.clean_store({"trip-1": doc()})), ["trip-1"])
+        with self.assertRaises(ValueError):
+            itinerary.clean_store([doc()])
+        with self.assertRaises(ValueError) as caught:
+            itinerary.clean_store({"trip-1": doc(), "trip-2": doc(id="trip-9")})
+        self.assertIn("trip-2", str(caught.exception))
+        with self.assertRaises(ValueError):
+            itinerary.clean_store({f"t{i}": doc(id=f"t{i}") for i in range(itinerary.MAX_DOCS + 1)})
+
+
+class FromPlan(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = db.memory()
+        seed.seed(cls.conn)
+
+    def make(self, stops, guides, depart=None):
+        plan = deck.build_itinerary(self.conn, {"stops": stops, "depart": depart}, guides=guides)
+        return plan, itinerary.document_from_plan(plan, "trip-1", stops, None, 2, depart.isoformat() if depart else None)
+
+    def test_it_holds_the_same_days_as_the_deck_and_the_pop_up(self):
+        stops = [{"name": "Lisbon", "nights": 3}, {"name": "Madrid", "nights": 2}]
+        plan, made = self.make(stops, {"Lisbon": guide(), "Madrid": guide("curated")}, date(2027, 3, 30))
+        self.assertEqual([d["title"] for d in made["days"]], [d["title"] for d in plan["days"]])
+        self.assertEqual([[(i["when"], i["name"]) for i in d["items"]] for d in made["days"]],
+                         [[(s["when"], s["name"]) for s in d["slots"]] for d in plan["days"]])
+        self.assertEqual(made["title"], "Lisbon → Madrid")
+        self.assertEqual((made["depart"], made["people"], made["rev"]), ("2027-03-30", 2, 0))
+        self.assertEqual(made["stops"], stops)
+
+    def test_it_says_what_an_ai_model_wrote_and_what_it_did_not(self):
+        _, made = self.make([{"name": "Lisbon", "nights": 3}, {"name": "Madrid", "nights": 2}], {"Lisbon": guide(), "Madrid": guide("curated")})
+        by_stop = {}
+        for d in made["days"]:
+            for i in d["items"]:
+                by_stop.setdefault(d["stop"], []).append(i)
+        self.assertTrue(any(i["ai"] for i in by_stop["Lisbon"] if i["kind"] not in ("travel", "free")))
+        self.assertFalse(any(i["ai"] for i in by_stop["Madrid"]))
+        self.assertFalse(any(i["ai"] for d in made["days"] for i in d["items"] if i["kind"] == "travel"))
+        self.assertTrue(all(i["source"] == "guide" for d in made["days"] for i in d["items"]))
+        self.assertEqual(made["guide"]["ai"], ["Lisbon"])
+        self.assertEqual([t["ai"] for t in made["tips"]], [True, False])
+        self.assertIn("written by an AI model", made["note"])
+
+    def test_it_keeps_the_guides_other_places_and_areas_to_stay(self):
+        _, made = self.make([{"name": "Lisbon", "nights": 3}], {"Lisbon": guide()})
+        self.assertEqual(len(made["pool"]["Lisbon"]), 8)
+        self.assertEqual([s["area"] for s in made["stay"]], ["Old town", "Hill"])
+        self.assertTrue(all(s["stop"] == "Lisbon" for s in made["stay"]))
+
+    def test_a_city_without_a_guide_has_free_days_and_nothing_in_its_pool(self):
+        _, made = self.make([{"name": "Lisbon", "nights": 3}], {})
+        self.assertEqual(made["pool"], {"Lisbon": []})
+        self.assertEqual(made["stay"], [])
+        self.assertTrue(any(i["kind"] == "free" for d in made["days"] for i in d["items"]))
+        self.assertIn("no guide", made["note"].lower())
+
+    def test_every_id_in_a_new_document_is_unique(self):
+        _, made = self.make([{"name": "Lisbon", "nights": 6}], {"Lisbon": guide()})
+        ids = [i["id"] for d in made["days"] for i in d["items"]] + [d["id"] for d in made["days"]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+
+class Api(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.patch = mock.patch.object(db, "DB_PATH", Path(cls.tmp.name) / "doc.db")
+        cls.patch.start()
+        conn = db.connect()
+        seed.seed(conn)
+        conn.close()
+        from server.app import app
+        cls.app = app
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.patch.stop()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        auth._failures.clear()
+        self.client = TestClient(self.app)
+
+    def create(self, **body):
+        body.setdefault("trip_id", "trip-1")
+        body.setdefault("stops", [{"name": "Lisbon", "nights": 3}])
+        with mock.patch.object(ai_content, "guides_for", lambda conn, stops, **kw: {"Lisbon": guide()}):
+            return self.client.post("/api/itinerary/document", json=body)
+
+    def test_it_creates_a_document_the_page_can_keep(self):
+        res = self.create(depart="2027-03-30", people=3, title="My Lisbon trip")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual((data["id"], data["title"], data["people"], data["depart"]), ("trip-1", "My Lisbon trip", 3, "2027-03-30"))
+        self.assertEqual(len(data["days"]), 4)
+        self.assertEqual(data["days"][0]["items"][0]["source"], "guide")
+        self.assertEqual(itinerary.clean_document(data), data)     # what it sends is already what would be kept
+
+    def test_it_saves_nothing_by_itself(self):
+        def rows():
+            conn = db.connect()
+            try:
+                return conn.execute("SELECT COUNT(*) AS n FROM user_data").fetchone()["n"]
+            finally:
+                conn.close()
+        before = rows()
+        self.create()
+        self.assertEqual(rows(), before)
+
+    def test_bad_requests_are_refused(self):
+        self.assertEqual(self.create(stops=[{"name": "Atlantis", "nights": 2}]).status_code, 400)
+        self.assertEqual(self.create(trip_id="has space").status_code, 422)
+        self.assertEqual(self.create(trip_id="").status_code, 422)
+        self.assertEqual(self.create(stops=[]).status_code, 422)
+        self.assertEqual(self.create(people=0).status_code, 422)
+        self.assertEqual(self.create(depart="never").status_code, 422)
+
+    def sign_in(self, email="ana@example.com"):
+        res = self.client.post("/api/auth/register", json={"email": email, "password": "correct horse", "name": "Ana"})
+        self.assertEqual(res.status_code, 201)
+
+    def test_itineraries_are_kept_in_the_account_cleaned(self):
+        self.sign_in()
+        made = self.create().json()
+        made["days"][0]["items"][0]["name"] = "<img src=x>Tower"
+        res = self.client.put("/api/me/data/itineraries", json={"value": {"trip-1": made}})
+        self.assertEqual(res.status_code, 200)
+        back = self.client.get("/api/me/data").json()["itineraries"]["value"]["trip-1"]
+        self.assertEqual(back["days"][0]["items"][0]["name"], "img src=xTower")
+        self.assertEqual(back["title"], made["title"])
+
+    def test_a_broken_itinerary_is_refused_and_the_old_copy_stays(self):
+        self.sign_in("bo@example.com")
+        made = self.create().json()
+        self.assertEqual(self.client.put("/api/me/data/itineraries", json={"value": {"trip-1": made}}).status_code, 200)
+        bad = self.client.put("/api/me/data/itineraries", json={"value": {"trip-1": {**made, "stops": []}}})
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("trip-1", bad.json()["detail"])
+        self.assertEqual(self.client.put("/api/me/data/itineraries", json={"value": [made]}).status_code, 400)
+        self.assertEqual(self.client.get("/api/me/data").json()["itineraries"]["value"]["trip-1"]["id"], "trip-1")
+
+    def test_signed_out_visitors_cannot_keep_them_on_the_server(self):
+        self.assertEqual(self.client.put("/api/me/data/itineraries", json={"value": {}}).status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,224 @@
+"""The saved itinerary of a trip: a document the person keeps and edits.
+
+Until now an itinerary was worked out on the fly every time the pop-up opened and was never saved. This module is the saved
+version. One document per trip, kept with the rest of the person's things (the `itineraries` item of /api/me/data for a
+signed-in visitor, or this browser alone for a visitor who is not signed in).
+
+A document is plain JSON:
+
+  {v, id (the trip's id), title, depart (YYYY-MM-DD or null), people, stops [{name, nights}], created, updated, rev,
+   days  [{id, stop, title, items [item]}],
+   pool  {place: [guide place]}      every place in that city's guide: what the + button offers without asking a model
+   stay  [{stop, area, why}]         where to stay, from the guides (areas, never a hotel name)
+   tips  [{stop, text, ai}],
+   guide {ai, curated, none, model, generated_at}   where the places came from, so the page can say so
+   note}
+
+  item: {id, when, kind, name, area, hours, note, source, ai, lat, lon}
+    when     Morning, Afternoon, Late afternoon, Evening or All day
+    kind     a guide kind (walk, sight, view, market, museum, food, trip) or travel, free, stay, flight, note
+    source   guide (the day planner chose it from the city's guide), ai (the person accepted a model's suggestion) or manual
+    ai       true when an AI model wrote the words (a guide written by one, or a suggestion)
+    lat, lon optional, both or neither; only ever set after being checked against a place lookup, never taken from a model
+
+What is cleaned, and why: this is text a person or a model wrote, and later it is drawn on the page, put in a map file or
+printed. So every text is shortened to its limit and loses angle brackets and control characters, every number is range
+checked, kinds are from the lists above, unknown keys are dropped, and the size is bounded. Nothing here fetches anything.
+"""
+import re
+import secrets
+from datetime import date, datetime, timezone
+
+from . import deck_kinds
+
+VERSION = 1
+KINDS = deck_kinds.KINDS + ("travel", "free", "stay", "flight", "note")
+WHENS = ("Morning", "Afternoon", "Late afternoon", "Evening", "All day")
+SOURCES = ("guide", "ai", "manual")
+
+MAX_DOCS = 30           # itineraries one person keeps
+MAX_STOPS = 8
+MAX_DAYS = 30
+MAX_ITEMS_PER_DAY = 12
+MAX_POOL_PER_STOP = 14
+MAX_STAY = 12
+MAX_TIPS = 8
+
+ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
+ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}$")
+CTRL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def new_id(prefix="i"):
+    return f"{prefix}_{secrets.token_hex(4)}"
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def plain(value, limit):
+    """A text a person or a model wrote, made safe to keep: one line, no control characters or angle brackets, at most `limit` long."""
+    if not isinstance(value, str):
+        return ""
+    value = re.sub(r"[<>]", "", CTRL.sub(" ", value))
+    return re.sub(r"\s+", " ", value).strip()[:limit]
+
+
+def _whole(value, low, high, default):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return default
+    return max(low, min(high, int(round(value))))
+
+
+def _coordinate(value, limit):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) > limit:
+        return None
+    return round(float(value), 5)
+
+
+def _iso_day(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value[:10]).isoformat()
+    except ValueError:
+        return None
+
+
+def clean_item(raw):
+    """One item, cleaned. Raises ValueError when it has no name or is not an object."""
+    if not isinstance(raw, dict):
+        raise ValueError("An item must be an object.")
+    name = plain(raw.get("name"), 80)
+    if not name:
+        raise ValueError("An item needs a name.")
+    item_id = raw.get("id") if isinstance(raw.get("id"), str) and ITEM_ID_RE.match(raw["id"]) else new_id()
+    item = {"id": item_id, "when": raw.get("when") if raw.get("when") in WHENS else "Afternoon",
+            "kind": raw.get("kind") if raw.get("kind") in KINDS else "sight", "name": name,
+            "area": plain(raw.get("area"), 60), "hours": _whole(raw.get("hours"), 0, 12, 0), "note": plain(raw.get("note"), 240),
+            "source": raw.get("source") if raw.get("source") in SOURCES else "manual", "ai": raw.get("ai") is True}
+    lat, lon = _coordinate(raw.get("lat"), 90), _coordinate(raw.get("lon"), 180)
+    if lat is not None and lon is not None:
+        item["lat"], item["lon"] = lat, lon
+    return item
+
+
+def clean_pool_item(raw):
+    """A guide place in the pool: an item without its position in a day."""
+    item = clean_item(raw)
+    return {k: item[k] for k in ("name", "area", "kind", "hours", "note")}
+
+
+def _fresh(wanted, seen, prefix):
+    """`wanted` if nobody has used it in this document yet, else a new id."""
+    value = wanted
+    while value in seen:
+        value = new_id(prefix)
+    seen.add(value)
+    return value
+
+
+def clean_document(raw, key=None):
+    """A whole itinerary, cleaned. Raises ValueError saying what is wrong. `key` is the id it is kept under (it must match)."""
+    if not isinstance(raw, dict):
+        raise ValueError("An itinerary must be an object.")
+    doc_id = raw.get("id")
+    if not isinstance(doc_id, str) or not ID_RE.match(doc_id):
+        raise ValueError("An itinerary needs an id.")
+    if key is not None and key != doc_id:
+        raise ValueError("An itinerary's id must match the name it is kept under.")
+
+    stops = []
+    for s in (raw.get("stops") if isinstance(raw.get("stops"), list) else [])[:MAX_STOPS]:
+        if isinstance(s, dict) and plain(s.get("name"), 80):
+            stops.append({"name": plain(s.get("name"), 80), "nights": _whole(s.get("nights"), 0, 60, 0)})
+    if not stops:
+        raise ValueError("An itinerary needs at least one place.")
+
+    raw_days = raw.get("days") if isinstance(raw.get("days"), list) else []
+    if len(raw_days) > MAX_DAYS:
+        raise ValueError(f"An itinerary can have at most {MAX_DAYS} days.")
+    days, item_ids, day_ids = [], set(), set()
+    for k, d in enumerate(raw_days, 1):
+        if not isinstance(d, dict):
+            raise ValueError(f"Day {k} must be an object.")
+        raw_items = d.get("items") if isinstance(d.get("items"), list) else []
+        if len(raw_items) > MAX_ITEMS_PER_DAY:
+            raise ValueError(f"Day {k} can have at most {MAX_ITEMS_PER_DAY} things in it.")
+        items = [clean_item(i) for i in raw_items]
+        for item in items:
+            item["id"] = _fresh(item["id"], item_ids, "i")
+        wanted = d.get("id") if isinstance(d.get("id"), str) and ITEM_ID_RE.match(d["id"]) else new_id("d")
+        days.append({"id": _fresh(wanted, day_ids, "d"), "stop": plain(d.get("stop"), 80), "title": plain(d.get("title"), 120),
+                     "items": items})
+
+    pool = {}
+    if isinstance(raw.get("pool"), dict):
+        for name, items in list(raw["pool"].items())[:MAX_STOPS]:
+            if isinstance(items, list) and plain(name, 80):
+                cleaned = []
+                for i in items[:MAX_POOL_PER_STOP]:
+                    try:
+                        cleaned.append(clean_pool_item(i))
+                    except ValueError:
+                        continue
+                pool[plain(name, 80)] = cleaned
+
+    stay = []
+    for x in (raw.get("stay") if isinstance(raw.get("stay"), list) else [])[:MAX_STAY]:
+        if isinstance(x, dict) and plain(x.get("area"), 60):
+            stay.append({"stop": plain(x.get("stop"), 80), "area": plain(x.get("area"), 60), "why": plain(x.get("why"), 240)})
+
+    tips = []
+    for x in (raw.get("tips") if isinstance(raw.get("tips"), list) else [])[:MAX_TIPS]:
+        if isinstance(x, dict) and plain(x.get("text"), 260):
+            tips.append({"stop": plain(x.get("stop"), 80), "text": plain(x.get("text"), 260), "ai": x.get("ai") is True})
+
+    source = raw.get("guide") if isinstance(raw.get("guide"), dict) else {}
+
+    def names(value):
+        return [n for n in (plain(n, 80) for n in (value if isinstance(value, list) else [])[:MAX_STOPS]) if n]
+
+    guide = {"ai": names(source.get("ai")), "curated": names(source.get("curated")), "none": names(source.get("none")),
+             "model": plain(source.get("model"), 60) or None, "generated_at": _iso_day(source.get("generated_at"))}
+
+    stamp = _now()
+    return {"v": VERSION, "id": doc_id, "title": plain(raw.get("title"), 120) or " → ".join(s["name"] for s in stops),
+            "depart": _iso_day(raw.get("depart")), "people": _whole(raw.get("people"), 1, 30, 1), "stops": stops,
+            "created": plain(raw.get("created"), 40) or stamp, "updated": plain(raw.get("updated"), 40) or stamp,
+            "rev": _whole(raw.get("rev"), 0, 10_000_000, 0), "days": days, "pool": pool, "stay": stay, "tips": tips,
+            "guide": guide, "note": plain(raw.get("note"), 700)}
+
+
+def clean_store(value):
+    """The `itineraries` item as kept for one person: {trip id: itinerary}. Raises ValueError saying what is wrong."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("The itineraries must be an object.")
+    if len(value) > MAX_DOCS:
+        raise ValueError(f"You can keep at most {MAX_DOCS} itineraries.")
+    out = {}
+    for key, raw in value.items():
+        try:
+            out[key] = clean_document(raw, key)
+        except ValueError as err:
+            raise ValueError(f"Itinerary {str(key)[:40]}: {err}")
+    return out
+
+
+def document_from_plan(plan, trip_id, stops, title=None, people=1, depart=None):
+    """A new itinerary from deck.build_itinerary's plan: the same days the trip deck shows, with the places' guides kept with it
+    (pool, stay, tips) so the page can offer more without asking a model. `stops` is [{name, nights}] as sent."""
+    written_by_model = set(plan["guide"]["ai"])
+    days = []
+    for d in plan["days"]:
+        items = [{"when": slot["when"], "kind": slot["kind"], "name": slot["name"], "area": slot["area"], "hours": slot["hours"],
+                  "note": slot["note"], "source": "guide", "ai": d["stop"] in written_by_model and slot["kind"] not in ("travel", "free")}
+                 for slot in d["slots"]]
+        days.append({"stop": d["stop"], "title": d["title"], "items": items})
+    return clean_document({
+        "id": trip_id, "title": title or plan["title"], "depart": depart, "people": people, "stops": stops, "days": days,
+        "pool": plan["pool"], "stay": plan["stay"], "tips": [{"stop": n, "text": t["text"], "ai": t["ai"]} for n, t in plan["tips"].items()],
+        "guide": plan["guide"], "note": plan["note"]})

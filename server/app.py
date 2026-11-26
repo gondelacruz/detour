@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, gflights, links, live, optimizer, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, gflights, itinerary as itinerary_doc, links, live, optimizer, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -369,6 +369,29 @@ def itinerary(body: ItineraryRequest, conn=Depends(get_conn)):
         raise HTTPException(400, str(err))
 
 
+class ItineraryDocumentRequest(BaseModel):
+    trip_id: Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9_.:-]+$")]
+    title: Optional[Annotated[str, StringConstraints(max_length=120)]] = None
+    stops: List[TripStop] = Field(min_length=1, max_length=8)
+    depart: Optional[date] = None
+    people: int = Field(default=1, ge=1, le=30)
+
+
+@app.post("/api/itinerary/document")
+def itinerary_document(body: ItineraryDocumentRequest, conn=Depends(get_conn)):
+    """A new, saveable itinerary for a trip: the same days as the trip deck and the pop-up (same guides, same planner), kept with
+    the city guides' other places, areas to stay and tips so the page can offer more without asking a model. The page keeps it
+    (in this browser, and in the account when signed in); this endpoint saves nothing. A city nobody has asked for yet has its guide
+    written first, which can take up to a minute. Errors: 400 for an unknown place."""
+    stops = [s.model_dump() for s in body.stops]
+    try:
+        plan = deck.build_itinerary(conn, {"stops": stops, "depart": body.depart})
+        return itinerary_doc.document_from_plan(plan, body.trip_id, stops, body.title, body.people,
+                                                body.depart.isoformat() if body.depart else None)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
 class DeckPhoto(BaseModel):
     """A photo the viewer found for the deck, with the credit line it showed. The server only downloads it from Wikimedia."""
     query: Annotated[str, StringConstraints(max_length=200)]
@@ -520,8 +543,10 @@ def book_flight(origin: str, destination: str, depart: Optional[str] = None, ret
 
 @app.get("/api/book/stay")
 def book_stay(city: str, checkin: Optional[str] = None, checkout: Optional[str] = None,
-              adults: int = Query(default=1, ge=1, le=9), conn=Depends(get_conn)):
-    """Where to book a stay: a Booking.com search for this city and dates, with partner tracking when it is set up."""
+              adults: int = Query(default=1, ge=1, le=9), area: Optional[str] = Query(default=None, max_length=60),
+              conn=Depends(get_conn)):
+    """Where to book a stay: a Booking.com search for this city and dates, with partner tracking when it is set up.
+    `area` (a neighbourhood from a city guide) narrows the search to it."""
     try:
         place = optimizer._place(conn, city)
     except ValueError as err:
@@ -529,7 +554,11 @@ def book_stay(city: str, checkin: Optional[str] = None, checkout: Optional[str] 
     start, end, dated = links.trip_dates(checkin, checkout)
     if end is None:
         end = start + links.timedelta(days=2)
-    url, tracking_kind = links.with_tracking(links.stay_url(airports.stay_search_text(conn, place), start, end, adults), "stay")
+    where = airports.stay_search_text(conn, place)
+    near = itinerary_doc.plain(area, 60) if area else ""
+    if near:
+        where = f"{near}, {where}"
+    url, tracking_kind = links.with_tracking(links.stay_url(where, start, end, adults), "stay")
     return {"url": url, "tracking": tracking_kind, "assumed_date": not dated, "date": start.isoformat()}
 
 

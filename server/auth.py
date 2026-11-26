@@ -11,10 +11,12 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
+from . import itinerary
+
 SESSION_DAYS = 30
 MAX_VALUE_BYTES = 1_500_000        # one saved item, e.g. the account with a profile picture
 MAX_KEYS_PER_USER = 20
-DATA_KEYS = {"account", "saved", "booked", "tracked", "currency"}   # what the site may keep per person
+DATA_KEYS = {"account", "saved", "booked", "tracked", "currency", "itineraries"}   # what the site may keep per person
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 FAILURE_LIMIT, FAILURE_WINDOW = 5, 15 * 60   # failed log-ins per email and address, per 15 minutes
@@ -128,6 +130,8 @@ def put_data(conn, user_id, key, value):
     """Stores one item. Raises ValueError when the key is not allowed or the item is too big."""
     if key not in DATA_KEYS:
         raise ValueError("Unknown key")
+    if key == "itineraries":
+        value = itinerary.clean_store(value)     # text a person or a model wrote: cleaned and bounded before it is kept
     text = json.dumps(value, separators=(",", ":"))
     if len(text.encode()) > MAX_VALUE_BYTES:
         raise ValueError("That is too big to save")

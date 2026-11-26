@@ -52,6 +52,8 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('session remembered locally', a.api.authUser().email === email);
   check('sample trips dropped from this browser', JSON.stringify(a.api.readStore('detour.saved')) === '[{"id":"mine"}]', JSON.stringify(a.api.readStore('detour.saved')));
   a.api.writeStore('detour.currency', 'USD');
+  const tinyDoc = { id: 't1', title: 'Lisbon', stops: [{ name: 'Lisbon', nights: 2 }], days: [{ stop: 'Lisbon', title: 'Arrive', items: [{ name: 'Old Gate', when: 'Morning' }] }] };
+  a.api.writeStore('detour.itineraries', { t1: tinyDoc });
   a.api.writeStore('detour.account', { profile: { name: 'Ana' }, travellers: [{ name: 'Sam' }], loyalty: [], discounts: [] });
   await sleep(1500);
 
@@ -59,6 +61,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('login on a second device', (await b.api.authLogin(email, 'password123')) === null);
   check('phone got saved trips', JSON.stringify(b.api.readStore('detour.saved')) === '[{"id":"mine"}]', JSON.stringify(b.api.readStore('detour.saved')));
   check('phone got currency', b.api.readStore('detour.currency') === 'USD');
+  check('phone got the itinerary, as the server cleaned it', ((b.api.readStore('detour.itineraries') || {}).t1 || {}).days?.[0]?.items?.[0]?.name === 'Old Gate' && b.api.readStore('detour.itineraries').t1.v === 1);
   check('phone got travellers', (b.api.readStore('detour.account') || {}).travellers?.[0]?.name === 'Sam');
 
   b.api.writeStore('detour.saved', [{ id: 'mine' }, { id: 'from-phone' }]);
