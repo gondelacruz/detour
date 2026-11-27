@@ -809,7 +809,7 @@ function plActionsCard(card) {
 
 /* ---------- registering the cards ---------- */
 
-PLANNER_CARDS.push('itinerary', 'compare', 'hotels', 'restaurants', 'flights', 'meet', 'actions');
+PLANNER_CARDS.push('itinerary', 'compare', 'hotels', 'restaurants', 'flights', 'meet', 'actions', 'climate', 'climate_picks', 'itin_edit');
 PLANNER_NEEDS.itinerary = (c) => c.doc && Array.isArray(c.doc.days) && c.doc.days.length > 0 && Array.isArray(c.stops) && c.stops.length > 0;
 PLANNER_NEEDS.compare = (c) => Array.isArray(c.items) && c.items.length >= 2 && c.items.every((t) => t && Array.isArray(t.stops) && t.stops.length && t.cost && Array.isArray(t.cost.lines));
 PLANNER_DRAW.itinerary = plItinerary;
@@ -860,3 +860,147 @@ function plDestinations(card) {
   return box;
 }
 PLANNER_DRAW.destinations = plDestinations;
+
+/* ---------- typical weather: twelve months at a glance, and places that fit a month ---------- */
+
+const PL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function plClimate(card) {
+  const box = plNode('section', 'pl-card pl-clim');
+  box.appendChild(plCardHead(`${card.place} through the year`, `Typical weather, not a forecast · ${card.source || 'NASA climate averages'}`));
+  const lows = card.months.map((m) => m.low);
+  const highs = card.months.map((m) => m.high);
+  const lo = Math.floor(Math.min(...lows)) - 2;
+  const hi = Math.ceil(Math.max(...highs)) + 2;
+  const rainMax = Math.max(1, ...card.months.map((m) => m.rain_mm));
+  const pct = (t) => `${Math.round(((t - lo) / (hi - lo)) * 100)}%`;
+  const detail = plNode('p', 'pl-clim-detail');
+  const chart = plNode('div', 'pl-clim-chart');
+  const cols = [];
+  const pick = (k) => {
+    const m = card.months[k];
+    cols.forEach((c, i) => c.classList.toggle('is-on', i === k));
+    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${m.high}° by day, ${m.low}° at night, about ${m.rain_mm} mm of rain`));
+  };
+  card.months.forEach((m, k) => {
+    const col = plNode('button', 'pl-clim-col');
+    col.type = 'button';
+    col.setAttribute('aria-label', `${PL_MONTHS[k]}: ${m.high} degrees by day, ${m.low} at night, ${m.rain_mm} millimetres of rain`);
+    const track = plNode('span', 'pl-clim-track');
+    const range = plNode('span', 'pl-clim-range');
+    range.style.bottom = pct(m.low);
+    range.style.height = `${Math.max(4, ((m.high - m.low) / (hi - lo)) * 100)}%`;
+    track.appendChild(range);
+    const rain = plNode('span', 'pl-clim-rain');
+    rain.style.height = `${Math.max(2, Math.round((m.rain_mm / rainMax) * 100))}%`;
+    col.append(track, plNode('span', 'pl-clim-m', PL_MONTHS[k].slice(0, 1)), plNode('span', 'pl-clim-rainwrap'));
+    col.lastChild.appendChild(rain);
+    col.addEventListener('click', () => pick(k));
+    col.addEventListener('mouseenter', () => pick(k));
+    cols.push(col);
+    chart.appendChild(col);
+  });
+  box.append(chart, detail, plNode('p', 'pl-note', `Orange bars are the usual night low to daytime high; blue bars are the rain that usually falls in the month (up to ${rainMax} mm here). Press a month to read it. ${card.fetched ? `Looked up ${card.fetched}.` : ''}`));
+  const now = Number.isInteger(card.month) && card.month >= 1 && card.month <= 12 ? card.month - 1 : card.months.indexOf(card.months.reduce((a, b) => (b.high > a.high ? b : a)));
+  pick(now);
+  return box;
+}
+
+function plClimatePicks(card) {
+  const box = plNode('section', 'pl-card pl-dest pl-clim-picks');
+  box.appendChild(plCardHead(`${card.month_name}${card.what ? `: ${card.what}` : ''}`, `Typical weather, not a forecast · ${card.source || 'NASA climate averages'}${card.left_out ? ` · ${card.left_out} places had no data` : ''}`));
+  const list = plNode('ol', 'pl-tiles');
+  (card.items || []).forEach((item, k) => {
+    const row = plNode('li', 'pl-tile');
+    const cover = plThumb(item.wiki);
+    cover.classList.add('pl-cover');
+    cover.appendChild(plNode('span', 'pl-rank', String(k + 1)));
+    const body = plNode('div', 'pl-tile-body');
+    const who = plNode('div', 'pl-who-row');
+    who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
+    const chips = plNode('div', 'pl-chips');
+    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`), plNode('span', 'pl-chip is-night', `${item.low}° at night`));
+    body.append(who, chips);
+    const side = plNode('div', 'pl-tile-side');
+    const temp = plNode('div', 'pl-price');
+    temp.append(plNode('strong', '', `${item.high}°`), plNode('small', '', 'by day, usually'));
+    side.append(temp, plAction('Price it', () => plannerSend(`How much would ${item.name} cost?`), 'is-primary'));
+    row.append(cover, body, side);
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+  return box;
+}
+
+/* ---------- a change to a saved itinerary, proposed in the chat ---------- */
+
+const plEditUndo = new Map();       // card uid -> { before, appliedRev }: kept for this visit only
+
+// Makes the card's operations in the saved itinerary, but only if nothing changed since they were proposed. Returns true when made.
+function plEditApply(card, atOnce = false) {
+  const doc = itinGet(card.id);
+  if (!doc) { card.status = 'gone'; return false; }
+  if ((doc.rev || 0) !== card.rev) { card.status = 'stale'; return false; }
+  const result = itinAiApply(doc, card.ops);
+  if (result.doc === doc) { card.status = 'stale'; return false; }
+  const saved = itinPut(result.doc, itinMemory.has(card.id));
+  card.uid = card.uid || `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  plEditUndo.set(card.uid, { before: doc, appliedRev: saved.rev });
+  card.status = atOnce ? 'applied-now' : 'applied';
+  card.skipped = result.skipped;
+  return true;
+}
+
+function plEditUndoNow(card) {
+  const undo = card.uid && plEditUndo.get(card.uid);
+  const now = itinGet(card.id);
+  if (undo && now && (now.rev || 0) === undo.appliedRev) {
+    itinPut({ ...undo.before, rev: now.rev }, itinMemory.has(card.id));       // the number only goes up, so nothing old looks current
+    plEditUndo.delete(card.uid);
+    card.status = 'undone';
+  } else {
+    card.status = 'stale';
+  }
+}
+
+function plEdit(card) {
+  const box = plNode('section', 'pl-card pl-edit');
+  box.appendChild(plCardHead(card.summary || 'A change to your itinerary', `Your itinerary “${card.title}”`));
+  const doc = itinGet(card.id);
+  const list = plNode('ul', 'pl-edit-ops');
+  card.ops.forEach((op) => {
+    if (typeof ipChatOp === 'function') { list.appendChild(ipChatOp(op, doc)); return; }
+    list.appendChild(plNode('li', 'pl-edit-op', `${op.op} ${op.name || (op.item && op.item.name) || ''}`));
+  });
+  box.appendChild(list);
+  const refresh = () => { plannerKeep(); plannerRender('keep'); };
+  const actions = plNode('div', 'pl-actions');
+  const note = (text) => box.appendChild(plNode('p', 'pl-edit-note', text));
+  const open = () => actions.appendChild(plAction('Open the itinerary', () => go(`itinerary/${encodeURIComponent(card.id)}`)));
+  const status = card.status || 'pending';
+  if (status === 'pending') {
+    actions.append(plAction('Accept', () => { plEditApply(card); refresh(); }, 'is-primary'), plAction('Not now', () => { card.status = 'declined'; refresh(); }));
+  } else if (status === 'applied' || status === 'applied-now') {
+    note(`${status === 'applied-now' ? 'A small change, so I made it at once.' : 'Done.'}${card.skipped ? ` ${card.skipped === 1 ? 'One change' : `${card.skipped} changes`} no longer fit, so I left ${card.skipped === 1 ? 'it' : 'them'} out.` : ''}`);
+    if (card.uid && plEditUndo.has(card.uid)) actions.appendChild(plAction('Undo', () => { plEditUndoNow(card); refresh(); }));
+    open();
+  } else if (status === 'declined') {
+    note('Left as it was.');
+  } else if (status === 'undone') {
+    note('Undone: your itinerary is as it was.');
+    open();
+  } else if (status === 'gone') {
+    note('That itinerary is no longer saved on this device.');
+  } else {
+    note('Your itinerary changed after I suggested this, so I did not make it. Ask me again and I will take a fresh look.');
+  }
+  if (actions.childNodes.length) box.appendChild(actions);
+  return box;
+}
+
+PLANNER_NEEDS.climate = (c) => Array.isArray(c.months) && c.months.length === 12 && c.months.every((m) => m && Number.isFinite(m.high) && Number.isFinite(m.low) && Number.isFinite(m.rain_mm));
+PLANNER_NEEDS.climate_picks = (c) => Array.isArray(c.items) && c.items.length > 0;
+PLANNER_NEEDS.itin_edit = (c) => typeof c.id === 'string' && Array.isArray(c.ops) && c.ops.length > 0 && Number.isFinite(c.rev);
+PLANNER_DRAW.climate = plClimate;
+PLANNER_DRAW.climate_picks = plClimatePicks;
+PLANNER_DRAW.itin_edit = plEdit;

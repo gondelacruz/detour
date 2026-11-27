@@ -21,7 +21,7 @@ import time
 import unicodedata
 from datetime import date, timedelta
 
-from . import ai_content, codes, costs, deck, gflights, itinerary as itinerary_doc, live, optimizer, places as finder, publicdays, stopovers
+from . import ai_content, climate, codes, costs, deck, gflights, itinerary as itinerary_doc, itinerary_chat, live, optimizer, places as finder, publicdays, stopovers
 from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
 
 MAX_TEXT = 1500            # one message
@@ -69,7 +69,9 @@ DO WHAT THEY ASK
   - Hotels, where to stay, hotel options or prices: find_hotels (real hotels from Google with prices for dates). Restaurants, where to eat, a bar, a café: find_restaurants (real places from Google Maps). Never say you cannot find hotels or restaurants.
   - Real flights and live prices for a date: live_flights. Friends in different cities meeting somewhere in between: meet_halfway.
   - Anything else the app does (the visa map, the dashboard, the flight tracker, My trips, the itineraries, Plan my trip): answer, and give a button to that screen with open_in_app.
-  - Ideas, advice, what a place is like, when to go, what to pack: answer in words from general knowledge, no card.
+  - What the weather is usually like somewhere, or a month there: climate. Somewhere warm, dry, cool or hot in a month ("somewhere warm in March", "where is it nice in October"): climate_picks. Say it is typical weather, not a forecast.
+  - Changing an itinerary the person has saved ("make day 2 lighter", "swap the museum for something outdoors", "add a food market", "move the castle to day 3"): edit_itinerary. It makes a proposal the person accepts with a button (very small changes are made at once): say in one sentence what you propose and never say it was made.
+  - Ideas, advice, what a place is like, what to pack: answer in words from general knowledge, no card (when to go in terms of weather goes through the climate tools).
 - You can do everything the app can do and more: never tell the person something cannot be done here when a tool or a screen of the app does it.
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
 - Be flexible and use the conversation: the place, the nights, the season and the theme they mentioned (for example Christmas markets) carry over, so do not ask for them again. Ask a question only when you truly cannot act without the answer; otherwise act on a sensible choice and say it in a few words ("I went with 4 nights; say if you want fewer").
@@ -78,12 +80,12 @@ DO WHAT THEY ASK
 HOW YOU WRITE
 - Two to four short sentences, the way a friend texts back. No lists, no headings, no markdown, no links, no emoji. At most one question mark.
 - When a card is shown, do not repeat what is on it; say in one sentence what stands out or why it fits what they asked.
-- General knowledge is welcome: what a place is known for, its season, events, neighbourhoods, food. Never state prices, visa rules, fees or holiday dates from your own knowledge: those come only from the tools. Detour has no weather data: no temperatures or forecasts.
+- General knowledge is welcome: what a place is known for, its season, events, neighbourhoods, food. Never state prices, visa rules, fees or holiday dates from your own knowledge: those come only from the tools. Weather comes only from the climate tools (typical temperatures and rain for a month, never a forecast): never state a temperature, a rainfall or "it will be sunny" from your own knowledge.
 - Always write something to the person in every message, even when you also call a tool.
 - Answer in the language the person writes in. Never invent hotel names, restaurant names or clock times: name only hotels and restaurants a tool returned. You do not book anything: the person saves a trip with the button on its card.
 
 THE TOOLS
-- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, meet_halfway). open_in_app can go with any of them.
+- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, meet_halfway, climate, climate_picks, edit_itinerary). open_in_app can go with any of them.
 - NEVER ask for a name. A name is only a label on the card: "my friend from Berlin" is a traveller {"origin": "Berlin"} with no name, and "me" is the person you are talking to. To price someone you need only the city they start from.
 - find_hotels, find_restaurants and live_flights use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
 - Prices (price_trip, find_destinations, compare_trips) need only the city each traveller starts from; passports only for visa answers (offer a visa check after prices). When the person said who is going, quote their exact words in evidence.who and give the travellers. When they have not, leave evidence.who out: the tool prices the person you are talking to alone (when their city is saved) and you say so in a few words, offering to add people. evidence.nights only when they said how long; otherwise choose a length and say it is your suggestion. Detour's prices are typical fares, not tied to exact dates.
@@ -242,6 +244,33 @@ TOOLS += [
          "screens": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(APP_SCREENS)}},
          "place": {"type": "string", "description": "A destination to fill in (Book flights, Find me a layover)"}}, "required": ["screens"]}},
 ]
+TOOLS += [
+    {"name": "climate",
+     "description": ("What the weather is usually like in a place, month by month: the average daytime high, the average night low and the rain that "
+                     "usually falls (NASA climate averages, not a forecast). Shows a card with the twelve months; give `month` to point at one."),
+     "input_schema": {"type": "object", "properties": {
+         "place": {"type": "string", "description": "A city Detour knows (any airport city works)"},
+         "month": {"type": "integer", "minimum": 1, "maximum": 12, "description": "1 for January ... 12 for December; the month the person asked about"}},
+         "required": ["place"]}},
+    {"name": "climate_picks",
+     "description": ("Detour's places ranked by their usual weather in one month: use for 'somewhere warm in March', 'dry and mild in October', 'not too hot in "
+                     "August'. Give the temperature range as numbers in degrees C for the average daytime high (warm is about 22 to 30, hot over 30, mild "
+                     "15 to 24, cool under 16). Shows a card. Typical weather, never a forecast."),
+     "input_schema": {"type": "object", "properties": {
+         "month": {"type": "integer", "minimum": 1, "maximum": 12},
+         "min_high_c": {"type": "number", "description": "Lowest daytime high wanted"}, "max_high_c": {"type": "number", "description": "Highest daytime high wanted"},
+         "dry": {"type": "boolean", "description": "Rank the driest first"}, "limit": {"type": "integer", "minimum": 2, "maximum": MAX_PLACES + 2}},
+         "required": ["month"]}},
+    {"name": "edit_itinerary",
+     "description": ("Change a saved itinerary the person has (listed at the end of these instructions): make a day more relaxed, add or remove or move a place, "
+                     "rename a day. Pass what they asked for in their own words. It makes a proposal shown with Accept and Not now buttons; a very small "
+                     "change is made at once. Shows a card. If it needs more from the person it returns a question to put to them."),
+     "input_schema": {"type": "object", "properties": {
+         "request": {"type": "string", "description": "What to change, in the person's words, with the day if they said one"},
+         "itinerary_id": {"type": "string", "description": "The id of the saved itinerary (default: the newest)"},
+         "day": {"type": "integer", "minimum": 1, "maximum": 30, "description": "The day they are talking about, counted from 1"}},
+         "required": ["request"]}},
+]
 TOOL_NAMES = [t["name"] for t in TOOLS]
 
 
@@ -314,7 +343,7 @@ def resolve_people(conn, travellers):
     return people, unknown
 
 
-def system_prompt(people, unknown, today=None, places=None):
+def system_prompt(people, unknown, today=None, places=None, itineraries=None):
     today = today or date.today()
     lines = [SYSTEM, "", f"Today is {today.isoformat()}."]
     me = next((p for p in people if p.get("you")), None)
@@ -329,6 +358,11 @@ def system_prompt(people, unknown, today=None, places=None):
         lines.append("Nobody is saved in the person's account. When a price or a visa answer is wanted, ask who is going, where each person starts from and which passport each holds (one question at a time), then give them to the tools.")
     if unknown:
         lines.append("These saved people could not be matched to a place Detour knows, so they are left out: " + ", ".join(unknown) + ".")
+    if itineraries:
+        lines.append("The person's saved itineraries, newest first (edit_itinerary changes one; the default is the first): " + "; ".join(
+            f"id {d['id']} is \"{d['title']}\" ({len(d['days'])} days in {', '.join(s['name'] for s in d['stops']) or 'one place'})" for d in itineraries) + ".")
+    else:
+        lines.append("The person has no saved itinerary yet. To change one, first make it with plan_itinerary and have them save it with the button on its card.")
     if places:
         lines.append("Places Detour can price (only these; each has fares, a stay and a visa check): " + ", ".join(places) + ".")
     return "\n".join(lines)
@@ -1073,7 +1107,145 @@ def _open_in_app(conn, args, people, said=None, today=None):
     return {"shown": [i["label"] for i in items], "note": "Shown as buttons under your message."}, {"type": "actions", "items": items}
 
 
-_RUN = {"find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+# ---------------------------------------------------------------- weather, and changing a saved itinerary
+
+ITIN_CALL = None            # a stand-in for the model that edits an itinerary (tests); None = the real one
+MAX_ITINERARIES = 3
+
+
+def _month(value, required=False):
+    if value is None or value == "":
+        if required:
+            raise ValueError("Say which month, 1 (January) to 12 (December).")
+        return None
+    if isinstance(value, str):
+        short = value.strip().lower()[:3]
+        names = [m[:3].lower() for m in climate.MONTH_NAMES]
+        if short in names:
+            return names.index(short) + 1
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("A month is a number from 1 (January) to 12 (December).")
+    if isinstance(value, bool) or not 1 <= n <= 12:
+        raise ValueError("A month is a number from 1 (January) to 12 (December).")
+    return n
+
+
+def _temp(args, name):
+    v = args.get(name)
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not -30 <= v <= 55:
+        raise ValueError(f"{name} must be a temperature in degrees C.")
+    return float(v)
+
+
+def _climate_down(err):
+    return ValueError(f"The climate source is not available right now ({err}). Tell the person in a few words; you may still say in general terms what the season is like, without numbers.")
+
+
+def _climate(conn, args, people, said=None, today=None):
+    row = _city(conn, args.get("place"))
+    month = _month(args.get("month"))
+    try:
+        got = climate.monthly(conn, row["lat"], row["lon"])
+    except climate.ClimateError as err:
+        raise _climate_down(err)
+    months = got["months"]
+    summary = {"place": row["name"], "typical_weather_not_a_forecast": True, "source": climate.SOURCE,
+               "months": [{"month": climate.MONTH_NAMES[i], "daytime_high_c": m["high"], "night_low_c": m["low"], "rain_mm": m["rain_mm"]} for i, m in enumerate(months)],
+               "note": "The app shows the twelve months as a chart under your message. Say in a sentence what stands out for the month they care about; do not list the numbers."}
+    card = {"type": "climate", "place": row["name"], "country": _country_name(conn, row["country_code"]), "wiki": row["wiki"], "month": month, "months": months,
+            "source": climate.SOURCE, "fetched": got["fetched_at"][:10]}
+    return summary, card
+
+
+def _climate_picks(conn, args, people, said=None, today=None):
+    month = _month(args.get("month"), required=True)
+    low, high = _temp(args, "min_high_c"), _temp(args, "max_high_c")
+    dry = args.get("dry") is True
+    limit = _whole(args.get("limit"), 2, MAX_PLACES + 2, "limit", default=5)
+    rows = conn.execute("SELECT * FROM places WHERE is_destination = 1 ORDER BY name").fetchall()
+    answers = climate.many(conn, [(r["lat"], r["lon"]) for r in rows])
+    items, missing = [], 0
+    for r, a in zip(rows, answers):
+        if not a:
+            missing += 1
+            continue
+        m = a["months"][month - 1]
+        if (low is not None and m["high"] < low) or (high is not None and m["high"] > high):
+            continue
+        items.append({"name": r["name"], "country": _country_name(conn, r["country_code"]), "country_code": r["country_code"], "wiki": r["wiki"],
+                      "high": m["high"], "low": m["low"], "rain_mm": m["rain_mm"]})
+    if missing == len(rows):
+        raise _climate_down("no answer for any place")
+    if dry:
+        items.sort(key=lambda i: (i["rain_mm"], -i["high"]))
+    elif low is not None and high is not None:
+        middle = (low + high) / 2
+        items.sort(key=lambda i: (abs(i["high"] - middle), i["rain_mm"]))
+    elif high is not None:
+        items.sort(key=lambda i: (-i["high"], i["rain_mm"]))
+    else:
+        items.sort(key=lambda i: (-i["high"], i["rain_mm"]))
+    items = items[:limit]
+    bits = [f"daytime highs of {int(low) if low == int(low) else low} to {int(high) if high == int(high) else high} degrees" if low is not None and high is not None
+            else f"daytime highs of at least {int(low)} degrees" if low is not None else f"daytime highs of at most {int(high)} degrees" if high is not None else "",
+            "driest first" if dry else ""]
+    what = ", ".join(b for b in bits if b)
+    if not items:
+        return ({"month": climate.MONTH_NAMES[month - 1], "places": [], "note": "No place of Detour's has that weather in that month. Offer a wider range or another month."}, None)
+    summary = {"month": climate.MONTH_NAMES[month - 1], "typical_weather_not_a_forecast": True, "source": climate.SOURCE, "criteria": what or "all places",
+               "places": [{"name": i["name"], "country": i["country"], "daytime_high_c": i["high"], "night_low_c": i["low"], "rain_mm": i["rain_mm"]} for i in items],
+               **({"places_without_data": missing} if missing else {}),
+               "note": "The app shows these as a card. Say in a sentence which one stands out and why; do not list them. Offer prices, pictures or an itinerary next."}
+    card = {"type": "climate_picks", "month": month, "month_name": climate.MONTH_NAMES[month - 1], "what": what, "items": items, "source": climate.SOURCE, "left_out": missing}
+    return summary, card
+
+
+def clean_itineraries(raw):
+    """The saved itineraries the page sent, cleaned, newest first (at most three). Anything that is not a whole itinerary is left out."""
+    out = []
+    for d in raw if isinstance(raw, list) else []:
+        try:
+            out.append(itinerary_doc.clean_document(d))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+        if len(out) >= MAX_ITINERARIES:
+            break
+    return out
+
+
+def _edit_itinerary(conn, args, people, said=None, today=None, itins=None):
+    if not itins:
+        raise ValueError("The person has no saved itinerary to change. Offer to make one with plan_itinerary: they save it with the button on its card, and then you can change it.")
+    wanted = _plain(args.get("itinerary_id"), 80)
+    doc = next((d for d in itins if d["id"] == wanted), None) if wanted else itins[0]
+    if doc is None:
+        raise ValueError(f"There is no saved itinerary with the id {wanted!r}. Saved ones: " + "; ".join(f"{d['id']} ({d['title']})" for d in itins) + ".")
+    request = _plain(args.get("request"), 500)
+    if not request:
+        raise ValueError("Say what to change, in the person's words.")
+    day = args.get("day")
+    focus = day if isinstance(day, int) and not isinstance(day, bool) and 1 <= day <= len(doc["days"]) else None
+    try:
+        got = itinerary_chat.reply(doc, [{"role": "user", "text": request}], focus, call=ITIN_CALL)
+    except ai_content.AiError as err:
+        raise ValueError(f"The itinerary editor is not available right now ({err.message}). Tell the person in a few words.")
+    proposal = got.get("proposal")
+    if not proposal:
+        return ({"nothing_changed": True, "editor_says": got["say"], "options": got.get("suggestions") or [],
+                 "note": "No change was proposed. If the editor asked something, put that question to the person in your own words."}, None)
+    card = {"type": "itin_edit", "id": doc["id"], "title": doc["title"], "rev": doc["rev"], "summary": proposal["summary"], "ops": proposal["ops"], "auto": proposal["auto"] is True,
+            "say": got["say"]}
+    summary = {"proposal": proposal["summary"], "changes": len(proposal["ops"]), "itinerary": doc["title"],
+               "note": ("The app makes this small change at once and shows Undo." if card["auto"] else "The app shows it with Accept and Not now buttons: nothing is changed until the person presses Accept.")
+                       + " Say in one sentence what you propose; never say it was already done unless it is the small kind made at once."}
+    return summary, card
+
+
+_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):
@@ -1089,12 +1261,14 @@ def clean_choices(raw, allowed=None):
     return out[:MAX_CHOICES] if len(out) >= 2 else []
 
 
-def run_tool(conn, name, args, people, said=None, today=None):
+def run_tool(conn, name, args, people, said=None, today=None, itins=None):
     """One tool for the model: (what the model is told, the card for the page or None). ValueError says why it cannot be done."""
     if name not in _RUN:
         raise ValueError(f"There is no tool called {name}.")
     if not isinstance(args, dict):
         raise ValueError("The tool's input must be an object.")
+    if name == "edit_itinerary":
+        return _edit_itinerary(conn, args, people, said, today, itins=itins)
     return _RUN[name](conn, args, people, said, today)
 
 
@@ -1167,7 +1341,7 @@ def without_unsupported(text, allowed):
 
 # ---------------------------------------------------------------- the conversation
 
-CARD_TOOLS = ("find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "find_layover", "show_pictures", "find_hotels", "find_restaurants", "live_flights", "meet_halfway")
+CARD_TOOLS = ("find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "find_layover", "show_pictures", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "climate", "climate_picks", "edit_itinerary")
 
 
 def _sentences(text):
@@ -1223,12 +1397,13 @@ class Busy(ai_content.AiError):
     code = "upstream"
 
 
-def reply(conn, messages, travellers=None, call=None, today=None):
+def reply(conn, messages, travellers=None, call=None, today=None, itineraries=None):
     """The planner's answer to the conversation: {say, cards}. `messages` is [{role, text}] ending with the person; `travellers` is
     [{name, origin, passports}]. ValueError for a request that is not right; ai_content's errors when the service fails."""
     turns = history(messages)
     people, unknown = resolve_people(conn, clean_travellers(travellers))
-    system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")])
+    itins = clean_itineraries(itineraries)
+    system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")], itins)
     call = call or ai_content.anthropic_turn
     convo = [{"role": t["role"], "content": t["text"]} for t in turns]
     allowed = set()
@@ -1263,7 +1438,7 @@ def reply(conn, messages, travellers=None, call=None, today=None):
                     results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "One card per message: do this in your next message, after the person has answered.", "is_error": True})
                     continue
                 try:
-                    summary, card = run_tool(conn, use.get("name"), use.get("input"), people, said=said, today=today)
+                    summary, card = run_tool(conn, use.get("name"), use.get("input"), people, said=said, today=today, itins=itins)
                     carded = carded or use.get("name") in CARD_TOOLS
                     numbers_in(summary, allowed)
                     if card:

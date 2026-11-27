@@ -180,3 +180,10 @@ CREATE TABLE IF NOT EXISTS holiday_sync (
   fetched_at TEXT NOT NULL,
   PRIMARY KEY (country, year)
 );
+
+-- Typical weather by month for a place (see climate.py): one row for each half-degree cell, kept a year.
+CREATE TABLE IF NOT EXISTS climate_cache (
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);

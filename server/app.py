@@ -552,6 +552,7 @@ class PlannerTraveller(BaseModel):
 class PlannerRequest(BaseModel):
     messages: List[PlannerTurn] = Field(min_length=1, max_length=40)
     travellers: List[PlannerTraveller] = Field(default_factory=list, max_length=planner.MAX_TRAVELLERS)
+    itineraries: List[dict] = Field(default_factory=list, max_length=planner.MAX_ITINERARIES)     # the saved itineraries (newest first) the chat may change
 
 
 _planner_hits = {}   # client address -> times of its recent planner messages
@@ -600,6 +601,8 @@ def planner_reply(body: PlannerRequest, request: Request, conn=Depends(get_conn)
         raise HTTPException(429, {"code": "budget", "message": "The AI planner has had its messages for today. You can still plan with the other tools."})
     messages = [m.model_dump() for m in body.messages]
     travellers = [t.model_dump() for t in body.travellers]
+    if len(json.dumps(body.itineraries)) > 900_000:
+        raise HTTPException(400, {"code": "bad_request", "message": "Those itineraries are too big."})
     try:
         # checked before it is counted, so a broken request does not use up a message
         planner.history(messages)
@@ -609,7 +612,7 @@ def planner_reply(body: PlannerRequest, request: Request, conn=Depends(get_conn)
     ai_content._count(conn, 1, "planner")      # counted when asked, so a failing request cannot be retried without limit
     conn.commit()
     try:
-        return planner.reply(conn, messages, travellers)
+        return planner.reply(conn, messages, travellers, itineraries=body.itineraries)
     except ValueError as err:
         raise HTTPException(400, {"code": "bad_request", "message": str(err)})
     except ai_content.NotConfigured as err:

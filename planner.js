@@ -107,12 +107,22 @@ function plannerTravellers() {
 }
 
 // { ok: true, say, cards } or { ok: false, code }
-async function plannerAsk(messages, travellers) {
+// The saved itineraries the chat may change: the three newest, each whole (the server keeps nothing)
+function plannerItineraries() {
+  if (typeof itinAll !== 'function') return [];
+  return Object.values(itinAll())
+    .filter((d) => d && typeof d.id === 'string' && Array.isArray(d.days) && d.days.length)
+    .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))
+    .filter((d) => JSON.stringify(d).length < 250000)
+    .slice(0, 3);
+}
+
+async function plannerAsk(messages, travellers, itineraries = []) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 100000);
   try {
     const response = await fetch('/api/planner/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers }), signal: controller.signal,
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers, itineraries }), signal: controller.signal,
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -143,6 +153,9 @@ function plannerCardWords(card) {
       case 'restaurants': return `restaurants card for ${card.city}${card.what ? ` (${card.what})` : ''}: ${card.items.map((r) => r.name).join(', ')}`;
       case 'flights': return `live flights card ${card.origin} to ${card.destination} on ${card.depart}: ${card.options.map((o) => `${o.carrier} ${euro(o.price)}`).join(', ')}`;
       case 'meet': return `meet half way card (${card.nights} nights): ${card.items.map((i) => `${i.name} most anyone pays ${euro(i.worst_pp_eur)}`).join(', ')}`;
+      case 'climate': return `weather card for ${card.place}${card.month ? ` (${card.months && card.month ? 'month ' + card.month : ''})` : ''}`;
+      case 'climate_picks': return `weather picks for ${card.month_name}${card.what ? ` (${card.what})` : ''}: ${card.items.map((i) => `${i.name} ${i.high}°`).join(', ')}`;
+      case 'itin_edit': return `proposed change to the saved itinerary "${card.title}": ${card.summary} (${card.status || 'waiting for the person to accept'})`;
       case 'actions': return `buttons to: ${card.items.map((i) => i.label).join(', ')}`;
       default: return '';
     }
@@ -171,10 +184,12 @@ async function plannerSend(text) {
   state.busy = true;
   plannerKeep();
   plannerRender('send');
-  const result = await plannerAsk(state.messages.slice(-20).map(plannerTurn), plannerTravellers());
+  const result = await plannerAsk(state.messages.slice(-20).map(plannerTurn), plannerTravellers(), plannerItineraries());
   state.busy = false;
   if (result.ok && result.say.trim()) {
     state.messages.push({ role: 'assistant', text: result.say.slice(0, 2000), cards: result.cards, choices: result.choices });
+    // a very small change the server marked as such is made at once (the card says so and offers Undo)
+    result.cards.forEach((card) => { if (card.type === 'itin_edit' && card.auto && !card.status && typeof plEditApply === 'function') plEditApply(card, true); });
   } else {
     state.messages.push({ role: 'assistant', text: result.message || PLANNER_ERRORS[result.code] || PLANNER_ERRORS.upstream, error: true });
   }
@@ -506,7 +521,9 @@ function plannerBuild(root) {
   top.append(plNode('h2', 'pl-title', 'Plan with Dar(IA)'));
   const newChat = plAction('New chat', plannerNew);
   newChat.className = 'pill';
-  top.appendChild(newChat);
+  const privacy = plNode('a', 'pl-privacy', 'How your messages are used');
+  privacy.href = '#privacy';
+  top.append(privacy, newChat);
   const thread = plNode('div', 'pl-thread');
   thread.setAttribute('role', 'log');
   thread.setAttribute('aria-live', 'polite');

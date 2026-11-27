@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=77">
+  <link rel="stylesheet" href="styles.css?v=79">
 </head>
 <body>
 
@@ -630,40 +630,90 @@
       <div class="book-body" id="book-body"></div>
     </section>
 
-  </main>
+    <!-- PRIVACY: what is stored and what is sent where -->
+    <section class="view page privacy-view" data-view="privacy" aria-labelledby="privacy-title" hidden>
+      <h2 class="title" id="privacy-title">Privacy</h2>
+      <p class="lede">What Detour keeps, what it sends to other services, and why. Written for people, not lawyers. Last updated 27 November 2026.</p>
+      <div class="privacy-body">
+        <section>
+          <h3>What stays on your device</h3>
+          <p>Without an account, everything you do stays in your browser: your trips, itineraries, travellers and settings. Your conversations with Dar(IA) and the chat on an itinerary page are kept on this device only; they are not saved to your account or on our server.</p>
+        </section>
+        <section>
+          <h3>If you make an account</h3>
+          <p>We keep your email address and a scrambled version of your password (never the password itself). A cookie keeps you signed in for 30 days on that device. We also keep what you save, so it follows you between devices: saved, starred and booked trips, your itineraries, common travellers (their names, home cities and passports), loyalty programmes and discounts, your currency, and the flight routes you track. Delete account removes all of it for good.</p>
+        </section>
+        <section>
+          <h3>What is sent to the AI service (Anthropic)</h3>
+          <p>When you ask Dar(IA) or any helper bar something, your words go to Anthropic's Claude models, which write the answer. So does:</p>
+          <ul>
+            <li>for Dar(IA): the conversation, the first names and home cities of your saved travellers, and the results of Detour's tools (prices, visa answers, weather) that it used to answer you. Passports are used on our server to check visas and are not sent as such, but a visa answer for your group does reflect them;</li>
+            <li>for the chat on an itinerary page, and when Dar(IA) changes a saved itinerary: that itinerary (days, places, notes and flights you entered; hotel names you typed are left out);</li>
+            <li>for city guides: only the name of the city.</li>
+          </ul>
+          <p>Please do not type anything you would not want sent there. What happens to it at Anthropic is covered by Anthropic's own terms and privacy policy. Detour never lets the AI write a price, a visa rule or a fee: those come from Detour's own data and are labelled.</p>
+        </section>
+        <section>
+          <h3>What is sent to search services</h3>
+          <ul>
+            <li><b>Flights, hotels and restaurants.</b> A live search sends the route, city, dates, number of adults and any words you typed (for example "rooftop dinner near Galata") to SerpApi, which asks Google. Answers are kept on our server for a while (days to weeks) so the same search is not paid for twice; they are not linked to you.</li>
+            <li><b>Pictures of hotels and restaurants</b> load from Google's image servers directly in your browser, so Google can see your address, as with any web picture.</li>
+            <li><b>Pictures of places</b> are looked up in your browser on Wikipedia and Wikimedia Commons (the place name and your address are visible to them).</li>
+            <li><b>Maps.</b> Map tiles load from OpenStreetMap in your browser. Looking up where a place is goes through our server, which asks OpenStreetMap's Nominatim for that place name only.</li>
+            <li><b>Weather.</b> Typical monthly weather comes from NASA POWER, asked by our server with the place's position and nothing about you.</li>
+            <li><b>Fonts and map software</b> load from Google Fonts and unpkg, so those services see your address when a page opens.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Booking links</h3>
+          <p>Links to book a flight open Aviasales or Google Flights, and stays open Booking.com, in a new tab. Aviasales links carry Detour's partner code, and Detour may earn a commission if you book there. You leave Detour when you click, and their own privacy rules apply. Detour does not take payments and never sees your card.</p>
+        </section>
+        <section>
+          <h3>What we do not do</h3>
+          <p>We do not sell your data, show advertising, or use tracking tools. We count AI and search messages (not their content) to stay inside daily limits, and the server briefly remembers a visitor's network address to apply per-hour limits. Our hosting provider keeps ordinary technical request logs.</p>
+        </section>
+        <section>
+          <h3>Your choices</h3>
+          <p>You can clear this device's copy by clearing the site's data in your browser, start a new chat in Dar(IA) at any time, and delete your account in Account, Profile. Visa and travel information in Detour is a guide, not legal advice: check the official source before you travel.</p>
+        </section>
+      </div>
+    </section>
 
-  <script src="countries.js?v=77"></script>
-  <script src="cities.js?v=77"></script>
+  </main>
+  <footer class="site-foot"><a href="#privacy">Privacy: what is stored and what is sent where</a></footer>
+
+  <script src="countries.js?v=79"></script>
+  <script src="cities.js?v=79"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=77"></script>
-  <script src="api.js?v=77"></script>
-  <script src="helper.js?v=77"></script>
-  <script src="costs.js?v=77"></script>
-  <script src="auth.js?v=77"></script>
-  <script src="map.js?v=77"></script>
-  <script src="visa-data.js?v=77"></script>
-  <script src="visa.js?v=77"></script>
-  <script src="plan.js?v=77"></script>
-  <script src="group-maps.js?v=77"></script>
-    <script src="regions.js?v=77"></script>
-    <script src="dashboard.js?v=77"></script>
-  <script src="account.js?v=77"></script>
-  <script src="planner.js?v=77"></script>
-  <script src="planner-cards.js?v=77"></script>
-  <script src="review.js?v=77"></script>
-  <script src="itinerary.js?v=77"></script>
-  <script src="pictures.js?v=77"></script>
-  <script src="itinerary-store.js?v=77"></script>
-  <script src="itinerary-ai.js?v=77"></script>
-  <script src="workspace.js?v=77"></script>
-  <script src="workspace-days.js?v=77"></script>
-  <script src="workspace-day.js?v=77"></script>
-  <script src="workspace-peek.js?v=77"></script>
-  <script src="workspace-trip.js?v=77"></script>
-  <script src="workspace-find.js?v=77"></script>
-  <script src="workspace-chat.js?v=77"></script>
-  <script src="stopflights.js?v=77"></script>
-  <script src="deck.js?v=77"></script>
-  <script src="app.js?v=77"></script>
+  <script src="ui.js?v=79"></script>
+  <script src="api.js?v=79"></script>
+  <script src="helper.js?v=79"></script>
+  <script src="costs.js?v=79"></script>
+  <script src="auth.js?v=79"></script>
+  <script src="map.js?v=79"></script>
+  <script src="visa-data.js?v=79"></script>
+  <script src="visa.js?v=79"></script>
+  <script src="plan.js?v=79"></script>
+  <script src="group-maps.js?v=79"></script>
+    <script src="regions.js?v=79"></script>
+    <script src="dashboard.js?v=79"></script>
+  <script src="account.js?v=79"></script>
+  <script src="planner.js?v=79"></script>
+  <script src="planner-cards.js?v=79"></script>
+  <script src="review.js?v=79"></script>
+  <script src="itinerary.js?v=79"></script>
+  <script src="pictures.js?v=79"></script>
+  <script src="itinerary-store.js?v=79"></script>
+  <script src="itinerary-ai.js?v=79"></script>
+  <script src="workspace.js?v=79"></script>
+  <script src="workspace-days.js?v=79"></script>
+  <script src="workspace-day.js?v=79"></script>
+  <script src="workspace-peek.js?v=79"></script>
+  <script src="workspace-trip.js?v=79"></script>
+  <script src="workspace-find.js?v=79"></script>
+  <script src="workspace-chat.js?v=79"></script>
+  <script src="stopflights.js?v=79"></script>
+  <script src="deck.js?v=79"></script>
+  <script src="app.js?v=79"></script>
 </body>
 </html>

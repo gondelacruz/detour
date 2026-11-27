@@ -7,6 +7,7 @@ const VIEWS = {
   plan: 'Plan a trip',
   review: 'Review my plans',
   book: 'Book your trip',
+  privacy: 'Privacy',
   account: 'Account',
   itinerary: 'Itinerary',
 };
@@ -53,6 +54,7 @@ function showView() {
   document.querySelector('[data-tab="plan"]').href = '#plan/dashboard';
   document.querySelector('[data-tab="review"]').href = `#review/${lastTool.review}`;
 
+  document.body.dataset.screen = view;
   document.title = view === 'home' ? 'Detour' : `Detour · ${VIEWS[view]}`;
   if (view === 'plan' || view === 'book') MAPS.forEach((m) => m.invalidate());
   window.scrollTo({ top: 0 });

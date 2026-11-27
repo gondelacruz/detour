@@ -9,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from server import live, ai_content, db, planner, seed
+from server import climate, live, ai_content, db, planner, seed, itinerary
 
 ANA = {"name": "Ana", "origin": "Madrid", "passports": ["Spain"]}
 SAM = {"name": "Sam", "origin": "Dubai", "passports": ["Algeria"]}
@@ -232,7 +232,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "open_in_app"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -780,3 +780,150 @@ class EighthRound(WithDb):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def fake_weather(lat, lon):
+    """A made-up climate that gets colder away from the equator, so the tests can tell places apart."""
+    base = 36 - abs(lat) * 0.4
+    return [{"high": round(base + (m - 2)), "low": round(base - 9), "rain_mm": 30 + m * 3} for m in range(12)]
+
+
+def saved_itinerary(**changes):
+    place = lambda name, kind="sight": {"name": name, "kind": kind, "area": "Centre", "hours": 2, "note": "A place"}
+    raw = {"id": "trip-1", "title": "Lisbon", "depart": "2027-03-30", "people": 2, "stops": [{"name": "Lisbon", "nights": 3}],
+           "days": [{"stop": "Lisbon", "title": "Arrive", "items": [place("Old Gate") | {"id": "i_gate0001", "when": "Afternoon", "source": "guide", "ai": True}]},
+                    {"stop": "Lisbon", "title": "Museums", "items": [place("City Museum", "museum") | {"id": "i_museum01", "when": "Morning", "source": "guide", "ai": True},
+                                                                      place("Tile Museum", "museum") | {"id": "i_tiles001", "when": "Afternoon", "source": "guide", "ai": True}]},
+                    {"stop": "Lisbon", "title": "Leave", "items": []}],
+           "pool": {"Lisbon": [place("Hill Park", "walk")]}, "guide": {"ai": ["Lisbon"], "curated": [], "none": []}, "rev": 4}
+    raw.update(changes)
+    return raw
+
+
+class NinthRound(WithDb):
+    """Typical weather by month, and changing a saved itinerary from the chat."""
+
+    def setUp(self):
+        self.asked = []
+        def fetch(lat, lon, opener=None):
+            self.asked.append((lat, lon))
+            return fake_weather(lat, lon)
+        self.patch = mock.patch.object(climate, "fetch", fetch)
+        self.patch.start()
+        self.conn.execute("DELETE FROM climate_cache")
+        self.conn.commit()
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def test_the_weather_of_a_place_is_twelve_months_from_the_source(self):
+        summary, card = planner.run_tool(self.conn, "climate", {"place": "Istanbul", "month": "March"}, [])
+        self.assertEqual((card["type"], card["place"], card["month"], len(card["months"])), ("climate", "Istanbul", 3, 12))
+        self.assertEqual(len(summary["months"]), 12)
+        self.assertTrue(summary["typical_weather_not_a_forecast"])
+        self.assertIn("NASA", card["source"])
+        planner.run_tool(self.conn, "climate", {"place": "Istanbul"}, [])
+        self.assertEqual(len(self.asked), 1)                           # the second look is from the database
+
+    def test_an_unknown_place_or_month_is_refused_and_a_down_source_is_said(self):
+        for args in ({"place": "Atlantis"}, {"place": "Istanbul", "month": 13}, {"place": "Istanbul", "month": "Smarch"}):
+            with self.assertRaises(ValueError):
+                planner.run_tool(self.conn, "climate", args, [])
+        with mock.patch.object(climate, "fetch", side_effect=climate.ClimateError("offline")):
+            with self.assertRaises(ValueError) as err:
+                planner.run_tool(self.conn, "climate", {"place": "Lisbon"}, [])
+        self.assertIn("not available right now", str(err.exception))
+
+    def test_somewhere_warm_in_a_month_ranks_places_by_their_usual_weather(self):
+        summary, card = planner.run_tool(self.conn, "climate_picks", {"month": 3, "min_high_c": 22, "max_high_c": 30}, [])
+        self.assertEqual(card["type"], "climate_picks")
+        self.assertEqual(card["month_name"], "March")
+        self.assertTrue(card["items"] and all(22 <= i["high"] <= 30 for i in card["items"]))
+        self.assertLessEqual(len(card["items"]), 5)
+        middle = [abs(i["high"] - 26) for i in card["items"]]
+        self.assertEqual(middle, sorted(middle))                        # the closest to the middle of the range first
+        self.assertTrue(all(set(i) >= {"name", "country", "wiki", "high", "low", "rain_mm"} for i in card["items"]))
+        self.assertEqual(len(summary["places"]), len(card["items"]))
+
+    def test_dry_ranks_the_driest_first_and_nothing_fitting_makes_no_card(self):
+        _, card = planner.run_tool(self.conn, "climate_picks", {"month": 8, "dry": True, "limit": 3}, [])
+        rain = [i["rain_mm"] for i in card["items"]]
+        self.assertEqual(rain, sorted(rain))
+        summary, none = planner.run_tool(self.conn, "climate_picks", {"month": 1, "min_high_c": 49}, [])
+        self.assertIsNone(none)
+        self.assertEqual(summary["places"], [])
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "climate_picks", {}, [])
+
+    def test_when_the_source_is_down_for_every_place_it_says_so(self):
+        with mock.patch.object(climate, "fetch", side_effect=climate.ClimateError("offline")):
+            with self.assertRaises(ValueError):
+                planner.run_tool(self.conn, "climate_picks", {"month": 3}, [])
+
+    def test_with_no_saved_itinerary_the_tool_says_to_make_one_first(self):
+        with self.assertRaises(ValueError) as err:
+            planner.run_tool(self.conn, "edit_itinerary", {"request": "make day 2 lighter"}, [], itins=[])
+        self.assertIn("plan_itinerary", str(err.exception))
+
+    def test_a_change_to_a_saved_itinerary_is_a_checked_proposal(self):
+        itins = planner.clean_itineraries([saved_itinerary()])
+        said = json.dumps({"say": "I would take the tile museum out.", "suggestions": [], "proposal": {"summary": "A lighter day 2", "ops": [{"op": "remove", "id": "i_tiles001"}]}})
+        with mock.patch.object(planner, "ITIN_CALL", lambda messages, system: said):
+            summary, card = planner.run_tool(self.conn, "edit_itinerary", {"request": "make day 2 lighter", "day": 2}, [], itins=itins)
+        self.assertEqual((card["type"], card["id"], card["rev"], card["summary"]), ("itin_edit", "trip-1", 4, "A lighter day 2"))
+        self.assertEqual([(o["op"], o["name"], o["day"]) for o in card["ops"]], [("remove", "Tile Museum", 2)])
+        self.assertFalse(card["auto"])
+        self.assertEqual(summary["changes"], 1)
+        self.assertIn("nothing is changed until the person presses Accept", summary["note"])
+
+    def test_an_unchecked_proposal_never_reaches_the_page(self):
+        itins = planner.clean_itineraries([saved_itinerary()])
+        bad = json.dumps({"say": "ok", "suggestions": [], "proposal": {"summary": "x", "ops": [{"op": "remove", "id": "nope"}]}})
+        with mock.patch.object(planner, "ITIN_CALL", lambda messages, system: bad):
+            summary, card = planner.run_tool(self.conn, "edit_itinerary", {"request": "drop something"}, [], itins=itins)
+        self.assertIsNone(card)
+        self.assertTrue(summary["nothing_changed"])
+
+    def test_a_question_from_the_editor_goes_back_to_the_person(self):
+        itins = planner.clean_itineraries([saved_itinerary()])
+        asking = json.dumps({"say": "Which day do you want to make lighter?", "suggestions": ["Day 1", "Day 2"], "proposal": None})
+        with mock.patch.object(planner, "ITIN_CALL", lambda messages, system: asking):
+            summary, card = planner.run_tool(self.conn, "edit_itinerary", {"request": "lighter"}, [], itins=itins)
+        self.assertIsNone(card)
+        self.assertEqual(summary["editor_says"], "Which day do you want to make lighter?")
+
+    def test_the_itinerary_is_chosen_by_id_and_a_wrong_id_is_refused(self):
+        itins = planner.clean_itineraries([saved_itinerary(), saved_itinerary(id="trip-2", title="Porto")])
+        self.assertEqual([d["id"] for d in itins], ["trip-1", "trip-2"])
+        with self.assertRaises(ValueError) as err:
+            planner.run_tool(self.conn, "edit_itinerary", {"request": "x", "itinerary_id": "trip-9"}, [], itins=itins)
+        self.assertIn("trip-2 (Porto)", str(err.exception))
+
+    def test_only_whole_itineraries_are_kept_and_at_most_three(self):
+        raw = [saved_itinerary(id=f"t{i}") for i in range(5)] + [{"id": "broken"}, "no", None]
+        self.assertEqual(len(planner.clean_itineraries(raw)), 3)
+        self.assertEqual(planner.clean_itineraries([{"id": "broken"}, "no"]), [])
+
+    def test_the_model_is_told_which_itineraries_are_saved_and_the_cards_are_one_per_message(self):
+        model = Scripted(answer(block_text("Which day?")))
+        planner.reply(self.conn, [{"role": "user", "text": "make day 2 lighter"}], [ANA], call=model, itineraries=[saved_itinerary()])
+        system = model.requests[0]["system"]
+        self.assertIn('id trip-1 is "Lisbon" (3 days in Lisbon)', system)
+        self.assertIn("climate_picks", system)
+        model = Scripted(answer(block_text("Hello.")))
+        planner.reply(self.conn, [{"role": "user", "text": "hi"}], [ANA], call=model)
+        self.assertIn("no saved itinerary yet", model.requests[0]["system"])
+        for tool in ("climate", "climate_picks", "edit_itinerary"):
+            self.assertIn(tool, planner.CARD_TOOLS)
+
+    def test_the_endpoint_passes_the_saved_itineraries_to_the_planner(self):
+        from server import app as web
+        seen = {}
+        def fake(conn, messages, travellers, call=None, today=None, itineraries=None):
+            seen["it"] = itineraries
+            return {"say": "ok", "cards": [], "choices": []}
+        with mock.patch.object(planner, "reply", fake), mock.patch.object(ai_content, "configured", lambda: True):
+            client = TestClient(web.app)
+            got = client.post("/api/planner/chat", json={"messages": [{"role": "user", "text": "hi"}], "itineraries": [saved_itinerary()]})
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(seen["it"][0]["id"], "trip-1")

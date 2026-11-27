@@ -336,6 +336,60 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(w.eval(`itinHotel(itinGet('ist-1'), 'Istanbul').name`) === first.name && /Google Hotels/.test(w.eval(`itinHotel(itinGet('ist-1'), 'Istanbul').note`)), 'Add as my hotel saves it with its price note');
   ok(/Saved as your hotel in Istanbul/.test(hp.textContent), 'and says so');
 
+  // typical weather
+  next = { status: 200, body: { say: 'Mild in April, hot in summer.', cards: [SAMPLE.climate] }, delay: 0 };
+  await type('What is the weather like in Istanbul in April?', 200);
+  const clim = d.querySelector('.pl-clim');
+  ok(clim && clim.querySelectorAll('.pl-clim-col').length === 12 && /not a forecast/.test(clim.textContent), 'a weather card has a column for each month and says it is not a forecast');
+  ok(/April/.test(clim.querySelector('.pl-clim-detail').textContent) && /18° by day, 10° at night, about 50 mm/.test(clim.querySelector('.pl-clim-detail').textContent), 'the month asked about is read out: highs, lows and rain');
+  clim.querySelectorAll('.pl-clim-col')[7].click();
+  ok(/August/.test(clim.querySelector('.pl-clim-detail').textContent) && clim.querySelectorAll('.pl-clim-col.is-on').length === 1, 'pressing another month reads that one');
+  const lastTurn = JSON.stringify(requests[requests.length - 1].messages);
+  ok(Array.isArray(requests[requests.length - 1].itineraries), 'the saved itineraries are sent with every message');
+  next = { status: 200, body: { say: 'Dubai leads for March.', cards: [SAMPLE.climate_picks] }, delay: 0 };
+  await type('Somewhere warm in March', 200);
+  const picks = d.querySelector('.pl-clim-picks');
+  ok(picks && picks.querySelectorAll('.pl-tile').length === 3 && /Dubai/.test(picks.textContent) && /28°/.test(picks.textContent) && /12 mm rain/.test(picks.textContent), 'places that fit a month show their usual high, night and rain');
+  picks.querySelector('.pl-tile .pl-act').click();
+  await tick(120);
+  ok(/How much would Dubai cost\?/.test(JSON.stringify(requests[requests.length - 1].messages)), 'Price it asks for the price of that place');
+  next = { status: 200, body: { say: 'Ok.', cards: [] }, delay: 0 };
+  await tick(200);
+
+  // changing a saved itinerary from the chat
+  const pristineEdit = JSON.stringify(SAMPLE.itin_edit);
+  w.eval(`itinPut({ v: 1, id: 'ist-2', title: 'Istanbul, 3 nights', rev: 0, days: [{ title: 'Old city', stop: 'Istanbul', items: [{ id: 'i_aya0001', when: 'Morning', kind: 'sight', name: 'Hagia Sophia', area: 'Sultanahmet', hours: 2, note: '', source: 'guide', ai: false }] }, { title: 'Day 2', stop: 'Istanbul', items: [] }], pool: {}, stay: [], tips: [], hotels: [], flights: [], guide: { ai: [], curated: [], none: [] } })`);
+  next = { status: 200, body: { say: 'A park instead of the museum?', cards: [JSON.parse(pristineEdit)] }, delay: 0 };
+  await type('Make day 1 calmer', 200);
+  const sentIt = requests[requests.length - 1].itineraries;
+  ok(sentIt.length >= 1 && sentIt.some((x) => x.id === 'ist-2') && sentIt.length <= 3, 'the newest saved itineraries go with the message, three at most');
+  let edit = d.querySelector('.pl-edit');
+  ok(edit && /A calmer first day/.test(edit.textContent) && edit.querySelectorAll('.ip-op').length === 2 && /Remove Hagia Sophia/.test(edit.textContent) && /Add Gülhane Park walk/.test(edit.textContent), 'a proposed change lists what it would do');
+  ok(JSON.parse(w.eval(`JSON.stringify(itinGet('ist-2').days[0].items.map((i) => i.name))`)).join() === 'Hagia Sophia', 'nothing is changed until Accept is pressed');
+  [...edit.querySelectorAll('button')].find((b) => b.textContent === 'Accept').click();
+  edit = d.querySelector('.pl-edit');
+  ok(JSON.parse(w.eval(`JSON.stringify(itinGet('ist-2').days[0].items.map((i) => i.name))`)).join() === 'Gülhane Park walk', 'Accept makes the change in the saved itinerary');
+  ok(/Done\./.test(edit.textContent) && [...edit.querySelectorAll('button')].map((b) => b.textContent).join('|') === 'Undo|Open the itinerary', 'and offers Undo and a way to open it');
+  [...edit.querySelectorAll('button')].find((b) => b.textContent === 'Undo').click();
+  ok(JSON.parse(w.eval(`JSON.stringify(itinGet('ist-2').days[0].items.map((i) => i.name))`)).join() === 'Hagia Sophia' && /Undone/.test(d.querySelector('.pl-edit').textContent), 'Undo puts the itinerary back');
+  ok(/proposed change to the saved itinerary/.test(w.eval(`plannerCardWords(plannerState.messages[plannerState.messages.length - 1].cards[0])`)), 'the model is told a change was proposed, so it does not repeat it');
+  // a change after the proposal makes it stale
+  const stale = JSON.parse(pristineEdit);
+  w.eval(`itinPut({ ...itinGet('ist-2'), title: 'Istanbul, 3 nights' })`);
+  next = { status: 200, body: { say: 'Another idea.', cards: [stale] }, delay: 0 };
+  await type('And again please', 200);
+  [...d.querySelectorAll('.pl-edit')].pop().querySelectorAll('button').forEach((b) => { if (b.textContent === 'Accept') b.click(); });
+  ok(/changed after I suggested/.test([...d.querySelectorAll('.pl-edit')].pop().textContent), 'a proposal made on an older version of the itinerary is not applied');
+  // a small change is made at once
+  const small = JSON.parse(pristineEdit);
+  small.auto = true;
+  small.rev = w.eval(`itinGet('ist-2').rev`);
+  small.ops = [JSON.parse(pristineEdit).ops[1]];
+  next = { status: 200, body: { say: 'Added a park walk.', cards: [small] }, delay: 0 };
+  await type('Add a park walk in the morning', 200);
+  ok(/Gülhane Park walk/.test(w.eval(`JSON.stringify(itinGet('ist-2').days[0].items.map((i) => i.name))`)) && /small change, so I made it at once/.test([...d.querySelectorAll('.pl-edit')].pop().textContent), 'a small change marked auto by the server is made at once, and says so');
+  w.eval(`itinRemove('ist-2')`);
+
   next = { status: 200, body: { say: 'Direct or cheap.', cards: [SAMPLE.flights, SAMPLE.actions] }, delay: 0 };
   await type('Live flights to Istanbul on the 18th', 200);
   const flights = d.querySelector('.pl-flights');
@@ -358,7 +412,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   // Keeping and starting again
   w.eval('plannerState.ui = null');
   w.eval("showPlanner()");
-  ok(d.querySelectorAll('.pl-msg.is-user').length > 3 && d.querySelector('.pl-trip2') && d.querySelector('.pl-itin') && d.querySelector('.pl-compare'), 'the conversation and its cards come back after the page is opened again');
+  ok(d.querySelectorAll('.pl-msg.is-user').length > 3 && d.querySelector('.pl-meet') && d.querySelector('.pl-edit') && d.querySelector('.pl-clim-picks'), 'the conversation and its cards come back after the page is opened again (the newest ones are kept)');
   w.localStorage.setItem('detour.planner', JSON.stringify([{ role: 'system', text: 'x' }, { role: 'assistant', text: 'ok', cards: [{ type: 'bad' }, { type: 'visa' }] }, 5, null]));
   w.eval('plannerState.ui = null; showPlanner()');
   ok(d.querySelectorAll('.pl-msg').length === 1 && d.querySelectorAll('.pl-card').length === 0, 'damaged stored messages are dropped');

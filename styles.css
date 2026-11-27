@@ -6779,3 +6779,39 @@ a.pl-act { text-decoration: none; display: inline-flex; align-items: center; }
 .pl-add-note { margin: 0; font-size: 12.5px; color: var(--mute); }
 .pl-add-note.is-good { color: #24503e; font-weight: 600; }
 .pl-add-note.is-bad { color: #9a3a2a; }
+
+/* typical weather */
+.pl-clim { min-width: min(100%, 460px); }
+.pl-clim-chart { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.pl-clim-col { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 4px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .55); cursor: pointer; font: inherit; transition: background .15s ease; }
+.pl-clim-col:hover, .pl-clim-col.is-on { background: #fff; box-shadow: inset 0 0 0 1.5px #9fd3e8; }
+.pl-clim-col:focus-visible { outline: 2px solid #3f8fb3; outline-offset: 2px; }
+.pl-clim-track { position: relative; width: 14px; height: 96px; border-radius: 999px; background: rgba(31, 31, 29, .06); }
+.pl-clim-range { position: absolute; left: 0; width: 100%; border-radius: 999px; background: linear-gradient(180deg, #f2a65a, #f6c98c); }
+.pl-clim-m { font: 600 11px var(--body); color: var(--mute); }
+.pl-clim-rainwrap { position: relative; width: 14px; height: 26px; display: flex; align-items: flex-end; }
+.pl-clim-rain { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: #7db8d6; }
+.pl-clim-detail { margin: 2px 0 0; font-size: 14px; color: var(--ink); }
+.pl-chip.is-rain { background: #e1eef6; color: #24516b; }
+.pl-chip.is-night { background: #ece9f5; color: #3d3566; }
+.pl-clim-picks .pl-tile-side .pl-price strong { font: 500 30px/1 var(--display); }
+
+/* a change to a saved itinerary */
+.pl-edit { min-width: min(100%, 420px); }
+.pl-edit-ops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pl-edit-ops .ip-op { padding: 9px 12px 9px 10px; border-radius: 14px; background: rgba(255, 255, 255, .8); border: 1px solid rgba(255, 255, 255, .9); }
+.pl-edit-op { padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .8); font-size: 14px; }
+.pl-edit-note { margin: 0; font-size: 13.5px; color: var(--ink); }
+
+/* the privacy page and the link to it */
+.privacy-body { max-width: 760px; display: flex; flex-direction: column; gap: 22px; margin-top: 20px; padding-bottom: 110px; }
+.privacy-body h3 { margin: 0 0 6px; font: 500 22px/1.2 var(--display); }
+.privacy-body p, .privacy-body li { font-size: 15.5px; line-height: 1.55; color: var(--ink); }
+.privacy-body p { margin: 0 0 8px; }
+.privacy-body ul { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.site-foot { padding: 24px var(--gutter, 24px) 32px; text-align: center; font-size: 13px; }
+.site-foot a { color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
+.site-foot a:hover { color: var(--ink); }
+.pl-privacy { margin-left: auto; margin-right: 12px; font-size: 13px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; align-self: center; }
+.pl-privacy:hover { color: var(--ink); }
+body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { display: none; }      /* the full-screen pages have their own links */
