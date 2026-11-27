@@ -9,7 +9,7 @@
 
 const IP_KIND = {
   sight: 'Sight', museum: 'Museum', walk: 'Walk', view: 'Viewpoint', market: 'Market', food: 'Food', trip: 'Day trip',
-  travel: 'Travel', free: 'Free time', stay: 'Stay', flight: 'Flight', note: 'Note',
+  travel: 'Travel', free: 'Free time', stay: 'Stay', flight: 'Flight', note: 'Note', relax: 'Rest',
 };
 // One quiet colour for each day on the overview map
 const IP_DAY_COLOURS = ['#d8695d', '#dca03f', '#5aa079', '#4a91b5', '#7e6fc4', '#c4689a', '#6d8896', '#a98253'];
@@ -39,6 +39,8 @@ const IP_ICONS = {
   photo: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>',
   map: '<path d="m3.5 6.5 5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/>',
+  spark: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 
 function ipIcon(name) {
@@ -88,11 +90,13 @@ function showItinerary(sub) {
   }
   ipItem = item;
   ipBuild(host);
+  ipChatEnter();
 }
 
 // Leaving the page: stop looking places up and let go of the map
 function ipLeave() {
   itinStopPlacing();
+  if (typeof ipChatLeave === 'function') ipChatLeave();
   if (ipMapState.map) {
     try { ipMapState.map.remove(); } catch (error) { /* already gone */ }
   }

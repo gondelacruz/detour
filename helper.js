@@ -121,6 +121,12 @@ function bindHelperBar(form, input, screen, facts) {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || busy) return;
+    // an itinerary on screen takes the bar for its own conversation (workspace-chat.js): true sent, false wait, null not its bar
+    const taken = typeof helperTakeover === 'function' ? helperTakeover(text) : null;
+    if (taken !== null) {
+      if (taken) { input.value = ''; bubble.hide(); }
+      return;
+    }
     input.value = '';
     const asked = screenOf();
     busy = true;
@@ -193,6 +199,7 @@ function startGlobalHelper() {
   }
   window.addEventListener('hashchange', refresh);
   window.addEventListener('resize', place);
+  if (typeof ipChatEnter === 'function' && typeof ipItem !== 'undefined' && ipItem) ipChatEnter();    // the page opened before this bar existed
   // the side menu folds and opens with a short animation: follow the panel while it moves
   if (typeof ResizeObserver === 'function') {
     const watcher = new ResizeObserver(place);

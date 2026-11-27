@@ -25,7 +25,11 @@ function ipDayView(main, doc, index) {
   edit.setAttribute('aria-pressed', String(ipState.edit));
   edit.append(ipIcon('edit'), document.createTextNode(ipState.edit ? 'Done' : 'Edit day'));
   edit.addEventListener('click', () => { ipState.edit = !ipState.edit; ipRenderMain(); });
-  nav.append(step('Previous day', 'left', index - 1), step('Next day', 'right', index + 1), edit);
+  const ask = ipNode('button', 'ip-ghost ip-askai');
+  ask.type = 'button';
+  ask.append(ipIcon('spark'), document.createTextNode('Ask AI'));
+  ask.addEventListener('click', ipAskAi);
+  nav.append(step('Previous day', 'left', index - 1), step('Next day', 'right', index + 1), ask, edit);
   bar.append(all, nav);
   wrap.appendChild(bar);
 
@@ -203,6 +207,13 @@ function ipAddPanel(doc, dayIndex) {
     });
     panel.appendChild(chips);
   }
+  const tell = ipNode('div', 'ip-add-ai');
+  const tellButton = ipNode('button', 'ip-ghost ip-askai');
+  tellButton.type = 'button';
+  tellButton.append(ipIcon('spark'), document.createTextNode('Tell the AI what you feel like'));
+  tellButton.addEventListener('click', ipAskAi);
+  tell.append(el('h4', 'Not sure what to add?'), tellButton);
+  panel.appendChild(tell);
   panel.appendChild(el('h4', 'Or add your own'));
   const form = ipNode('form', 'ip-form');
   const name = el('input');
@@ -212,7 +223,7 @@ function ipAddPanel(doc, dayIndex) {
   name.setAttribute('aria-label', 'What to add');
   const kind = el('select');
   kind.setAttribute('aria-label', 'What kind of thing');
-  ['sight', 'museum', 'walk', 'view', 'market', 'food', 'trip', 'note'].forEach((k) => { const o = el('option', IP_KIND[k]); o.value = k; kind.appendChild(o); });
+  ['sight', 'museum', 'walk', 'view', 'market', 'food', 'trip', 'relax', 'note'].forEach((k) => { const o = el('option', IP_KIND[k]); o.value = k; kind.appendChild(o); });
   const when = el('select');
   when.setAttribute('aria-label', 'Part of the day');
   ITIN_WHENS.forEach((w) => { const o = el('option', w); o.value = w; when.appendChild(o); });

@@ -22,7 +22,8 @@ A document is plain JSON:
 
   item: {id, when, kind, name, area, hours, note, source, ai, lat, lon}
     when     Morning, Afternoon, Late afternoon, Evening or All day
-    kind     a guide kind (walk, sight, view, market, museum, food, trip) or travel, free, stay, flight, note
+    kind     a guide kind (walk, sight, view, market, museum, food, trip) or travel, free, stay, flight, note, relax
+             (relax: rest, a pool, a slow lunch; a place the person can look for in Maps, but with no pin of its own)
     source   guide (the day planner chose it from the city's guide), ai (the person accepted a model's suggestion) or manual
     ai       true when an AI model wrote the words (a guide written by one, or a suggestion)
     lat, lon optional, both or neither; only ever set after being checked against a place lookup, never taken from a model
@@ -38,7 +39,7 @@ from datetime import date, datetime, timezone
 from . import deck_kinds
 
 VERSION = 1
-KINDS = deck_kinds.KINDS + ("travel", "free", "stay", "flight", "note")
+KINDS = deck_kinds.KINDS + ("travel", "free", "stay", "flight", "note", "relax")
 WHENS = ("Morning", "Afternoon", "Late afternoon", "Evening", "All day")
 SOURCES = ("guide", "ai", "manual")
 

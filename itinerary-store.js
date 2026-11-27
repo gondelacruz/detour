@@ -361,7 +361,7 @@ function itinFlightsOn(doc, dayIndex) {
 
 /* ---------- the map: where each place is ---------- */
 
-const ITIN_NO_PIN = ['travel', 'free', 'stay', 'flight', 'note'];
+const ITIN_NO_PIN = ['travel', 'free', 'stay', 'flight', 'note', 'relax'];     // rest has a Maps search but no pin of its own
 const itinMissed = new Set();      // places looked up without luck during this visit, so they are not asked again
 let ITIN_PAUSE = 1100;             // milliseconds between two look-ups: the map service allows one a second
 let itinPlacing = 0;               // which run of lookups is current; starting another stops the one before

@@ -5828,6 +5828,7 @@ body.has-helper-float .view { padding-bottom: 84px; }
 .ws-k-sight { --k: #4f86b3; } .ws-k-museum { --k: #8a69b4; } .ws-k-walk { --k: #4f9a68; } .ws-k-view { --k: #cf9528; }
 .ws-k-market { --k: #d5733a; } .ws-k-food { --k: #c9545a; } .ws-k-trip { --k: #36968e; } .ws-k-travel { --k: #8a8880; }
 .ws-k-free, .ws-k-note { --k: #b9b7ae; } .ws-k-stay, .ws-k-flight { --k: #4f86b3; }
+.ws-k-relax { --k: #5aa6a0; }
 
 .itinerary-view { padding: 16px clamp(12px, 2vw, 28px) 120px; }
 .ip { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 6fr); gap: clamp(24px, 3.4vw, 56px); align-items: start; }
@@ -6062,3 +6063,50 @@ body.has-helper-float .view { padding-bottom: 84px; }
   .ip-dayrow, .ip-go, .ipl-card, .ip-idea { transition: none; }
   .ip-spin { animation-duration: 3s; }
 }
+
+/* the conversation about the open itinerary: above the bar at the bottom (workspace-chat.js) */
+.ip-askai .ip-icon { color: #3f8fb3; }
+.ip-add-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ip-add-ai h4 { margin: 0; }
+.ip-chat {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 25; display: flex; flex-direction: column;
+  width: min(760px, 100%); max-height: min(70vh, 640px); margin: 0 auto; overflow: hidden;
+  background: linear-gradient(150deg, rgba(159, 211, 232, .34), rgba(255, 255, 255, .78) 55%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, .85); border-radius: 26px; box-shadow: 0 18px 44px rgba(31, 31, 29, .18);
+  animation: ai-reply-in .18s ease-out;
+}
+.ip-chat[hidden] { display: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .ip-chat { background: rgba(255, 255, 255, .97); } }
+.ip-chat-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 8px 20px; font: 400 13px var(--body); }
+.ip-chat-head .ip-icon { width: 15px; height: 15px; color: #3f8fb3; fill: #3f8fb3; }
+.ip-chat-head strong { font-weight: 600; }
+.ip-chat-head small { flex: 1; color: var(--mute); font-size: 12.5px; }
+.ip-chat-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--mute); cursor: pointer; }
+.ip-chat-close:hover { background: rgba(31, 31, 29, .07); color: var(--ink); }
+.ip-chat-thread { display: flex; flex-direction: column; gap: 10px; padding: 4px 20px 10px; overflow-y: auto; overscroll-behavior: contain; }
+.ip-msg { max-width: 88%; padding: 10px 15px; border-radius: 18px; font: 400 14.5px/1.5 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ip-msg.is-user { align-self: flex-end; background: var(--board); color: #fff; border-bottom-right-radius: 6px; }
+.ip-msg.is-ai { align-self: flex-start; background: rgba(255, 255, 255, .88); color: var(--ink); border-bottom-left-radius: 6px; box-shadow: 0 6px 16px -12px rgba(28, 38, 48, .5); }
+.ip-msg.is-error { color: #9c3a3a; }
+.ip-intro p { margin: 0 0 6px; }
+.ip-intro small { display: block; font-size: 12.5px; line-height: 1.45; color: var(--mute); }
+.ip-thinking { color: var(--mute); animation: ai-reply-pulse 1.2s ease-in-out infinite; }
+.ip-chat-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 20px 16px; }
+.ip-chat-chips:empty { display: none; }
+.ip-chip { min-height: 34px; padding: 0 15px; border: 1px solid #c9c7bd; border-radius: 999px; background: rgba(255, 255, 255, .85); color: var(--ink); font: 500 13.5px var(--body); cursor: pointer; transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.ip-chip:hover { background: #fff; border-color: var(--board); transform: translateY(-1px); }
+.ip-proposal { align-self: flex-start; width: min(580px, 100%); padding: 16px 18px 14px; border-radius: 20px; background: #fff; box-shadow: 0 14px 32px -20px rgba(28, 38, 48, .55); }
+.ip-proposal h4 { margin: 0 0 10px; font: 500 20px/1.2 var(--display); }
+.ip-ops { list-style: none; margin: 0; padding: 0; }
+.ip-op { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 8px; padding: 9px 0; border-top: 1px solid var(--dim); font: 400 14.5px/1.4 var(--body); }
+.ip-op::before { content: '+'; grid-row: span 2; display: grid; place-items: center; align-self: start; width: 22px; height: 22px; border-radius: 50%; background: #e5f1ea; color: #2f7d57; font: 700 14px/1 var(--body); }
+.ip-op.is-remove::before { content: '\2212'; background: #f6e4e2; color: #9c3a3a; }
+.ip-op.is-move::before { content: '\2192'; background: #e4eef7; color: #2f6c96; }
+.ip-op.is-title::before { content: 'T'; background: #efe9f5; color: #5a3f86; font-size: 12px; }
+.ip-op-text { font-weight: 600; }
+.ip-op-meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mute); }
+.ip-proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
+.ip-proposal-note { font: 500 13.5px var(--body); color: var(--mute); }
+@media (max-width: 640px) { .ip-chat { max-height: 68vh; border-radius: 22px; } .ip-msg { max-width: 94%; } }
+@media (prefers-reduced-motion: reduce) { .ip-chat, .ip-thinking { animation: none; } .ip-chip { transition: none; } }

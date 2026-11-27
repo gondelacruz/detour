@@ -105,6 +105,7 @@ async function ipCreate() {
   if (here) {
     ipRenderMain();
     ipPaintMedia();
+    ipChatEnter();
     if (ipState.map) { ipDrawPins(true); ipStartPlacing(); }
   }
 }
@@ -126,6 +127,11 @@ function ipToolbar(doc) {
     no.addEventListener('click', () => { ipState.confirm = false; ipRenderMain(); });
     actions.append(yes, no);
   } else {
+    const ask = ipNode('button', 'ip-ghost ip-askai');
+    ask.type = 'button';
+    ask.append(ipIcon('spark'), document.createTextNode('Change it with AI'));
+    ask.addEventListener('click', ipAskAi);
+    actions.appendChild(ask);
     const again = ipNode('button', 'ip-ghost', 'Write it again with AI');
     again.type = 'button';
     again.addEventListener('click', () => { ipState.confirm = true; ipRenderMain(); });

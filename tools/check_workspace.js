@@ -16,6 +16,9 @@ const asked = [];          // POST /api/itinerary/document bodies
 const fetched = [];        // other API urls
 const looked = [];         // look-ups at the map service: { q, viewbox }
 let answer = (body) => ({ status: 200, body: { ...sample.doc_two, id: body.trip_id }, delay: 0 });
+const chatBodies = [];     // POST /api/itinerary/chat bodies
+const helperBodies = [];   // POST /api/assistant bodies (the general helper)
+let chatAnswer = () => ({ status: 200, body: { say: 'Hello.', suggestions: [], proposal: null }, delay: 0 });
 let mapService = 'ok';     // 'ok', or 'down'
 const maps = [];           // every map the page made
 const groups = [];         // every layer group: [0] the pins, [1] the day's route
@@ -67,6 +70,17 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
         asked.push(body);
         const a = answer(body);
         return new Promise((resolve) => setTimeout(() => resolve({ ok: a.status < 400, status: a.status, json: () => Promise.resolve(a.body || {}) }), a.delay || 0));
+      }
+      if (u.pathname === '/api/itinerary/chat') {
+        const body = JSON.parse(options.body);
+        chatBodies.push(body);
+        const a = chatAnswer(body);
+        if (a.reject) return Promise.reject(new TypeError('network down'));
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: a.status < 400, status: a.status, json: () => Promise.resolve(a.body || {}) }), a.delay || 0));
+      }
+      if (u.pathname === '/api/assistant') {
+        helperBodies.push(JSON.parse(options.body));
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ answer: '', say: 'A general answer.', action: null }) });
       }
       if (u.pathname.startsWith('/api/')) {
         fetched.push(u.pathname + u.search);
@@ -310,6 +324,151 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok($$('.ip-cities button')[1].getAttribute('aria-pressed') === 'true' && $$('.ip-cities button')[0].getAttribute('aria-pressed') === 'false', 'and choosing the second shows that one');
   await open('sample-Tbilisi-25');
   ok(rows().length === doc().days.length && $$('.ip-hotel').length === 2, 'the first trip is as it was left');
+
+  // ---- talking to the AI about the itinerary
+  const bar = d.querySelector('.helper-float input');
+  const barForm = d.querySelector('.helper-float form');
+  const panel = () => d.querySelector('.ip-chat');
+  const thread = () => $$('.ip-chat-thread > *').map((n) => text(n));
+  const taps = () => $$('.ip-chat-chips .ip-chip').map((b) => text(b));
+  const say = async (t, wait = 40) => { type(bar, t); submit(barForm); await tick(wait); };
+  const proposalFor = (id, name) => ({ say: 'Here is a calmer day 2.', suggestions: [], proposal: { summary: 'Swap the first thing for a pool afternoon', ops: [
+    { op: 'remove', id, name, day: 2 },
+    { op: 'add', day: 2, item: { name: 'Pool afternoon', kind: 'relax', area: '', hours: 3, note: '', when: 'Afternoon', source: 'ai', ai: true } },
+    { op: 'title', day: 2, title: 'A slow day' }] } });
+  ok(!!bar && /Tell the AI what to change/.test(bar.placeholder), 'on an itinerary the bar says it changes the itinerary');
+  ok(!panel() || panel().hidden, 'the conversation is closed until it is wanted');
+  ok(!!button('Change it with AI'), 'the overview has a button for it');
+  click(button('Change it with AI'));
+  ok(!panel().hidden && /Nothing changes until you press Apply/.test(text(panel())) && /marked AI/.test(text(panel())), 'it opens with what to expect');
+  ok(taps().length === 3 && /relaxed/.test(taps()[0]), `with things to tap to begin (${taps().join(' | ')})`);
+  chatAnswer = () => ({ status: 200, body: { say: 'What kind of relaxing do you mean?', suggestions: ['A pool', 'Slow cafés', 'Just rest'], proposal: null } });
+  await say('Make day 2 more chill');
+  ok(chatBodies.length === 1 && helperBodies.length === 0, 'what is typed goes to the itinerary AI, not to the general helper');
+  const sent = chatBodies[0];
+  ok(sent.document.id === TRIP && sent.document.days.length === doc().days.length && sent.messages.length === 1 && sent.messages[0].role === 'user' && sent.messages[0].text === 'Make day 2 more chill' && !('day' in sent), `it sends the itinerary and what was said (none open: no day)`);
+  ok(bar.value === '' && thread().length >= 2 && thread().includes('Make day 2 more chill') && thread().includes('What kind of relaxing do you mean?'), 'both sides show in the conversation');
+  ok(JSON.stringify(taps()) === JSON.stringify(['A pool', 'Slow cafés', 'Just rest']), 'a question comes with answers to tap');
+  const firstId = doc().days[1].items[0].id;
+  const firstName = doc().days[1].items[0].name;
+  const dayTitle = doc().days[1].title;
+  chatAnswer = () => ({ status: 200, body: proposalFor(firstId, firstName) });
+  click($$('.ip-chat-chips .ip-chip')[0]);
+  await tick(40);
+  ok(chatBodies.length === 2 && chatBodies[1].messages.map((m) => m.role).join() === 'user,assistant,user' && chatBodies[1].messages[2].text === 'A pool' && chatBodies[1].messages[1].text === 'What kind of relaxing do you mean?', 'a tap answers, and the whole conversation goes with it');
+  const card = d.querySelector('.ip-proposal');
+  ok(!!card && $$('.ip-op', card).length === 3 && text(card.querySelector('h4')) === 'Swap the first thing for a pool afternoon', 'the proposal is a card with each change on its own line');
+  ok(text($$('.ip-op', card)[0]) === `Remove ${firstName}Day 2` && /^Add Pool afternoonDay 2 · Afternoon/.test(text($$('.ip-op', card)[1])) && /Rename day 2"A slow day"/.test(text($$('.ip-op', card)[2])), `the lines say what changes (${$$('.ip-op', card).map(text).join(' / ')})`);
+  ok(!!$$('.ip-op', card)[1].querySelector('.ip-ai'), 'a place the AI made up is marked AI');
+  ok(doc().days[1].items.some((i) => i.id === firstId) && !!button('Apply changes', card) && !!button('Not now', card), 'nothing has changed yet: Apply or Not now');
+  ok(taps().length === 0, 'and no taps while a proposal waits');
+  const revBefore = doc().rev;
+  click(button('Apply changes', card));
+  const after = doc();
+  ok(!after.days[1].items.some((i) => i.id === firstId) && after.days[1].title === 'A slow day', 'Apply makes the changes');
+  const pool = after.days[1].items.find((i) => i.name === 'Pool afternoon');
+  ok(!!pool && pool.kind === 'relax' && pool.source === 'ai' && pool.ai === true && pool.when === 'Afternoon', 'a new place is kept as the AI\'s and marked');
+  ok(/A slow day/.test(text(rows()[1])), 'the page shows it at once');
+  ok(/Applied\./.test(text(d.querySelector('.ip-proposal'))) && !!button('Undo', d.querySelector('.ip-proposal')) && !button('Apply changes'), 'the card says applied and offers Undo');
+  ok(w.localStorage.getItem('detour.itineraries') === null, 'an example trip is still only kept in memory');
+  click(rows()[1]);
+  const poolRow = $$('.ip-it').find((li) => /Pool afternoon/.test(text(li)));
+  ok(!!poolRow && !!poolRow.querySelector('.ip-ai') && /Rest/.test(text(poolRow)) && !!$$('a', poolRow).find((a) => /Maps/.test(text(a))) && poolRow.querySelector('.ip-dot').textContent === '', 'in the day it shows its AI mark, a Maps search and no pin number');
+  click(button('All days'));
+  click(button('Undo', d.querySelector('.ip-proposal')));
+  const undone = doc();
+  ok(undone.days[1].items.some((i) => i.id === firstId) && !undone.days[1].items.some((i) => i.name === 'Pool afternoon') && undone.days[1].title === dayTitle, 'Undo puts everything back');
+  ok(undone.rev > after.rev && after.rev > revBefore, 'and the version number only goes up');
+  ok(/Applied, then undone\./.test(text(d.querySelector('.ip-proposal'))) && !button('Undo', d.querySelector('.ip-proposal')), 'with nothing left to undo');
+
+  // what the AI is told about a proposal that was applied, and one that was not
+  chatAnswer = () => ({ status: 200, body: proposalFor(firstId, firstName) });
+  await say('try again');
+  click(button('Not now', d.querySelector('.ip-proposal:last-of-type') || d));
+  ok(/Not applied\./.test(text($$('.ip-proposal').pop())) && doc().days[1].items.some((i) => i.id === firstId), 'Not now leaves it alone');
+  chatAnswer = () => ({ status: 200, body: { say: 'What would you like instead?', suggestions: [], proposal: null } });
+  await say('hmm no');
+  const told = chatBodies[chatBodies.length - 1].messages.map((m) => m.text).join('\n');
+  ok(/\[Proposal: Swap the first thing for a pool afternoon\. The person applied it, then undid it\.\]/.test(told) && /The person did not apply it\./.test(told), 'the AI hears what happened to each proposal');
+
+  // a proposal made before a hand edit is not applied on top of it
+  chatAnswer = () => ({ status: 200, body: proposalFor(firstId, firstName) });
+  await say('and once more');
+  w.eval(`itinPut(itinGet(${JSON.stringify(TRIP)}), true)`);
+  w.eval('ipChatRender()');
+  ok(/changed since/.test(text($$('.ip-proposal').pop())) && !button('Apply changes'), 'if the itinerary changed meanwhile, it asks to ask again instead of applying');
+  chatAnswer = () => ({ status: 200, body: { say: 'A newer idea.', suggestions: [], proposal: { summary: 'Only a new title', ops: [{ op: 'title', day: 2, title: 'Newer' }] } } });
+  await say('another way');
+  ok(/Replaced by a newer/.test(text($$('.ip-proposal')[$$('.ip-proposal').length - 2])) && $$('.ip-proposal').length >= 2 && !!button('Apply changes'), 'a newer proposal replaces the older one that was waiting');
+
+  // an operation that no longer fits is skipped, the rest applied, and it says so
+  chatAnswer = () => ({ status: 200, body: { say: 'Done.', suggestions: [], proposal: { summary: 'Two changes', ops: [{ op: 'remove', id: 'i_ghost000', name: 'Nothing', day: 1 }, { op: 'title', day: 3, title: 'Third day' }] } } });
+  await say('two things');
+  click(button('Apply changes'));
+  ok(doc().days[2].title === 'Third day' && /except 1 that no longer fit/.test(text($$('.ip-proposal').pop())), 'one that no longer fits is skipped, and it says so');
+
+  // the day on screen goes along, and the starters follow it
+  click(rows()[2]);
+  ok(/Day 3 changes|Make day 3 more relaxed/.test(taps().join('|')) || taps().length === 0, 'a day opens');
+  click(button('New chat'));
+  ok(thread().length === 1 && /Make day 3 more relaxed/.test(taps().join('|')) && taps().length === 4, `a new chat starts over, with starters for this day (${taps().join(' | ')})`);
+  chatAnswer = () => ({ status: 200, body: { say: 'Which part of day 3?', suggestions: [], proposal: null } });
+  await say('less walking');
+  ok(chatBodies[chatBodies.length - 1].day === 3 && chatBodies[chatBodies.length - 1].messages.length === 1, 'the open day is sent (counted from 1) and the old chat is gone');
+  ok(!!d.querySelector('.ip-askai') && /Ask AI/.test(text(d.querySelector('.ip-daybar'))), 'a day has its own Ask AI button');
+  click($$('.ip-plus').find((b) => /Add something/.test(text(b))));
+  ok(!!$$('.ip-add .ip-askai').length && /Tell the AI what you feel like/.test(text(d.querySelector('.ip-add'))), 'and the + panel offers to ask the AI');
+  click($$('.ip-plus').find((b) => /Close/.test(text(b))));
+
+  // when it cannot answer
+  for (const [answerWith, expected] of [
+    [{ status: 503, body: { detail: { code: 'not_configured', message: '' } } }, /not switched on/],
+    [{ status: 429, body: { detail: { code: 'budget', message: 'The itinerary AI has had its messages for today.' } } }, /has had its messages for today/],
+    [{ status: 502, body: { detail: { code: 'upstream', message: 'x' } } }, /could not reach the AI/],
+    [{ reject: true }, /could not reach the AI/],
+  ]) {
+    chatAnswer = () => answerWith;
+    await say('anything');
+    ok(expected.test(thread().pop()) && !!d.querySelector('.ip-msg.is-error'), `a failure says why in the conversation: ${thread().pop()}`);
+  }
+  chatAnswer = () => ({ status: 200, body: { say: 'Back.', suggestions: [], proposal: null } });
+  await say('are you there');
+  ok(chatBodies[chatBodies.length - 1].messages.every((m) => !/switched on|could not reach/.test(m.text)), 'errors are not sent back to the AI as if it had said them');
+
+  // one question at a time
+  chatAnswer = () => ({ status: 200, body: { say: 'Slow answer.', suggestions: [], proposal: null }, delay: 80 });
+  const count = chatBodies.length;
+  type(bar, 'first'); submit(barForm);
+  type(bar, 'second'); submit(barForm);
+  await tick(10);
+  ok(chatBodies.length === count + 1 && bar.value === 'second' && !!d.querySelector('.ip-thinking'), 'a second message waits for the first answer, and stays in the bar');
+  await tick(150);
+  ok(!d.querySelector('.ip-thinking') && thread().includes('Slow answer.'), 'then the answer shows');
+
+  // closing, leaving and coming back
+  click(d.querySelector('.ip-chat-close'));
+  ok(panel().hidden, 'the conversation can be closed');
+  click(button('Ask AI', d.querySelector('.ip-daybar')));
+  ok(!panel().hidden && thread().includes('Slow answer.'), 'and opened again with what was said');
+  type(bar, ''); bar.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(panel().hidden, 'Escape closes it too');
+  click(button('Ask AI', d.querySelector('.ip-daybar')));
+  w.eval(`go('review/itineraries')`);
+  await tick();
+  ok(panel().hidden && /Ask anything about your trip/.test(bar.placeholder), 'leaving the page closes it and gives the bar its old hint');
+  const helperCalls = helperBodies.length;
+  const chatCalls = chatBodies.length;
+  await say('what is the weather like in May?');
+  ok(helperBodies.length === helperCalls + 1 && chatBodies.length === chatCalls, 'elsewhere the bar is the general helper again');
+  await open(TRIP);
+  ok(!panel().hidden && thread().includes('Slow answer.') && /Tell the AI what to change/.test(bar.placeholder), 'coming back brings the same conversation');
+  await open('sample-Lisbon-Porto-81');
+  ok(panel().hidden && /Ask anything about your trip/.test(bar.placeholder) && !d.querySelector('.ip-askai'), 'a trip with no itinerary has no AI buttons, and the bar stays the general helper');
+  const helperBefore = helperBodies.length;
+  await say('is it cold there in winter?');
+  ok(helperBodies.length === helperBefore + 1, 'and answers general questions');
+  await open(TRIP);
+  click(button('New chat', d.querySelector('.ip-chat')));
   await open('no-such-trip');
   ok(/not in your plans any more/.test(text(page())) && page().querySelector('a').getAttribute('href') === '#review/itineraries', 'a trip that does not exist says so, and the way back');
 

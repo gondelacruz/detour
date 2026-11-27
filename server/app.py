@@ -1,6 +1,7 @@
 """The Detour server. Serves the existing site and the API.   Run from the repo root:
     uvicorn server.app:app --reload --port 8000
 """
+import json
 import os
 from pathlib import Path
 import time
@@ -13,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, gflights, itinerary as itinerary_doc, links, live, optimizer, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -466,6 +467,66 @@ def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_con
     conn.commit()
     try:
         return assistant.reply(body.stage, body.text, body.facts, body.region)
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_request", "message": str(err)})
+    except ai_content.NotConfigured as err:
+        raise HTTPException(503, {"code": err.code, "message": err.message})
+    except ai_content.AiError as err:
+        raise HTTPException(502, {"code": err.code, "message": err.message})
+
+
+class ItineraryChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=itinerary_chat.MAX_TEXT)
+
+
+class ItineraryChatRequest(BaseModel):
+    document: dict
+    messages: List[ItineraryChatTurn] = Field(min_length=1, max_length=40)
+    day: Optional[int] = Field(default=None, ge=1, le=30)      # the day open on screen, counted from 1; none on the overview
+
+
+_itin_hits = {}   # client address -> times of its recent itinerary messages
+ITIN_PER_HOUR = int(os.environ.get("DETOUR_AI_ITIN_PER_HOUR", "40"))
+ITIN_DAILY_LIMIT = int(os.environ.get("DETOUR_AI_ITIN_DAILY_LIMIT", "300"))
+
+
+def _itin_allowed(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    who = forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    now = time.time()
+    recent = [t for t in _itin_hits.get(who, []) if now - t < 3600]
+    allowed = len(recent) < ITIN_PER_HOUR
+    if allowed:
+        recent.append(now)
+    _itin_hits[who] = recent
+    return allowed
+
+
+@app.post("/api/itinerary/chat")
+def itinerary_chat_reply(body: ItineraryChatRequest, request: Request, conn=Depends(get_conn)):
+    """The conversation about the itinerary on screen. The page sends the itinerary (the server keeps nothing), what has been said and
+    the open day; the model asks a short question or proposes changes. Returns {say, suggestions, proposal}, where a proposal is
+    {summary, ops} and each op was checked against that itinerary (see itinerary_chat.py). Nothing is changed here: the person applies
+    a proposal on the page. Errors carry detail.code: not_configured (503), rate or budget (429), upstream (502), bad_request (400)."""
+    if len(json.dumps(body.document)) > 400_000:
+        raise HTTPException(400, {"code": "bad_request", "message": "That itinerary is too big."})
+    if not ai_content.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
+    if not _itin_allowed(request):
+        raise HTTPException(429, {"code": "rate", "message": "That is a lot of messages. Try again in a little while."})
+    if ai_content._used_today(conn, "itinerary") >= ITIN_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "budget", "message": "The itinerary AI has had its messages for today. You can still change the itinerary by hand."})
+    try:
+        # checked before it is counted, so a broken request does not use up a message
+        itinerary_doc.clean_document(body.document)
+        itinerary_chat.history([m.model_dump() for m in body.messages])
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_request", "message": str(err)})
+    ai_content._count(conn, 1, "itinerary")      # counted when asked, so a failing request cannot be retried without limit
+    conn.commit()
+    try:
+        return itinerary_chat.reply(body.document, [m.model_dump() for m in body.messages], body.day)
     except ValueError as err:
         raise HTTPException(400, {"code": "bad_request", "message": str(err)})
     except ai_content.NotConfigured as err:
