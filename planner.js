@@ -269,29 +269,6 @@ function plThumb(wiki) {
   return thumb;
 }
 
-function plDestinations(card) {
-  const box = plNode('section', 'pl-card pl-dest');
-  box.appendChild(plCardHead('Where you could go', `${card.nights} nights · ${card.travellers} ${card.travellers === 1 ? 'traveller' : 'travellers'} · euros per person, cached fares and estimates, not live`));
-  const list = plNode('ul', 'pl-tiles');
-  (card.items || []).forEach((item) => {
-    const tile = plNode('li', 'pl-tile');
-    const cover = plThumb(item.wiki);
-    cover.classList.add('pl-cover');
-    const body = plNode('div', 'pl-tile-body');
-    const who = plNode('div', 'pl-who-row');
-    who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
-    const price = plNode('div', 'pl-price');
-    price.append(plNode('strong', '', plEuro(item.avg_pp_eur)), plNode('small', '', item.worst_pp_eur > item.avg_pp_eur ? `per person, up to ${plEuro(item.worst_pp_eur)}` : 'per person'));
-    const chips = plNode('div', 'pl-chips');
-    chips.append(plChip(item.visa_label || 'No visa data', item.visa), costChip(item.basis === 'cached' ? 'cached' : 'estimate'));
-    body.append(who, price, chips, plAction('Plan this', () => plannerSend(`I like ${item.name}. Let's plan it.`), 'is-primary'));
-    tile.append(cover, body);
-    list.appendChild(tile);
-  });
-  box.appendChild(list);
-  return box;
-}
-
 function plTrip(card) {
   const box = plNode('section', 'pl-card pl-trip');
   box.appendChild(plCardHead(card.stops.map((s) => s.name).join(' → '), `${card.nights} nights · ${card.people ? `${card.people} ${card.people === 1 ? 'traveller' : 'travellers'}` : 'no travellers yet'} · euros per person`));
@@ -422,7 +399,7 @@ function plPhotos(card) {
   return box;
 }
 
-const PLANNER_DRAW = { destinations: plDestinations, trip: plTrip, visa: plVisa, layover: plLayover, photos: plPhotos };
+const PLANNER_DRAW = { trip: plTrip, visa: plVisa, layover: plLayover, photos: plPhotos };
 
 /* ---------- the page ---------- */
 
@@ -433,7 +410,7 @@ function plAiBox(textNode) {
   const box = plNode('div', 'pl-ai');
   const head = plNode('div', 'ai-reply-head');
   head.innerHTML = PL_SPARKLE;
-  head.appendChild(plNode('span', '', 'Detour AI'));
+  head.appendChild(plNode('span', '', 'Dar(IA)'));
   box.append(head, textNode);
   return box;
 }
@@ -526,7 +503,7 @@ function plannerRender(mode = 'keep') {
 function plannerBuild(root) {
   root.replaceChildren();
   const top = plNode('div', 'pl-top');
-  top.append(plNode('h2', 'pl-title', 'AI planner'));
+  top.append(plNode('h2', 'pl-title', 'Plan with Dar(IA)'));
   const newChat = plAction('New chat', plannerNew);
   newChat.className = 'pill';
   top.appendChild(newChat);

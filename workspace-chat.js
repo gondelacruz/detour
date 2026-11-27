@@ -115,7 +115,7 @@ function ipChatPanel() {
   if (!host) return null;
   const panel = ipNode('section', 'ip-chat');
   panel.hidden = true;
-  panel.setAttribute('aria-label', 'Detour AI, about this itinerary');
+  panel.setAttribute('aria-label', 'Dar(IA), about this itinerary');
   const head = ipNode('header', 'ip-chat-head');
   const fresh = ipNode('button', 'ip-textbtn', 'New chat');
   fresh.type = 'button';
@@ -123,7 +123,7 @@ function ipChatPanel() {
   const expand = ipChatIconButton('Open the whole conversation', 'expand', () => ipChatOpenWindow(expand));
   expand.classList.add('ip-chat-expand');
   const close = ipChatIconButton('Close the conversation', 'close', () => { ipChatState().open = false; ipChatRender(); });
-  head.append(ipIcon('spark'), ipNode('strong', '', 'Detour AI'), ipNode('small', '', 'Big changes wait for your OK'), fresh, expand, close);
+  head.append(ipIcon('spark'), ipNode('strong', '', 'Dar(IA)'), ipNode('small', '', 'Big changes wait for your OK'), fresh, expand, close);
   const thread = ipNode('div', 'ip-chat-thread');
   thread.setAttribute('role', 'log');
   thread.setAttribute('aria-live', 'polite');

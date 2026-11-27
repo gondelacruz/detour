@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=75">
+  <link rel="stylesheet" href="styles.css?v=76">
 </head>
 <body>
 
@@ -146,7 +146,7 @@
           <ul class="side-list">
             <li><button class="side-item" type="button" data-tool="dashboard">Dashboard</button></li>
             <li><button class="side-item" type="button" data-tool="plan-my-trip">Plan my trip</button></li>
-            <li><button class="side-item" type="button" data-tool="ai-planner">AI planner</button></li>
+            <li><button class="side-item" type="button" data-tool="ai-planner">Plan with Dar(IA)</button></li>
             <li><button class="side-item" type="button" data-tool="flights">Book flights</button></li>
             <li><button class="side-item" type="button" data-tool="destinations">Find destinations</button></li>
             <li><button class="side-item" type="button" data-tool="layover">Find me a layover</button></li>
@@ -236,7 +236,7 @@
               <div class="ai-reply" id="plan-reply" role="status" aria-live="polite" hidden>
                 <div class="ai-reply-head">
                   <svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>
-                  <span>Detour AI</span>
+                  <span>Dar(IA)</span>
                   <button class="ai-reply-close" type="button" id="plan-reply-close" aria-label="Close the answer">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
                   </button>
@@ -543,7 +543,7 @@
             <div class="map-float" id="meet-float"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-meet">
-                <textarea id="ai-input-meet" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask Detour AI" autocomplete="off" rows="1"></textarea>
+                <textarea id="ai-input-meet" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask Dar(IA)" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -557,7 +557,7 @@
             <div class="map-legend" id="visa-legend"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-visa">
-                <textarea id="ai-input-visa" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Detour AI" autocomplete="off" rows="1"></textarea>
+                <textarea id="ai-input-visa" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Dar(IA)" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -632,38 +632,38 @@
 
   </main>
 
-  <script src="countries.js?v=75"></script>
-  <script src="cities.js?v=75"></script>
+  <script src="countries.js?v=76"></script>
+  <script src="cities.js?v=76"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=75"></script>
-  <script src="api.js?v=75"></script>
-  <script src="helper.js?v=75"></script>
-  <script src="costs.js?v=75"></script>
-  <script src="auth.js?v=75"></script>
-  <script src="map.js?v=75"></script>
-  <script src="visa-data.js?v=75"></script>
-  <script src="visa.js?v=75"></script>
-  <script src="plan.js?v=75"></script>
-  <script src="group-maps.js?v=75"></script>
-    <script src="regions.js?v=75"></script>
-    <script src="dashboard.js?v=75"></script>
-  <script src="account.js?v=75"></script>
-  <script src="planner.js?v=75"></script>
-  <script src="planner-cards.js?v=75"></script>
-  <script src="review.js?v=75"></script>
-  <script src="itinerary.js?v=75"></script>
-  <script src="pictures.js?v=75"></script>
-  <script src="itinerary-store.js?v=75"></script>
-  <script src="itinerary-ai.js?v=75"></script>
-  <script src="workspace.js?v=75"></script>
-  <script src="workspace-days.js?v=75"></script>
-  <script src="workspace-day.js?v=75"></script>
-  <script src="workspace-peek.js?v=75"></script>
-  <script src="workspace-trip.js?v=75"></script>
-  <script src="workspace-find.js?v=75"></script>
-  <script src="workspace-chat.js?v=75"></script>
-  <script src="stopflights.js?v=75"></script>
-  <script src="deck.js?v=75"></script>
-  <script src="app.js?v=75"></script>
+  <script src="ui.js?v=76"></script>
+  <script src="api.js?v=76"></script>
+  <script src="helper.js?v=76"></script>
+  <script src="costs.js?v=76"></script>
+  <script src="auth.js?v=76"></script>
+  <script src="map.js?v=76"></script>
+  <script src="visa-data.js?v=76"></script>
+  <script src="visa.js?v=76"></script>
+  <script src="plan.js?v=76"></script>
+  <script src="group-maps.js?v=76"></script>
+    <script src="regions.js?v=76"></script>
+    <script src="dashboard.js?v=76"></script>
+  <script src="account.js?v=76"></script>
+  <script src="planner.js?v=76"></script>
+  <script src="planner-cards.js?v=76"></script>
+  <script src="review.js?v=76"></script>
+  <script src="itinerary.js?v=76"></script>
+  <script src="pictures.js?v=76"></script>
+  <script src="itinerary-store.js?v=76"></script>
+  <script src="itinerary-ai.js?v=76"></script>
+  <script src="workspace.js?v=76"></script>
+  <script src="workspace-days.js?v=76"></script>
+  <script src="workspace-day.js?v=76"></script>
+  <script src="workspace-peek.js?v=76"></script>
+  <script src="workspace-trip.js?v=76"></script>
+  <script src="workspace-find.js?v=76"></script>
+  <script src="workspace-chat.js?v=76"></script>
+  <script src="stopflights.js?v=76"></script>
+  <script src="deck.js?v=76"></script>
+  <script src="app.js?v=76"></script>
 </body>
 </html>

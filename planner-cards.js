@@ -733,3 +733,37 @@ PLANNER_DRAW.restaurants = plRestaurants;
 PLANNER_DRAW.flights = plFlights;
 PLANNER_DRAW.meet = plMeet;
 PLANNER_DRAW.actions = plActionsCard;
+
+/* ---------- where you could go: a ranked list, a photo, the price and the way in on each row ---------- */
+
+function plDestinations(card) {
+  const box = plNode('section', 'pl-card pl-dest');
+  const people = `${card.travellers} ${card.travellers === 1 ? 'traveller' : 'travellers'}`;
+  box.appendChild(plCardHead('Where you could go', `${card.nights} nights · ${people} · euros per person · cached fares and estimates, not live`));
+  const items = card.items || [];
+  const cheapest = items.reduce((m, i) => (Number.isFinite(i.avg_pp_eur) && (m === null || i.avg_pp_eur < m) ? i.avg_pp_eur : m), null);
+  const list = plNode('ol', 'pl-tiles');
+  items.forEach((item, k) => {
+    const row = plNode('li', 'pl-tile');
+    const cover = plThumb(item.wiki);
+    cover.classList.add('pl-cover');
+    cover.appendChild(plNode('span', 'pl-rank', String(k + 1)));
+    const body = plNode('div', 'pl-tile-body');
+    const who = plNode('div', 'pl-who-row');
+    const name = plNode('strong', '', item.name);
+    if (cheapest !== null && item.avg_pp_eur === cheapest && items.length > 1) name.appendChild(plNode('span', 'pl-best', 'Cheapest'));
+    who.append(name, plNode('small', '', item.country));
+    const chips = plNode('div', 'pl-chips');
+    chips.append(plChip(item.visa_label || 'No visa data', item.visa), costChip(item.basis === 'cached' ? 'cached' : 'estimate'));
+    body.append(who, chips);
+    const side = plNode('div', 'pl-tile-side');
+    const price = plNode('div', 'pl-price');
+    price.append(plNode('strong', '', plEuro(item.avg_pp_eur)), plNode('small', '', item.worst_pp_eur > item.avg_pp_eur ? `per person, up to ${plEuro(item.worst_pp_eur)}` : 'per person'));
+    side.append(price, plAction('Plan this', () => plannerSend(`I like ${item.name}. Let's plan it.`), 'is-primary'));
+    row.append(cover, body, side);
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+  return box;
+}
+PLANNER_DRAW.destinations = plDestinations;

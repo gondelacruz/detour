@@ -180,7 +180,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const bubble = replyBox();
   ok(bubble.parentElement === bar && bar.lastElementChild === d.getElementById('plan-composer') && bubble.nextElementSibling === d.getElementById('plan-composer'),
     'the bubble sits in the bar\'s wrapper, right above the text box');
-  ok(!!bubble.textContent.match(/Detour AI/) && bubble.getAttribute('role') === 'status', 'it is labelled Detour AI and announced politely');
+  ok(!!bubble.textContent.match(/Dar\(IA\)/) && bubble.getAttribute('role') === 'status', 'it is labelled Dar(IA) and announced politely');
   goTo('dest');
   ok(bubble.hidden, 'it is hidden until the helper says something');
   next = { status: 200, body: { answer: '', say: 'Prague is cold in January, so pack a warm coat.' }, delay: 100 };

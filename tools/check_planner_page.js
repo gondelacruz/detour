@@ -103,7 +103,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'], you: true }, { name: 'Ana', origin: 'Dubai', passports: ['India'], you: false }, { name: 'Nobody', origin: '', passports: [], you: false }]), 'everyone saved in the account goes along as an option, with whatever is known (name, city, passports) and which one is the person using the app: not as the party');
   ok(d.querySelector('.pl-msg.is-user .pl-text').textContent.includes('<b>x</b>') && !d.querySelector('.pl-msg.is-user b'), 'what the person typed is shown as text, not markup');
   ok(d.querySelector('.pl-msg.is-ai .pl-text').textContent === 'Porto looks cheapest.', 'the answer is shown');
-  ok(d.querySelector('.pl-msg.is-ai > .pl-ai .ai-reply-head') && /Detour AI/.test(d.querySelector('.pl-ai .ai-reply-head').textContent), 'the answer is in the same kind of box as the helper\'s answer, with its Detour AI heading');
+  ok(d.querySelector('.pl-msg.is-ai > .pl-ai .ai-reply-head') && /Dar\(IA\)/.test(d.querySelector('.pl-ai .ai-reply-head').textContent), 'the answer is in the same kind of box as the helper\'s answer, with its Detour AI heading');
   ok(d.querySelector('.pl-msg.is-ai .pl-cards .pl-card') && d.querySelectorAll('.pl-msg.is-ai .pl-cards > .pl-card').length === 1, 'its card sits under its words');
   ok(d.querySelectorAll('.pl-dest .pl-tile').length === 2 && /€220/.test(d.querySelector('.pl-dest .pl-tile').textContent), 'the destinations card has its rows with euro prices');
   ok(d.querySelector('.pl-dest .pl-chip.is-free') && d.querySelector('.pl-dest .pl-chip.is-electronic'), 'visa chips follow the group');

@@ -153,7 +153,7 @@ function ipItemRow(doc, dayIndex, it, pos, total, number) {
   pencil.appendChild(ipIcon('edit'));
   pencil.addEventListener('click', () => { ipState.editing = ipState.editing === it.id ? null : it.id; ipRenderMain(); });
   nameRow.append(el('h3', it.name), pencil);
-  if (total > 1) nameRow.appendChild(ipGrip(doc, dayIndex, it, pos, total));
+  if (total > 1 || !it.meal) nameRow.appendChild(ipGrip(doc, dayIndex, it, pos, total));
   card.append(when, nameRow);
   const meta = [it.area, it.hours ? `about ${it.hours} h` : '', ITIN_REAL(it) ? (IP_KIND[it.kind] || '') : ''].filter(Boolean).join(' · ');
   if (meta) card.appendChild(ipNode('p', 'ip-meta', meta));
@@ -458,7 +458,7 @@ function ipDragStart(event, li, dayIndex, it) {
   const line = li.parentNode;
   const rows = [...line.children].filter((r) => r.dataset && r.dataset.id);
   const from = rows.indexOf(li);
-  if (from < 0 || rows.length < 2) return;
+  if (from < 0) return;
   event.preventDefault();
   const scroll0 = window.scrollY || 0;
   const mids = rows.map((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 + scroll0; });
@@ -470,8 +470,9 @@ function ipDragStart(event, li, dayIndex, it) {
   const before = itinGet(ipItem.id);
   const dayItems = (before && before.days[dayIndex] && before.days[dayIndex].items) || [];
   const mealOf = (r) => r.dataset.meal || (r.dataset.id ? ((dayItems.find((i) => i.id === r.dataset.id) || {}).meal || '') : '');
-  const marks = it.meal ? [] : [...line.children].filter((r) => r !== li && (mealOf(r) === 'lunch' || mealOf(r) === 'dinner'))
+  const marks = it.meal ? [] : [...line.children].filter((r) => r !== li && mealOf(r))
     .map((r) => { const b = r.getBoundingClientRect(); return { meal: mealOf(r), y: b.top + b.height / 2 + scroll0 }; });
+  const breakfast = marks.find((m) => m.meal === 'breakfast');
   const lunch = marks.find((m) => m.meal === 'lunch');
   const dinner = marks.find((m) => m.meal === 'dinner');
   const regionAt = (y) => {
@@ -480,7 +481,14 @@ function ipDragStart(event, li, dayIndex, it) {
     if (lunch && y > lunch.y) return 'afternoon';
     return null;
   };
-  const BAND_NAME = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+  // what the tag says while dragging: the part of the day, and which meals it sits between
+  const labelAt = (y) => {
+    const r = regionAt(y);
+    if (!r) return '';
+    if (r === 'morning') return breakfast ? (y < breakfast.y ? 'Morning · before breakfast' : 'Morning · after breakfast') : 'Morning';
+    if (r === 'afternoon') return dinner ? 'Afternoon · after lunch' : 'Afternoon';
+    return dinner ? 'Evening · after dinner' : 'Evening';
+  };
   let region = null;
   li.classList.add('is-dragging');
   line.classList.add('is-sorting');
@@ -489,7 +497,7 @@ function ipDragStart(event, li, dayIndex, it) {
     li.style.transform = `translateY(${pageY - startY}px)`;
     to = ipDragTarget(mids, from, mids[from] + (pageY - startY));
     region = regionAt(mids[from] + (pageY - startY));
-    li.dataset.band = region ? BAND_NAME[region] : '';
+    li.dataset.band = labelAt(mids[from] + (pageY - startY));
     rows.forEach((r, k) => {
       if (r === li) return;
       const shift = from < to && k > from && k <= to ? -height : from > to && k >= to && k < from ? height : 0;
