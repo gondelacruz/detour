@@ -315,7 +315,7 @@ function ipHotelRow(doc, st, r, k) {
   if (st.selected === k) li.classList.add('is-on');
   const pictures = (r.images || []).map(itinCleanPhoto).filter(Boolean);
   const shown = (st.photos[k] || 0) % Math.max(1, pictures.length);
-  const photo = ipNode('div', 'ip-photo');
+  const photo = ipNode('div', 'ip-hphoto');
   if (pictures.length) {
     const img = el('img');
     img.src = pictures[shown];
@@ -326,14 +326,14 @@ function ipHotelRow(doc, st, r, k) {
     photo.appendChild(img);
     if (pictures.length > 1) {
       [['Previous picture', 'left', -1], ['Next picture', 'right', 1]].forEach(([label, icon, step]) => {
-        const b = ipNode('button', `ip-photo-step is-${icon}`);
+        const b = ipNode('button', `ip-hphoto-step is-${icon}`);
         b.type = 'button';
         b.setAttribute('aria-label', `${label} of ${r.name}`);
         b.appendChild(ipIcon(icon));
         b.addEventListener('click', (e) => { e.stopPropagation(); st.photos[k] = (shown + step + pictures.length) % pictures.length; ipFinderPaint(); });
         photo.appendChild(b);
       });
-      photo.appendChild(ipNode('span', 'ip-photo-count', `${shown + 1}/${pictures.length}`));
+      photo.appendChild(ipNode('span', 'ip-hphoto-count', `${shown + 1}/${pictures.length}`));
     }
   } else {
     photo.classList.add('is-broken');

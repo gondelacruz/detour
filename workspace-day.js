@@ -115,11 +115,12 @@ function ipNightRow(doc, stopName) {
   const toggle = ipNode('button', 'ip-textbtn', hotel ? 'Change' : 'Add your hotel');
   toggle.type = 'button';
   toggle.addEventListener('click', () => { ipState.hotelEdit = ipState.hotelEdit === stopName ? null : stopName; ipRenderMain(); });
-  card.appendChild(toggle);
   const find = ipNode('button', 'ip-textbtn', 'Find hotels with prices');
   find.type = 'button';
   find.addEventListener('click', () => ipHotelOpen(stopName, ''));
-  card.appendChild(find);
+  const actions = ipNode('div', 'ip-night-actions');
+  actions.append(toggle, find);
+  card.appendChild(actions);
   if (ipState.hotelEdit === stopName) card.appendChild(ipHotelForm(doc, stopName));
   li.appendChild(card);
   return li;

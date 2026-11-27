@@ -639,16 +639,16 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
     ok(/Berlin/.test(text(d.querySelector('.ip-finder-head p'))) && /\d+ \w+ – \d+ \w+/.test(text(d.querySelector('.ip-finder-head p'))) && /[12] adults?/.test(text(d.querySelector('.ip-finder-head p'))) && d.querySelector('.ip-finder-meals').hidden, 'the window says the city, the dates and who it is priced for, and has no meal switch');
     ok(/Change the search: near the old town/.test(bar().placeholder), 'the bar at the bottom changes the search');
     ok(hotelRows().length === 2 && /€85/.test(text(hotelRows()[0])) && /a night/.test(text(hotelRows()[0])) && /€255 for \d+ nights?/.test(text(hotelRows()[0])) && /4-star/.test(text(hotelRows()[0])) && /★ 4\.4 \(1,500 reviews\)/.test(text(hotelRows()[0])) && /^A/.test(text(hotelRows()[0].querySelector('.ip-letter'))), 'each hotel has its stars, rating, the price a night and for the stay, and a letter');
-    const pictures = (row) => $$('.ip-photo img', row);
-    ok(pictures(hotelRows()[0]).length === 1 && pictures(hotelRows()[0])[0].src === 'https://lh3.googleusercontent.com/one=s287' && pictures(hotelRows()[0])[0].referrerPolicy === 'no-referrer' && !!hotelRows()[0].querySelector('[aria-label^="Next picture"]') && /1\/3/.test(text(hotelRows()[0].querySelector('.ip-photo-count'))), 'a hotel shows its first picture, with arrows and a count when it has several');
+    const pictures = (row) => $$('.ip-hphoto img', row);
+    ok(pictures(hotelRows()[0]).length === 1 && pictures(hotelRows()[0])[0].src === 'https://lh3.googleusercontent.com/one=s287' && pictures(hotelRows()[0])[0].referrerPolicy === 'no-referrer' && !!hotelRows()[0].querySelector('[aria-label^="Next picture"]') && /1\/3/.test(text(hotelRows()[0].querySelector('.ip-hphoto-count'))), 'a hotel shows its first picture, with arrows and a count when it has several');
     click(hotelRows()[0].querySelector('[aria-label^="Next picture"]'));
-    ok(pictures(hotelRows()[0])[0].src === 'https://lh3.googleusercontent.com/two=s287' && /2\/3/.test(text(hotelRows()[0].querySelector('.ip-photo-count'))), 'the arrow shows the next one');
+    ok(pictures(hotelRows()[0])[0].src === 'https://lh3.googleusercontent.com/two=s287' && /2\/3/.test(text(hotelRows()[0].querySelector('.ip-hphoto-count'))), 'the arrow shows the next one');
     click(hotelRows()[0].querySelector('[aria-label^="Previous picture"]'));
     click(hotelRows()[0].querySelector('[aria-label^="Previous picture"]'));
-    ok(/3\/3/.test(text(hotelRows()[0].querySelector('.ip-photo-count'))), 'and it goes round');
+    ok(/3\/3/.test(text(hotelRows()[0].querySelector('.ip-hphoto-count'))), 'and it goes round');
     ok(/Location 4\.3\/5/.test(text(hotelRows()[0])) && $$('.ip-aspect', hotelRows()[0]).map(text).join('|') === 'Rooms 80% good|Location 50% good' && $$('.ip-aspect.is-good', hotelRows()[0]).length === 1 && /Near: Tahrir Square \(8 min walking\)/.test(text(hotelRows()[0])) && /Pool · Spa/.test(text(hotelRows()[0])), 'it shows what Google says about the location and what guests mention most, what is near and the amenities');
     ok(!!hotelRows()[0].querySelector('a[href^="https://www.google.com/maps/"]') && !!hotelRows()[0].querySelector('a[href="https://nileview.example/"]') && /Reviews on Google Maps/.test(text(hotelRows()[0])), 'with a link to its reviews on Google Maps and to its own website');
-    ok(/No price for these dates/.test(text(hotelRows()[1])) && !hotelRows()[1].querySelector('img') && hotelRows()[1].querySelector('.ip-photo').classList.contains('is-broken') && /Prices and pictures are Google's/.test(text(d.querySelector('.ip-finder-foot'))) && !!d.querySelector('.ip-finder-foot a[href="https://www.google.com/travel/search?q=hotels"]'), 'a hotel with no picture or price says so; the window says the prices are Google\'s and links to Google Hotels');
+    ok(/No price for these dates/.test(text(hotelRows()[1])) && !hotelRows()[1].querySelector('img') && hotelRows()[1].querySelector('.ip-hphoto').classList.contains('is-broken') && /Prices and pictures are Google's/.test(text(d.querySelector('.ip-finder-foot'))) && !!d.querySelector('.ip-finder-foot a[href="https://www.google.com/travel/search?q=hotels"]'), 'a hotel with no picture or price says so; the window says the prices are Google\'s and links to Google Hotels');
     const cityPlaces = doc().days.filter((x) => x.stop === stopName).reduce((n, x) => n + x.items.filter((i) => !['travel', 'free', 'stay', 'flight', 'note', 'relax'].includes(i.kind) && Number.isFinite(i.lat)).length, 0);
     const hotelPins = groups[groups.length - 1].items;
     ok(hotelPins.filter((m) => /^\d+$/.test(m.o.icon.html.replace(/<[^>]+>/g, ''))).length === cityPlaces && hotelPins.some((m) => m.o.icon.html.replace(/<[^>]+>/g, '') === 'A' && /Nile View Inn · €85 a night/.test(m.tip)), `the map shows the places of every day in the city (numbered by day) and the hotels found (lettered, with the price): ${hotelPins.length} pins`);
@@ -702,10 +702,18 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(!!button('Create the itinerary') && !d.querySelector('.ip-days'), 'with nothing carried over from the first');
   const chips = $$('.ip-cities button');
   ok(chips.length === 2 && chips[0].getAttribute('aria-pressed') === 'true', 'a trip with two places has a button for each, the first chosen');
+  ok($$('.ip-photo .ip-pcard').length === 2 && $$('.ip-photo .ip-ptag').map(text).join('|') === 'Lisbon|Porto' && $$('.ip-pcard')[0].classList.contains('is-front') && Number($$('.ip-pcard')[0].style.zIndex) > Number($$('.ip-pcard')[1].style.zIndex) && /rotate\(0deg\)/.test($$('.ip-pcard')[0].style.transform) && !/rotate\(0deg\)/.test($$('.ip-pcard')[1].style.transform), 'a trip with several places shows a stack of pictures, one for each, the first in front and the others fanned behind');
+  click($$('.ip-pcard')[1]);
+  ok($$('.ip-pcard')[1].classList.contains('is-front') && !$$('.ip-pcard')[0].classList.contains('is-front') && $$('.ip-cities button')[1].getAttribute('aria-pressed') === 'true' && Number($$('.ip-pcard')[1].style.zIndex) > Number($$('.ip-pcard')[0].style.zIndex), 'pressing a picture behind brings it to the front and chooses that place');
+  const stackCards = $$('.ip-pcard');
+  click($$('.ip-cities button')[0]);
+  ok($$('.ip-pcard')[0] === stackCards[0] && $$('.ip-pcard')[0].classList.contains('is-front'), 'choosing a place with its button moves the same cards (they are not drawn again)');
+  click($$('.ip-cities button')[1]);
   click(chips[1]);
   ok($$('.ip-cities button')[1].getAttribute('aria-pressed') === 'true' && $$('.ip-cities button')[0].getAttribute('aria-pressed') === 'false', 'and choosing the second shows that one');
   await open('sample-Tbilisi-25');
   ok(rows().length === doc().days.length && $$('.ip-hotel').length === 2, 'the first trip is as it was left');
+  ok($$('.ip-media .ip-photo').length === 1 && !d.querySelector('.ip-finder .ip-photo, .ip-results .ip-photo'), 'the big picture of the place is its own element, and nothing in the lists is called by that name');
 
   // ---- talking to the AI about the itinerary
   w.eval('IP_CHAT.thinkMs = 0');
