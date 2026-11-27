@@ -67,7 +67,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const panel = d.querySelector('[data-tool-panel="ai-planner"]');
   ok(panel && !panel.hidden, 'the AI planner panel opens from the menu route');
   ok(d.querySelector('[data-tool="ai-planner"]').getAttribute('aria-current') === 'true', 'its menu item is the current one');
-  ok(panel.classList.contains('plan-tool') && d.querySelector('.pl-bar').classList.contains('plan-bar') && panel.lastElementChild === d.querySelector('.pl-bar'), 'it uses the full-screen chat layout of Plan my trip, with the bar as its last part, at the bottom');
+  ok(panel.classList.contains('plan-tool') && panel.lastElementChild === d.querySelector('.pl-bar') && d.querySelector('.pl-thread') && d.querySelectorAll('.pl-top').length === 1, 'it uses the full-screen chat layout of Plan my trip, with the bar as its last part: nothing but the bar is under the conversation');
   ok(d.querySelector('.pl-bar form').classList.contains('ai-bar') && !d.querySelector('.helper-float:not([hidden]) .ai-bar'), 'the bar is the usual AI bar and the floating helper bar is not shown as well');
   ok(d.querySelectorAll('.pl-act.is-starter').length === 4, 'four starter questions are offered when the chat is empty');
   ok(d.querySelector('.pl-bar textarea') && d.querySelector('.pl-thread').getAttribute('role') === 'log', 'it has a text box and a log for the conversation');
@@ -89,6 +89,8 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'] }, { name: 'Ana', origin: 'Dubai', passports: ['India'] }]), 'the people saved in the account go along as options (name, city, passports of those who have both), not as the party');
   ok(d.querySelector('.pl-msg.is-user .pl-text').textContent.includes('<b>x</b>') && !d.querySelector('.pl-msg.is-user b'), 'what the person typed is shown as text, not markup');
   ok(d.querySelector('.pl-msg.is-ai .pl-text').textContent === 'Porto looks cheapest.', 'the answer is shown');
+  ok(d.querySelector('.pl-msg.is-ai > .pl-ai .ai-reply-head') && /Detour AI/.test(d.querySelector('.pl-ai .ai-reply-head').textContent), 'the answer is in the same kind of box as the helper\'s answer, with its Detour AI heading');
+  ok(d.querySelector('.pl-msg.is-ai .pl-cards .pl-card') && d.querySelectorAll('.pl-msg.is-ai .pl-cards > .pl-card').length === 1, 'its card sits under its words');
   ok(d.querySelectorAll('.pl-dest .pl-tile').length === 2 && /€220/.test(d.querySelector('.pl-dest .pl-tile').textContent), 'the destinations card has its rows with euro prices');
   ok(d.querySelector('.pl-dest .pl-chip.is-free') && d.querySelector('.pl-dest .pl-chip.is-electronic'), 'visa chips follow the group');
   ok(d.querySelector('.pl-dest .cost-chip.is-cached') && d.querySelector('.pl-dest .cost-chip.is-estimate'), 'each price says whether it is cached or an estimate');
@@ -141,7 +143,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await type('Somewhere warm in December');
   const buttons = () => [...d.querySelectorAll('.pl-choices .pl-act')];
   ok(buttons().length === 3 && buttons()[2].textContent === '<b>x</b>' && !d.querySelector('.pl-choices b'), 'the quick answers show under the last answer, as text');
-  ok(d.querySelector('.pl-thread').lastElementChild.classList.contains('pl-choices'), 'they sit at the end of the conversation');
+  ok(d.querySelector('.pl-thread').lastElementChild.previousElementSibling.classList.contains('pl-choices'), 'they sit at the end of the conversation');
   next = { status: 200, body: { say: 'And where do you start from?', cards: [], choices: [] }, delay: 0 };
   const sent = requests.length;
   buttons()[1].click();
@@ -153,6 +155,20 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(!d.querySelector('.pl-choices'), 'fewer than two quick answers are not shown');
   w.eval('plannerState.messages.pop()');
   ok(JSON.stringify(w.eval("plannerClean([{ role: 'assistant', text: 'x', choices: ['a', 5, '', 'b', 'c', 'd', 'e', 'f'] }])[0].choices")) === JSON.stringify(['a', 'b', 'c', 'd', 'e']), 'stored quick answers are kept as at most five texts');
+
+  // The newest question is kept at the top: the room under the answer is only what it takes
+  const thread = d.querySelector('.pl-thread');
+  const mine = [...d.querySelectorAll('.pl-msg.is-user')];
+  Object.defineProperty(mine[mine.length - 1], 'offsetTop', { configurable: true, value: 300 });
+  Object.defineProperty(thread, 'clientHeight', { configurable: true, value: 600 });
+  Object.defineProperty(d.querySelector('.pl-spacer'), 'offsetTop', { configurable: true, value: 500 });
+  w.eval('plannerFit()');
+  ok(d.querySelector('.pl-spacer').style.height === '282px', `the room under a short answer lets the newest question reach the top (${d.querySelector('.pl-spacer').style.height})`);
+  w.eval('plannerToLastQuestion()');
+  ok(thread.scrollTop === 286, `the screen is scrolled so that the newest question is at the top (${thread.scrollTop})`);
+  Object.defineProperty(d.querySelector('.pl-spacer'), 'offsetTop', { configurable: true, value: 1500 });
+  w.eval('plannerFit()');
+  ok(d.querySelector('.pl-spacer').style.height === '0px', 'a long answer needs no extra room');
 
   // Errors and retry
   next = { status: 429, body: { detail: { code: 'rate' } }, delay: 0 };

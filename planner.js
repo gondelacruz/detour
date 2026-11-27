@@ -130,7 +130,7 @@ async function plannerSend(text) {
   state.messages.push({ role: 'user', text: said });
   state.busy = true;
   plannerKeep();
-  plannerRender(true);
+  plannerRender('send');
   const result = await plannerAsk(state.messages.slice(-20).map((m) => ({ role: m.role, text: m.text })), plannerTravellers());
   state.busy = false;
   if (result.ok && result.say.trim()) {
@@ -139,7 +139,7 @@ async function plannerSend(text) {
     state.messages.push({ role: 'assistant', text: result.message || PLANNER_ERRORS[result.code] || PLANNER_ERRORS.upstream, error: true });
   }
   plannerKeep();
-  plannerRender(true);
+  plannerRender('keep');
 }
 
 function plannerNew() {
@@ -147,7 +147,7 @@ function plannerNew() {
   plannerState.messages = [];
   plannerState.saved = {};
   plannerKeep();
-  plannerRender();
+  plannerRender('open');
 }
 
 /* ---------- saving a trip from its card ---------- */
@@ -344,11 +344,27 @@ const PLANNER_DRAW = { destinations: plDestinations, trip: plTrip, visa: plVisa,
 
 /* ---------- the page ---------- */
 
+const PL_SPARKLE = '<svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>';
+
+// The box of the AI's words: the same look as the answer that floats above the bar on every other screen
+function plAiBox(textNode) {
+  const box = plNode('div', 'pl-ai');
+  const head = plNode('div', 'ai-reply-head');
+  head.innerHTML = PL_SPARKLE;
+  head.appendChild(plNode('span', '', 'Detour AI'));
+  box.append(head, textNode);
+  return box;
+}
+
 function plannerMessage(m) {
-  const row = plNode('article', `pl-msg ${m.role === 'user' ? 'is-user' : 'is-ai'}${m.error ? ' is-error' : ''}`);
-  const bubble = plNode('p', 'pl-text', m.text);          // text only, never markup
-  row.appendChild(bubble);
-  if (m.role === 'assistant' && Array.isArray(m.cards) && m.cards.length) {
+  if (m.role === 'user') {
+    const row = plNode('article', 'pl-msg is-user');
+    row.appendChild(plNode('p', 'pl-text', m.text));          // text only, never markup
+    return row;
+  }
+  const row = plNode('article', `pl-msg is-ai${m.error ? ' is-error' : ''}`);
+  row.appendChild(plAiBox(plNode('p', 'ai-reply-text pl-text', m.text)));
+  if (Array.isArray(m.cards) && m.cards.length) {
     const cards = plNode('div', 'pl-cards');
     m.cards.forEach((card) => {
       try {
@@ -363,13 +379,38 @@ function plannerMessage(m) {
   return row;
 }
 
-function plannerRender(scroll = false) {
+/* The newest question of the person is kept at the top of the screen and its answer under it. Older messages are above and can be
+   scrolled to; below the answer there is only as much room as it takes for the question to sit at the top, never more. */
+const PL_TOP = 14;
+
+function plannerFit() {
   const ui = plannerState.ui;
   if (!ui) return;
+  ui.spacer.style.height = '0px';
+  const users = ui.thread.querySelectorAll('.pl-msg.is-user');
+  const last = users[users.length - 1];
+  if (!last) return;
+  const pad = parseFloat(getComputedStyle(ui.thread).paddingBottom) || 0;
+  const need = last.offsetTop - PL_TOP + ui.thread.clientHeight - (ui.spacer.offsetTop + pad);
+  ui.spacer.style.height = `${Math.max(0, Math.round(need))}px`;
+}
+
+function plannerToLastQuestion() {
+  const ui = plannerState.ui;
+  const users = ui.thread.querySelectorAll('.pl-msg.is-user');
+  const last = users[users.length - 1];
+  ui.thread.scrollTop = last ? Math.max(0, last.offsetTop - PL_TOP) : 0;
+}
+
+// mode: 'send' (a question was sent: it goes to the top), 'keep' (an answer came: the place stays), 'open' (the page opened)
+function plannerRender(mode = 'keep') {
+  const ui = plannerState.ui;
+  if (!ui) return;
+  const before = ui.thread.scrollTop;
   ui.thread.replaceChildren();
   if (!plannerState.messages.length) {
     const intro = plNode('div', 'pl-intro');
-    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'We will go step by step. I will ask who is going, when, and what you are after, then show you options built on Detour\'s own prices and visa data.'));
+    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'We will go step by step. I will ask who is going, when and what you are after, and only then show you places.'));
     const starters = plNode('div', 'pl-starters');
     PLANNER_STARTERS.forEach((text) => starters.appendChild(plAction(text, () => plannerSend(text), 'is-starter')));
     intro.appendChild(starters);
@@ -377,41 +418,42 @@ function plannerRender(scroll = false) {
   }
   plannerState.messages.forEach((m) => ui.thread.appendChild(plannerMessage(m)));
   const last = plannerState.messages[plannerState.messages.length - 1];
-  const quick = last && last.role === 'assistant' && !last.error ? plannerChoices(last.choices) : [];
-  if (!plannerState.busy && quick.length) {
+  if (plannerState.busy) {
+    const wait = plNode('article', 'pl-msg is-ai is-wait');
+    wait.setAttribute('role', 'status');
+    const text = plNode('p', 'ai-reply-text pl-text', 'Thinking…');
+    wait.appendChild(plAiBox(text));
+    ui.thread.appendChild(wait);
+  }
+  const quick = !plannerState.busy && last && last.role === 'assistant' && !last.error ? plannerChoices(last.choices) : [];
+  if (quick.length) {
     const choices = plNode('div', 'pl-choices');
     choices.setAttribute('aria-label', 'Quick answers');
     quick.forEach((text) => choices.appendChild(plAction(text, () => plannerSend(text), 'is-choice')));
     ui.thread.appendChild(choices);
   }
-  if (plannerState.busy) {
-    const wait = plNode('article', 'pl-msg is-ai is-wait');
-    wait.setAttribute('role', 'status');
-    wait.append(plNode('span', 'pl-dots'), plNode('span', '', 'Thinking…'));
-    ui.thread.appendChild(wait);
-  }
+  ui.spacer = plNode('div', 'pl-spacer');
+  ui.spacer.setAttribute('aria-hidden', 'true');
+  ui.thread.appendChild(ui.spacer);
   ui.send.disabled = plannerState.busy;
   ui.newChat.hidden = !plannerState.messages.length;
-  if (scroll) {
-    // a new answer is read from its top; waiting or sending goes to the bottom
-    const answer = !plannerState.busy && last && last.role === 'assistant' ? ui.thread.querySelectorAll('.pl-msg.is-ai')[ui.thread.querySelectorAll('.pl-msg.is-ai').length - 1] : null;
-    ui.thread.scrollTop = answer ? Math.max(0, answer.offsetTop - ui.thread.offsetTop - 12) : ui.thread.scrollHeight;
-  }
+  plannerFit();
+  if (mode === 'keep') ui.thread.scrollTop = before;
+  else plannerToLastQuestion();
 }
 
 function plannerBuild(root) {
   root.replaceChildren();
-  const top = plNode('div', 'plan-top pl-top');
-  const titles = plNode('div', 'plan-title-row');
-  titles.append(plNode('h2', 'title', 'AI planner'), plNode('p', 'plan-facts pl-sub', 'A trip, step by step'));
+  const top = plNode('div', 'pl-top');
+  top.append(plNode('h2', 'pl-title', 'AI planner'));
   const newChat = plAction('New chat', plannerNew);
   newChat.className = 'pill';
-  top.append(titles, newChat);
+  top.appendChild(newChat);
   const thread = plNode('div', 'pl-thread');
   thread.setAttribute('role', 'log');
   thread.setAttribute('aria-live', 'polite');
-  const bar = plNode('div', 'plan-bar pl-bar');
-  const form = plNode('form', 'ai-bar plan-composer');
+  const bar = plNode('div', 'pl-bar');
+  const form = plNode('form', 'ai-bar');
   form.autocomplete = 'off';
   const box = el('textarea');
   box.rows = 1;
@@ -433,7 +475,8 @@ function plannerBuild(root) {
     plannerSend(text);
   });
   root.append(top, thread, bar);
-  plannerState.ui = { root, thread, send, newChat, box };
+  plannerState.ui = { root, thread, send, newChat, box, spacer: null };
+  window.addEventListener('resize', plannerFit);
 }
 
 // The AI planner tool of Plan a trip is opened
@@ -444,5 +487,5 @@ function showPlanner() {
     plannerLoad();
     plannerBuild(root);
   }
-  plannerRender();
+  plannerRender('open');
 }

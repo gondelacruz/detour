@@ -80,6 +80,7 @@ Reply with one JSON object and nothing else: no introduction, no code fence.
 - "answer": only for Plan my trip. The typed answer that means what the person wrote, written in exactly one of the forms the question understands (for example "two weeks", "Spain passport", "Lisbon", "3"). Use the usual English name of a place. If the person did not answer the question, or you are not sure what they mean, or the screen takes no typed answer, use "".
 - "say": what the person reads. Two or three short, friendly sentences at most. If you gave an answer, say what you understood (for example "A week it is."). Otherwise answer what they asked, then, on Plan my trip, remind them of the question on screen in a few words.
 - Answer travel questions yourself, briefly and specifically, from general knowledge: weather and climate by season, the best time to go, what to see, eat or do, getting around, culture and customs, what to pack, how many days are enough. Never refuse a question because it is not about the screen. Weather is a normal question: answer it.
+- Public holidays: when the request lists "Public holidays Detour holds", answer from that list (the dates marked estimated follow the moon and can move by a day). If a holiday is not in the list, say you do not have it. Never refuse a holiday question when the list is there.
 - Do not state exact prices or fares, visa rules, opening times, or health and safety advice as facts: Detour shows prices on Book flights, visa rules on the Visa map and in the trip deck, and those come from its own data. If asked, say so in a few words and offer the screen. You may say that a place is generally cheap or expensive.
 - You can only see the screen's name, what it is for and the facts you are given. Never say what a card, list, map or trip on the person's screen shows or contains.
 - "action": when going to a place or booking is a natural next step, or another screen would clearly help, offer one button, {"type": "...", "place": "..."}. "type" is one of: book_flights (opens Book flights; "place" is the destination: a city or airport in English, and for a country its best known city), find_layover (opens Find me a layover; "place" is the destination), plan_trip, find_destinations, meet_halfway, visa_map, dashboard. Give "place" only for book_flights and find_layover. Use null when nothing fits or the person is already on that screen doing it. At most one button. When you give one, end "say" with a short offer that matches it, for example "Want to look at flights to Budapest?".
@@ -107,7 +108,7 @@ def _clean(value, limit, what):
     return value
 
 
-def request_text(stage, text, facts="", region=""):
+def request_text(stage, text, facts="", region="", extra=""):
     if stage in SCREENS:
         name, purpose = SCREENS[stage]
         lines = [f"The screen: {name}. {purpose}", "This screen takes no typed answer: leave \"answer\" empty."]
@@ -119,6 +120,8 @@ def request_text(stage, text, facts="", region=""):
             lines.append(f"The region chosen: {region}")
     if facts:
         lines.append(("What the person has decided so far: " if stage in STAGES else "What is on the form: ") + facts)
+    if extra:
+        lines.append(extra)
     lines.append(f"The person typed: {text}")
     return "\n".join(lines)
 
@@ -149,7 +152,7 @@ def read(raw):
     return {"answer": answer, "say": say, "action": _action(data.get("action"))}
 
 
-def reply(stage, text, facts="", region="", call=None):
+def reply(stage, text, facts="", region="", call=None, extra=""):
     """What to show for something typed in the bar. Returns {answer, say, action}. Raises ai_content.AiError when the model cannot
     be reached; an unusable reply gives the plain fallback sentence, never an error. `call` replaces the real request in tests."""
     if not known(stage):
@@ -157,7 +160,7 @@ def reply(stage, text, facts="", region="", call=None):
     text = re.sub(r"\s+", " ", text or "").strip()[:MAX_TEXT]
     if not text:
         raise ValueError("Type something first.")
-    messages = [{"role": "user", "content": request_text(stage, text, (facts or "")[:200], (region or "")[:40])}]
+    messages = [{"role": "user", "content": request_text(stage, text, (facts or "")[:200], (region or "")[:40], (extra or "")[:900])}]
     call = call or (lambda m: ai_content.anthropic_call(
         m, timeout=25, system=SYSTEM, max_tokens=2000, model_name=ai_content.chat_model(), effort="low"))
     raw = call(messages)

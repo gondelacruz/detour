@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, places as finder, planner, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, places as finder, planner, publicdays, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -466,7 +466,7 @@ def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_con
     ai_content._count(conn, 1, "chat")        # counted when asked, so a failing request cannot be retried without limit
     conn.commit()
     try:
-        return assistant.reply(body.stage, body.text, body.facts, body.region)
+        return assistant.reply(body.stage, body.text, body.facts, body.region, extra=publicdays.facts_for(conn, body.text))
     except ValueError as err:
         raise HTTPException(400, {"code": "bad_request", "message": str(err)})
     except ai_content.NotConfigured as err:

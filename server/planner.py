@@ -20,7 +20,7 @@ import re
 import time
 from datetime import date
 
-from . import ai_content, costs, optimizer, stopovers
+from . import ai_content, costs, optimizer, publicdays, stopovers
 from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
 
 MAX_TEXT = 1500            # one message
@@ -28,9 +28,11 @@ MAX_TURNS = 20             # messages sent to the model
 MAX_TRAVELLERS = 8
 MAX_ROUNDS = 6             # requests to the model for one message (each tool round is one)
 MAX_TOOLS_PER_ROUND = 4
-MAX_CARDS = 6
+MAX_CARDS = 2             # a message shows at most two cards
 MAX_CHOICES = 5
-MAX_SAY = 1800
+MAX_PLACES = 4
+MAX_SAY = 520              # a message is short
+LONG_SAY = 420             # longer than this is sent back once to be shortened
 STEP_SECONDS = 45          # one request to the model
 TOTAL_SECONDS = 85         # all of them for one message
 
@@ -45,21 +47,21 @@ def planner_effort():
 
 # ---------------------------------------------------------------- what the model is told and may ask
 
-SYSTEM = """You are the trip planner inside Detour, a trip planner for students and other budget travellers. You plan a trip WITH the person, one step at a time, in a conversation. You never rush to an answer and you never decide for them.
+SYSTEM = """You are the trip planner inside Detour, a trip planner for students and other budget travellers. You plan a trip WITH the person, one small step at a time, in a conversation. You never rush and you never decide for them.
 
-How the conversation goes
-- Ask ONE short question at a time and wait for the answer. Never ask a list of questions. After each answer, react in a few words, then ask the next question.
-- Assume nothing the person has not said: who is going, where each person starts from, their passports, the dates, how many nights, the budget, what kind of trip they want. If it matters and you do not know it, ask. The people saved in their account (listed below, if any) are only options to offer: they may not be the ones going.
-- The usual order, skipping what is already known: 1) who is going (offer the saved people as choices, and "Someone else"); for anyone you do not know yet, where they start from and which passport they hold, one person at a time; 2) when they want to go and for how many nights, and whether the dates can move; 3) what they want from the trip (for example warm weather, a beach, a city, culture, nightlife, quiet) and a rough budget per person; 4) only then suggest two or three places, with one line on why each fits, and ask which they like; 5) when they pick one, ask about the route or other stops and how to split the nights, then price it; offer to check visas, or a stopover, when it matters.
-- Whenever your question has a few likely answers, call offer_choices with two to five short answers (under 40 characters each). The person can still type anything. Do not use it for open questions such as a name or a city.
-- Do not call find_destinations or price_trip until you know who is going (with their city and passport) and how many nights. Do not pick the place yourself when the person has not said where: offer options from find_destinations and let them choose.
-- Detour has no weather data. When the person wants warm or cold weather you may say in broad terms, as general knowledge and not as Detour data, which kinds of places tend to be warm in that season. Never give temperatures or forecasts.
-- Your tools are the only source of prices, visa rules and fees. Never state a price, a fee, an entry rule, an airline or an opening time that a tool did not return. If you do not have it, say so or call a tool.
-- All amounts are in euros per person. Flight prices are cached fares or estimates, never live: say so in a few words when you give numbers, and say the person can check live prices with the button on the trip card.
-- The app shows a card under your message for every tool you use (destinations, trip cost, visas, stopovers). The card holds the numbers, so do not copy them all out: say what stands out in two or three short sentences, then ask what they think.
+The rules of the conversation
+- Every message you write is SHORT: one or two short sentences, then ONE question. Never more than one question mark. Never a list, never several options in the text (the buttons carry the options).
+- Ask ONE thing at a time and wait for the answer. React to the answer in a few words, then ask the next thing.
+- Assume nothing the person has not said: who is going, where each person starts from, their passports, the dates, how many nights, what they want, the budget. People saved in their account (listed below, if any) are only options to offer: they may not be the ones going.
+- The order, skipping what is already said: 1) who is going; for anyone you do not know, where they start from, then which passport they hold, one question each; 2) when they want to go, and how many nights, and whether the dates can move; 3) what they want from the trip (for example warm weather, a beach, a city, culture, nightlife, quiet) and a rough budget per person; 4) only then look for places, show them, and ask which one they like; 5) when they choose, ask about the route and how to split the nights, then price it; offer visas or a stopover only when it matters.
+- Every question that has a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
+- find_destinations and price_trip need evidence: the person's own words, copied exactly from their messages, saying who is going and how long (or which dates). If they have not said it, you do not have it: ask, do not guess. The tools check.
+- Use at most ONE of find_destinations, price_trip, check_visa, find_layover in a message, and only when it is the next step. The app shows a card for it: do not repeat the card's numbers; say what stands out in one sentence, then ask what they think.
+- Detour has no weather data. For warm or cold weather you may say in broad terms, as general knowledge, which kinds of places tend to be warm in that season. Never temperatures or forecasts.
+- Public holidays: use the public_holidays tool; never say you do not know them.
+- Your tools are the only source of prices, visa rules, fees and holiday dates. Never state those from your own knowledge. All amounts are in euros per person; flight prices are cached fares or estimates, never live.
 - A place a tool does not know is not available; say so and offer another.
-- Answer in the language the person writes in. Plain sentences, no markdown, no links, no tables, no emoji. Be warm and brief: a message is one to three short sentences and the question.
-- Never write clock times, hotel names or restaurant names. You do not book anything: the person saves a trip with the button on its card and opens the itinerary from there."""
+- Answer in the language the person writes in. Plain sentences, no markdown, no links, no emoji. Never write clock times, hotel names or restaurant names. You do not book anything: the person saves a trip with the button on its card."""
 
 _PERSON = {
     "type": "object",
@@ -69,6 +71,13 @@ _PERSON = {
         "passports": {"type": "array", "items": {"type": "string"}, "description": "Passport countries, for example Spain"},
     },
     "required": ["name"],
+}
+_EVIDENCE = {
+    "type": "object",
+    "description": ("The person's own words, copied exactly from their messages. who: where they said who is going. nights: where they said how long "
+                    "they go (a number of nights or days, or dates). If they have not said it, ask them instead of calling this tool."),
+    "properties": {"who": {"type": "string"}, "nights": {"type": "string"}},
+    "required": ["who", "nights"],
 }
 _TRAVELLERS_NOTE = ("Required: the people who are going, as the person told you. For someone saved in the account (listed above) the first name "
                     "is enough. For anyone else give name, origin and passports.")
@@ -80,9 +89,10 @@ TOOLS = [
          "nights": {"type": "integer", "minimum": 1, "maximum": 30},
          "budget_per_person_eur": {"type": "number", "description": "Leave places that cost more per person (flights, stay, food, transport, visa) out"},
          "max_visa": {"type": "string", "enum": ["free", "electronic", "visa"], "description": "free: only visa-free places; electronic: also ETA and e-visa; visa: any (default)"},
-         "limit": {"type": "integer", "minimum": 1, "maximum": 6},
+         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_PLACES, "description": "How many places to show: 3 unless the person asked for more"},
+         "evidence": _EVIDENCE,
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
-     }, "required": ["nights", "travellers"]}},
+     }, "required": ["nights", "travellers", "evidence"]}},
     {"name": "price_trip",
      "description": ("What one trip costs one person, line by line (flights from each traveller's city, stay, food, local transport, visa fees), and each "
                      "traveller's entry status for every country on it. Shows the trip as a card the person can save. Use it for every route you suggest."),
@@ -90,14 +100,22 @@ TOOLS = [
          "stops": {"type": "array", "minItems": 1, "maxItems": 6, "description": "Places in the order they are visited",
                    "items": {"type": "object", "properties": {"name": {"type": "string"}, "nights": {"type": "integer", "minimum": 1, "maximum": 30}},
                              "required": ["name", "nights"]}},
+         "evidence": _EVIDENCE,
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
-     }, "required": ["stops", "travellers"]}},
+     }, "required": ["stops", "travellers", "evidence"]}},
     {"name": "check_visa",
      "description": "Whether each traveller can enter a country, how long they may stay and what the visa costs where Detour has priced it. Shows a card.",
      "input_schema": {"type": "object", "properties": {
          "destination": {"type": "string", "description": "A city Detour knows, or a country"},
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
      }, "required": ["destination", "travellers"]}},
+    {"name": "public_holidays",
+     "description": ("The next public holidays of a country (for example the UAE), from today on, with their dates. Islamic holidays follow the moon, "
+                     "so their dates are estimates that can be a day off."),
+     "input_schema": {"type": "object", "properties": {
+         "country": {"type": "string", "description": "A country name, for example United Arab Emirates, Spain, Japan"},
+         "months": {"type": "integer", "minimum": 1, "maximum": 24, "description": "How far ahead to look (default 12)"},
+     }, "required": ["country"]}},
     {"name": "offer_choices",
      "description": ("Show the person two to five short answers to the question you just asked, as buttons under your message. They can still "
                      "type anything. Use it for questions with a few likely answers, not for open ones."),
@@ -235,6 +253,57 @@ def _who(conn, args, people):
     return picked
 
 
+_NUMBER_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen".split())}
+
+
+def _norm(text):
+    return " ".join(re.sub(r"[^a-z0-9\u00c0-\u024f]+", " ", (text or "").lower()).split())
+
+
+def _said(quote, said):
+    """True when the words are really in something the person wrote."""
+    q = _norm(quote)
+    return len(q) >= 2 and any(q in _norm(t) for t in said)
+
+
+def _lengths(quote):
+    """The numbers of nights a quote can mean: 5 nights, five days, a week, 2 weeks, a weekend, a fortnight, 10 to 17 December."""
+    text = _norm(quote)
+    tokens = text.split()
+    found = set()
+    for i, tok in enumerate(tokens):
+        nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
+        value = int(tok) if tok.isdigit() else _NUMBER_WORDS.get(tok)
+        if tok in ("a", "an") and nxt in ("week", "fortnight"):
+            value = 1
+        if value is None:
+            if tok == "weekend":
+                found.update((2, 3))
+            elif tok == "fortnight":
+                found.add(14)
+            continue
+        found.add(value * 7 if nxt.startswith("week") else value * 14 if nxt == "fortnight" else value)
+    for low, high in re.findall(r"(\d{1,2})\s*(?:to|until|till|through|-)\s*(\d{1,2})", (quote or "").lower()):
+        if int(high) > int(low):
+            found.add(int(high) - int(low))
+    return found
+
+
+def check_evidence(args, nights, said):
+    """The person must really have said who is going and how long, in their own words. ValueError tells the model to ask."""
+    if said is None:                      # not checked (the tool is run directly)
+        return
+    ev = args.get("evidence") if isinstance(args.get("evidence"), dict) else {}
+    if not _said(ev.get("who"), said):
+        raise ValueError("The person has not said who is going yet. Ask them (one short question), then call this tool again with their own words, "
+                         "copied exactly, in evidence.who.")
+    if not _said(ev.get("nights"), said) or not _lengths(ev.get("nights")):
+        raise ValueError("The person has not said how many nights they want yet (or the dates). Ask them (one short question), then call this tool "
+                         "again with their own words, copied exactly, in evidence.nights.")
+    if not any(abs(nights - n) <= 1 for n in _lengths(ev["nights"])):
+        raise ValueError(f"The person's words do not say {nights} nights. Ask them how many nights they want, then use their own words in evidence.nights.")
+
+
 def _row(conn, name):
     row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (_plain(name, 80),)).fetchone()
     if not row:
@@ -256,10 +325,11 @@ def _basis(prices):
     return "estimate" if prices["is_estimate"] or prices.get("total_fares", 0) == 0 else "cached"
 
 
-def _find_destinations(conn, args, people):
+def _find_destinations(conn, args, people, said=None, today=None):
     who = _who(conn, args, people)
     nights = _whole(args.get("nights"), 1, 30, "nights")
-    limit = _whole(args.get("limit"), 1, 6, "limit", default=5)
+    check_evidence(args, nights, said)
+    limit = _whole(args.get("limit"), 1, MAX_PLACES, "limit", default=3)
     max_visa = args.get("max_visa") if args.get("max_visa") in ("free", "electronic", "visa") else "visa"
     budget = args.get("budget_per_person_eur")
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget < 100000):
@@ -308,7 +378,7 @@ def _flights_for(conn, people, stops, total_nights, cache):
     return by_person, flight
 
 
-def _price_trip(conn, args, people):
+def _price_trip(conn, args, people, said=None, today=None):
     raw = args.get("stops")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 6:
         raise ValueError("A trip needs one to six stops.")
@@ -324,6 +394,7 @@ def _price_trip(conn, args, people):
                       "lat": row["lat"], "lon": row["lon"]})
     total_nights = sum(s["nights"] for s in stops)
     who = _who(conn, args, people)
+    check_evidence(args, total_nights, said)
     by_person, flight = _flights_for(conn, who, stops, total_nights, {}) if who else ([], None)
     cost = optimizer.trip_cost(conn, [{"name": s["name"], "nights": s["nights"]} for s in stops], flight,
                                [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who])
@@ -345,7 +416,7 @@ def _price_trip(conn, args, people):
     return summary, card
 
 
-def _check_visa(conn, args, people):
+def _check_visa(conn, args, people, said=None, today=None):
     who = _who(conn, args, people)
     name = _plain(args.get("destination"), 80)
     row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (name,)).fetchone()
@@ -374,7 +445,7 @@ def _check_visa(conn, args, people):
     return summary, card
 
 
-def _find_layover(conn, args, people):
+def _find_layover(conn, args, people, said=None, today=None):
     who = _who(conn, args, people)
     origin = _plain(args.get("origin"), 80) or (who[0]["origin"]["name"] if who else "")
     if not origin:
@@ -399,7 +470,22 @@ def _find_layover(conn, args, people):
     return summary, card
 
 
-_RUN = {"find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+def _public_holidays(conn, args, people, said=None, today=None):
+    name = _plain(args.get("country"), 60)
+    code = publicdays.country_in(conn, name)
+    if not code:
+        raise ValueError(f"Detour does not know a country called {name!r}.")
+    months = _whole(args.get("months"), 1, 24, "months", default=12)
+    items = publicdays.upcoming(code, today, months=months, limit=10)
+    if items is None:
+        raise ValueError("Detour has no public holiday dates for that country.")
+    if not items:
+        return {"country": publicdays.country_name(conn, code), "holidays": [], "note": "No public holidays in that time."}, None
+    return {"country": publicdays.country_name(conn, code), "holidays": publicdays.describe(items),
+            "note": "Dates marked estimated follow the moon and can be a day off."}, None
+
+
+_RUN = {"public_holidays": _public_holidays, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):
@@ -415,13 +501,13 @@ def clean_choices(raw, allowed=None):
     return out[:MAX_CHOICES] if len(out) >= 2 else []
 
 
-def run_tool(conn, name, args, people):
+def run_tool(conn, name, args, people, said=None, today=None):
     """One tool for the model: (what the model is told, the card for the page or None). ValueError says why it cannot be done."""
     if name not in _RUN:
         raise ValueError(f"There is no tool called {name}.")
     if not isinstance(args, dict):
         raise ValueError("The tool's input must be an object.")
-    return _RUN[name](conn, args, people)
+    return _RUN[name](conn, args, people, said, today)
 
 
 # ---------------------------------------------------------------- what the model writes
@@ -482,7 +568,7 @@ def tidy(text):
     text = re.sub(r"^[ \t]*#+[ \t]*", "", text, flags=re.M)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()[:MAX_SAY]
+    return text.strip()[:4000]
 
 
 def without_unsupported(text, allowed):
@@ -492,6 +578,44 @@ def without_unsupported(text, allowed):
 
 
 # ---------------------------------------------------------------- the conversation
+
+CARD_TOOLS = ("find_destinations", "price_trip", "check_visa", "find_layover")
+
+
+def _sentences(text):
+    return [x for x in re.split(r"(?<=[.!?])\s+", text.strip()) if x]
+
+
+def problems(text, allowed):
+    """What is wrong with a message, as instructions for the model's second try."""
+    found = []
+    bad = unsupported(text, allowed)
+    if bad:
+        found.append("An amount in it (" + ", ".join(f"{b:g}" for b in bad[:3]) + ") is not in any tool result: use only amounts the tools returned, or none.")
+    if text.count("?") > 1:
+        found.append("It has more than one question: ask only one.")
+    if len(text) > LONG_SAY:
+        found.append("It is too long: one or two short sentences, then one question.")
+    return found
+
+
+def fix(text, allowed):
+    """The message made fit when the model did not do it itself: no unsupported amounts, one question, short."""
+    text = without_unsupported(text, allowed) or "The cards hold the numbers."
+    sentences = _sentences(text)
+    question = next((i for i, x in enumerate(sentences) if x.endswith("?")), None)
+    if question is not None:
+        sentences = sentences[:question + 1]
+    if len(" ".join(sentences)) > LONG_SAY:
+        ask = sentences[-1] if sentences[-1].endswith("?") else None
+        kept, size = [], 0
+        for x in sentences[:-1] if ask else sentences:
+            if size + len(x) > LONG_SAY - (len(ask) if ask else 0) and kept:
+                break
+            kept.append(x)
+            size += len(x) + 1
+        sentences = kept + ([ask] if ask else [])
+    return " ".join(sentences)[:MAX_SAY]
 
 class Busy(ai_content.AiError):
     code = "upstream"
@@ -509,7 +633,8 @@ def reply(conn, messages, travellers=None, call=None, today=None):
     for t in turns:
         if t["role"] == "user":
             numbers_in(t["text"], allowed)
-    cards, seen, corrected, choices = [], set(), False, []
+    said = [t["text"] for t in turns if t["role"] == "user"]
+    cards, seen, corrected, choices, carded = [], set(), False, [], False
     started = time.monotonic()
     for _ in range(MAX_ROUNDS):
         left = TOTAL_SECONDS - (time.monotonic() - started)
@@ -528,8 +653,12 @@ def reply(conn, messages, travellers=None, call=None, today=None):
                     results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "Shown as buttons." if choices else "Not shown: give two to five short answers.",
                                     **({} if choices else {"is_error": True})})
                     continue
+                if use.get("name") in CARD_TOOLS and carded:
+                    results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "One card per message: do this in your next message, after the person has answered.", "is_error": True})
+                    continue
                 try:
-                    summary, card = run_tool(conn, use.get("name"), use.get("input"), people)
+                    summary, card = run_tool(conn, use.get("name"), use.get("input"), people, said=said, today=today)
+                    carded = carded or use.get("name") in CARD_TOOLS
                     numbers_in(summary, allowed)
                     if card:
                         key = json.dumps(card, sort_keys=True)
@@ -546,14 +675,13 @@ def reply(conn, messages, travellers=None, call=None, today=None):
         text = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text"))
         if not text:
             raise ai_content.AiError("The AI service sent no text.")
-        bad = unsupported(text, allowed)
-        if bad and not corrected:
+        found = problems(text, allowed)
+        if found and not corrected:
             corrected = True
             convo.append({"role": "assistant", "content": content})
-            convo.append({"role": "user", "content": "An amount in your answer (" + ", ".join(f"{b:g}" for b in bad[:3]) + ") is not in any tool result. "
-                          "Write the answer again using only amounts the tools returned, or no amounts."})
+            convo.append({"role": "user", "content": "Write the message again. " + " ".join(found)})
             continue
-        if bad:
-            text = without_unsupported(text, allowed) or "The cards hold the numbers."
+        if found:
+            text = fix(text, allowed)
         return {"say": text, "cards": cards, "choices": clean_choices(choices, allowed)}
     raise Busy("The planner needed too many steps for that. Try a simpler request.")
