@@ -90,7 +90,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   d.querySelector('.helper-float textarea').value = '';
   await tick(120);
   ok(requests.length === 1 && requests[0].messages.length === 1 && requests[0].messages[0].role === 'user', 'one request with the person\'s message');
-  ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'], you: true }, { name: 'Ana', origin: 'Dubai', passports: ['India'], you: false }]), 'the people saved in the account go along as options (name, city, passports of those who have both; which one is the person using the app), not as the party');
+  ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'], you: true }, { name: 'Ana', origin: 'Dubai', passports: ['India'], you: false }, { name: 'Nobody', origin: '', passports: [], you: false }]), 'everyone saved in the account goes along as an option, with whatever is known (name, city, passports) and which one is the person using the app: not as the party');
   ok(d.querySelector('.pl-msg.is-user .pl-text').textContent.includes('<b>x</b>') && !d.querySelector('.pl-msg.is-user b'), 'what the person typed is shown as text, not markup');
   ok(d.querySelector('.pl-msg.is-ai .pl-text').textContent === 'Porto looks cheapest.', 'the answer is shown');
   ok(d.querySelector('.pl-msg.is-ai > .pl-ai .ai-reply-head') && /Detour AI/.test(d.querySelector('.pl-ai .ai-reply-head').textContent), 'the answer is in the same kind of box as the helper\'s answer, with its Detour AI heading');

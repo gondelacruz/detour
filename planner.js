@@ -95,9 +95,14 @@ function plannerKeep() {
 function plannerTravellers() {
   if (typeof commonTravellers !== 'function') return [];
   return commonTravellers()
-    .filter((t) => t.origin && t.origin.name && Array.isArray(t.nationalities) && t.nationalities.length)
+    .filter((t) => t.name && String(t.name).trim())                   // the person using the app counts even when no city or passport is saved yet
     .slice(0, 8)
-    .map((t) => ({ name: String(t.name || '').slice(0, 40), origin: t.origin.name, passports: t.nationalities.slice(0, 4).map((n) => n.name), you: t.you === true }));
+    .map((t) => ({
+      name: String(t.name).trim().slice(0, 40),
+      origin: t.origin && t.origin.name ? t.origin.name : '',
+      passports: Array.isArray(t.nationalities) ? t.nationalities.slice(0, 4).map((n) => n.name) : [],
+      you: t.you === true,
+    }));
 }
 
 // { ok: true, say, cards } or { ok: false, code }

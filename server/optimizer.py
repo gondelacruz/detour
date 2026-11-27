@@ -29,6 +29,8 @@ def _place(conn, name):
 
 
 def _rules(conn, passports):
+    if not passports:
+        return {}
     marks = ",".join("?" for _ in passports)
     rules = {p: {} for p in passports}
     for r in conn.execute(f"SELECT passport, destination, status, days FROM visa_rules WHERE passport IN ({marks})",
@@ -207,7 +209,7 @@ def fares_from(conn, origin_name, nights=0, depart=None, flex=3):
 
 
 def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None,
-           depart=None, flex=3, only=None):
+           depart=None, flex=3, only=None, passports_optional=False):
     if not travellers:
         raise ValueError("Add at least one traveller")
     if max_friction not in GROUP_ORDER:
@@ -217,8 +219,8 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
     known_codes = {r["code"] for r in conn.execute("SELECT code FROM countries")}
     for t in travellers:
         passports = [p.upper() for p in t["passports"]]
-        if not passports:
-            raise ValueError("Every traveller needs a passport")
+        if not passports and not passports_optional:
+            raise ValueError("Every traveller needs a passport")           # (the AI planner prices without passports: visas are then not checked)
         for p in passports:
             if p not in known_codes:
                 raise ValueError(f"Unknown passport country: {p}")

@@ -74,9 +74,9 @@ class Reading(unittest.TestCase):
         self.assertLessEqual(len(planner.history(many)), planner.MAX_TURNS)
         self.assertEqual(planner.history(many)[-1]["text"], "last")
 
-    def test_a_traveller_needs_a_city_and_a_passport(self):
-        got = planner.clean_travellers([ANA, {"name": "No passport", "origin": "Dubai", "passports": []}, {"origin": "", "passports": ["Spain"]}])
-        self.assertEqual([t["name"] for t in got], ["Ana"])
+    def test_a_person_needs_a_name_or_a_city_and_a_passport(self):
+        got = planner.clean_travellers([ANA, {"name": "No passport", "origin": "Dubai", "passports": []}, {"origin": "", "passports": ["Spain"]}, {"origin": "Dubai", "passports": ["Spain"]}])
+        self.assertEqual([t["name"] for t in got], ["Ana", "No passport", ""])          # a named person is kept with whatever is not known yet
         with self.assertRaises(ValueError):
             planner.clean_travellers([ANA] * (planner.MAX_TRAVELLERS + 1))
         self.assertEqual(planner.clean_travellers(None), [])
@@ -180,7 +180,7 @@ class Tools(WithDb):
             with self.assertRaises(ValueError) as caught:
                 planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": who}, saved)
             self.assertIn("Cannot plan yet", str(caught.exception))
-            self.assertIn("passport", str(caught.exception))
+            self.assertIn("where they start from", str(caught.exception))
         with self.assertRaises(ValueError):
             planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": [{"name": "Ana"}] * 9}, saved)
 
@@ -269,7 +269,7 @@ class Conversation(WithDb):
         self.assertEqual(got["cards"], [])
         stranger = Scripted(answer(block_use("find_destinations", {"nights": 5, "travellers": [{"name": "Bob"}]}), stop="tool_use"), answer(block_text("Where does Bob start from?")))
         self.assertEqual(self.run_chat(stranger)["cards"], [])
-        self.assertIn("passport", stranger.requests[1]["messages"][-1]["content"][0]["content"])
+        self.assertIn("where they start from", stranger.requests[1]["messages"][-1]["content"][0]["content"])
 
     def test_a_tool_that_fails_is_reported_to_the_model_which_can_try_again(self):
         model = Scripted(answer(block_use("price_trip", {"stops": [{"name": "Atlantis", "nights": 2}], "travellers": GOING, "evidence": EVIDENCE}), stop="tool_use"),
@@ -295,7 +295,7 @@ class Conversation(WithDb):
 
     def test_it_cannot_rush_to_places_before_the_person_has_said_who_and_how_long(self):
         asks = [("find_destinations", {"nights": 5, "travellers": GOING, "evidence": EVIDENCE}, "Somewhere warm in December", "who is going"),
-                ("find_destinations", {"nights": 5, "travellers": GOING, "evidence": {"who": "Ana and Sam", "nights": "5 nights"}}, "Ana and Sam, somewhere warm", "how many nights"),
+                ("find_destinations", {"nights": 5, "travellers": GOING, "evidence": {"who": "Ana and Sam", "nights": "5 nights"}}, "Ana and Sam, somewhere warm", "not in the person's messages"),
                 ("find_destinations", {"nights": 5, "travellers": GOING}, SAID, "who is going"),
                 ("find_destinations", {"nights": 7, "travellers": GOING, "evidence": EVIDENCE}, SAID, "do not say 7 nights"),
                 ("price_trip", {"stops": [{"name": "Lisbon", "nights": 9}], "travellers": GOING, "evidence": EVIDENCE}, SAID, "do not say 9 nights"),
@@ -356,7 +356,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Hi. Who is coming?")))
         planner.reply(self.conn, [{"role": "user", "text": "Plan something with me and Alejandra"}], [owner, other], call=model)
         system = model.requests[0]["system"]
-        self.assertIn("Gonzalo, starts from Dubai (this is the person you are talking to)", system)
+        self.assertIn("Gonzalo, starts from Dubai, passport saved (this is the person you are talking to)", system)
         self.assertIn("\"me\"", system)
         self.assertIn("Vienna", system)
         self.assertIn("Prague", system)
@@ -366,6 +366,41 @@ class Conversation(WithDb):
             planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": GOING, "evidence": {"who": "x y", "nights": "3 nights"}}, self.people(ANA, SAM),
                              said=["me and Ana, 3 nights from Dubai"])
         self.assertIn("me and Ana, 3 nights from Dubai", str(caught.exception))
+
+    def test_prices_need_only_a_city_and_visas_need_the_passport(self):
+        owner = {"name": "Gonzalo", "you": True}                                   # the account has no city and no passport for him yet
+        people = self.people(owner, {"name": "Ana", "origin": "Madrid", "passports": ["Spain"]})
+        self.assertEqual([(p["label"], p["origin"], p["codes"]) for p in people][0], ("Gonzalo", None, []))
+        with self.assertRaises(ValueError) as caught:
+            planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": [{"name": "me"}]}, people)
+        self.assertIn("which city they start from", str(caught.exception))
+        self.assertNotIn("passport", str(caught.exception))
+        told = [{"name": "Gonzalo", "origin": "Dubai"}]                           # city given in the chat, no passport anywhere
+        summary, card = planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": told, "places": ["Vienna", "Prague"]}, people)
+        self.assertEqual(sorted(i["name"] for i in card["items"]), ["Prague", "Vienna"])
+        self.assertEqual({i["visa_label"] for i in card["items"]}, {"Visa not checked"})
+        self.assertIn("not checked", summary["visas"])
+        summary, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Vienna", "nights": 3}], "travellers": told}, people)
+        self.assertEqual(card["visa"], [])
+        self.assertTrue(card["cost"]["total_eur"] > 0 and card["travellers"][0]["flight_eur"])
+        with self.assertRaises(ValueError) as caught:
+            planner.run_tool(self.conn, "check_visa", {"destination": "Vienna", "travellers": told}, people)
+        self.assertIn("passport", str(caught.exception))
+        _, visa = planner.run_tool(self.conn, "check_visa", {"destination": "Vienna", "travellers": [{"name": "Gonzalo", "passports": ["Spain"]}]},
+                                   self.people({"name": "Gonzalo", "you": True}))
+        self.assertEqual(visa["rows"][0]["name"], "Gonzalo")
+
+    def test_nights_the_model_suggests_are_flagged_and_words_the_person_did_not_write_are_refused(self):
+        people = self.people(ANA, SAM)
+        said = ["me and Sam next week, just rough prices"]
+        summary, card = planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": GOING, "evidence": {"who": "me and Sam"}}, people, said=said)
+        self.assertTrue(summary["nights_are_your_suggestion"])
+        self.assertIn("3 nights is a suggestion", card["note"])
+        summary, card = planner.run_tool(self.conn, "find_destinations", {"nights": 4, "travellers": GOING, "evidence": {"who": "me and Sam", "nights": "4 nights"}}, people,
+                                         said=["me and Sam, 4 nights"])
+        self.assertNotIn("nights_are_your_suggestion", summary)
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "find_destinations", {"nights": 4, "travellers": GOING, "evidence": {"who": "me and Sam", "nights": "4 nights"}}, people, said=said)
 
     def test_the_holiday_tool_answers_from_the_calendar(self):
         model = Scripted(answer(block_use("public_holidays", {"country": "UAE", "months": 12}), stop="tool_use"), answer(block_text("National Day is on 2 December. Do you want to go then?")))
