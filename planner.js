@@ -410,7 +410,7 @@ function plannerRender(mode = 'keep') {
   ui.thread.replaceChildren();
   if (!plannerState.messages.length) {
     const intro = plNode('div', 'pl-intro');
-    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'We will go step by step. I will ask who is going, when and what you are after, and only then show you places.'));
+    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'Ask me where to go, when, or what it might cost. We will build the trip step by step, and I will only ask for what I need.'));
     const starters = plNode('div', 'pl-starters');
     PLANNER_STARTERS.forEach((text) => starters.appendChild(plAction(text, () => plannerSend(text), 'is-starter')));
     intro.appendChild(starters);
@@ -435,7 +435,6 @@ function plannerRender(mode = 'keep') {
   ui.spacer = plNode('div', 'pl-spacer');
   ui.spacer.setAttribute('aria-hidden', 'true');
   ui.thread.appendChild(ui.spacer);
-  ui.send.disabled = plannerState.busy;
   ui.newChat.hidden = !plannerState.messages.length;
   plannerFit();
   if (mode === 'keep') ui.thread.scrollTop = before;
@@ -452,31 +451,17 @@ function plannerBuild(root) {
   const thread = plNode('div', 'pl-thread');
   thread.setAttribute('role', 'log');
   thread.setAttribute('aria-live', 'polite');
-  const bar = plNode('div', 'pl-bar');
-  const form = plNode('form', 'ai-bar');
-  form.autocomplete = 'off';
-  const box = el('textarea');
-  box.rows = 1;
-  box.placeholder = 'Tell me about the trip you have in mind';
-  box.setAttribute('aria-label', 'Message to the AI planner');
-  box.maxLength = 1500;
-  const send = plNode('button', 'ai-send');
-  send.type = 'submit';
-  send.setAttribute('aria-label', 'Send');
-  send.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-  form.append(box, send);
-  bar.appendChild(form);
-  if (typeof helperTextBox === 'function') helperTextBox(form, box);
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = box.value;
-    if (!text.trim() || plannerState.busy) return;
-    box.value = '';
-    plannerSend(text);
-  });
-  root.append(top, thread, bar);
-  plannerState.ui = { root, thread, send, newChat, box, spacer: null };
+  root.append(top, thread);
+  plannerState.ui = { root, thread, newChat, spacer: null };
   window.addEventListener('resize', plannerFit);
+}
+
+// What is typed in the usual AI bar (helper.js) while this screen is open: true when it was sent, false when it has to wait for the
+// answer to the last message (the text stays in the bar)
+function plannerTake(text) {
+  if (plannerState.busy) return false;
+  plannerSend(text);
+  return true;
 }
 
 // The AI planner tool of Plan a trip is opened

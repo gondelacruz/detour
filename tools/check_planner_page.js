@@ -67,15 +67,17 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const panel = d.querySelector('[data-tool-panel="ai-planner"]');
   ok(panel && !panel.hidden, 'the AI planner panel opens from the menu route');
   ok(d.querySelector('[data-tool="ai-planner"]').getAttribute('aria-current') === 'true', 'its menu item is the current one');
-  ok(panel.classList.contains('plan-tool') && panel.lastElementChild === d.querySelector('.pl-bar') && d.querySelector('.pl-thread') && d.querySelectorAll('.pl-top').length === 1, 'it uses the full-screen chat layout of Plan my trip, with the bar as its last part: nothing but the bar is under the conversation');
-  ok(d.querySelector('.pl-bar form').classList.contains('ai-bar') && !d.querySelector('.helper-float:not([hidden]) .ai-bar'), 'the bar is the usual AI bar and the floating helper bar is not shown as well');
+  ok(panel.classList.contains('plan-tool') && panel.lastElementChild === d.querySelector('.pl-thread') && d.querySelectorAll('.pl-top').length === 1, 'it uses the full-screen chat layout of Plan my trip, and the conversation is the last part of the panel');
+  ok(!panel.querySelector('form, textarea, .ai-bar'), 'the planner has no bar of its own');
+  const floatBar = d.querySelector('.helper-float');
+  ok(floatBar && !floatBar.hidden && floatBar.querySelector('form.ai-bar textarea') && d.querySelectorAll('.helper-float:not([hidden])').length === 1, 'the bar is the usual floating AI bar of every other screen, shown once');
   ok(d.querySelectorAll('.pl-act.is-starter').length === 4, 'four starter questions are offered when the chat is empty');
-  ok(d.querySelector('.pl-bar textarea') && d.querySelector('.pl-thread').getAttribute('role') === 'log', 'it has a text box and a log for the conversation');
+  ok(d.querySelector('.pl-thread').getAttribute('role') === 'log', 'it has a text box and a log for the conversation');
   ok(d.querySelector('.pl-top .pill').hidden, 'New chat is hidden while the chat is empty');
 
   const type = async (text, wait = 80) => {
-    d.querySelector('.pl-bar textarea').value = text;
-    d.querySelector('.pl-bar form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    d.querySelector('.helper-float textarea').value = text;
+    d.querySelector('.helper-float form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
     await tick(wait);
   };
 
@@ -83,7 +85,9 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   next = { status: 200, body: { say: 'Porto looks cheapest.', cards: [DEST] }, delay: 30 };
   await type('Where could we go for 5 nights? <b>x</b>', 10);
   ok(!!d.querySelector('.pl-msg.is-wait'), 'a busy line shows while the answer is on its way');
-  ok(d.querySelector('.pl-bar .ai-send').disabled, 'the send button is off while waiting');
+  await type('And a second one while it thinks', 5);
+  ok(d.querySelector('.helper-float textarea').value === 'And a second one while it thinks' && requests.length === 1, 'a message typed while the answer is on its way waits in the bar and is not sent');
+  d.querySelector('.helper-float textarea').value = '';
   await tick(120);
   ok(requests.length === 1 && requests[0].messages.length === 1 && requests[0].messages[0].role === 'user', 'one request with the person\'s message');
   ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'] }, { name: 'Ana', origin: 'Dubai', passports: ['India'] }]), 'the people saved in the account go along as options (name, city, passports of those who have both), not as the party');

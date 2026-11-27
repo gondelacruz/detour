@@ -153,6 +153,11 @@ function bindHelperBar(form, input, screen, facts) {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || busy) return;
+    // the AI planner is a conversation of its own: the usual bar at the bottom is where it is typed
+    if (screenOf() === 'ai-planner' && typeof plannerTake === 'function') {
+      if (plannerTake(text)) { input.value = ''; bubble.hide(); }
+      return;
+    }
     // an itinerary on screen takes the bar for its own conversation (workspace-chat.js): true sent, false wait, null not its bar
     const taken = typeof helperTakeover === 'function' ? helperTakeover(text) : null;
     if (taken !== null) {
@@ -188,7 +193,7 @@ function helperScreen() {
 }
 
 // These screens have a bar of their own; every other screen gets one floating at the bottom.
-const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner'];
+const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa'];
 
 /* Where the floating bar goes: the same width as Plan my trip's bar, the page's content box less the same side margin
    (CSS: --bar-inset, clamp(16px, 4vw, 48px)). rect is the page's box; null when the page has no size yet (then CSS decides). */

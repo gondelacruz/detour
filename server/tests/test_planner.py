@@ -231,7 +231,7 @@ class Conversation(WithDb):
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
         self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "check_visa", "public_holidays", "offer_choices", "find_layover"])
-        for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "Ask ONE"):
+        for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "FOLLOW THE PERSON", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
             self.assertNotIn(secret, sent["system"].replace("which passport", ""))
@@ -372,10 +372,35 @@ class Conversation(WithDb):
         with self.assertRaises(ai_content.AiError):
             self.run_chat(Scripted(*loop))
 
-    def test_an_empty_answer_is_an_error_and_markup_is_cleaned(self):
+    def test_an_empty_answer_is_asked_again_once_then_an_error_and_markup_is_cleaned(self):
+        empty = answer({"type": "thinking", "thinking": "", "signature": "s"})
         with self.assertRaises(ai_content.AiError):
-            self.run_chat(Scripted(answer({"type": "thinking", "thinking": "", "signature": "s"})))
+            self.run_chat(Scripted(empty, empty))
+        model = Scripted(empty, answer(block_text("Vienna and Prague are the classics for Christmas markets. Which kind of place do you like?")))
+        self.assertTrue(self.run_chat(model, "somewhere christmassy next week")["say"].startswith("Vienna"))
+        asked = model.requests[1]["messages"]
+        self.assertEqual(asked[-2]["role"], "assistant")                  # what the model sent comes back unchanged, then the reminder
+        self.assertIn("write your message", asked[-1]["content"])
         self.assertEqual(self.run_chat(Scripted(answer(block_text("**Cairo** [here](http://x.example) is fun."))))["say"], "Cairo here is fun.")
+
+    def test_words_written_beside_a_tool_call_are_not_lost_when_the_next_answer_is_empty(self):
+        words = "Lisbon is lovely in winter. Which kind of place do you like?"
+        model = Scripted(answer(block_text(words), block_use("offer_choices", {"choices": ["A city", "A beach"]}), stop="tool_use"), answer())
+        got = self.run_chat(model, "somewhere for Christmas")
+        self.assertEqual((got["say"], got["choices"]), (words, ["A city", "A beach"]))
+
+    def test_an_empty_answer_after_a_card_still_shows_the_card(self):
+        use = answer(block_use("find_destinations", {"nights": 5, "limit": 2, "travellers": GOING, "evidence": EVIDENCE}), stop="tool_use")
+        got = self.run_chat(Scripted(use, answer(), answer()))
+        self.assertEqual([c["type"] for c in got["cards"]], ["destinations"])
+        self.assertTrue(got["say"])
+
+    def test_a_question_about_places_is_answered_without_asking_who_is_going(self):
+        words = "Vienna, Prague and Strasbourg have the best Christmas markets, and next week they are all open. Do you want a big city or somewhere small?"
+        model = Scripted(answer(block_text(words)))
+        got = self.run_chat(model, "Hey, I'm looking to go somewhere christmassy next week, where should I go?", travellers=[])
+        self.assertEqual(got["say"], words)
+        self.assertEqual(len(model.requests), 1)
 
     def test_a_message_without_the_person_is_refused(self):
         with self.assertRaises(ValueError):

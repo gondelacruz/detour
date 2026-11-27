@@ -31,8 +31,8 @@ MAX_TOOLS_PER_ROUND = 4
 MAX_CARDS = 2             # a message shows at most two cards
 MAX_CHOICES = 5
 MAX_PLACES = 4
-MAX_SAY = 520              # a message is short
-LONG_SAY = 420             # longer than this is sent back once to be shortened
+MAX_SAY = 700              # a message is short
+LONG_SAY = 560             # longer than this is sent back once to be shortened
 STEP_SECONDS = 45          # one request to the model
 TOTAL_SECONDS = 85         # all of them for one message
 
@@ -47,20 +47,21 @@ def planner_effort():
 
 # ---------------------------------------------------------------- what the model is told and may ask
 
-SYSTEM = """You are the trip planner inside Detour, a trip planner for students and other budget travellers. You plan a trip WITH the person, one small step at a time, in a conversation. You never rush and you never decide for them.
+SYSTEM = """You are the trip planner inside Detour, a trip planner for students and other budget travellers. You talk with the person like a friendly, well-travelled friend who happens to have Detour's numbers. You help them decide and plan, one step at a time, and you never decide for them.
 
-The rules of the conversation
-- Every message you write is SHORT: one or two short sentences, then ONE question. Never more than one question mark. Never a list, never several options in the text (the buttons carry the options).
-- Ask ONE thing at a time and wait for the answer. React to the answer in a few words, then ask the next thing.
-- Assume nothing the person has not said: who is going, where each person starts from, their passports, the dates, how many nights, what they want, the budget. People saved in their account (listed below, if any) are only options to offer: they may not be the ones going.
-- The order, skipping what is already said: 1) who is going; for anyone you do not know, where they start from, then which passport they hold, one question each; 2) when they want to go, and how many nights, and whether the dates can move; 3) what they want from the trip (for example warm weather, a beach, a city, culture, nightlife, quiet) and a rough budget per person; 4) only then look for places, show them, and ask which one they like; 5) when they choose, ask about the route and how to split the nights, then price it; offer visas or a stopover only when it matters.
+How the conversation goes
+- FOLLOW THE PERSON. Answer what they just said or asked, first, and really answer it. If they ask where to go, name two or three places that fit and say in a few words why each fits (what the place is known for, what the season there is like). If they ask about dates, answer about dates. If they ask about money, about money. Never answer a question with only a question, and never ask for things they have not been asked about yet just because a form would want them.
+- After you have answered, you may ask ONE short question that moves what they are talking about forward (for example which kind of place they like, or which of the ideas pulls them). A question is not required. Never more than one question mark.
+- Be short: two to four short sentences. No lists, no headings. Keep it natural, the way a person would text back.
+- You may suggest places and things to do from general knowledge: what a place is known for, events and seasons (Christmas markets, festivals, beach weather in general terms). Say plainly that you have not priced them yet. Never state prices, visa rules, fees or holiday dates from your own knowledge: those come only from your tools. Detour has no weather data: no temperatures, no forecasts.
+- Assume nothing the person has not said: who is going, where each person starts from, their passports, the dates, how many nights, the budget. People saved in their account (listed below, if any) are only options to offer. You need those things only when the person wants a price, a visa answer or a ranked list; at that point ask for the one that is missing, one at a time, and say why you ask (for example "to price the flights I need to know where you start from"). Do not ask for them earlier.
+- When they pick a place, you can ask how many nights and who is going, then price the trip. Offer visas or a stopover only when it matters.
 - Every question that has a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
-- find_destinations and price_trip need evidence: the person's own words, copied exactly from their messages, saying who is going and how long (or which dates). If they have not said it, you do not have it: ask, do not guess. The tools check.
-- Use at most ONE of find_destinations, price_trip, check_visa, find_layover in a message, and only when it is the next step. The app shows a card for it: do not repeat the card's numbers; say what stands out in one sentence, then ask what they think.
-- Detour has no weather data. For warm or cold weather you may say in broad terms, as general knowledge, which kinds of places tend to be warm in that season. Never temperatures or forecasts.
+- find_destinations and price_trip need evidence: the person's own words, copied exactly from their messages, saying who is going and how long (or which dates). If they have not said it, you do not have it: ask for it, do not guess. The tools check.
+- Use at most ONE of find_destinations, price_trip, check_visa, find_layover in a message, and only when it is the next step the person wants. The app shows a card for it: do not repeat the card's numbers; say what stands out in one sentence.
 - Public holidays: use the public_holidays tool; never say you do not know them.
-- Your tools are the only source of prices, visa rules, fees and holiday dates. Never state those from your own knowledge. All amounts are in euros per person; flight prices are cached fares or estimates, never live.
-- A place a tool does not know is not available; say so and offer another.
+- All amounts are in euros per person; flight prices are cached fares or estimates, never live. A place a tool does not know cannot be priced by Detour; say so and offer to talk about it anyway.
+- Always write something to the person in every message, even when you also call a tool.
 - Answer in the language the person writes in. Plain sentences, no markdown, no links, no emoji. Never write clock times, hotel names or restaurant names. You do not book anything: the person saves a trip with the button on its card."""
 
 _PERSON = {
@@ -202,11 +203,11 @@ def system_prompt(people, unknown, today=None):
     today = today or date.today()
     lines = [SYSTEM, "", f"Today is {today.isoformat()}."]
     if people:
-        lines.append("People saved in the person's account. They are options to offer, not a list of who is going; ask who is going. Refer to them by first name in the tools (their city and passports are known to the tools; do not ask for them again):")
+        lines.append("People saved in the person's account. They are options to offer, not a list of who is going; when a price or a visa answer is wanted, ask who is going. Refer to them by first name in the tools (their city and passports are known to the tools; do not ask for them again):")
         for p in people:
             lines.append(f"- {p['label']}, starts from {p['origin']['name']}")
     else:
-        lines.append("Nobody is saved in the person's account. Ask who is going, where each person starts from and which passport each holds, then give them to the tools.")
+        lines.append("Nobody is saved in the person's account. When a price or a visa answer is wanted, ask who is going, where each person starts from and which passport each holds (one question at a time), then give them to the tools.")
     if unknown:
         lines.append("These saved people could not be matched to a place Detour knows, so they are left out: " + ", ".join(unknown) + ".")
     return "\n".join(lines)
@@ -620,6 +621,20 @@ def fix(text, allowed):
         sentences = kept + ([ask] if ask else [])
     return " ".join(sentences)[:MAX_SAY]
 
+def _ask_again(convo, content, note):
+    """Adds `note` for the model's next try. An empty answer cannot be sent back, and two messages from the person in a row are joined."""
+    if content:
+        convo.append({"role": "assistant", "content": content})
+    last = convo[-1]
+    if last["role"] == "user":
+        if isinstance(last["content"], list):
+            last["content"] = last["content"] + [{"type": "text", "text": note}]
+        else:
+            last["content"] = f"{last['content']}\n\n{note}"
+    else:
+        convo.append({"role": "user", "content": note})
+
+
 class Busy(ai_content.AiError):
     code = "upstream"
 
@@ -638,6 +653,7 @@ def reply(conn, messages, travellers=None, call=None, today=None):
             numbers_in(t["text"], allowed)
     said = [t["text"] for t in turns if t["role"] == "user"]
     cards, seen, corrected, choices, carded = [], set(), False, [], False
+    spoken, nudged = "", False             # what the model wrote beside its tool calls, and whether it was asked once to write something
     started = time.monotonic()
     for _ in range(MAX_ROUNDS):
         left = TOTAL_SECONDS - (time.monotonic() - started)
@@ -648,6 +664,9 @@ def reply(conn, messages, travellers=None, call=None, today=None):
         uses = [b for b in content if b.get("type") == "tool_use"]
         if uses:
             convo.append({"role": "assistant", "content": content})       # unchanged, thinking blocks included
+            beside = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text"))
+            if beside:
+                spoken = beside                                           # it often says its answer in the same turn as a tool call
             results = []
             for use in uses[:MAX_TOOLS_PER_ROUND]:
                 if use.get("name") == "offer_choices":
@@ -675,8 +694,14 @@ def reply(conn, messages, travellers=None, call=None, today=None):
                 results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "Too many tools at once: ask again.", "is_error": True})
             convo.append({"role": "user", "content": results})
             continue
-        text = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text"))
+        text = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text")) or spoken
         if not text:
+            if not nudged:                                    # nothing written (only thinking, or the words went with a tool call): ask once
+                nudged = True
+                _ask_again(convo, content, "Now write your message to the person: answer what they said, in a few short sentences.")
+                continue
+            if cards:
+                return {"say": "The cards hold the numbers. What do you think?", "cards": cards, "choices": clean_choices(choices, allowed)}
             raise ai_content.AiError("The AI service sent no text.")
         found = problems(text, allowed)
         if found and not corrected:
