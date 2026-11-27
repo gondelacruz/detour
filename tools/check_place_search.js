@@ -11,6 +11,7 @@ vc.on('jsdomError', (e) => errors.push(String(e.message || e).slice(0, 160)));
 const asked = [];          // the searches the page made
 let delays = {};           // query -> milliseconds before the server answers
 let serverDown = false;
+let poolDown = false;
 const KTW = { name: 'Katowice (KTW)', kind: 'city', country: 'Poland', country_code: 'PL', lat: 50.4743, lon: 19.08, iata: 'KTW', is_airport: true, in_pool: false,
   airports: [{ iata: 'KTW', name: 'Katowice International Airport' }] };
 const LON = { name: 'London', kind: 'city', country: 'United Kingdom', country_code: 'GB', lat: 51.5074, lon: -0.1278, iata: 'LON', is_airport: false, in_pool: true,
@@ -36,6 +37,11 @@ function boot(storage = {}) {
           if (serverDown) return Promise.reject(new Error('down'));
           const body = { query: q, results: answers[q.toLowerCase()] || [] };
           return new Promise((resolve) => setTimeout(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }), delays[q] || 0));
+        }
+        if (u.pathname === '/api/destinations') {
+          const body = { count: 3, fields: ['name', 'country', 'lat', 'lon', 'iata', 'curated'],
+            places: [['Dubai', 'United Arab Emirates', 25.2, 55.3, 'DXB', 1], ['Cape Town (CPT)', 'South Africa', -33.97, 18.6, 'CPT', 0], ['Tampere (TMP)', 'Finland', 61.4, 23.6, 'TMP', 0]] };
+          return poolDown ? Promise.reject(new Error('down')) : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
         }
         return Promise.reject(new Error('no network in this test'));
       };
@@ -157,6 +163,16 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(damaged.window.eval('PLACES.length') === 44, 'a damaged store is ignored');
   const wrong = await boot({ 'detour.found-places': JSON.stringify([{ name: 'Ok (OK1)', lat: 1, lon: 2 }, { name: 'Bad' }, 7, null, 'x']) });
   ok(wrong.window.eval('FOUND_PLACES.length') === 1, 'a store with odd entries keeps only the good ones');
+  // ---- the destination pool: airports that fly abroad join the built-in cities
+  const pw = (await boot()).window;
+  ok(pw.eval('destinationPool().length') === 32, 'before the pool arrives only the built-in cities are ranked');
+  ok((await pw.eval('loadPool()')) === 2, 'the pool adds the airports that are not built-in cities (a curated row is not added twice)');
+  ok(pw.eval('destinationPool().length') === 34 && pw.eval(`cityNamed('Cape Town (CPT)')`).iata === 'CPT' && pw.eval(`cityNamed('cape town (cpt)')`).pool === true, 'Cape Town is a destination and can be found by name');
+  ok(pw.eval(`PLACES.some((p) => p.name === 'Cape Town (CPT)')`) === false, 'the pool does not crowd the place pickers (those search the server)');
+  poolDown = true;
+  const pd = (await boot()).window;
+  ok((await pd.eval('loadPool()')) === 0 && pd.eval('destinationPool().length') === 32, 'with the server down the built-in cities still work');
+  poolDown = false;
   const noScriptErrors = errors.filter((e) => !e.includes('Could not load'));
   ok(noScriptErrors.length === 0, `no script errors at any point ${noScriptErrors.length ? JSON.stringify(noScriptErrors.slice(0, 2)) : ''}`);
   process.exit(process.exitCode || 0);

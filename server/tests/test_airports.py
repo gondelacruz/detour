@@ -183,7 +183,7 @@ class Searching(unittest.TestCase):
     def test_results_say_what_they_are(self):
         r = airports.search(self.conn, "ktw", 1)[0]
         self.assertTrue(r["is_airport"])
-        self.assertFalse(r["in_pool"])
+        self.assertTrue(r["in_pool"])       # Katowice has scheduled flights abroad, so it is in the pool
         self.assertEqual((r["country"], r["country_code"], r["iata"]), ("Poland", "PL", "KTW"))
         self.assertEqual(r["airports"][0]["iata"], "KTW")
         k = airports.search(self.conn, "krk", 1)[0]
@@ -198,7 +198,11 @@ class Fares(unittest.TestCase):
 
     def test_an_airport_prices_every_destination_in_the_pool(self):
         out = optimizer.fares_from(self.conn, "Katowice (KTW)", nights=5)
-        self.assertEqual(len(out["fares"]), 32)
+        pool = self.conn.execute(f"SELECT COUNT(*) AS n FROM places WHERE {airports.POOL} AND name != 'Katowice (KTW)'").fetchone()["n"]
+        self.assertEqual(len(out["fares"]), pool)
+        self.assertGreater(pool, 1000)
+        self.assertIn("Cape Town (CPT)", out["fares"])
+        self.assertEqual(len(optimizer.fares_from(self.conn, "Katowice (KTW)", nights=5, pool=False)["fares"]), 32)
         self.assertTrue(all(f["kind"] == "estimate" for f in out["fares"].values()))
         self.assertTrue(out["prices"]["is_estimate"])
         self.assertTrue(all(f["flight"] > 0 and f["stay"] > 0 for f in out["fares"].values()))
@@ -235,6 +239,56 @@ class Fares(unittest.TestCase):
     def test_a_trip_to_an_airport_has_a_cost(self):
         out = optimizer.trip_cost(self.conn, [{"name": "Katowice (KTW)", "nights": 3}], {"eur": 100, "basis": "estimate"})
         self.assertGreater(out["total_eur"], 100)
+
+
+class InternationalPool(unittest.TestCase):
+    """The destination pool: the curated cities plus every airport that flies to another country."""
+
+    def setUp(self):
+        self.conn = seeded()
+
+    def pool_names(self):
+        return {r["name"] for r in self.conn.execute(f"SELECT name FROM places WHERE {airports.POOL}")}
+
+    def test_the_seed_file_is_read_and_cape_town_is_in(self):
+        codes = airports.international_codes()
+        self.assertGreater(len(codes), 1000)
+        self.assertIn("CPT", codes)
+        self.assertIn("Cape Town (CPT)", self.pool_names())
+
+    def test_curated_cities_stay_and_the_pool_is_bigger(self):
+        names = self.pool_names()
+        self.assertTrue({"Dubai", "Berlin", "Kraków"} <= names)
+        self.assertGreater(len(names), 1000)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS n FROM places WHERE is_destination = 1").fetchone()["n"], 32)
+
+    def test_a_domestic_only_airport_is_not_in_the_pool(self):
+        domestic = self.conn.execute("SELECT name FROM places WHERE airport_type IS NOT NULL AND intl = 0 LIMIT 1").fetchone()
+        self.assertIsNotNone(domestic)
+        self.assertNotIn(domestic["name"], self.pool_names())
+
+    def test_ensure_international_follows_the_list(self):
+        self.assertEqual(airports.ensure_international(self.conn, ["CPT", "KTW"]), 2)
+        self.assertEqual(self.pool_names() - {r["name"] for r in self.conn.execute("SELECT name FROM places WHERE is_destination = 1")},
+                         {"Cape Town (CPT)", "Katowice (KTW)"})
+        self.assertEqual(airports.ensure_international(self.conn, ["CPT", "KTW"]), 2)      # again: nothing to do
+        airports.ensure_international(self.conn, ["CPT"])
+        self.assertNotIn("Katowice (KTW)", self.pool_names())
+        airports.ensure_international(self.conn)                                           # back to the file
+        self.assertIn("Katowice (KTW)", self.pool_names())
+
+    def test_search_ranks_over_the_pool_and_stays_quick(self):
+        import time
+        started = time.time()
+        found = optimizer.search(self.conn, [{"name": "A", "passports": ["ES"], "origin": "Dubai"}], nights=5, limit=20)
+        self.assertLess(time.time() - started, 3)
+        self.assertEqual(len(found["results"]), 20)
+        everything = optimizer.search(self.conn, [{"name": "A", "passports": ["ES"], "origin": "Dubai"}], nights=5, limit=5000)
+        self.assertGreater(everything["meta"]["count"], 500)
+
+    def test_the_layover_hubs_stay_the_curated_cities(self):
+        out = optimizer.layover_options(self.conn, "Dubai", "Madrid", 1)
+        self.assertLessEqual(len(out["hubs"]), 32)
 
 
 class Codes(unittest.TestCase):
@@ -290,7 +344,17 @@ class Api(unittest.TestCase):
 
     def test_fares_from_an_airport(self):
         body = self.client.get("/api/fares", params={"origin": "Katowice (KTW)", "nights": 4}).json()
+        self.assertGreater(len(body["fares"]), 1000)
+        body = self.client.get("/api/fares", params={"origin": "Katowice (KTW)", "nights": 4, "scope": "curated"}).json()
         self.assertEqual(len(body["fares"]), 32)
+
+    def test_destinations_lists_the_pool_compactly(self):
+        body = self.client.get("/api/destinations").json()
+        self.assertEqual(body["count"], len(body["places"]))
+        names = {p[0]: p for p in body["places"]}
+        self.assertEqual(names["Cape Town (CPT)"][5], 0)
+        self.assertEqual(names["Berlin"][5], 1)
+        self.assertEqual(sum(p[5] for p in body["places"]), 32)
 
     def test_a_flight_link_between_two_airports(self):
         tomorrow = (date.today() + timedelta(days=30)).isoformat()

@@ -21,7 +21,7 @@ import time
 import unicodedata
 from datetime import date, timedelta
 
-from . import ai_content, climate, codes, costs, deck, gflights, itinerary as itinerary_doc, itinerary_chat, live, optimizer, places as finder, publicdays, stopovers
+from . import ai_content, airports, climate, codes, costs, deck, gflights, itinerary as itinerary_doc, itinerary_chat, live, optimizer, places as finder, publicdays, stopovers
 from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
 
 MAX_TEXT = 1500            # one message
@@ -343,7 +343,7 @@ def resolve_people(conn, travellers):
     return people, unknown
 
 
-def system_prompt(people, unknown, today=None, places=None, itineraries=None):
+def system_prompt(people, unknown, today=None, places=None, itineraries=None, pool_size=None):
     today = today or date.today()
     lines = [SYSTEM, "", f"Today is {today.isoformat()}."]
     me = next((p for p in people if p.get("you")), None)
@@ -364,7 +364,9 @@ def system_prompt(people, unknown, today=None, places=None, itineraries=None):
     else:
         lines.append("The person has no saved itinerary yet. To change one, first make it with plan_itinerary and have them save it with the button on its card.")
     if places:
-        lines.append("Places Detour can price (only these; each has fares, a stay and a visa check): " + ", ".join(places) + ".")
+        lines.append("Detour's main cities (each has a guide and photos): " + ", ".join(places) + ". Detour can also price any other airport that has flights to another country "
+                     "(about " + str(pool_size - len(places) if pool_size else "a thousand") + " more, named by town and airport code, for example \"Cape Town (CPT)\" or just \"Cape Town\"): "
+                     "the tools check a name and say when Detour does not know it. Do not list these places to the person, and never claim a place is missing without trying the tool.")
     return "\n".join(lines)
 
 
@@ -559,7 +561,7 @@ def _named_places(conn, raw):
         return [], []
     if not isinstance(raw, list) or len(raw) > MAX_PLACES:
         raise ValueError(f"Name at most {MAX_PLACES} places to compare.")
-    known = {r["name"].lower(): r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1")}
+    known = {r["name"].lower(): r["name"] for r in conn.execute(f"SELECT name FROM places WHERE {airports.POOL}")}
     found, missing = [], []
     for name in raw:
         plain = _plain(name, 80)
@@ -1166,19 +1168,23 @@ def _climate_picks(conn, args, people, said=None, today=None):
     low, high = _temp(args, "min_high_c"), _temp(args, "max_high_c")
     dry = args.get("dry") is True
     limit = _whole(args.get("limit"), 2, MAX_PLACES + 2, "limit", default=5)
-    rows = conn.execute("SELECT * FROM places WHERE is_destination = 1 ORDER BY name").fetchall()
-    answers = climate.many(conn, [(r["lat"], r["lon"]) for r in rows])
+    rows = conn.execute(f"SELECT * FROM places WHERE {airports.POOL} ORDER BY is_destination DESC, name").fetchall()
+    # The curated cities are fetched when they are not kept yet. The airport places are only used when their weather is already kept
+    # (python -m server.climate --all keeps it): fetching a thousand grid cells would take minutes inside one chat message.
+    fetched = [r for r in rows if r["is_destination"]]
+    answers = climate.many(conn, [(r["lat"], r["lon"]) for r in fetched]) + \
+        climate.many(conn, [(r["lat"], r["lon"]) for r in rows[len(fetched):]], fetch_missing=False)
     items, missing = [], 0
-    for r, a in zip(rows, answers):
+    for index, (r, a) in enumerate(zip(rows, answers)):
         if not a:
-            missing += 1
+            missing += 1 if index < len(fetched) else 0     # an airport place without kept weather is simply not a candidate
             continue
         m = a["months"][month - 1]
         if (low is not None and m["high"] < low) or (high is not None and m["high"] > high):
             continue
         items.append({"name": r["name"], "country": _country_name(conn, r["country_code"]), "country_code": r["country_code"], "wiki": r["wiki"],
                       "high": m["high"], "low": m["low"], "rain_mm": m["rain_mm"]})
-    if missing == len(rows):
+    if missing == len(fetched) and not items:
         raise _climate_down("no answer for any place")
     if dry:
         items.sort(key=lambda i: (i["rain_mm"], -i["high"]))
@@ -1403,7 +1409,8 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
     turns = history(messages)
     people, unknown = resolve_people(conn, clean_travellers(travellers))
     itins = clean_itineraries(itineraries)
-    system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")], itins)
+    system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")], itins,
+                           pool_size=conn.execute(f"SELECT COUNT(*) AS n FROM places WHERE {airports.POOL}").fetchone()["n"])
     call = call or ai_content.anthropic_turn
     convo = [{"role": t["role"], "content": t["text"]} for t in turns]
     allowed = set()

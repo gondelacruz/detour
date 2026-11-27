@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS places (
   iata TEXT,                      -- the code a flight search uses (an airport, or an Aviasales city code)
   airport_type TEXT,              -- L, M, S or W (large, medium, small airport, seaplane base): set only on places made from an airport
   norm TEXT,                      -- the name without accents, lower case: what a search matches first
-  search TEXT                     -- name, country, airport names and codes without accents: what a search matches
+  search TEXT,                    -- name, country, airport names and codes without accents: what a search matches
+  intl INTEGER NOT NULL DEFAULT 0 -- 1: an airport place with scheduled flights to another country (server/seed/international.json); it is a destination in Find destinations and the AI planner without being one of the curated pool
 );
 
 -- Every airport with scheduled passenger service. An airport belongs to one place: a place of its own, or a curated

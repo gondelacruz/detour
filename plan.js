@@ -935,7 +935,7 @@ async function buildDeck() {
   let anchor = null;
   if (plan.place) {
     if (plan.place.country) {
-      anchor = CITIES.find((c) => c.name === plan.place.name) || null;
+      anchor = cityNamed(plan.place.name);
       if (anchor && !hasFares(anchor)) anchor = null;
     } else {
       const inCountry = pool.filter((c) => c.country === plan.place.name);

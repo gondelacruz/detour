@@ -50,6 +50,32 @@ async function searchPlaces(query) {
   }
 }
 
+/* Every airport that flies to another country (beyond the built-in cities), once per page: [{ name, country, lat, lon, iata }] in
+   POOL_EXTRA, in the shape of a found place. Quietly stays empty when the server cannot be reached. Resolves to how many it added. */
+let poolRequest = null;
+function loadPool() {
+  if (!poolRequest) {
+    poolRequest = apiGet('destinations', {}).then((data) => {
+      const fields = Array.isArray(data.fields) ? data.fields : [];
+      const at = (key) => fields.indexOf(key);
+      const taken = new Set(CITIES.map((c) => c.name.toLowerCase()));
+      (Array.isArray(data.places) ? data.places : []).forEach((row) => {
+        if (row[at('curated')] || taken.has(String(row[at('name')]).toLowerCase())) return;
+        const place = foundPlace({ name: row[at('name')], country: row[at('country')], lat: row[at('lat')], lon: row[at('lon')], iata: row[at('iata')] });
+        if (!place || POOL_BY_NAME.has(place.name.toLowerCase())) return;
+        place.pool = true;
+        POOL_EXTRA.push(place);
+        POOL_BY_NAME.set(place.name.toLowerCase(), place);
+      });
+      return POOL_EXTRA.length;
+    }).catch(() => {
+      poolRequest = null;     // try again next time
+      return 0;
+    });
+  }
+  return poolRequest;
+}
+
 /* The helper on every screen: asks the server's model to answer a short travel question, to offer one button (action:
    { type, place } or null) and, on Plan my trip, to turn a typed sentence into an answer the current question
    understands. `stage` is a Plan my trip question or a screen's id. Never throws: { ok: true, answer, say, action } or

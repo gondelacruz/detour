@@ -19,13 +19,15 @@ CREATE TABLE IF NOT EXISTS places (
   iata TEXT,
   airport_type TEXT,
   norm TEXT,
-  search TEXT
+  search TEXT,
+  intl INTEGER NOT NULL DEFAULT 0   -- 1: an airport place with scheduled flights to another country (server/seed/international.json)
 );
 -- A database made before airports existed gets the columns here
 ALTER TABLE places ADD COLUMN IF NOT EXISTS iata TEXT;
 ALTER TABLE places ADD COLUMN IF NOT EXISTS airport_type TEXT;
 ALTER TABLE places ADD COLUMN IF NOT EXISTS norm TEXT;
 ALTER TABLE places ADD COLUMN IF NOT EXISTS search TEXT;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS intl INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS airports (
   iata TEXT PRIMARY KEY,

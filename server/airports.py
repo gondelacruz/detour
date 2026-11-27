@@ -5,6 +5,11 @@ An airport becomes a place named "<town> (<code>)", for example "Pyrzowice (KTW)
 stable, and the airport's own name is searched too, so "Katowice" finds it. The 32 curated cities keep their names
 and claim their airports (London covers LHR, LGW, STN, LTN and LCY). Airport places are not in the ranked pool of
 destinations (is_destination stays 0); their fares come from the distance model on request, see optimizer.py.
+
+The destination pool, which Find destinations and the AI planner rank, is the curated cities (is_destination = 1) plus every airport
+place with scheduled flights to another country (intl = 1, from server/seed/international.json, see tools/import_routes.py).
+Everything that must stay small (the hubs of Find me a layover, the weekly price job, the weather warm-up) keeps using
+is_destination = 1 alone. POOL is the SQL for the whole pool.
 """
 import json
 import re
@@ -14,6 +19,17 @@ from .codes import PLACE_CODES, airport_ids
 from .db import HERE
 
 DATA = HERE / "seed" / "airports.json"
+INTERNATIONAL = HERE / "seed" / "international.json"
+MIN_COUNTRIES = 1    # an airport is international when it flies to at least this many other countries
+
+
+def pool_where(alias=""):
+    """The SQL condition for the destination pool, for a places table with that alias (none by default)."""
+    prefix = f"{alias}." if alias else ""
+    return f"({prefix}is_destination = 1 OR {prefix}intl = 1)"
+
+
+POOL = pool_where()   # the places Find destinations and the AI planner choose between
 
 SIZE_RANK = {"L": 1, "M": 2, "S": 3, "W": 4}   # a place that is not an airport (a curated city) ranks 0
 MIDDLE_EAST = {"AE", "SA", "QA", "KW", "BH", "OM", "JO", "IL", "PS", "LB", "IQ", "IR", "SY", "YE", "GE", "AM", "AZ"}
@@ -67,6 +83,37 @@ def region_of(country, continent):
 
 def load():
     return json.loads(DATA.read_text(encoding="utf-8"))
+
+
+def load_international():
+    """{iata: number of other countries it flies to}, from the seed file; {} when the file is missing."""
+    try:
+        return json.loads(INTERNATIONAL.read_text(encoding="utf-8"))["airports"]
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def international_codes(routes=None):
+    routes = load_international() if routes is None else routes
+    return {code for code, n in routes.items() if n >= MIN_COUNTRIES}
+
+
+def ensure_international(conn, codes=None):
+    """Marks the airport places that fly to another country (places.intl), and unmarks the rest. Cheap when nothing changed, so it
+    runs on every start: a database made before this existed (or with an older list) is brought up to date. Returns how many are marked."""
+    codes = international_codes() if codes is None else set(codes)
+    have = {r["iata"] for r in conn.execute("SELECT iata FROM places WHERE airport_type IS NOT NULL AND intl = 1")}
+    airport_codes = {r["iata"] for r in conn.execute("SELECT iata FROM places WHERE airport_type IS NOT NULL")}
+    want = airport_codes & codes
+    if have != want:
+        conn.execute("UPDATE places SET intl = 0 WHERE intl = 1")
+        ordered = sorted(want)
+        for start in range(0, len(ordered), 200):       # in batches: one statement with 1,200 parameters is too much for some servers
+            batch = ordered[start:start + 200]
+            marks = ",".join("?" for _ in batch)
+            conn.execute(f"UPDATE places SET intl = 1 WHERE airport_type IS NOT NULL AND iata IN ({marks})", batch)
+        conn.commit()
+    return len(want)
 
 
 def import_airports(conn, data=None):
@@ -131,8 +178,9 @@ def import_airports(conn, data=None):
         updates.append((code, fold(place["name"]), text, place["id"]))
     conn.executemany("UPDATE places SET iata = ?, norm = ?, search = ? WHERE id = ?", updates)
     conn.commit()
+    international = ensure_international(conn)
     return {"airports": len(airports), "airport_places": len(rows), "curated_places": len(curated),
-            "countries_added": len(missing)}
+            "countries_added": len(missing), "international": international}
 
 
 def ensure(conn):
@@ -140,6 +188,7 @@ def ensure(conn):
     if conn.execute("SELECT COUNT(*) AS n FROM airports").fetchone()["n"] == 0 and \
             conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"] > 0:
         return import_airports(conn)
+    ensure_international(conn)
     return None
 
 
@@ -154,13 +203,13 @@ def search(conn, query, limit=8):
     code = q.replace(" ", "")
     rows = conn.execute(
         "SELECT p.id, p.name, p.kind, p.country_code, c.name AS country, p.lat, p.lon, p.region, p.iata, "
-        "p.airport_type, p.is_destination, "
+        "p.airport_type, p.is_destination, p.intl, "
         "CASE WHEN p.norm = ? THEN 0 "
         "WHEN lower(p.iata) = ? OR EXISTS (SELECT 1 FROM airports a WHERE a.place_id = p.id AND lower(a.iata) = ?) THEN 1 "
         "WHEN p.norm LIKE ? THEN 2 WHEN p.search LIKE ? THEN 3 ELSE 4 END AS rank "
         "FROM places p JOIN countries c ON c.code = p.country_code "
         "WHERE p.search LIKE ? "
-        "ORDER BY rank, p.is_destination DESC, "
+        "ORDER BY rank, p.is_destination DESC, p.intl DESC, "
         "CASE p.airport_type WHEN 'L' THEN 1 WHEN 'M' THEN 2 WHEN 'S' THEN 3 WHEN 'W' THEN 4 ELSE 0 END, p.name "
         "LIMIT ?",
         (q, code, code, f"{q}%", f"% {q}%", f"%{q}%", limit)).fetchall()
@@ -176,6 +225,6 @@ def search(conn, query, limit=8):
         listed = sorted(by_place.get(r["id"], []), key=lambda a: (SIZE_RANK[a["size"]], a["iata"]))
         out.append({"name": r["name"], "kind": r["kind"], "country": r["country"], "country_code": r["country_code"],
                     "lat": r["lat"], "lon": r["lon"], "region": r["region"], "iata": r["iata"],
-                    "is_airport": r["airport_type"] is not None, "in_pool": bool(r["is_destination"]),
+                    "is_airport": r["airport_type"] is not None, "in_pool": bool(r["is_destination"] or r["intl"]),
                     "airports": [{"iata": a["iata"], "name": a["name"]} for a in listed]})
     return out

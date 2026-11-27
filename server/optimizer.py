@@ -6,6 +6,7 @@ and takes the strictest visa answer as the group's. Meet-halfway is the same cal
 from datetime import date, datetime, timedelta, timezone
 
 from . import costs, stopovers
+from .airports import POOL
 from .codes import PLACE_CODES, search_link
 from .visa import GROUP_ORDER, GROUP_RANK, STATUS_GROUP, STATUS_LABEL, group_group, traveller_check
 
@@ -78,13 +79,15 @@ def _model_fare(origin, dest, now):
             "is_estimate": 1, "snapshot_at": now, "departs_on": None, "transfers": None, "stay_is_estimate": 1}
 
 
-def _latest_fares(conn, origin_ids, depart=None, flex=3, also_to=()):
+def _latest_fares(conn, origin_ids, depart=None, flex=3, also_to=(), pool=True):
     """One fare per route from each origin, in this order of preference:
     a real price for the departure window (when a date is given); the cheapest real price found for any date;
     a price built from two real legs through a hub city (labelled 'via <hub>'); the estimate.
     Rows carry on_dates: True only when the price is for a day inside the window.
-    Routes go to every destination in the ranked pool, and to the places in also_to (any place, an airport for
-    example). A route with no stored price gets the model's estimate, so any airport works as an origin."""
+    Routes go to every destination in the pool (the curated cities and every airport that flies to another country; with
+    pool=False only the curated cities, which Find me a layover needs for its hubs), and to the places in also_to (any
+    place, an airport for example). A route with no stored price gets the model's estimate, so any airport works as an
+    origin. Real fares, and so the two-ticket hub trick, exist only between curated cities."""
     marks = ",".join("?" for _ in origin_ids)
     best = _best_by_route(conn.execute(
         f"SELECT * FROM fares WHERE travel_date IS NULL AND origin_id IN ({marks})", list(origin_ids)))
@@ -101,20 +104,23 @@ def _latest_fares(conn, origin_ids, depart=None, flex=3, also_to=()):
             best[key] = {**dict(r), "on_dates": True}
 
     columns = "id, name, country_code, lat, lon, is_destination"
-    places = {p["id"]: p for p in conn.execute(f"SELECT {columns} FROM places WHERE is_destination = 1")}
-    hubs = list(places)
+    where = POOL if pool else "is_destination = 1"
+    places = {p["id"]: p for p in conn.execute(f"SELECT {columns} FROM places WHERE {where}")}
+    dests = list(places)
+    hubs = [i for i in dests if places[i]["is_destination"]]     # curated cities: the only ones with real fares to chain
     wanted = [i for i in dict.fromkeys(list(origin_ids) + list(also_to)) if i not in places]
     if wanted:
         for p in conn.execute(f"SELECT {columns} FROM places WHERE id IN ({','.join('?' for _ in wanted)})", wanted):
             places[p["id"]] = p
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     for origin_id in origin_ids:
-        for dest_id in dict.fromkeys(hubs + list(also_to)):
+        for dest_id in dict.fromkeys(dests + list(also_to)):
             if dest_id != origin_id and (origin_id, dest_id) not in best and origin_id in places and dest_id in places:
                 row = _model_fare(places[origin_id], places[dest_id], now)
                 if row:
                     best[(origin_id, dest_id)] = row
-    missing_real = {key for key, f in best.items() if f["is_estimate"] and key[0] in places and key[1] in places}
+    curated = set(hubs)
+    missing_real = {key for key, f in best.items() if f["is_estimate"] and key[0] in places and key[1] in curated}
     if not missing_real:
         return best
 
@@ -183,17 +189,17 @@ def _fare_entry(f, origin_name, dest_name, trip_factor):
     return entry
 
 
-def fares_from(conn, origin_name, nights=0, depart=None, flex=3):
+def fares_from(conn, origin_name, nights=0, depart=None, flex=3, pool=True):
     """Flight and nightly stay price for every destination from one origin, for screens that rank by price.
 
     flight is per person (round trip when nights > 0, one way otherwise); stay is per person per night; food and
     transport are per person per day. All three are estimates (see costs.py).
     """
     origin = _place(conn, origin_name)
-    latest = _latest_fares(conn, [origin["id"]], depart, flex)
+    latest = _latest_fares(conn, [origin["id"]], depart, flex, pool=pool)
     dest_ids = sorted({dest_id for (_, dest_id) in latest})
-    named = conn.execute(f"SELECT id, name, country_code FROM places WHERE id IN ({','.join('?' for _ in dest_ids)})",
-                         dest_ids).fetchall() if dest_ids else []
+    wanted_ids = set(dest_ids)
+    named = [r for r in conn.execute("SELECT id, name, country_code FROM places") if r["id"] in wanted_ids]   # one scan, not a 1,300-item IN list
     names = {r["id"]: r["name"] for r in named}
     country_of = {r["id"]: r["country_code"] for r in named}
     trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
@@ -235,7 +241,7 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
 
     results = []
     wanted = {n.lower() for n in only} if only else None      # only these places (to compare what the person is choosing between)
-    for dest in conn.execute("SELECT * FROM places WHERE is_destination = 1"):
+    for dest in conn.execute(f"SELECT * FROM places WHERE {POOL}"):
         if dest["name"].lower() in origin_names:
             continue  # someone in the group already lives there
         if wanted is not None and dest["name"].lower() not in wanted:
@@ -317,8 +323,8 @@ def layover_options(conn, origin_name, dest_name, nights=1, depart=None, passpor
     codes, countries = _passport_codes(conn, passports or [])
     rules = _rules(conn, sorted(set(codes))) if codes else {}
 
-    leg_in = _latest_fares(conn, [origin["id"]], depart, flex, also_to=[dest["id"]])
-    leg_out = _latest_fares(conn, [h["id"] for h in hubs], second_depart, flex, also_to=[dest["id"]])
+    leg_in = _latest_fares(conn, [origin["id"]], depart, flex, also_to=[dest["id"]], pool=False)
+    leg_out = _latest_fares(conn, [h["id"] for h in hubs], second_depart, flex, also_to=[dest["id"]], pool=False)
     direct = leg_in.get((origin["id"], dest["id"]))
     direct_entry = _fare_entry(direct, origin["name"], dest["name"], 1) if direct else None
     if direct_entry:

@@ -158,11 +158,21 @@ const savedFound = readStore(FOUND_KEY, []);
   }
 });
 
-// A city of the built-in list, or a place found by the search, by name; null when there is none
+/* The airports that fly to another country, beyond the built-in cities: Find destinations and the planner rank these too
+   (api.js loadPool fills the list from /api/destinations; it stays empty when the server cannot be reached). */
+const POOL_EXTRA = [];
+const POOL_BY_NAME = new Map();
+
+// A city of the built-in list, a place of the destination pool, or a place found by the search, by name; null when there is none
 function cityNamed(name) {
   const q = String(name || '').trim().toLowerCase();
   if (!q) return null;
-  return CITIES.find((c) => c.name.toLowerCase() === q) || FOUND_PLACES.find((c) => c.name.toLowerCase() === q) || null;
+  return CITIES.find((c) => c.name.toLowerCase() === q) || POOL_BY_NAME.get(q) || FOUND_PLACES.find((c) => c.name.toLowerCase() === q) || null;
+}
+
+// Every place Find destinations ranks: the built-in cities, then the airports of the pool
+function destinationPool() {
+  return POOL_EXTRA.length ? CITIES.concat(POOL_EXTRA) : CITIES;
 }
 
 function findPlaceIn(text, places = PLACES) {

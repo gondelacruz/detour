@@ -245,8 +245,8 @@ function createTripMap(container, stage) {
     });
 
     // City names appear when the map is zoomed in far enough; the labelled dots always show theirs.
-    dotEntries.forEach(({ marker, always }) => {
-      if (always || zoom >= 4) marker.openTooltip();
+    dotEntries.forEach(({ marker, always, nameZoom }) => {
+      if (always || zoom >= nameZoom) marker.openTooltip();
       else marker.closeTooltip();
     });
   }
@@ -412,7 +412,7 @@ function createTripMap(container, stage) {
         });
 
         const always = chip || item.kind === 'origin' || item.kind === 'stop';
-        dotEntries.push({ marker, always });
+        dotEntries.push({ marker, always, nameZoom: item.nameZoom || 4 });
       });
       updateNames();
     },

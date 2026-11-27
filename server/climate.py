@@ -7,7 +7,8 @@ asked for once. Nothing here is written by a model.
   monthly(conn, lat, lon)   -> {"months": [{"high", "low", "rain_mm"} x 12], "fetched_at"}   (ClimateError when the source cannot be reached)
   many(conn, points)        -> one answer (or None) for each (lat, lon), asking the source for the missing ones side by side
 
-Run `python -m server.climate Istanbul Lisbon` (or --warm for every destination) to fill the cache ahead of time.
+Run `python -m server.climate Istanbul Lisbon` (or --warm for the curated cities, --all for every airport that flies abroad too, about 900
+grid cells and a few minutes) to fill the cache ahead of time.
 """
 import calendar
 import json
@@ -85,9 +86,9 @@ def _keep(conn, key, months, now):
     conn.commit()
 
 
-def many(conn, points, fetcher=None, now=None):
+def many(conn, points, fetcher=None, now=None, fetch_missing=True):
     """[answer or None] for each (lat, lon). Cached cells cost nothing; the others are asked for side by side (the database is only
-    used here, never in the workers)."""
+    used here, never in the workers). With fetch_missing=False nothing is asked for: a cell that is not kept is None."""
     fetcher = fetcher or fetch
     now = now or datetime.now(timezone.utc)
     keys = [cell(lat, lon) for lat, lon in points]
@@ -101,6 +102,9 @@ def many(conn, points, fetcher=None, now=None):
             out[key] = got
         else:
             missing[key] = (lat, lon)
+    if missing and not fetch_missing:
+        out.update({key: None for key in missing})
+        missing = {}
     if missing:
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             futures = {key: pool.submit(fetcher, *point) for key, point in missing.items()}
@@ -128,7 +132,8 @@ if __name__ == "__main__":
     conn = db.connect()
     db.create_schema(conn)      # harmless when the tables exist; lets this run before the new version has started once
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
-    rows = conn.execute("SELECT name, lat, lon FROM places WHERE is_destination = 1").fetchall() if "--warm" in sys.argv else \
+    where = "airport_type IS NOT NULL AND intl = 1 OR is_destination = 1" if "--all" in sys.argv else "is_destination = 1"
+    rows = conn.execute(f"SELECT name, lat, lon FROM places WHERE {where}").fetchall() if ("--warm" in sys.argv or "--all" in sys.argv) else \
         [r for r in (conn.execute("SELECT name, lat, lon FROM places WHERE lower(name) = lower(?)", (n,)).fetchone() for n in names) if r]
     answers = many(conn, [(r["lat"], r["lon"]) for r in rows])
     for r, a in zip(rows, answers):

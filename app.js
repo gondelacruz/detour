@@ -930,7 +930,7 @@ function tripCost(city) {
 function candidates() {
   if (!DEST.origin) return [];
   const limit = DEST.price.max === null ? Infinity : DEST.price.max;
-  return CITIES.filter(
+  return destinationPool().filter(
     (c) => c.name !== DEST.origin.name && !DEST.chosen.includes(c) && priceOf(c) <= limit
   );
 }
@@ -955,6 +955,7 @@ function ensureDestMap() {
   }
 
   renderDest();
+  loadPool();      // the airports of the pool join the map when they have arrived (the next search uses them)
   return true;
 }
 
@@ -977,7 +978,7 @@ function renderDest() {
   DEST.chosen.forEach((city) => items.push({ city, kind: 'stop' }));
   if (DEST.chosen.length < DEST.count) {
     candidates().forEach((city) => {
-      items.push({ city, kind: 'option', onHover: showDestCard, onOut: hideDestCard, onClick: chooseDest });
+      items.push({ city, kind: 'option', onHover: showDestCard, onOut: hideDestCard, onClick: chooseDest, nameZoom: city.pool ? 6 : 4 });
     });
   }
   DEST.map.setDots(items);
@@ -1196,7 +1197,7 @@ destForm.addEventListener('submit', async (event) => {
   DEST.loading = true;
   let loaded;
   try {
-    loaded = await loadFares(origin, DEST.nights, DEST.dated ? DEST.range.from : null);
+    [loaded] = await Promise.all([loadFares(origin, DEST.nights, DEST.dated ? DEST.range.from : null), loadPool()]);
   } finally {
     DEST.loading = false;
   }

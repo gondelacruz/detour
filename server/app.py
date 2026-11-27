@@ -12,6 +12,7 @@ from typing import Any, List, Literal, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
@@ -27,6 +28,7 @@ log = logging.getLogger("detour")
 SITE_SUFFIXES = {".html", ".js", ".css"}
 
 app = FastAPI(title="Detour")
+app.add_middleware(GZipMiddleware, minimum_size=1000)     # the fare and destination lists are long and repetitive
 
 
 def get_conn():
@@ -330,6 +332,19 @@ def places(destinations_only: bool = False, with_airports: bool = False, conn=De
     return [dict(r) for r in conn.execute(sql + " ORDER BY name")]
 
 
+@app.get("/api/destinations")
+def destinations(response: Response, conn=Depends(get_conn)):
+    """Every place Find destinations and the AI planner choose between: the curated cities and every airport with scheduled flights to
+    another country. Compact on purpose (about 1,300 rows): each place is [name, country, lat, lon, iata, curated], and curated is 1
+    for the hand-picked cities (which have photos and guides) and 0 for an airport place. See server/airports.py (POOL)."""
+    rows = conn.execute(
+        "SELECT p.name, c.name AS country, p.lat, p.lon, p.iata, p.is_destination FROM places p JOIN countries c ON c.code = p.country_code "
+        f"WHERE {airports.pool_where('p')} ORDER BY p.is_destination DESC, p.name").fetchall()
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return {"count": len(rows), "fields": ["name", "country", "lat", "lon", "iata", "curated"],
+            "places": [[r["name"], r["country"], r["lat"], r["lon"], r["iata"], 1 if r["is_destination"] else 0] for r in rows]}
+
+
 @app.get("/api/places/search")
 def places_search(q: str = Query(default="", max_length=60), limit: int = Query(default=8, ge=1, le=25),
                   conn=Depends(get_conn)):
@@ -340,11 +355,13 @@ def places_search(q: str = Query(default="", max_length=60), limit: int = Query(
 
 @app.get("/api/fares")
 def fares(origin: str, nights: int = Query(default=0, ge=0, le=60),
-          depart: Optional[date] = None, flex: int = Query(default=3, ge=0, le=14), conn=Depends(get_conn)):
-    """Flight and nightly stay prices from one origin to every destination (used by Find destinations).
+          depart: Optional[date] = None, flex: int = Query(default=3, ge=0, le=14),
+          scope: Literal["all", "curated"] = "all", conn=Depends(get_conn)):
+    """Flight and nightly stay prices from one origin to every destination (used by Find destinations). scope=all (the default) is the
+    whole pool: the curated cities and every airport that flies to another country; scope=curated is the curated cities alone.
     With depart (YYYY-MM-DD), a real price for a day within flex days of it wins; each fare says on_dates."""
     try:
-        return optimizer.fares_from(conn, origin, nights, depart.isoformat() if depart else None, flex)
+        return optimizer.fares_from(conn, origin, nights, depart.isoformat() if depart else None, flex, pool=scope == "all")
     except ValueError as err:
         raise HTTPException(400, str(err))
 

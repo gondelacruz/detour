@@ -18,7 +18,7 @@ NEW_FARE_COLUMNS = {
 
 
 # Columns added to the places table after the first version (see NEW_FARE_COLUMNS).
-NEW_PLACE_COLUMNS = {"iata": "TEXT", "airport_type": "TEXT", "norm": "TEXT", "search": "TEXT"}
+NEW_PLACE_COLUMNS = {"iata": "TEXT", "airport_type": "TEXT", "norm": "TEXT", "search": "TEXT", "intl": "INTEGER NOT NULL DEFAULT 0"}
 
 
 class Conn:
