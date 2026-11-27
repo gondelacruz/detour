@@ -207,7 +207,7 @@ def fares_from(conn, origin_name, nights=0, depart=None, flex=3):
 
 
 def search(conn, travellers, nights=0, budget_per_person=None, max_friction="visa", sort="cost", limit=None,
-           depart=None, flex=3):
+           depart=None, flex=3, only=None):
     if not travellers:
         raise ValueError("Add at least one traveller")
     if max_friction not in GROUP_ORDER:
@@ -232,9 +232,12 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
     trip_factor = ROUND_TRIP_FACTOR if nights > 0 else 1
 
     results = []
+    wanted = {n.lower() for n in only} if only else None      # only these places (to compare what the person is choosing between)
     for dest in conn.execute("SELECT * FROM places WHERE is_destination = 1"):
         if dest["name"].lower() in origin_names:
             continue  # someone in the group already lives there
+        if wanted is not None and dest["name"].lower() not in wanted:
+            continue
         per_person, used, checks = [], [], []
         for person in people:
             fare = fares.get((person["origin"]["id"], dest["id"]))

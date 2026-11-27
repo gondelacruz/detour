@@ -545,6 +545,7 @@ class PlannerTraveller(BaseModel):
     name: Optional[str] = Field(default=None, max_length=40)
     origin: str = Field(max_length=60)
     passports: List[Annotated[str, StringConstraints(max_length=60)]] = Field(default_factory=list, max_length=4)
+    you: bool = False                      # the person using the app: "me" in the conversation
 
 
 class PlannerRequest(BaseModel):

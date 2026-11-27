@@ -97,7 +97,7 @@ function plannerTravellers() {
   return commonTravellers()
     .filter((t) => t.origin && t.origin.name && Array.isArray(t.nationalities) && t.nationalities.length)
     .slice(0, 8)
-    .map((t) => ({ name: String(t.name || '').slice(0, 40), origin: t.origin.name, passports: t.nationalities.slice(0, 4).map((n) => n.name) }));
+    .map((t) => ({ name: String(t.name || '').slice(0, 40), origin: t.origin.name, passports: t.nationalities.slice(0, 4).map((n) => n.name), you: t.you === true }));
 }
 
 // { ok: true, say, cards } or { ok: false, code }

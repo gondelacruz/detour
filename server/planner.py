@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from datetime import date
 
 from . import ai_content, costs, optimizer, publicdays, stopovers
@@ -28,6 +29,7 @@ MAX_TURNS = 20             # messages sent to the model
 MAX_TRAVELLERS = 8
 MAX_ROUNDS = 6             # requests to the model for one message (each tool round is one)
 MAX_TOOLS_PER_ROUND = 4
+ME_WORDS = {"me", "i", "myself", "you", "us", "we"}
 MAX_CARDS = 2             # a message shows at most two cards
 MAX_CHOICES = 5
 MAX_PLACES = 4
@@ -50,6 +52,7 @@ def planner_effort():
 SYSTEM = """You are the trip planner inside Detour, a trip planner for students and other budget travellers. You talk with the person like a friendly, well-travelled friend who happens to have Detour's numbers. You help them decide and plan, one step at a time, and you never decide for them.
 
 How the conversation goes
+- FOLLOW THE THREAD. Keep in mind what you and the person were just talking about. If you offered places and they ask for prices or a comparison, price and compare exactly those places (call find_destinations with `places` set to them); never switch to other places, never ask something unrelated, and never leave a request unanswered. If Detour cannot do something for those places, say exactly what it can do for them instead.
 - FOLLOW THE PERSON. Answer what they just said or asked, first, and really answer it. If they ask where to go, name two or three places that fit and say in a few words why each fits (what the place is known for, what the season there is like). If they ask about dates, answer about dates. If they ask about money, about money. Never answer a question with only a question, and never ask for things they have not been asked about yet just because a form would want them.
 - After you have answered, you may ask ONE short question that moves what they are talking about forward (for example which kind of place they like, or which of the ideas pulls them). A question is not required. Never more than one question mark.
 - Be short: two to four short sentences. No lists, no headings. Keep it natural, the way a person would text back.
@@ -61,6 +64,8 @@ How the conversation goes
 - Use at most ONE of find_destinations, price_trip, check_visa, find_layover in a message, and only when it is the next step the person wants. The app shows a card for it: do not repeat the card's numbers; say what stands out in one sentence.
 - Public holidays: use the public_holidays tool; never say you do not know them.
 - All amounts are in euros per person; flight prices are cached fares or estimates, never live. A place a tool does not know cannot be priced by Detour; say so and offer to talk about it anyway.
+- The places Detour can price are listed at the end of these instructions. Suggest from that list first when the person wants prices or a plan; you may mention other places from general knowledge but say Detour cannot price them. A place that is on the list is available: never say Detour lacks it, and never say a place on the list is not priced just because it was not in the last result: ask for it with `places`.
+- If a tool refuses because it cannot find the person's words, read their messages again and quote them exactly: they may have said it already, perhaps as "me and Ana" for who or "3 nights" for how long. Ask only when they really have not said it.
 - Always write something to the person in every message, even when you also call a tool.
 - Answer in the language the person writes in. Plain sentences, no markdown, no links, no emoji. Never write clock times, hotel names or restaurant names. You do not book anything: the person saves a trip with the button on its card."""
 
@@ -85,12 +90,14 @@ _TRAVELLERS_NOTE = ("Required: the people who are going, as the person told you.
 TOOLS = [
     {"name": "find_destinations",
      "description": ("Which of Detour's places a group could visit for a number of nights, cheapest first, with each place's average cost per person "
-                     "and the group's visa situation. Uses cached fares: a ranking, not a live price. Returns at most 6 places."),
+                     "and the group's visa situation. Uses cached fares: a ranking, not a live price. Shows at most 4 places. With `places` it prices "
+                     "and compares exactly those places: use that whenever the person asks for prices or a comparison of options you were discussing."),
      "input_schema": {"type": "object", "properties": {
          "nights": {"type": "integer", "minimum": 1, "maximum": 30},
          "budget_per_person_eur": {"type": "number", "description": "Leave places that cost more per person (flights, stay, food, transport, visa) out"},
          "max_visa": {"type": "string", "enum": ["free", "electronic", "visa"], "description": "free: only visa-free places; electronic: also ETA and e-visa; visa: any (default)"},
          "limit": {"type": "integer", "minimum": 1, "maximum": MAX_PLACES, "description": "How many places to show: 3 unless the person asked for more"},
+         "places": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_PLACES, "description": "To price and compare these places and no others (for example the ones you were just discussing), name them from the list of places Detour can price. Leave out to rank the cheapest places."},
          "evidence": _EVIDENCE,
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
      }, "required": ["nights", "travellers", "evidence"]}},
@@ -166,7 +173,7 @@ def history(messages):
 
 
 def clean_travellers(raw):
-    """The people on the trip, as the page knows them: [{name, origin, passports}]. Anything else is ignored."""
+    """The people on the trip, as the page knows them: [{name, origin, passports, you}] (`you`: the person using the app). Anything else is ignored."""
     if raw is None:
         return []
     if not isinstance(raw, list) or len(raw) > MAX_TRAVELLERS:
@@ -179,7 +186,7 @@ def clean_travellers(raw):
         passports = [_plain(p, 60) for p in (t.get("passports") if isinstance(t.get("passports"), list) else [])[:4]]
         passports = [p for p in passports if p]
         if origin and passports:
-            out.append({"name": _plain(t.get("name"), 40), "origin": origin, "passports": passports})
+            out.append({"name": _plain(t.get("name"), 40), "origin": origin, "passports": passports, "you": t.get("you") is True and not any(o["you"] for o in out)})
     return out
 
 
@@ -195,21 +202,26 @@ def resolve_people(conn, travellers):
         except ValueError:
             unknown.append(label)
             continue
-        people.append({"label": label, "origin": origin, "codes": codes, "countries": [countries[c] for c in codes]})
+        people.append({"label": label, "origin": origin, "codes": codes, "countries": [countries[c] for c in codes], "you": bool(t.get("you"))})
     return people, unknown
 
 
-def system_prompt(people, unknown, today=None):
+def system_prompt(people, unknown, today=None, places=None):
     today = today or date.today()
     lines = [SYSTEM, "", f"Today is {today.isoformat()}."]
+    me = next((p for p in people if p.get("you")), None)
     if people:
         lines.append("People saved in the person's account. They are options to offer, not a list of who is going; when a price or a visa answer is wanted, ask who is going. Refer to them by first name in the tools (their city and passports are known to the tools; do not ask for them again):")
         for p in people:
-            lines.append(f"- {p['label']}, starts from {p['origin']['name']}")
+            lines.append(f"- {p['label']}, starts from {p['origin']['name']}" + (" (this is the person you are talking to)" if p is me else ""))
+        if me:
+            lines.append(f"The person you are talking to is {me['label']}: when they say \"me\", \"I\" or \"we\" they mean {me['label']} (plus whoever else they name), so never ask who \"me\" is and never talk about them in the third person. In the quick answers write \"Just me\" and \"Me and <name>\", not their own name. Name them {me['label']} in the tools.")
     else:
         lines.append("Nobody is saved in the person's account. When a price or a visa answer is wanted, ask who is going, where each person starts from and which passport each holds (one question at a time), then give them to the tools.")
     if unknown:
         lines.append("These saved people could not be matched to a place Detour knows, so they are left out: " + ", ".join(unknown) + ".")
+    if places:
+        lines.append("Places Detour can price (only these; each has fares, a stay and a visa check): " + ", ".join(places) + ".")
     return "\n".join(lines)
 
 
@@ -245,6 +257,8 @@ def _who(conn, args, people):
                 missing.append(f"{name or 'a traveller'}: Detour does not know that city or passport")
             continue
         found = next((p for p in people if name and p["label"].lower() == name.lower()), None)
+        if not found and name.lower() in ME_WORDS:
+            found = next((p for p in people if p.get("you")), None)       # "me" is the person using the app
         if found:
             picked.append(found)
         else:
@@ -290,6 +304,12 @@ def _lengths(quote):
     return found
 
 
+def _recall(said):
+    """The person's own messages, for a refusal: so the model can quote them instead of asking again."""
+    text = " | ".join(t.strip() for t in (said or [])[-6:])
+    return (" The person's messages so far: " + text[-700:]) if text else ""
+
+
 def check_evidence(args, nights, said):
     """The person must really have said who is going and how long, in their own words. ValueError tells the model to ask."""
     if said is None:                      # not checked (the tool is run directly)
@@ -297,12 +317,12 @@ def check_evidence(args, nights, said):
     ev = args.get("evidence") if isinstance(args.get("evidence"), dict) else {}
     if not _said(ev.get("who"), said):
         raise ValueError("The person has not said who is going yet. Ask them (one short question), then call this tool again with their own words, "
-                         "copied exactly, in evidence.who.")
+                         "copied exactly, in evidence.who." + _recall(said))
     if not _said(ev.get("nights"), said) or not _lengths(ev.get("nights")):
         raise ValueError("The person has not said how many nights they want yet (or the dates). Ask them (one short question), then call this tool "
-                         "again with their own words, copied exactly, in evidence.nights.")
+                         "again with their own words, copied exactly, in evidence.nights." + _recall(said))
     if not any(abs(nights - n) <= 1 for n in _lengths(ev["nights"])):
-        raise ValueError(f"The person's words do not say {nights} nights. Ask them how many nights they want, then use their own words in evidence.nights.")
+        raise ValueError(f"The person's words do not say {nights} nights. Ask them how many nights they want, then use their own words in evidence.nights." + _recall(said))
 
 
 def _row(conn, name):
@@ -326,6 +346,30 @@ def _basis(prices):
     return "estimate" if prices["is_estimate"] or prices.get("total_fares", 0) == 0 else "cached"
 
 
+def _named_places(conn, raw):
+    """The places of Detour's list the model named: (their names, the names Detour does not have). Case does not matter, a '(IATA)' tail is ignored."""
+    if raw is None:
+        return [], []
+    if not isinstance(raw, list) or len(raw) > MAX_PLACES:
+        raise ValueError(f"Name at most {MAX_PLACES} places to compare.")
+    known = {r["name"].lower(): r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1")}
+    found, missing = [], []
+    for name in raw:
+        plain = _plain(name, 80)
+        hit = known.get(plain.lower()) or known.get(re.sub(r"\s*\([^)]*\)\s*$", "", plain).lower())
+        if not hit and plain:
+            fold = lambda t: _norm("".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c)))
+            hit = next((v for k, v in known.items() if fold(k) == fold(plain)), None)      # Krakow / Kraków
+        if hit:
+            if hit not in found:
+                found.append(hit)
+        elif plain:
+            missing.append(plain)
+    if raw and not found:
+        raise ValueError("Detour cannot price " + ", ".join(missing or ["those"]) + ". Offer places from the list of places Detour can price.")
+    return found, missing
+
+
 def _find_destinations(conn, args, people, said=None, today=None):
     who = _who(conn, args, people)
     nights = _whole(args.get("nights"), 1, 30, "nights")
@@ -335,8 +379,11 @@ def _find_destinations(conn, args, people, said=None, today=None):
     budget = args.get("budget_per_person_eur")
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget < 100000):
         raise ValueError("The budget must be an amount in euros.")
+    named, unknown_places = _named_places(conn, args.get("places"))
+    if named:
+        limit = len(named)
     found = optimizer.search(conn, [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who],
-                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=limit)
+                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=limit, only=named or None)
     items = []
     for r in found["results"]:
         d, g = r["destination"], r["group"]
@@ -344,12 +391,21 @@ def _find_destinations(conn, args, people, said=None, today=None):
                       "lat": d["lat"], "lon": d["lon"], "avg_pp_eur": g["avg_total_pp_eur"], "worst_pp_eur": g["worst_total_pp_eur"],
                       "visa": g["friction"], "visa_label": g["friction_label"], "basis": _basis(r["prices"]),
                       "snapshot_at": r["prices"]["snapshot_at"]})
+    if named:
+        left_out = [n for n in named if n.lower() not in {i["name"].lower() for i in items}]
     if not items:
-        return ({"places": [], "note": "No place fits. Try more nights, a higher budget or allowing visas."}, None)
+        why = "No place fits. Try more nights, a higher budget or allowing visas."
+        if named:
+            why = "None of those places could be priced for these travellers (no fare from their cities, or someone lives there)."
+        return ({"places": [], "note": why, **({"not_known_to_detour": unknown_places} if unknown_places else {})}, None)
     summary = {"nights": nights, "travellers": len(who), "per_person_eur_includes": "flights, stay, food, local transport, visa fees where priced",
                "prices_are": "cached fares and estimates, not live",
                "places": [{"name": i["name"], "country": i["country"], "avg_per_person_eur": i["avg_pp_eur"], "worst_per_person_eur": i["worst_pp_eur"],
                            "group_visa": i["visa_label"], "price_basis": i["basis"]} for i in items]}
+    if unknown_places:
+        summary["not_known_to_detour"] = unknown_places           # name them to the person: Detour cannot price these
+    if named and left_out:
+        summary["could_not_be_priced"] = left_out
     card = {"type": "destinations", "nights": nights, "travellers": len(who), "items": items, "note": "Cached fares and estimates, not live prices."}
     return summary, card
 
@@ -644,7 +700,7 @@ def reply(conn, messages, travellers=None, call=None, today=None):
     [{name, origin, passports}]. ValueError for a request that is not right; ai_content's errors when the service fails."""
     turns = history(messages)
     people, unknown = resolve_people(conn, clean_travellers(travellers))
-    system = system_prompt(people, unknown, today)
+    system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")])
     call = call or ai_content.anthropic_turn
     convo = [{"role": t["role"], "content": t["text"]} for t in turns]
     allowed = set()

@@ -329,6 +329,44 @@ class Conversation(WithDb):
         self.assertTrue(got.endswith("Which one?"))
         self.assertIn("too long", model.requests[1]["messages"][-1]["content"])
 
+    def test_naming_places_compares_exactly_those_and_says_which_detour_does_not_have(self):
+        people = self.people(ANA, SAM)
+        args = {"nights": 3, "travellers": GOING, "evidence": EVIDENCE, "places": ["Vienna", "prague", "Strasbourg", "Krakow"]}
+        summary, card = planner.run_tool(self.conn, "find_destinations", {**args, "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
+                                         said=["Ana and Sam are going for 3 nights"])
+        self.assertEqual(sorted(i["name"] for i in card["items"]), ["Kraków", "Prague", "Vienna"])
+        self.assertEqual(summary["not_known_to_detour"], ["Strasbourg"])
+        self.assertEqual([p["name"] for p in summary["places"]], [i["name"] for i in card["items"]])
+        with self.assertRaises(ValueError) as caught:
+            planner.run_tool(self.conn, "find_destinations", {**args, "places": ["Strasbourg"], "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
+                             said=["Ana and Sam are going for 3 nights"])
+        self.assertIn("list of places Detour can price", str(caught.exception))
+
+    def test_the_account_owner_is_me_and_the_model_is_told_so(self):
+        owner = {"name": "Gonzalo", "origin": "Dubai", "passports": ["Spain"], "you": True}
+        other = {"name": "Alejandra", "origin": "Madrid", "passports": ["Spain"]}
+        people = self.people(owner, other)
+        self.assertEqual([p["you"] for p in people], [True, False])
+        self.assertEqual([p["you"] for p in self.people({**owner, "you": True}, {**other, "you": True})], [True, False])        # only one is the person
+        for word in ("me", "I", "Myself"):
+            who = planner._who(self.conn, {"travellers": [{"name": word}, {"name": "Alejandra"}]}, people)
+            self.assertEqual([p["label"] for p in who], ["Gonzalo", "Alejandra"], word)
+        with self.assertRaises(ValueError):
+            planner._who(self.conn, {"travellers": [{"name": "me"}]}, self.people(other))          # nobody is "me" when the account has no owner
+        model = Scripted(answer(block_text("Hi. Who is coming?")))
+        planner.reply(self.conn, [{"role": "user", "text": "Plan something with me and Alejandra"}], [owner, other], call=model)
+        system = model.requests[0]["system"]
+        self.assertIn("Gonzalo, starts from Dubai (this is the person you are talking to)", system)
+        self.assertIn("\"me\"", system)
+        self.assertIn("Vienna", system)
+        self.assertIn("Prague", system)
+
+    def test_a_refusal_for_missing_words_shows_what_the_person_wrote(self):
+        with self.assertRaises(ValueError) as caught:
+            planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": GOING, "evidence": {"who": "x y", "nights": "3 nights"}}, self.people(ANA, SAM),
+                             said=["me and Ana, 3 nights from Dubai"])
+        self.assertIn("me and Ana, 3 nights from Dubai", str(caught.exception))
+
     def test_the_holiday_tool_answers_from_the_calendar(self):
         model = Scripted(answer(block_use("public_holidays", {"country": "UAE", "months": 12}), stop="tool_use"), answer(block_text("National Day is on 2 December. Do you want to go then?")))
         got = self.run_chat(model, "When are the next UAE holidays?")
