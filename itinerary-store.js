@@ -135,11 +135,50 @@ function itinWhenOrder(when) {
 }
 
 // Items stay in the order of the day: by part of the day, and in the order they were put in within it
+/* An exact time (a reservation: "11:45") belongs to a part of the day; `when` always says which, so everything that only knows
+   the parts of the day (the AI, the sorting, the other screens) keeps working. */
+const ITIN_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const itinPartOfTime = (time) => (time < '12:00' ? 'Morning' : time < '16:00' ? 'Afternoon' : time < '19:00' ? 'Late afternoon' : 'Evening');
+const itinBand = (item) => (item.time ? itinPartOfTime(item.time) : item.when);
+
+/* A day's order: by part of the day, and what the person put first stays first. Places with an exact time keep to time order
+   among themselves (they trade places with each other, never with the places that have none). */
 function itinSortDay(day) {
-  day.items = day.items
+  day.items.forEach((i) => { if (i.time) i.when = itinPartOfTime(i.time); });
+  const banded = day.items
     .map((item, k) => ({ item, k }))
-    .sort((a, b) => itinWhenOrder(a.item.when) - itinWhenOrder(b.item.when) || a.k - b.k)
+    .sort((a, b) => itinWhenOrder(itinBand(a.item)) - itinWhenOrder(itinBand(b.item)) || a.k - b.k)
     .map((x) => x.item);
+  let from = 0;
+  while (from < banded.length) {
+    let to = from;
+    while (to < banded.length && itinBand(banded[to]) === itinBand(banded[from])) to += 1;
+    const slots = [];
+    for (let k = from; k < to; k += 1) if (banded[k].time) slots.push(k);
+    const timed = slots.map((k) => banded[k]).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    slots.forEach((k, n) => { banded[k] = timed[n]; });
+    from = to;
+  }
+  day.items = banded;
+}
+
+const ITIN_MEALS = ['breakfast', 'lunch', 'dinner'];
+const ITIN_MEAL_WHEN = { breakfast: 'Morning', lunch: 'Afternoon', dinner: 'Evening' };
+const ITIN_MAPS_LINK = /^https:\/\/(www\.google\.[a-z.]+\/maps(\/|\?)|maps\.google\.[a-z.]+\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[^\s<>"']*$/;
+
+// A link pasted for a place: only a Google Maps address is kept (the server checks the same)
+function itinCleanUrl(value) {
+  const text = String(value || '').trim();
+  return text.length <= 300 && ITIN_MAPS_LINK.test(text) ? text : '';
+}
+
+// The position inside a long Google Maps link (@lat,lon or !3d..!4d.. or ?q=lat,lon), or null (a short link has none)
+function itinLinkPoint(url) {
+  const text = decodeURIComponent(String(url || '').replace(/%(?![0-9a-f]{2})/gi, '%25'));
+  const found = text.match(/!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/) || text.match(/@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/) || text.match(/[?&](?:q|query|ll)=(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/);
+  if (!found) return null;
+  const point = { lat: Number(found[1]), lon: Number(found[2]) };
+  return Math.abs(point.lat) <= 90 && Math.abs(point.lon) <= 180 ? point : null;
 }
 
 // A new item for a day. Returns the new document, or null when the day is full.
@@ -163,6 +202,9 @@ function itinAddItem(doc, dayIndex, fields) {
     note: itinPlain(fields.note, 240),
     source: fields.source || 'manual',
     ai: fields.ai === true,
+    ...(ITIN_MEALS.includes(fields.meal) ? { meal: fields.meal } : {}),
+    ...(typeof fields.time === 'string' && ITIN_TIME_RE.test(fields.time.trim()) ? { time: fields.time.trim() } : {}),
+    ...(itinCleanUrl(fields.url) ? { url: itinCleanUrl(fields.url) } : {}),
     ...(Number.isFinite(fields.lat) && Number.isFinite(fields.lon) ? { lat: Math.round(fields.lat * 1e5) / 1e5, lon: Math.round(fields.lon * 1e5) / 1e5 } : {}),
   });
   itinSortDay(day);
@@ -188,7 +230,8 @@ function itinMoveItem(doc, dayIndex, itemId, step) {
   if (at < 0 || to < 0 || to >= day.items.length) return doc;
   const item = day.items[at];
   const neighbour = day.items[to];
-  if (neighbour.when !== item.when) item.when = neighbour.when;
+  if (neighbour.when !== item.when) { item.when = neighbour.when; delete item.time; }
+  else if (item.time && neighbour.time) { /* two fixed times keep their own order */ return doc; }
   else [day.items[at], day.items[to]] = [day.items[to], day.items[at]];
   itinSortDay(day);
   return next;
@@ -199,6 +242,7 @@ function itinSetWhen(doc, dayIndex, itemId, when) {
   const item = next.days[dayIndex] && next.days[dayIndex].items.find((i) => i.id === itemId);
   if (!item || !ITIN_WHENS.includes(when)) return doc;
   item.when = when;
+  if (item.time && itinPartOfTime(item.time) !== when) delete item.time;      // a time that no longer fits the part of the day goes
   itinSortDay(next.days[dayIndex]);
   return next;
 }
@@ -260,9 +304,74 @@ function itinEditItem(doc, dayIndex, itemId, fields) {
   if (fields.area !== undefined) item.area = itinPlain(fields.area, 60);
   if (fields.note !== undefined) item.note = itinPlain(fields.note, 240);
   if (fields.hours !== undefined) item.hours = Number.isFinite(Number(fields.hours)) ? Math.max(0, Math.min(12, Math.round(Number(fields.hours)))) : item.hours;
-  if (fields.when !== undefined && ITIN_WHENS.includes(fields.when)) item.when = fields.when;
+  if (fields.when !== undefined && ITIN_WHENS.includes(fields.when)) {
+    item.when = fields.when;
+    if (item.time && itinPartOfTime(item.time) !== fields.when && fields.time === undefined) delete item.time;
+  }
+  if (fields.url !== undefined) {
+    const url = itinCleanUrl(fields.url);
+    if (url) {
+      item.url = url;
+      const point = itinLinkPoint(url);
+      if (point) { item.lat = Math.round(point.lat * 1e5) / 1e5; item.lon = Math.round(point.lon * 1e5) / 1e5; }
+    } else delete item.url;
+  }
+  if (fields.meal !== undefined) { if (ITIN_MEALS.includes(fields.meal)) item.meal = fields.meal; else delete item.meal; }
+  if (fields.time !== undefined) itinPlaceByTime(day, item, String(fields.time).trim());
   itinSortDay(day);
   return next;
+}
+
+/* Gives a place an exact time ("11:45"), or takes it away (""): the place goes to the start of its part of the day, then
+   among the other timed places by time. An invalid text changes nothing. */
+function itinPlaceByTime(day, item, time) {
+  if (time === '') { delete item.time; return; }
+  if (!ITIN_TIME_RE.test(time)) return;
+  item.time = time;
+  item.when = itinPartOfTime(time);
+  const rest = day.items.filter((i) => i !== item);
+  let at = rest.findIndex((i) => itinBand(i) === item.when);
+  if (at < 0) at = rest.length;
+  else while (at < rest.length && itinBand(rest[at]) === item.when && rest[at].time && rest[at].time <= time) at += 1;
+  rest.splice(at, 0, item);
+  day.items = rest;
+}
+
+function itinSetTime(doc, dayIndex, itemId, time) {
+  const next = itinClone(doc);
+  const day = next.days[dayIndex];
+  const item = day && day.items.find((i) => i.id === itemId);
+  if (!item || (time !== '' && !ITIN_TIME_RE.test(String(time).trim()))) return null;
+  itinPlaceByTime(day, item, String(time).trim());
+  itinSortDay(day);
+  return next;
+}
+
+/* Drag and drop: the place goes to position `to` (counted in the day as it is now). It takes the part of the day of the place it
+   was dropped next to. A place with an exact time that would end up out of time order loses the time (said in `cleared`).
+   Returns { doc, cleared } or null when nothing changes. */
+function itinReorder(doc, dayIndex, itemId, to) {
+  const next = itinClone(doc);
+  const day = next.days[dayIndex];
+  if (!day) return null;
+  const at = day.items.findIndex((i) => i.id === itemId);
+  if (at < 0 || !Number.isInteger(to) || to < 0 || to >= day.items.length || to === at) return null;
+  const item = day.items.splice(at, 1)[0];
+  day.items.splice(to, 0, item);
+  const beside = to > at ? day.items[to - 1] : day.items[to + 1];     // the place it passed
+  const band = beside ? itinBand(beside) : item.when;
+  let cleared = '';
+  item.when = band;
+  if (item.time) {
+    const above = day.items.slice(0, to).reverse().find((i) => i.time);
+    const below = day.items.slice(to + 1).find((i) => i.time);
+    if (itinPartOfTime(item.time) !== band || (above && above.time > item.time) || (below && below.time < item.time)) {
+      cleared = item.time;
+      delete item.time;
+    }
+  }
+  itinSortDay(day);
+  return { doc: next, cleared };
 }
 
 /* ---------- tips and food the person adds ---------- */
@@ -306,6 +415,7 @@ function itinRemoveFood(doc, stop, name) {
 
 // Google Maps' own search address: the place by name and town, or by position when it has been checked
 function itinMapsLink(item, town) {
+  if (item.url && itinCleanUrl(item.url)) return item.url;                 // the link the person pasted
   const query = Number.isFinite(item.lat) && Number.isFinite(item.lon) ? `${item.lat},${item.lon}` : [item.name, item.area, town].filter(Boolean).join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
@@ -663,7 +773,7 @@ function itinKml(doc) {
       if (ITIN_NO_PIN.includes(i.kind)) return;
       if (!itinHasPoint(i)) { missing += 1; return; }
       placed += 1;
-      const text = [i.when, i.area, i.note].filter(Boolean).join(' · ');
+      const text = [i.time || i.when, i.area, i.note].filter(Boolean).join(' · ');
       marks.push(`<Placemark><name>${itinXml(i.name)}</name>${text ? `<description>${itinXml(text)}</description>` : ''}<Point><coordinates>${i.lon},${i.lat},0</coordinates></Point></Placemark>`);
     });
     return marks.length ? `<Folder><name>${itinXml(itinDayName(doc, index))}</name>${marks.join('')}</Folder>` : '';
@@ -690,7 +800,7 @@ function itinCsv(doc) {
     const date = itinDayDate(doc, index);
     day.items.forEach((i) => {
       if (ITIN_NO_PIN.includes(i.kind)) return;
-      rows.push([index + 1, day.title, date ? isoDay(date) : '', i.when, i.kind, i.name, i.area, [i.name, i.area, town].filter(Boolean).join(', '),
+      rows.push([index + 1, day.title, date ? isoDay(date) : '', i.time || i.when, i.kind, i.name, i.area, [i.name, i.area, town].filter(Boolean).join(', '),
         itinHasPoint(i) ? i.lat : '', itinHasPoint(i) ? i.lon : '', i.note]);
     });
   });

@@ -1,6 +1,8 @@
 /* Detour: finding real restaurants and hotels from the itinerary page (the server side is server/places.py).
    Names, ratings and prices are Google's, shown as it gave them with the day they were looked up. Nothing here is written by an AI
-   model. A search uses one of the site's monthly searches unless the same one was made lately; the page says when it was kept. */
+   model. A search uses one of the site's monthly searches unless the same one was made lately; the page says when it was kept.
+   Restaurants open in a window (map on the left with the day's places and the places found, the list on the right); the bar at the
+   bottom of the page changes the search there. Hotels are searched on each city's stay card. */
 
 function ipFindState() {
   if (!ipState.find) ipState.find = { food: null, hotels: {} };
@@ -19,130 +21,328 @@ function ipFindMeta(data) {
   return ipNode('p', 'ip-sub ip-findmeta', bits.join(' '));
 }
 
-/* ---------- restaurants ---------- */
+/* ---------- restaurants: the window with the map ---------- */
 
-function ipFindFood(doc) {
-  const find = ipFindState();
-  const st = find.food || (find.food = { stop: '', q: '', busy: false, error: '', data: null, added: {} });
-  const box = ipNode('div', 'ip-find');
-  box.appendChild(el('h3', 'Find a place to eat'));
-  const form = ipNode('form', 'ip-form ip-findform');
-  const pick = ipStopPicker(doc);
-  if (st.stop && [...pick.options].some((o) => o.value === st.stop)) pick.value = st.stop;
-  const q = el('input');
-  q.type = 'text';
-  q.maxLength = 80;
-  q.value = st.q;
-  q.placeholder = 'What are you after? Rooftop dinner, cheap falafel…';
-  q.setAttribute('aria-label', 'What kind of place');
-  const go = ipNode('button', 'ip-primary is-small', st.busy ? 'Searching…' : 'Find restaurants');
-  go.type = 'submit';
-  go.disabled = st.busy;
-  form.append(pick, q, go);
-  form.addEventListener('submit', (e) => { e.preventDefault(); ipFindFoodRun(pick.value, q.value.trim()); });
-  box.append(form, ipNode('p', 'ip-sub', 'Real places from Google Maps with their own ratings. Detour never makes a restaurant up.'), ipFindFoodResults(doc, st));
-  return box;
+const IP_LETTERS = 'ABCDEFGHIJKLMNOPQRST';
+let ipFinder = null;          // the window that is open: { trip, day, meal, q, busy, error, data, added, selected, run, map, layer, ... }
+
+// Where to look for a day: the middle of the places of that day that are on the map, else null (the city's centre is used)
+function ipFinderCentre(doc, dayIndex) {
+  const there = doc.days[dayIndex].items.filter((i) => !ITIN_NO_PIN.includes(i.kind) && Number.isFinite(i.lat) && Number.isFinite(i.lon));
+  if (!there.length) return null;
+  return { lat: there.reduce((n, i) => n + i.lat, 0) / there.length, lon: there.reduce((n, i) => n + i.lon, 0) / there.length };
 }
 
-async function ipFindFoodRun(stop, query) {
-  const st = ipFindState().food;
-  const trip = ipItem.id;
-  Object.assign(st, { stop, q: query, busy: true, error: '', data: null, added: {} });
-  ipRenderMain();
+// What is sent to Google Maps: the meal and what the person typed ("dinner rooftop overlooking the Nile")
+function ipFinderQuery(meal, words) {
+  const w = String(words || '').replace(/\s+/g, ' ').trim();
+  if (!meal) return w.slice(0, 80);
+  return (new RegExp(`\\b${meal}\\b`, 'i').test(w) ? w : `${meal} ${w}`.trim()).slice(0, 80);
+}
+
+/* The bar at the bottom also finds restaurants (it is not the AI that does it). A message that asks to find somewhere to eat, such
+   as "find a dinner place overlooking the Nile on day 2", opens the window for that day; while the window is open, whatever is
+   typed in the bar is the new search. Returns null when the text is not a restaurant search. */
+function ipFinderWanted(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  const asks = /^(?:please |can you |could you |i(?:'d| would) like (?:you to )?)?(?:find|search(?: for)?|look(?: for| up)?|show(?: me)?|recommend|suggest|get me|where (?:can|should) (?:i|we) (?:eat|get|have|find))\b/i;
+  const food = /\b(restaurants?|cafes?|cafés?|breakfast|brunch|lunch|dinner|supper|place to eat|places to eat|somewhere to eat|food|eat)\b/i;
+  if (!asks.test(t) || !food.test(t)) return null;
+  const dayAt = t.match(/\bday (\d{1,2})\b/i);
+  const meal = /\b(?:breakfast|brunch)\b/i.test(t) ? 'breakfast' : /\blunch\b/i.test(t) ? 'lunch' : /\b(?:dinner|supper)\b/i.test(t) ? 'dinner' : null;
+  const words = t.replace(asks, '').replace(/\b(?:for|on|in|at)? ?day \d{1,2}\b/i, '').replace(/^\s*(?:me |us )?(?:an? |some |the )?/i, '').replace(/\s+/g, ' ').trim();
+  return { day: dayAt ? Number(dayAt[1]) - 1 : null, meal, words };
+}
+
+// Called by the bar (workspace-chat.js helperTakeover): null when the text is not for the restaurant search, true when taken, false to wait
+function ipFinderTakeover(text) {
+  if (ipFinder) {
+    if (ipFinder.busy) return false;
+    ipFinderSearch(text);
+    return true;
+  }
+  const wanted = ipFinderWanted(text);
+  if (!wanted || !ipItem) return null;
+  const doc = itinGet(ipItem.id);
+  if (!doc) return null;
+  const day = wanted.day !== null ? wanted.day : typeof ipState.day === 'number' ? ipState.day : null;
+  if (day === null || !doc.days[day]) {
+    if (ipChatBusy) return false;
+    const state = ipChatState();
+    ipChatPush(ipItem.id, state, { role: 'user', text: String(text).replace(/\s+/g, ' ').trim().slice(0, 600) });
+    ipChatPush(ipItem.id, state, { role: 'assistant', text: wanted.day !== null ? `This trip has no day ${wanted.day + 1}. Which day is it for?` : 'Which day is it for? Open a day first, or say for example "find dinner on day 2".' });
+    state.open = true;
+    ipChatRender();
+    return true;
+  }
+  ipFinderOpen(day, wanted.meal, wanted.words);
+  return true;
+}
+
+function ipFinderOpen(dayIndex, meal, words) {
+  const doc = itinGet(ipItem.id);
+  if (!doc || !doc.days[dayIndex]) return;
+  ipFinderClose(false);
+  const st = { trip: ipItem.id, day: dayIndex, meal: ITIN_MEALS.includes(meal) ? meal : null, q: '', busy: false, error: '', data: null, added: {}, selected: -1, run: 0,
+    map: null, layer: null, opener: document.activeElement, placeholder: null, ui: {} };
+  ipFinder = st;
+  const overlay = ipNode('div', 'ip-finder-overlay');
+  const box = ipNode('section', 'ip-finder');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Find a place to eat');
+  const head = ipNode('header', 'ip-finder-head');
+  const titles = ipNode('div');
+  st.ui.sub = ipNode('p');
+  titles.append(el('h2', 'Find a place to eat'), st.ui.sub);
+  st.ui.tabs = ipNode('div', 'ip-finder-meals');
+  st.ui.tabs.setAttribute('role', 'group');
+  st.ui.tabs.setAttribute('aria-label', 'Which meal');
+  ITIN_MEALS.forEach((m) => {
+    const b = ipNode('button', '', m.charAt(0).toUpperCase() + m.slice(1));
+    b.type = 'button';
+    b.dataset.meal = m;
+    b.addEventListener('click', () => { st.meal = st.meal === m ? null : m; ipFinderPaint(); });
+    st.ui.tabs.appendChild(b);
+  });
+  const close = ipNode('button', 'ip-round');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close the restaurant search');
+  close.appendChild(ipIcon('close'));
+  close.addEventListener('click', () => ipFinderClose());
+  head.append(titles, st.ui.tabs, close);
+  const body = ipNode('div', 'ip-finder-body');
+  st.ui.mapBox = ipNode('div', 'ip-finder-map');
+  const side = ipNode('div', 'ip-finder-side');
+  st.ui.status = ipNode('p', 'ip-finder-status');
+  st.ui.status.setAttribute('aria-live', 'polite');
+  st.ui.list = ipNode('ul', 'ip-results ip-finder-list');
+  st.ui.foot = ipNode('div', 'ip-finder-foot');
+  side.append(st.ui.status, st.ui.list, st.ui.foot);
+  body.append(st.ui.mapBox, side);
+  box.append(head, body);
+  overlay.appendChild(box);
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) ipFinderClose(); });
+  st.onKey = (event) => { if (event.key === 'Escape') { event.stopPropagation(); ipFinderClose(); } };
+  document.addEventListener('keydown', st.onKey, true);
+  document.body.appendChild(overlay);
+  document.body.classList.add('has-finder');
+  st.overlay = overlay;
+  const input = ipChatInput();
+  if (input) { st.placeholder = input.placeholder; input.placeholder = 'Change the search: rooftop, cheap, vegetarian…'; }
+  if (typeof L !== 'undefined') {
+    const map = L.map(st.ui.mapBox, { zoomControl: false, minZoom: 3 }).setView([30, 31], 11);
+    ipTiles().then((tiles) => { if (ipFinder === st) L.tileLayer(tiles.url, { maxZoom: tiles.max_zoom, attribution: tiles.attribution }).addTo(map); });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    st.map = map;
+    st.layer = L.layerGroup().addTo(map);
+  } else {
+    st.ui.mapBox.appendChild(ipNode('p', 'ip-finder-nomap', 'The map could not be loaded. The list still works.'));
+  }
+  ipFinderPaint();
+  setTimeout(() => { if (ipFinder === st && st.map) { st.map.invalidateSize(); ipFinderDrawPins(true); } }, 30);
+  // the day's own places that have no position yet are looked up for the map, as on the page's own map
+  itinPlaceAll(st.trip, [dayIndex], { centre: ipCentre, found: () => { if (ipFinder === st) ipFinderDrawPins(false); }, progress: () => {}, stopped: () => {} });
+  ipFinderSearch(words || '');
+}
+
+function ipFinderClose(restoreFocus = true) {
+  const st = ipFinder;
+  if (!st) return;
+  ipFinder = null;
+  document.removeEventListener('keydown', st.onKey, true);
+  if (st.map) { try { st.map.remove(); } catch (error) { /* already gone */ } }
+  st.overlay.remove();
+  document.body.classList.remove('has-finder');
+  const input = ipChatInput();
+  if (input && st.placeholder !== null) input.placeholder = st.placeholder;
+  if (ipItem && ipItem.id === st.trip && ipState.map) ipStartPlacing();
+  if (restoreFocus && st.opener && st.opener.isConnected) st.opener.focus();
+}
+
+async function ipFinderSearch(text) {
+  const st = ipFinder;
+  if (!st) return;
+  const doc = itinGet(st.trip);
+  if (!doc || !doc.days[st.day]) return;
+  const run = ++st.run;
+  Object.assign(st, { q: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80), busy: true, error: '', data: null, added: {}, selected: -1 });
+  ipFinderPaint();
+  const stop = doc.days[st.day].stop;
   try {
-    const centre = await ipCentre(stop);
+    const centre = ipFinderCentre(doc, st.day) || await ipCentre(stop);
     if (!centre) throw new Error('Detour does not know where this city is yet, so it cannot search around it.');
-    st.data = await itinFind('restaurants', { city: itinTown(stop), lat: centre.lat, lon: centre.lon, q: query });
+    const data = await itinFind('restaurants', { city: itinTown(stop), lat: centre.lat, lon: centre.lon, q: ipFinderQuery(st.meal, st.q) });
+    if (ipFinder !== st || run !== st.run) return;
+    st.data = data;
   } catch (error) {
+    if (ipFinder !== st || run !== st.run) return;
     st.error = error.message;
   }
   st.busy = false;
-  if (ipFindHere(trip)) ipRenderMain();
+  ipFinderPaint();
+  ipFinderDrawPins(true);
 }
 
-function ipFindFoodResults(doc, st) {
-  const out = ipNode('div', 'ip-found');
-  out.setAttribute('aria-live', 'polite');
-  if (st.busy) out.appendChild(ipNode('p', 'ip-sub', 'Searching Google Maps…'));
-  if (st.error) out.appendChild(ipNode('p', 'ip-problem', st.error));
-  if (!st.data) return out;
-  if (!st.data.results.length) {
-    out.appendChild(ipNode('p', 'ip-nothing', `Google found nothing for that near ${itinTown(st.stop)}. Try other words.`));
-    return out;
-  }
-  out.appendChild(ipFindMeta(st.data));
-  const list = ipNode('ul', 'ip-results');
-  st.data.results.forEach((r, index) => list.appendChild(ipFindFoodRow(doc, st, r, index)));
-  out.appendChild(list);
-  return out;
+// What the window shows now: the title, the meal that is chosen, the status line, the list and the foot
+function ipFinderPaint() {
+  const st = ipFinder;
+  if (!st) return;
+  const doc = itinGet(st.trip);
+  const day = doc && doc.days[st.day];
+  if (!day) { ipFinderClose(false); return; }
+  const date = ipDateText(doc, st.day);
+  st.ui.sub.textContent = `Day ${st.day + 1} · ${itinTown(day.stop)}${date ? ` · ${date}` : ''}`;
+  [...st.ui.tabs.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.meal === st.meal)));
+  const status = st.ui.status;
+  status.replaceChildren();
+  if (st.busy) status.textContent = `Searching Google Maps${st.q ? ` for “${st.q}”` : ''}…`;
+  else if (st.error) { status.textContent = st.error; status.classList.add('is-problem'); }
+  else if (st.data && !st.data.results.length) status.textContent = `Google found nothing for that near the day's places. Type other words in the bar below.`;
+  else if (st.data) status.textContent = `${st.data.results.length} places${st.q ? ` for “${st.q}”` : ''}. Type in the bar below to change the search.`;
+  if (!st.error) status.classList.remove('is-problem');
+  st.ui.list.replaceChildren();
+  if (st.data) st.data.results.forEach((r, k) => st.ui.list.appendChild(ipFinderRow(doc, st, r, k)));
+  st.ui.foot.replaceChildren();
+  if (st.data && st.data.results.length) st.ui.foot.appendChild(ipFindMeta(st.data));
+  const ask = ipNode('button', 'ip-ghost ip-askai');
+  ask.type = 'button';
+  ask.append(ipIcon('spark'), document.createTextNode('Ask the AI for ideas instead'));
+  ask.addEventListener('click', () => { const meal = st.meal; const dayNo = st.day + 1; ipFinderClose(false); ipAskAi(`${meal ? meal.charAt(0).toUpperCase() + meal.slice(1) : 'Food'} on day ${dayNo}: `); });
+  st.ui.foot.appendChild(ask);
 }
 
-function ipFindFoodRow(doc, st, r, index) {
+function ipFinderRow(doc, st, r, k) {
   const li = el('li');
+  li.dataset.index = String(k);
+  if (st.selected === k) li.classList.add('is-on');
+  const letter = ipNode('span', 'ip-letter', IP_LETTERS[k] || '');
   const text = ipNode('div', 'ip-result-text');
-  text.appendChild(ipLinkOut(r.name, ipFindLink(r, itinTown(st.stop))));
+  text.appendChild(ipLinkOut(r.name, ipFindLink(r, itinTown(doc.days[st.day].stop))));
   const line = itinFoundLine(r);
   if (line) text.appendChild(ipNode('small', '', line));
   if (r.address) text.appendChild(ipNode('small', '', r.address));
   if (r.snippet) text.appendChild(ipNode('small', 'ip-snippet', r.snippet));
   const side = ipNode('div', 'ip-result-side');
-  if (st.added[index]) {
-    side.appendChild(ipNode('span', 'ip-added', st.added[index]));
+  if (st.added[k]) {
+    side.appendChild(ipNode('span', 'ip-added', st.added[k]));
   } else {
-    const days = doc.days.map((d, i) => ({ d, i })).filter((x) => x.d.stop === st.stop);
-    if (days.length) {
-      const pick = el('select');
-      pick.setAttribute('aria-label', `Which day for ${r.name}`);
-      days.forEach(({ i }) => {
-        const date = itinDayDate(doc, i);
-        const o = el('option', `Day ${i + 1}${date ? ` · ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`);
-        o.value = String(i);
-        pick.appendChild(o);
-      });
-      const add = ipNode('button', 'ip-primary is-small', 'Add to day');
-      add.type = 'button';
-      add.setAttribute('aria-label', `Add ${r.name} to the chosen day`);
-      add.addEventListener('click', () => ipFindFoodAdd(st, r, index, Number(pick.value)));
-      side.append(pick, add);
-    }
+    const add = ipNode('button', 'ip-primary is-small', st.meal ? `Add as ${st.meal}` : `Add to day ${st.day + 1}`);
+    add.type = 'button';
+    add.setAttribute('aria-label', `Add ${r.name} to day ${st.day + 1}${st.meal ? ` as ${st.meal}` : ''}`);
+    add.addEventListener('click', (e) => { e.stopPropagation(); ipFinderAdd(r, k); });
     const keep = ipNode('button', 'ip-textbtn', 'Keep on list');
     keep.type = 'button';
     keep.setAttribute('aria-label', `Keep ${r.name} on the food list`);
-    keep.addEventListener('click', () => ipFindFoodKeep(st, r, index));
-    side.appendChild(keep);
+    keep.addEventListener('click', (e) => { e.stopPropagation(); ipFinderKeep(r, k); });
+    side.append(add, keep);
   }
-  li.append(text, side);
+  li.append(letter, text, side);
+  li.addEventListener('click', (e) => { if (!e.target.closest('a, button')) ipFinderSelect(k); });
   return li;
 }
 
-// Puts the restaurant into a day as an ordinary place (with the position Google gave, so it is on the map at once)
-function ipFindFoodAdd(st, r, index, dayIndex) {
-  const doc = itinGet(ipItem.id);
-  if (!doc || !st.data) return;
-  const next = itinAddItem(doc, dayIndex, { kind: 'food', ...itinFoodFromResult(r, st.data), source: 'manual' });
-  if (!next) {
-    st.error = `Day ${dayIndex + 1} is full. Pick another day.`;
-    ipRenderMain();
-    return;
-  }
-  st.error = '';
-  st.added[index] = `Added to day ${dayIndex + 1}`;
-  ipChange(next);
-}
-
-function ipFindFoodKeep(st, r, index) {
-  const doc = itinGet(ipItem.id);
+// Puts the restaurant into the day as an ordinary place of kind food, with the position and link Google gave
+function ipFinderAdd(r, k) {
+  const st = ipFinder;
+  const doc = st && itinGet(st.trip);
   if (!doc || !st.data) return;
   const fields = itinFoodFromResult(r, st.data);
-  const next = itinAddFood(doc, st.stop, fields.name, 'food', fields);
-  if (!next) {
-    st.error = `${r.name} is already planned or on the list.`;
-    ipRenderMain();
-    return;
-  }
+  const next = itinAddItem(doc, st.day, { kind: 'food', ...fields, meal: st.meal || undefined, when: st.meal ? ITIN_MEAL_WHEN[st.meal] : undefined, url: r.maps_url, source: 'manual' });
+  if (!next) { st.error = `Day ${st.day + 1} is full. Remove something from it first.`; ipFinderPaint(); return; }
   st.error = '';
-  st.added[index] = 'Kept on the list';
+  st.added[k] = st.meal ? `Added as ${st.meal}` : `Added to day ${st.day + 1}`;
+  ipChange(next, `Added ${r.name}.`, doc);
+  ipFinderPaint();
+  ipFinderDrawPins(false);
+}
+
+function ipFinderKeep(r, k) {
+  const st = ipFinder;
+  const doc = st && itinGet(st.trip);
+  if (!doc || !st.data) return;
+  const fields = itinFoodFromResult(r, st.data);
+  const next = itinAddFood(doc, doc.days[st.day].stop, fields.name, 'food', fields);
+  if (!next) { st.error = `${r.name} is already planned or on the list.`; ipFinderPaint(); return; }
+  st.error = '';
+  st.added[k] = 'Kept on the list';
   ipChange(next);
+  ipFinderPaint();
+}
+
+function ipFinderSelect(k) {
+  const st = ipFinder;
+  if (!st) return;
+  st.selected = st.selected === k ? -1 : k;
+  [...st.ui.list.children].forEach((li) => li.classList.toggle('is-on', Number(li.dataset.index) === st.selected));
+  const row = st.ui.list.children[k];
+  if (row && st.selected === k && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+  ipFinderDrawPins(false);
+}
+
+// The day's own places (numbered, dark) and the places Google found (lettered, orange, the chosen one bigger)
+function ipFinderDrawPins(fit) {
+  const st = ipFinder;
+  if (!st || !st.map) return;
+  const doc = itinGet(st.trip);
+  if (!doc || !doc.days[st.day]) return;
+  st.layer.clearLayers();
+  const points = [];
+  let number = 0;
+  doc.days[st.day].items.forEach((it) => {
+    if (ITIN_NO_PIN.includes(it.kind)) return;
+    number += 1;
+    if (!Number.isFinite(it.lat) || !Number.isFinite(it.lon)) return;
+    const marker = L.marker([it.lat, it.lon], { icon: ipPinIcon(number, '#1c2630'), keyboard: false, title: it.name });
+    const tip = document.createElement('span');
+    tip.textContent = it.name;
+    marker.bindTooltip(tip, { direction: 'top', offset: [0, -14] });
+    marker.addTo(st.layer);
+    points.push([it.lat, it.lon]);
+  });
+  if (st.data) st.data.results.forEach((r, k) => {
+    if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return;
+    const chosen = st.selected === k;
+    const marker = L.marker([r.lat, r.lon], { icon: ipPinIcon(IP_LETTERS[k] || '', '#b4532a', chosen ? 'is-selected' : ''), keyboard: true, title: r.name, zIndexOffset: chosen ? 1000 : 500 });
+    const tip = document.createElement('span');
+    tip.textContent = r.name;
+    marker.bindTooltip(tip, { direction: 'top', offset: [0, -14] });
+    marker.on('click', () => ipFinderSelect(k));
+    marker.addTo(st.layer);
+    points.push([r.lat, r.lon]);
+  });
+  if (fit && points.length) st.map.fitBounds(L.latLngBounds(points), { padding: [50, 50], maxZoom: 16 });
+}
+
+/* ---------- restaurants: the form on the overview ---------- */
+
+function ipFindFood(doc) {
+  const box = ipNode('div', 'ip-find');
+  box.appendChild(el('h3', 'Find a place to eat'));
+  const form = ipNode('form', 'ip-form ip-findform');
+  const pick = el('select');
+  pick.setAttribute('aria-label', 'Which day');
+  doc.days.forEach((d, i) => {
+    const date = ipDateText(doc, i);
+    const o = el('option', `Day ${i + 1} · ${itinTown(d.stop)}${date ? ` · ${date}` : ''}`);
+    o.value = String(i);
+    pick.appendChild(o);
+  });
+  if (ipState.findDay !== undefined && doc.days[ipState.findDay]) pick.value = String(ipState.findDay);
+  const q = el('input');
+  q.type = 'text';
+  q.maxLength = 80;
+  q.placeholder = 'What are you after? Rooftop dinner, cheap falafel…';
+  q.setAttribute('aria-label', 'What kind of place');
+  const go = ipNode('button', 'ip-primary is-small', 'Find restaurants');
+  go.type = 'submit';
+  form.append(pick, q, go);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    ipState.findDay = Number(pick.value);
+    ipFinderOpen(Number(pick.value), null, q.value.trim());
+  });
+  box.append(form, ipNode('p', 'ip-sub', 'Opens a window with the places on a map next to your day. Real places from Google Maps with their own ratings: Detour never makes a restaurant up. You can also type "find dinner on day 2" in the bar at the bottom.'));
+  return box;
 }
 
 /* ---------- hotels ---------- */

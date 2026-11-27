@@ -20,8 +20,12 @@ A document is plain JSON:
   stop: {name, nights, lat?, lon?}   the position (both or neither) is the place's own, from Detour's places, so the page can tell
                                     a looked-up pin that is in the right city from one that is not
 
-  item: {id, when, kind, name, area, hours, note, source, ai, lat, lon}
+  item: {id, when, time?, meal?, url?, kind, name, area, hours, note, source, ai, lat, lon}
     when     Morning, Afternoon, Late afternoon, Evening or All day
+    time     optional exact time the person fixed (a reservation), "HH:MM" on 24 hours; `when` is then the part of the day it falls in
+    meal     optional: breakfast, lunch or dinner (a place to eat, added as that meal)
+    url      optional link the person pasted for the place: only a Google Maps address (https, google.com/maps, maps.google.com,
+             maps.app.goo.gl or goo.gl/maps), no angle brackets, at most 300 characters
     kind     a guide kind (walk, sight, view, market, museum, food, trip) or travel, free, stay, flight, note, relax
              (relax: rest, a pool, a slow lunch; a place the person can look for in Maps, but with no pin of its own)
     source   guide (the day planner chose it from the city's guide), ai (the person accepted a model's suggestion) or manual
@@ -42,6 +46,22 @@ VERSION = 1
 KINDS = deck_kinds.KINDS + ("travel", "free", "stay", "flight", "note", "relax")
 WHENS = ("Morning", "Afternoon", "Late afternoon", "Evening", "All day")
 SOURCES = ("guide", "ai", "manual")
+MEALS = ("breakfast", "lunch", "dinner")
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+MAPS_LINK_RE = re.compile(r"^https://(www\.google\.[a-z.]+/maps(/|\?)|maps\.google\.[a-z.]+/|maps\.app\.goo\.gl/|goo\.gl/maps/)[^\s<>\"']*$")
+
+
+def part_of_day(time):
+    """The part of the day an exact time falls in (what `when` says for an item that has a time)."""
+    return "Morning" if time < "12:00" else "Afternoon" if time < "16:00" else "Late afternoon" if time < "19:00" else "Evening"
+
+
+def clean_url(value):
+    """A Google Maps link the person pasted, or "" when it is anything else."""
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    return value if len(value) <= 300 and MAPS_LINK_RE.match(value) else ""
 
 MAX_DOCS = 30           # itineraries one person keeps
 MAX_STOPS = 8
@@ -110,6 +130,14 @@ def clean_item(raw):
             "kind": raw.get("kind") if raw.get("kind") in KINDS else "sight", "name": name,
             "area": plain(raw.get("area"), 60), "hours": _whole(raw.get("hours"), 0, 12, 0), "note": plain(raw.get("note"), 240),
             "source": raw.get("source") if raw.get("source") in SOURCES else "manual", "ai": raw.get("ai") is True}
+    if isinstance(raw.get("time"), str) and TIME_RE.match(raw["time"].strip()):
+        item["time"] = raw["time"].strip()
+        item["when"] = part_of_day(item["time"])
+    if raw.get("meal") in MEALS:
+        item["meal"] = raw["meal"]
+    url = clean_url(raw.get("url"))
+    if url:
+        item["url"] = url
     lat, lon = _coordinate(raw.get("lat"), 90), _coordinate(raw.get("lon"), 180)
     if lat is not None and lon is not None:
         item["lat"], item["lon"] = lat, lon

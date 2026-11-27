@@ -67,6 +67,7 @@ How to talk:
 - A day's title is usually the name of its main place. When you remove that place, move it away or put something else in its place, give the day a new title with a "title" operation (the page renames it for you if you forget).
 - Keep proposals small and specific: change what they asked and leave the rest. A relaxed day has at most three or four things in it and a late start. Do not add things to a day that already has twelve.
 - Respect fixed points: a flight on a day (shown in the itinerary) makes it a light day, and nothing goes before it lands. Do not write clock times anywhere (not even the flight's): say "after you land".
+- A place shown as "at 11:45" has a time the person fixed (a reservation). Never move it to another part of the day or another day, and never take it out in a change that is made at once ("auto" false when a place with a time is removed). Plan the other places around it and do not write its time yourself. A place shown with "(lunch)", "(dinner)" or "(breakfast)" is that meal: do not add another place for a meal that already has one unless asked.
 
 Operations (days count from 1; place ids are the ids shown in the itinerary):
 {"op": "add", "day": 5, "name": "...", "kind": "relax", "when": "Afternoon", "area": "", "hours": 3, "note": ""}
@@ -118,7 +119,7 @@ def describe(doc, focus=None):
         if not day["items"]:
             lines.append("  (nothing planned)")
         for it in day["items"]:
-            bits = [it["id"], it["when"], it["kind"], it["name"]]
+            bits = [it["id"], f"at {it['time']}" if it.get("time") else it["when"], it["kind"], it["name"] + (f" ({it['meal']})" if it.get("meal") else "")]
             if it["area"]:
                 bits.append(it["area"])
             if it["hours"]:
@@ -197,7 +198,7 @@ def _ops(raw, doc):
         raise Unclear("A proposal needs at least one operation.")
     if len(raw) > MAX_OPS:
         raise Unclear(f"A proposal has at most {MAX_OPS} operations.")
-    days = [{"stop": d["stop"], "title": d["title"], "items": [{"id": i["id"], "name": i["name"], "kind": i["kind"], "when": i["when"]} for i in d["items"]]}
+    days = [{"stop": d["stop"], "title": d["title"], "items": [{"id": i["id"], "name": i["name"], "kind": i["kind"], "when": i["when"], **({"time": i["time"]} if i.get("time") else {})} for i in d["items"]]}
             for d in doc["days"]]
     where = {i["id"]: n for n, d in enumerate(days) for i in d["items"]}
     names = {i["name"].lower(): n + 1 for n, d in enumerate(days) for i in d["items"]}
@@ -244,12 +245,14 @@ def _ops(raw, doc):
             gone = next(i for i in days[n]["items"] if i["id"] == item_id)
             days[n]["items"] = [i for i in days[n]["items"] if i["id"] != item_id]
             names.pop(gone["name"].lower(), None)
-            out.append({"op": "remove", "id": item_id, "name": gone["name"], "day": n + 1})
+            out.append({"op": "remove", "id": item_id, "name": gone["name"], "day": n + 1, **({"timed": True} if gone.get("time") else {})})
         elif kind == "move":
             item_id = op.get("id")
             if item_id not in where:
                 raise Unclear(f"{label}: there is no place with the id {item_id!r}. Use the ids from the itinerary.")
             n = where[item_id]
+            if next(i for i in days[n]["items"] if i["id"] == item_id).get("time"):
+                raise Unclear(f"{label}: that place has a time the person fixed. Do not move it; plan the other places around it.")
             target, when = op.get("day"), op.get("when")
             if target is not None and (isinstance(target, bool) or not isinstance(target, int) or not 1 <= target <= len(days)):
                 raise Unclear(f"{label}: day {target!r} does not exist (the trip has {len(days)} days, numbered from 1).")
@@ -339,7 +342,8 @@ def _small(asked, ops):
             days.add(op["from"])
         if op["op"] == "remove":
             days.add(op["day"])
-    return len(asked) <= 3 and sum(1 for op in ops if op["op"] == "remove") <= 1 and len(days) <= 2
+    return (len(asked) <= 3 and sum(1 for op in ops if op["op"] == "remove") <= 1 and len(days) <= 2
+            and not any(op.get("timed") for op in ops))       # a place with a fixed time is never taken out without asking
 
 
 def reply(document, messages, focus=None, call=None):

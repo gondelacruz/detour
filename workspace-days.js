@@ -1,12 +1,28 @@
 /* Detour: the itinerary page, right-hand side: the days (workspace.js has the page and the left card, workspace-trip.js the
    hotels, flights, tips and food that come under the days). */
 
+/* Draws the right-hand side again. The page stays where it was: pressing something in the middle of the overview (a search, an add,
+   a remove) rebuilds the column, and without this the browser would throw the person back to the top, because for a moment the
+   column is empty. The small fade only plays when another day or another trip is shown. */
 function ipRenderMain() {
   const main = ipUi.main;
+  const y = window.scrollY || 0;
+  const view = `${ipItem.id}|${ipState.day}`;
+  const fresh = ipState.shown !== view;
+  ipState.shown = view;
+  main.style.minHeight = `${main.offsetHeight}px`;       // the column cannot shrink while it is rebuilt
   main.replaceChildren();
-  main.classList.remove('ip-enter');
-  void main.offsetWidth;                  // so the page's small fade plays again
-  main.classList.add('ip-enter');
+  if (fresh) {
+    main.classList.remove('ip-enter');
+    void main.offsetWidth;                                // so the page's small fade plays again
+    main.classList.add('ip-enter');
+  }
+  ipRenderMainNow(main);
+  main.style.minHeight = '';
+  if (!fresh && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo({ top: y });
+}
+
+function ipRenderMainNow(main) {
   const doc = itinGet(ipItem.id);
   if (ipState.busy === ipItem.id) { main.appendChild(ipLoading(doc)); return; }
   if (!doc) { main.appendChild(ipEmpty()); return; }
@@ -17,7 +33,7 @@ function ipRenderMain() {
 
 // Another day, or the overview. Brings the photo to that day's place, and the map to that day's places.
 function ipGo(key) {
-  Object.assign(ipState, { day: key, adding: null, undo: null, edit: false, hotelEdit: null, editing: null });
+  Object.assign(ipState, { day: key, adding: null, addMeal: null, undo: null, edit: false, hotelEdit: null, editing: null });
   const doc = itinGet(ipItem.id);
   if (typeof key === 'number' && doc && doc.days[key]) {
     const at = ipItem.trip.stops.findIndex((s) => s.name === doc.days[key].stop);

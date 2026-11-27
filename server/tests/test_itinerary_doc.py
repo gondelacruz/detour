@@ -57,6 +57,28 @@ class Cleaning(unittest.TestCase):
             self.assertNotIn("lat", got, bad)
             self.assertNotIn("lon", got, bad)
 
+    def test_an_exact_time_sets_the_part_of_the_day_and_bad_ones_are_dropped(self):
+        got = itinerary.clean_item({"name": "Lunch", "when": "Evening", "time": "11:45"})
+        self.assertEqual((got["time"], got["when"]), ("11:45", "Morning"))
+        self.assertEqual(itinerary.clean_item({"name": "Lunch", "time": "13:00"})["when"], "Afternoon")
+        self.assertEqual(itinerary.clean_item({"name": "Dinner", "time": "19:30"})["when"], "Evening")
+        for bad in ("25:00", "9:5", "noon", "12:60", 1145, None, "11:45 pm"):
+            got = itinerary.clean_item({"name": "X", "when": "Afternoon", "time": bad})
+            self.assertNotIn("time", got, bad)
+            self.assertEqual(got["when"], "Afternoon")
+
+    def test_a_meal_is_one_of_three_and_a_link_only_google_maps(self):
+        for meal in ("breakfast", "lunch", "dinner"):
+            self.assertEqual(itinerary.clean_item({"name": "X", "meal": meal})["meal"], meal)
+        for bad in ("brunch", "Lunch", "", None, 3):
+            self.assertNotIn("meal", itinerary.clean_item({"name": "X", "meal": bad}), bad)
+        for good in ("https://maps.app.goo.gl/abc123", "https://www.google.com/maps/place/X/@30.04,31.23,17z", "https://maps.google.com/?q=30.0,31.2",
+                     "https://goo.gl/maps/abc"):
+            self.assertEqual(itinerary.clean_item({"name": "X", "url": good})["url"], good, good)
+        for bad in ("http://maps.app.goo.gl/abc", "https://evil.example/maps/", "javascript:alert(1)", "https://maps.app.goo.gl/<b>",
+                    "https://www.google.com/search?q=x", "https://maps.app.goo.gl/" + "a" * 300, "maps.app.goo.gl/abc", 5):
+            self.assertNotIn("url", itinerary.clean_item({"name": "X", "url": bad}), bad)
+
     def test_item_ids_are_kept_when_good_and_made_when_not(self):
         self.assertEqual(itinerary.clean_item({"name": "X", "id": "i_abc123"})["id"], "i_abc123")
         for bad in ("a b", "x", "../../etc", "é" * 6, 5, None):

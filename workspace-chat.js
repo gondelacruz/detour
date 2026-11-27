@@ -43,6 +43,9 @@ const ipChatWait = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max
 // sent, false when it has to wait for the answer to the last one (the text stays in the bar).
 function helperTakeover(text) {
   if (!ipChatActive()) return null;
+  // finding somewhere to eat is not the AI's job: the restaurant window (workspace-find.js) takes what is typed while it is open
+  const found = typeof ipFinderTakeover === 'function' ? ipFinderTakeover(text) : null;
+  if (found !== null) return found;
   if (ipChatBusy) return false;
   ipChatSend(text);
   return true;

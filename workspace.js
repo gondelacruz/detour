@@ -15,7 +15,7 @@ const IP_KIND = {
 const IP_DAY_COLOURS = ['#d8695d', '#dca03f', '#5aa079', '#4a91b5', '#7e6fc4', '#c4689a', '#6d8896', '#a98253'];
 
 // What the page is showing. `day` is 'overview' or a day's index; `stop` is the place whose photo is shown.
-const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', placing: '', editing: null, myMaps: false, find: null };
+const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', placing: '', editing: null, myMaps: false, find: null, shown: '', addMeal: null };
 let ipItem = null;
 const ipUi = {};
 const ipMapState = { map: null, layer: null, route: null, pins: new Map(), centres: new Map() };
@@ -42,6 +42,8 @@ const IP_ICONS = {
   spark: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
+  fork: '<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.2 1.5-3 4-3 7v3h3"/>',
 };
 
 function ipIcon(name) {
@@ -87,7 +89,7 @@ function showItinerary(sub) {
     return;
   }
   if (ipState.trip !== item.id) {
-    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', editing: null, myMaps: false, find: null });
+    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', editing: null, myMaps: false, find: null, addMeal: null });
   }
   ipItem = item;
   ipBuild(host);
@@ -98,6 +100,7 @@ function showItinerary(sub) {
 function ipLeave() {
   itinStopPlacing();
   if (typeof ipChatLeave === 'function') ipChatLeave();
+  if (typeof ipFinderClose === 'function') ipFinderClose(false);
   if (ipMapState.map) {
     try { ipMapState.map.remove(); } catch (error) { /* already gone */ }
   }
@@ -257,13 +260,13 @@ function ipPinScope(doc) {
   return list;
 }
 
-function ipPinIcon(label, colour) {
+function ipPinIcon(label, colour, extra = '') {
   const span = document.createElement('span');
   span.textContent = String(label);
   span.style.setProperty('--c', colour);
   const wrap = document.createElement('div');
   wrap.appendChild(span);
-  return L.divIcon({ className: 'ip-pin', html: wrap.innerHTML, iconSize: [30, 30], iconAnchor: [15, 15] });
+  return L.divIcon({ className: extra ? `ip-pin ${extra}` : 'ip-pin', html: wrap.innerHTML, iconSize: [30, 30], iconAnchor: [15, 15] });
 }
 
 function ipDrawPins(fit) {

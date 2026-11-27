@@ -257,6 +257,25 @@ class Automatic(unittest.TestCase):
         self.assertFalse(self.read({"op": "remove", "id": "i_museum01"}, {"op": "remove", "id": "i_tiles001"})["auto"])
         self.assertFalse(self.read({"op": "title", "day": 1, "title": "A"}, {"op": "title", "day": 2, "title": "B"}, {"op": "title", "day": 3, "title": "C"})["auto"])
 
+    def test_a_place_with_a_fixed_time_is_shown_to_the_model_and_never_moved_or_quietly_removed(self):
+        doc = make()
+        doc["days"][1]["items"][1]["time"] = "15:30"
+        doc["days"][1]["items"][1]["meal"] = "lunch"
+        doc = itinerary.clean_document(doc)
+        text = chat.describe(doc, 2)
+        self.assertIn("at 15:30", text)
+        self.assertIn("(lunch)", text)
+        with self.assertRaises(chat.Unclear) as caught:
+            chat.read(reply_json("x", proposal({"op": "move", "id": "i_tiles001", "when": "Morning"})), doc)
+        self.assertIn("fixed", str(caught.exception))
+        got = chat.read(json.dumps(
+            {"say": "x", "suggestions": [], "proposal": {"summary": "s", "auto": True, "ops": [{"op": "remove", "id": "i_tiles001"}]}}), doc)["proposal"]
+        self.assertFalse(got["auto"])
+        self.assertTrue(got["ops"][0]["timed"])
+        plain = chat.read(json.dumps({"say": "x", "suggestions": [], "proposal": {"summary": "s", "auto": True, "ops": [{"op": "remove", "id": "i_museum01"}]}}), doc)["proposal"]
+        self.assertTrue(plain["auto"])
+        self.assertNotIn("timed", plain["ops"][0])
+
     def test_the_title_that_follows_a_removal_does_not_make_it_big(self):
         doc = make()
         doc["days"][1]["title"] = "City Museum"
