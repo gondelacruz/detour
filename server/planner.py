@@ -63,6 +63,7 @@ How the conversation goes
 - Every question that has a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
 - find_destinations and price_trip need evidence.who: the person's own words, copied exactly from their messages, saying who is going (\"me\" and \"me and Ana\" count). evidence.nights only when they said how long; otherwise leave it out and suggest a length. The tools check.
 - Use at most ONE of find_destinations, price_trip, check_visa, find_layover in a message, and only when it is the next step the person wants. The app shows a card for it: do not repeat the card's numbers; say what stands out in one sentence.
+- Pictures: when the person asks to see pictures or what a place looks like, call show_pictures with the places (name and city). You CAN show pictures this way: never say you cannot. Use it also when it would help them choose between places.
 - Public holidays: use the public_holidays tool; never say you do not know them.
 - All amounts are in euros per person; flight prices are cached fares or estimates, never live. A place a tool does not know cannot be priced by Detour; say so and offer to talk about it anyway.
 - The places Detour can price are listed at the end of these instructions. Suggest from that list first when the person wants prices or a plan; you may mention other places from general knowledge but say Detour cannot price them. A place that is on the list is available: never say Detour lacks it, and never say a place on the list is not priced just because it was not in the last result: ask for it with `places`.
@@ -127,6 +128,14 @@ TOOLS = [
          "country": {"type": "string", "description": "A country name, for example United Arab Emirates, Spain, Japan"},
          "months": {"type": "integer", "minimum": 1, "maximum": 24, "description": "How far ahead to look (default 12)"},
      }, "required": ["country"]}},
+    {"name": "show_pictures",
+     "description": ("Show the person pictures of up to four places or sights (a bridge, a square, a market, a neighbourhood, a city). The app finds "
+                     "them on Wikipedia and shows them under your message. Use it whenever the person asks to see pictures or what a place looks like: "
+                     "never say you cannot show pictures. Name each place as it is usually called and the city it is in."),
+     "input_schema": {"type": "object", "properties": {
+         "places": {"type": "array", "minItems": 1, "maxItems": MAX_PLACES, "items": {"type": "object", "properties": {
+             "name": {"type": "string", "description": "The place or sight, for example Charles Bridge"},
+             "town": {"type": "string", "description": "The city it is in, for example Prague"}}, "required": ["name"]}}}, "required": ["places"]}},
     {"name": "offer_choices",
      "description": ("Show the person two to five short answers to the question you just asked, as buttons under your message. They can still "
                      "type anything. Use it for questions with a few likely answers, not for open ones."),
@@ -583,7 +592,27 @@ def _public_holidays(conn, args, people, said=None, today=None):
     return {"country": country, "holidays": publicdays.describe(got["holidays"]), "note": note}, None
 
 
-_RUN = {"public_holidays": _public_holidays, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+def _show_pictures(conn, args, people, said=None, today=None):
+    raw = args.get("places")
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("Name the places to show.")
+    items, seen = [], set()
+    for p in raw[:MAX_PLACES]:
+        if not isinstance(p, dict):
+            raise ValueError("A place is a name and the city it is in.")
+        name, town = _plain(p.get("name"), 80), _plain(p.get("town"), 60)
+        if name and (name.lower(), town.lower()) not in seen:
+            seen.add((name.lower(), town.lower()))
+            items.append({"name": name, "town": town})
+    if not items:
+        raise ValueError("Name the places to show.")
+    return ({"shown": [(i["name"] + (", " + i["town"] if i["town"] else "")) for i in items],
+             "note": "The app shows the pictures under your message (from Wikipedia; it says when none were found). Do not describe what they look like in detail: "
+                     "say in one sentence why these are worth seeing, then ask what the person wants next."},
+            {"type": "photos", "items": items})
+
+
+_RUN = {"public_holidays": _public_holidays, "show_pictures": _show_pictures, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):
@@ -677,7 +706,7 @@ def without_unsupported(text, allowed):
 
 # ---------------------------------------------------------------- the conversation
 
-CARD_TOOLS = ("find_destinations", "price_trip", "check_visa", "find_layover")
+CARD_TOOLS = ("find_destinations", "price_trip", "check_visa", "find_layover", "show_pictures")
 
 
 def _sentences(text):

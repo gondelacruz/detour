@@ -230,7 +230,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "check_visa", "public_holidays", "offer_choices", "find_layover"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "FOLLOW THE PERSON", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -401,6 +401,20 @@ class Conversation(WithDb):
         self.assertNotIn("nights_are_your_suggestion", summary)
         with self.assertRaises(ValueError):
             planner.run_tool(self.conn, "find_destinations", {"nights": 4, "travellers": GOING, "evidence": {"who": "me and Sam", "nights": "4 nights"}}, people, said=said)
+
+    def test_pictures_are_a_card_the_page_fills_in(self):
+        args = {"places": [{"name": "Charles Bridge", "town": "Prague"}, {"name": "charles bridge", "town": "prague"}, {"name": "Old Town Square <b>", "town": "Prague"}, {"name": ""}]}
+        summary, card = planner.run_tool(self.conn, "show_pictures", args, [])
+        self.assertEqual(card, {"type": "photos", "items": [{"name": "Charles Bridge", "town": "Prague"}, {"name": "Old Town Square b", "town": "Prague"}]})
+        self.assertIn("Charles Bridge, Prague", summary["shown"])
+        for bad in ({}, {"places": []}, {"places": ["x"]}, {"places": [{"name": " "}]}):
+            with self.assertRaises(ValueError):
+                planner.run_tool(self.conn, "show_pictures", bad, [])
+        model = Scripted(answer(block_use("show_pictures", {"places": [{"name": "Charles Bridge", "town": "Prague"}]}), stop="tool_use"),
+                         answer(block_text("It is the classic Prague view. Which place next?")))
+        got = self.run_chat(model, "Can you give me some pictures?", travellers=[])
+        self.assertEqual([c["type"] for c in got["cards"]], ["photos"])
+        self.assertIn("never say you cannot", model.requests[0]["system"])
 
     def test_the_holiday_tool_answers_from_the_calendar(self):
         model = Scripted(answer(block_use("public_holidays", {"country": "UAE", "months": 12}), stop="tool_use"), answer(block_text("National Day is on 2 December. Do you want to go then?")))

@@ -18,6 +18,7 @@ function ipRenderMain() {
     main.classList.add('ip-enter');
   }
   ipRenderMainNow(main);
+  if (typeof ipPeekSync === 'function') ipPeekSync();
   main.style.minHeight = '';
   if (!fresh && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo({ top: y });
 }
@@ -295,6 +296,7 @@ function ipDays(doc) {
         const line = ipNode('span', `ip-pl ws-k-${it.kind}`);
         line.append(ipNode('i'), ipNode('b', '', it.name));
         if (it.area) line.appendChild(ipNode('em', '', it.area));
+        if (typeof ipPeekWire === 'function') ipPeekWire(line, it, itinTown(day.stop), false);       // pointing at a place shows its pictures
         places.appendChild(line);
       });
       if (real.length > 4) places.appendChild(ipNode('span', 'ip-more', `and ${real.length - 4} more`));

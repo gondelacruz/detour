@@ -168,6 +168,7 @@ function ipItemRow(doc, dayIndex, it, pos, total, number) {
   if (ipState.editing === it.id) card.appendChild(ipItemEditor(doc, dayIndex, it));
   if (ipState.edit) card.appendChild(ipTools(doc, dayIndex, it, pos, total));
   li.appendChild(card);
+  if (typeof ipPeekWire === 'function') ipPeekWire(li, it, town, true);          // pointing at it, or pressing it, shows its pictures at the side
   return li;
 }
 

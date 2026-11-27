@@ -104,6 +104,7 @@ function showItinerary(sub) {
 // Leaving the page: stop looking places up and let go of the map
 function ipLeave() {
   itinStopPlacing();
+  if (typeof ipPeekHide === 'function') ipPeekHide();
   if (typeof ipChatLeave === 'function') ipChatLeave();
   if (typeof ipFinderClose === 'function') ipFinderClose(false);
   if (ipMapState.map) {
@@ -157,6 +158,7 @@ function ipMedia() {
   ipUi.route = ipNode('span', 'ip-route');
   ipUi.tools.append(ipUi.status, ipUi.route);
   card.append(ipUi.photo, ipUi.mapBox, veil, back, toggle, cap, ipUi.tools);
+  if (typeof ipPeekBuild === 'function') card.appendChild(ipPeekBuild());           // pictures of the place pointed at (workspace-peek.js)
   return card;
 }
 

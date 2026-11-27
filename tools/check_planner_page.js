@@ -42,6 +42,16 @@ function boot() {
           const { status, body, delay } = next;
           return new Promise((resolve) => setTimeout(() => resolve({ ok: status === 200, status, json: () => Promise.resolve(body) }), delay || 0));
         }
+        if (u.hostname === 'en.wikipedia.org') {
+          const reply = (body) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+          if (u.pathname === '/w/api.php') return reply({ query: { search: /Charles Bridge/.test(u.searchParams.get('srsearch') || '') ? [{ title: 'Charles Bridge' }] : [] } });
+          if (u.pathname.startsWith('/api/rest_v1/page/media-list/')) {
+            const title = decodeURIComponent(u.pathname.split('/').pop());
+            const n = title === 'Charles_Bridge' ? 2 : 0;
+            return reply({ items: Array.from({ length: n }, (_, i) => ({ type: 'image', title: `File:Bridge${i}.jpg`, srcset: [{ src: `//upload.wikimedia.org/bridge${i}.jpg`, scale: '1x' }] })) });
+          }
+          return reply({});
+        }
         return Promise.reject(new Error('no network in this test'));
       };
       window.matchMedia = window.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
@@ -197,6 +207,18 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   [...d.querySelectorAll('.pl-msg.is-error .pl-act')][0].click();
   await tick(100);
   ok(/too many steps/.test(d.querySelector('.pl-msg.is-error').textContent), 'the server\'s own plain message is shown when it sends one');
+
+  // Pictures: the card looks each place up and shows what it finds
+  next = { status: 200, body: { say: 'Here they are. Which one do you like?', cards: [{ type: 'photos', items: [{ name: 'Charles Bridge', town: 'Prague' }, { name: 'A place nobody wrote about', town: 'Prague' }] }] }, delay: 0 };
+  await type('Can you give me some pictures?', 200);
+  const figs = [...d.querySelectorAll('.pl-photos .pl-fig')];
+  ok(figs.length === 2 && /Charles Bridge/.test(figs[0].textContent) && /Prague/.test(figs[0].textContent), 'a card of pictures has a figure for each place, with its name and town');
+  const shot = figs[0].querySelector('.pl-fig-photo');
+  ok(shot.style.backgroundImage.includes('bridge0.jpg') && /1\/2/.test(shot.textContent) && !shot.classList.contains('is-wait'), 'the first picture is shown, with a count');
+  shot.click();
+  ok(shot.style.backgroundImage.includes('bridge1.jpg') && /2\/2/.test(shot.textContent), 'pressing it shows the next one');
+  ok(figs[1].querySelector('.pl-fig-photo').disabled && /No picture found/.test(figs[1].textContent), 'a place with no picture says so');
+  ok(d.querySelectorAll('.pl-msg.is-ai .pl-photos').length === 1 && !!d.querySelector('.pl-photos .pl-card-head'), 'the card is drawn once, with its heading');
 
   // Keeping and starting again
   w.eval('plannerState.ui = null');

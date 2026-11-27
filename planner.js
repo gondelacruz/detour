@@ -23,7 +23,7 @@ const PLANNER_ERRORS = {
   upstream: 'The planner could not answer just now. Try again.',
   bad_request: 'The planner could not read that. Try different words.',
 };
-const PLANNER_CARDS = ['destinations', 'trip', 'visa', 'layover'];
+const PLANNER_CARDS = ['destinations', 'trip', 'visa', 'layover', 'photos'];
 
 const plannerState = { messages: [], busy: false, ui: null, saved: {} };
 
@@ -45,6 +45,7 @@ const PLANNER_NEEDS = {
   trip: (c) => Array.isArray(c.stops) && c.stops.length && Array.isArray(c.travellers) && c.cost && Array.isArray(c.cost.lines),
   visa: (c) => Array.isArray(c.rows),
   layover: (c) => Array.isArray(c.stops),
+  photos: (c) => Array.isArray(c.items) && c.items.length > 0,
 };
 
 // The cards of a kind the page draws, at most six
@@ -345,7 +346,49 @@ function plLayover(card) {
   return box;
 }
 
-const PLANNER_DRAW = { destinations: plDestinations, trip: plTrip, visa: plVisa, layover: plLayover };
+// Pictures of places the person asked to see: each is looked up when the card is drawn (pictures.js) and pressing one shows the next
+function plPhotos(card) {
+  const box = plNode('section', 'pl-card pl-photos');
+  box.appendChild(plCardHead(card.items.length === 1 ? card.items[0].name : 'Pictures', 'From Wikipedia'));
+  const list = plNode('ul', 'pl-figs');
+  card.items.slice(0, 4).forEach((item) => {
+    const fig = plNode('li', 'pl-fig');
+    const shot = plNode('button', 'pl-fig-photo is-wait');
+    shot.type = 'button';
+    shot.setAttribute('aria-label', `${item.name}: next picture`);
+    const count = plNode('span', 'pl-fig-count');
+    count.hidden = true;
+    shot.appendChild(count);
+    const caption = plNode('figcaption');
+    caption.append(plNode('strong', '', item.name), plNode('small', '', item.town || ''));
+    fig.append(shot, caption);
+    list.appendChild(fig);
+    const look = typeof loadPlacePictures === 'function' ? loadPlacePictures(item.name, item.town || '') : Promise.resolve({ images: [] });
+    look.then((found) => {
+      shot.classList.remove('is-wait');
+      const images = (found && found.images) || [];
+      if (!images.length) {
+        shot.classList.add('is-empty');
+        shot.disabled = true;
+        shot.append('No picture found');
+        return;
+      }
+      let at = 0;
+      const draw = () => {
+        shot.style.backgroundImage = `url("${images[at]}")`;
+        count.hidden = images.length < 2;
+        count.textContent = `${at + 1}/${images.length}`;
+      };
+      draw();
+      shot.addEventListener('click', () => { at = (at + 1) % images.length; draw(); });
+      if (!found.exact) caption.appendChild(plNode('small', '', `No page about this place: pictures of ${found.title || item.town || 'the town'}`));
+    });
+  });
+  box.appendChild(list);
+  return box;
+}
+
+const PLANNER_DRAW = { destinations: plDestinations, trip: plTrip, visa: plVisa, layover: plLayover, photos: plPhotos };
 
 /* ---------- the page ---------- */
 
