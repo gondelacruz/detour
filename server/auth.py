@@ -20,8 +20,11 @@ DATA_KEYS = {"account", "saved", "booked", "tracked", "currency", "itineraries"}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 FAILURE_LIMIT, FAILURE_WINDOW = 5, 15 * 60   # failed log-ins per email and address, per 15 minutes
+RESET_MINUTES = 60                           # how long a reset link works
+RESET_ASK_WINDOW, RESET_ASKS_PER_ADDRESS, RESET_ASKS_PER_EMAIL = 3600, 8, 3   # reset mails asked for, per hour
 
 _failures = {}   # (address, email) -> times of recent failures. In memory: a restart clears it, which is fine.
+_reset_asks = {}   # ("address", ip) or ("email", email) -> times a reset mail was asked for
 
 
 def now():
@@ -65,6 +68,55 @@ def note_failure(address, email):
 
 def clear_failures(address, email):
     _failures.pop((address, email), None)
+
+
+def _recent_asks(key):
+    recent = [t for t in _reset_asks.get(key, []) if time.time() - t < RESET_ASK_WINDOW]
+    _reset_asks[key] = recent
+    return recent
+
+
+def too_many_reset_asks(address):
+    """True when this address has asked for too many reset mails this hour (the page is then told to wait)."""
+    return len(_recent_asks(("address", address))) >= RESET_ASKS_PER_ADDRESS
+
+
+def note_reset_ask(address, email):
+    """Counts one request. False when this email has already had its share this hour: nothing is sent, and the page is not told,
+    so nobody can learn from the answer which emails have accounts, or flood one person's inbox."""
+    _recent_asks(("address", address)).append(time.time())
+    mine = _recent_asks(("email", email))
+    if len(mine) >= RESET_ASKS_PER_EMAIL:
+        return False
+    mine.append(time.time())
+    return True
+
+
+def create_reset(conn, user_id):
+    """A new reset token for the person, replacing any earlier one. Returns the token, which goes into the mail and is never stored."""
+    token = secrets.token_urlsafe(32)
+    stamp = now()
+    conn.execute("DELETE FROM password_resets WHERE expires_at < ? OR user_id = ?", (stamp.isoformat(), user_id))
+    conn.execute("INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                 (_token_hash(token), user_id, stamp.isoformat(), (stamp + timedelta(minutes=RESET_MINUTES)).isoformat()))
+    conn.commit()
+    return token
+
+
+def use_reset(conn, token, password):
+    """Spends a reset token: sets the new password, signs the person out everywhere, and returns the user (id, email, name).
+    None when the token is unknown, already used or too old. The token is deleted in the same statement that finds it, so two
+    requests with the same link cannot both win."""
+    if not token:
+        return None
+    row = conn.execute("DELETE FROM password_resets WHERE token_hash = ? AND expires_at > ? RETURNING user_id",
+                       (_token_hash(token), now().isoformat())).fetchone()
+    if not row:
+        conn.commit()
+        return None
+    conn.execute("DELETE FROM password_resets WHERE user_id = ?", (row["user_id"],))
+    set_password(conn, row["user_id"], password)      # commits, and removes every session
+    return conn.execute("SELECT id, email, name FROM users WHERE id = ?", (row["user_id"],)).fetchone()
 
 
 def create_user(conn, email, name, password):
@@ -115,7 +167,7 @@ def set_password(conn, user_id, password, keep_token=None):
 
 
 def delete_user(conn, user_id):
-    for table in ("sessions", "user_data", "tracked_routes"):
+    for table in ("sessions", "user_data", "tracked_routes", "password_resets"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     conn.commit()

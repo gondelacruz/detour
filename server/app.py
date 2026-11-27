@@ -2,6 +2,7 @@
     uvicorn server.app:app --reload --port 8000
 """
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -9,19 +10,20 @@ import time
 from datetime import date
 from typing import Any, List, Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, places as finder, planner, publicdays, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
 from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
 
 ROOT = Path(__file__).resolve().parent.parent
+log = logging.getLogger("detour")
 SITE_SUFFIXES = {".html", ".js", ".css"}
 
 app = FastAPI(title="Detour")
@@ -87,6 +89,15 @@ class PasswordChange(BaseModel):
     new: str = Field(min_length=1, max_length=200)
 
 
+class ForgotRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
 class DeleteAccount(BaseModel):
     password: str = Field(max_length=200)
 
@@ -147,6 +158,61 @@ def login(body: Credentials, request: Request, response: Response, conn=Depends(
     return {"user": _public(user)}
 
 
+def _send_mail(to, message):
+    """Runs after the answer has gone, so a slow mail service never changes how long a request takes. A failure is logged, never shown:
+    what the page says must not depend on whether an email address has an account."""
+    subject, text, body = message
+    try:
+        mailer.send(to, subject, text, body)
+    except Exception as err:      # the mail service, the network, anything
+        log.warning("could not send mail: %s", err)
+
+
+@app.get("/api/auth/config")
+def auth_config(request: Request):
+    """What the log-in screen may offer. reset: this server can email a reset link."""
+    return {"reset": mailer.can_send(str(request.url))}
+
+
+@app.post("/api/auth/forgot")
+def forgot_password(body: ForgotRequest, request: Request, background: BackgroundTasks, conn=Depends(get_conn)):
+    """Emails a one-time link for choosing a new password. The answer is the same whether or not the email has an account."""
+    base = mailer.public_url(str(request.url))
+    if not (mailer.provider() and base):
+        raise HTTPException(503, "Resetting a password by email is not set up on this server yet.")
+    address = _address(request)
+    if auth.too_many_reset_asks(address):
+        raise HTTPException(429, "Too many requests. Wait a while and try again.")
+    email = auth.clean_email(body.email)
+    if not email:
+        raise HTTPException(400, "Enter a valid email address.")
+    user = auth.find_user(conn, email) if auth.note_reset_ask(address, email) else None
+    if user:
+        token = auth.create_reset(conn, user["id"])
+        # After the #, so the token is never sent to a server, a log or another site as a referrer
+        background.add_task(_send_mail, user["email"], mailer.reset_message(user["name"], f"{base}/#reset/{token}", auth.RESET_MINUTES))
+    return {"ok": True}
+
+
+@app.post("/api/auth/reset")
+def reset_password(body: ResetRequest, request: Request, response: Response, background: BackgroundTasks, conn=Depends(get_conn)):
+    """Spends a reset link: sets the new password, signs out every device, and signs this one in."""
+    address = _address(request)
+    if auth.too_many_failures(address, "reset"):
+        raise HTTPException(429, "Too many tries. Wait a few minutes and try again.")
+    if len(body.password) < 8:      # checked first, so a typo does not use up the link
+        raise HTTPException(400, "Use at least 8 characters for the password.")
+    user = auth.use_reset(conn, body.token, body.password)
+    if not user:
+        auth.note_failure(address, "reset")
+        raise HTTPException(400, "This link has expired or was already used. Ask for a new one.")
+    auth.clear_failures(address, "reset")
+    _set_cookie(request, response, auth.start_session(conn, user["id"]))
+    if mailer.provider():
+        background.add_task(_send_mail, user["email"], mailer.changed_message(user["name"]))
+    return {"user": _public(user)}
+
+
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response, conn=Depends(get_conn)):
     auth.end_session(conn, request.cookies.get(COOKIE))
@@ -173,13 +239,15 @@ def put_my_data(key: str, item: DataItem, user=Depends(current_user), conn=Depen
 
 
 @app.post("/api/me/password")
-def change_password(body: PasswordChange, request: Request, user=Depends(current_user), conn=Depends(get_conn)):
+def change_password(body: PasswordChange, request: Request, background: BackgroundTasks, user=Depends(current_user), conn=Depends(get_conn)):
     row = auth.find_user(conn, user["email"])
     if not auth.check_password(body.current, row["password_hash"]):
         raise HTTPException(401, "The current password is not right.")
     if len(body.new) < 8:
         raise HTTPException(400, "Use at least 8 characters for the new password.")
     auth.set_password(conn, user["id"], body.new, keep_token=request.cookies.get(COOKIE))
+    if mailer.provider():
+        background.add_task(_send_mail, user["email"], mailer.changed_message(user["name"]))
     return {"ok": True}
 
 

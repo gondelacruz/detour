@@ -126,6 +126,7 @@ if __name__ == "__main__":
     import sys
     from . import db
     conn = db.connect()
+    db.create_schema(conn)      # harmless when the tables exist; lets this run before the new version has started once
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
     rows = conn.execute("SELECT name, lat, lon FROM places WHERE is_destination = 1").fetchall() if "--warm" in sys.argv else \
         [r for r in (conn.execute("SELECT name, lat, lon FROM places WHERE lower(name) = lower(?)", (n,)).fetchone() for n in names) if r]

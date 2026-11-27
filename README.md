@@ -22,7 +22,7 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 - `GET /api/visa/{passport}/{destination}?residence=ES`: one visa answer, with its source and verified date
 - `GET /api/fares?origin=Dubai&nights=5&depart=2026-12-21&flex=3`: flight price to every destination, plus `stay` (a night), `food` and `transport` (a day), all estimates from the destination's price level (see Trip cost). With `depart`, a real price for a day within `flex` days of it wins, and each fare says `on_dates`. Each carries `kind` (`real`, `via_hub` or `estimate`), `snapshot_at`, and for real fares a `link` to that fare on Aviasales
 - `GET /api/layover?origin=&destination=&nights=1&depart=2026-12-20&passport=ES&passport=DZ`: the direct fare and every stop city worth stopping in, each labelled as two separate tickets with its risks, the cost of the nights there and, with `passport` (once per traveller, a code or a country name), whether everyone can enter. `nights` is 0 to 7 (0 = a same-day change); with `depart`, the second flight is priced for `depart` + `nights`. See Stopovers
-- Accounts: `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `GET /api/me`, `GET /api/me/data`, `PUT /api/me/data/{key}` (keys: account, saved, booked, tracked, currency), `POST /api/me/password`, `DELETE /api/me`
+- Accounts: `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `GET /api/me`, `GET /api/me/data`, `PUT /api/me/data/{key}` (keys: account, saved, booked, tracked, currency), `POST /api/me/password`, `DELETE /api/me`. Forgotten password: `GET /api/auth/config` (`{reset}`: whether this server can email a link), `POST /api/auth/forgot` (`{email}`; always answers `{ok: true}`, 400 for a badly typed address, 429 after too many, 503 when no mail service is set up), `POST /api/auth/reset` (`{token, password}`: sets the password, signs out every device, signs this one in; 400 for an expired or used link)
 - Price tracking (needs an account): `GET/POST /api/tracking`, `PATCH/DELETE /api/tracking/{id}`. Free accounts track up to 5 routes. Each route returns its real price history, status (`waiting`, `new`, `flat`, `down`, `up`), change since the last check and in the last week, and whether it is below the person's target
 - `GET /api/flights/live?origin=Dubai&destination=Baku&depart=2026-12-23&return=2026-12-30&adults=2`: real flights and prices for those dates (Google Flights through SerpApi), for one adult, in euros: airline, flight numbers, local times, stops and waits, CO2, and Google's verdict on the price. A return date makes the price cover both ways; the flights listed are the outbound ones. Each option carries `google_url`, a Google Flights page narrowed to that flight's airports, dates, passengers, airlines and number of stops (`adults` only shapes these links). Answers are kept 15 minutes. Errors carry `detail.code`: `not_configured` (503), `budget` or `rate` (429), `upstream` (502), `bad_dates` or `unknown_place` (400)
 - Booking: `GET /api/book/flight?origin=Spain&destination=Rome&depart=2026-12-21&return=2026-12-28&adults=2` returns the Aviasales results page for those places and dates; `GET /api/book/stay?city=Lisbon&area=Alfama&checkin=&checkout=&adults=` returns a Booking.com search (`area`, optional, narrows it to a neighbourhood). Both say how the link is tracked (`partner`, `marker` or `none`) and whether a date was assumed because none (or a past one) was given
@@ -44,6 +44,7 @@ Flight prices are real where `python -m server.ingest_fares` has stored one (Avi
 ## Server files
 
 - `server/app.py`: routes, and serves the site (only html, js and css in the repo root)
+- `server/mailer.py`: sending the password-reset and password-changed mail over HTTPS (Resend or Brevo; SMTP is blocked on Render's free plan), the address links start with, and the message texts
 - `server/optimizer.py`: prices each traveller from their own origin, checks visas, ranks destinations, and builds the trip cost for a list of stops
 - `server/stopovers.py`: the labels, risks and entry check for a stop in Find me a layover
 - `server/deck.py`, `server/deck_pptx.py`, `server/deck_kinds.py`, `server/content/things.json`: the trip deck, its PowerPoint export, the kinds of place, and the hand-written fallback guide for the 32 curated cities
@@ -88,8 +89,21 @@ Flight prices are real where `python -m server.ingest_fares` has stored one (Avi
 Email and password. Passwords are stored as scrypt hashes, sessions as a random token in an HttpOnly cookie (only its hash is stored),
 and 5 wrong passwords in 15 minutes lock a log-in for a while. The browser keeps a local copy of saved trips, travellers, loyalty and
 discounts, trackers and currency (`auth.js`) and sends changes to the server while someone is signed in; the last change wins if two
-devices disagree. Logging out clears those copies from the browser. There is no password reset or email check yet (they need an email
-service). Try the browser side against a running server with `node tools/check_auth_flow.js`.
+devices disagree. Logging out clears those copies from the browser. There is no email check at sign-up yet.
+Try the browser side against a running server with `node tools/check_auth_flow.js`.
+
+### Forgotten password
+
+"Forgot password?" on the log-in form (shown only when `GET /api/auth/config` says the server can send mail) asks for an email address and
+always answers the same, whether or not there is an account, so it cannot be used to find out who has one. For an account it makes a
+random token, stores only its sha256 in `password_resets` (one per person, an hour, single use) and mails a link `<site>/#reset/<token>`;
+the token is after the `#`, so it is never sent to a server, a log or another site. Opening the link shows "Choose a new password" in the
+account popover and removes the token from the address bar. Using it sets the password, signs out every device, signs this one in and mails
+a "your password was changed" notice (a password change from the account page sends the same notice). Limits: 3 mails an hour per email,
+8 requests an hour per address, 5 wrong links in 15 minutes per address. The mail goes after the answer (a background task), so a slow or
+failing mail service changes neither the answer nor how long it takes; failures are logged ("could not send mail"). Links are built only
+from `DETOUR_PUBLIC_URL` or Render's `RENDER_EXTERNAL_URL`, never from the request. Set it up with `DEPLOY.md`; test with
+`python -m unittest server.tests.test_password_reset` and `node tools/check_password_reset_page.js`.
 
 ## Database
 
@@ -112,6 +126,8 @@ real prices; a route with none yet says so. A person sees a target alert as a gr
 Tests: `python -m unittest discover -s server/tests -t .` (`pip install py-pglite` also runs the checks on a real Postgres).
 
 ## Deploy (Render)
+
+The step-by-step checklist (environment variables, the email service, warming the weather cache, trying the live site) is `DEPLOY.md`; `python3 tools/smoke_live.py <url>` tries a deployed site and writes `smoke-report.json`.
 
 `render.yaml` describes one free web service. In Render: New > Blueprint > pick this repo. The seed data in `server/seed/` is committed, so the
 host does not need node; regenerate it with `node tools/export_data.js` whenever the JS data files change. The free plan sleeps after 15 minutes

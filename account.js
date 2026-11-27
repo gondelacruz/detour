@@ -298,6 +298,10 @@ function popInput(icon, placeholder, type, autocomplete) {
 }
 
 function renderAccountPop() {
+  if (popMode === 'forgot' || popMode === 'reset') {
+    renderRecoveryPop();
+    return;
+  }
   const login = popMode === 'login';
 
   const head = el('div');
@@ -330,6 +334,22 @@ function renderAccountPop() {
   if (login) {
     add('user', 'user', 'Email', 'email', 'email');
     add('pass', 'lock', 'Password', 'password', 'current-password');
+    // Only offered when this server can send the email
+    const forgotRow = el('div');
+    forgotRow.className = 'acct-forgot';
+    form.appendChild(forgotRow);
+    authConfig().then((config) => {
+      if (!config.reset || popMode !== 'login' || !forgotRow.isConnected) return;
+      const link = el('button', 'Forgot password?');
+      link.type = 'button';
+      link.className = 'acct-link';
+      link.addEventListener('click', () => {
+        forgotEmail = fields.user.value.trim();
+        popMode = 'forgot';
+        renderAccountPop();
+      });
+      forgotRow.appendChild(link);
+    });
   } else {
     add('name', 'name', 'Your name', 'text', 'name');
     add('user', 'user', 'Email', 'email', 'email');
@@ -373,6 +393,105 @@ function renderAccountPop() {
   }));
 
   accountPop.replaceChildren(head, form, foot);
+}
+
+let forgotEmail = '';   // what was typed on the log-in form, carried to the forgot-password form
+let resetToken = null;  // from the link in the email
+
+// "Forgot your password?" (an email address, then a message that a link is on its way) and "Choose a new password" (from the link)
+function renderRecoveryPop() {
+  const resetting = popMode === 'reset';
+  const head = el('div');
+  head.className = 'acct-head';
+  head.append(
+    el('h3', resetting ? 'Choose a new password' : 'Forgot your password?'),
+    el('p', resetting ? 'You will be signed in here, and signed out everywhere else.' : 'Enter your email and we will send you a link to choose a new one.'),
+  );
+
+  const form = el('form');
+  form.className = 'acct-body';
+  const fields = {};
+  const add = (key, ...args) => {
+    const field = popInput(...args);
+    fields[key] = field.input;
+    form.appendChild(field.box);
+  };
+  if (resetting) {
+    add('pass', 'lock', 'New password (8 or more characters)', 'password', 'new-password');
+    add('again', 'lock', 'Repeat password', 'password', 'new-password');
+  } else {
+    add('user', 'user', 'Email', 'email', 'email');
+    fields.user.value = forgotEmail;
+  }
+  const error = el('p');
+  error.className = 'acct-error';
+  error.setAttribute('role', 'alert');
+  const submit = el('button', resetting ? 'Save new password' : 'Email me a link');
+  submit.type = 'submit';
+  submit.className = 'acct-submit';
+  const back = el('button', resetting ? 'Send me a new link' : 'Back to log in');
+  back.type = 'button';
+  back.className = 'acct-link';
+  back.addEventListener('click', () => {
+    popMode = resetting ? 'forgot' : 'login';
+    resetToken = null;
+    renderAccountPop();
+  });
+  form.append(error, submit, back);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    let problem = null;
+    if (resetting) {
+      if (fields.pass.value.length < 8) problem = 'Use at least 8 characters for the password.';
+      else if (fields.pass.value !== fields.again.value) problem = 'The two passwords are not the same.';
+    } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(fields.user.value.trim())) {
+      problem = 'Enter a valid email address.';
+    }
+    if (problem) {
+      error.textContent = problem;
+      return;
+    }
+    submit.disabled = true;
+    const label = submit.textContent;
+    submit.textContent = 'One moment...';
+    problem = await (resetting ? authReset(resetToken, fields.pass.value) : authForgot(fields.user.value.trim()));
+    submit.disabled = false;
+    submit.textContent = label;
+    if (problem) {
+      error.textContent = problem;
+      return;
+    }
+    if (resetting) {
+      // Reload so every screen starts from the signed-in person's saved things
+      resetToken = null;
+      closeAccountPop();
+      location.hash = '#account/profile';
+      location.reload();
+      return;
+    }
+    const sent = el('p', `If there is an account for ${fields.user.value.trim()}, a link is on its way. It works once, for an hour. Check your spam folder too.`);
+    sent.className = 'acct-note';
+    sent.setAttribute('role', 'status');
+    form.replaceChildren(sent, back);
+  });
+
+  accountPop.replaceChildren(head, form);
+}
+
+// A link from the reset email: #reset/<token>. The token is taken off the address at once, so it does not stay in the history.
+function openResetFromLink() {
+  const match = /^#reset\/([A-Za-z0-9_-]{10,200})$/.exec(window.location.hash);
+  if (!match) return;
+  resetToken = match[1];
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch (error) {
+    window.location.hash = '';   // a browser that will not rewrite the address: at least empty it
+  }
+  popMode = 'reset';
+  openAccountPop();
 }
 
 // Right under the account icon, its right edge lined up with the icon's
@@ -1208,6 +1327,8 @@ function initAccount() {
 }
 
 initAccount();
+openResetFromLink();
+window.addEventListener('hashchange', openResetFromLink);
 
 /* ---------- saved travellers in every passenger picker ---------- */
 

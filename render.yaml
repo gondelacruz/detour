@@ -8,3 +8,10 @@ services:
     buildCommand: pip install -r server/requirements.txt
     startCommand: uvicorn server.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
+
+# Set these in the service's Environment tab (never in this file). Details and what each one does: DEPLOY.md
+#   DATABASE_URL               Neon connection string
+#   ANTHROPIC_API_KEY          the AI planner, helper and guides
+#   SERPAPI_KEY                live flights, hotels and restaurants
+#   DETOUR_GEO_CONTACT         an email address for OpenStreetMap's lookups
+#   RESEND_API_KEY or BREVO_API_KEY, and DETOUR_MAIL_FROM   password-reset email (DETOUR_PUBLIC_URL is optional on Render)

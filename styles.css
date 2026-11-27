@@ -4707,6 +4707,24 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
   cursor: pointer;
 }
 .acct-demo b { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.acct-link {
+  justify-self: center;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  color: #4f5a63;
+  font: 500 13px var(--body);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.acct-link:hover { color: var(--ink); }
+.acct-forgot { display: flex; justify-content: flex-end; margin-top: -4px; }
+.acct-forgot:empty { display: none; }
+.acct-forgot .acct-link { justify-self: auto; }
+.acct-note { margin: 0; padding: 12px 14px; border-radius: 12px; background: #eef6ee; color: #25502f; font: 500 13.5px/1.45 var(--body); }
 .acct-foot { padding: 16px 22px 20px; border-top: 1px solid var(--dim); background: #faf9f6; }
 .acct-foot-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
 .acct-foot-head span { font: 600 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #7a7870; }

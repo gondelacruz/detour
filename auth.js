@@ -243,6 +243,33 @@ async function authChangePassword(current, next) {
   return result.ok ? null : authProblem(result, 'The password could not be changed.');
 }
 
+/* ---------- a forgotten password ---------- */
+
+// Whether this server can email reset links. Only a real answer is kept, so a server that was asleep is asked again.
+let authConfigAnswer = null;
+async function authConfig() {
+  if (authConfigAnswer) return authConfigAnswer;
+  const result = await authCall('GET', 'auth/config');
+  if (!result.ok) return { reset: false };
+  authConfigAnswer = { reset: Boolean(result.data && result.data.reset) };
+  return authConfigAnswer;
+}
+
+// Asks for a link by email. The server answers the same whether or not the address has an account, so this says nothing about that.
+async function authForgot(email) {
+  const result = await authCall('POST', 'auth/forgot', { email });
+  return result.ok ? null : authProblem(result, 'The email could not be sent.');
+}
+
+// Spends the link's token: the password changes, every other device is signed out, and this one is signed in
+async function authReset(token, password) {
+  const result = await authCall('POST', 'auth/reset', { token, password });
+  if (!result.ok) return authProblem(result, 'The password could not be changed.');
+  authSetSession(result.data.user);
+  await syncPull();
+  return null;
+}
+
 async function authDeleteAccount(password) {
   const result = await authCall('DELETE', 'me', { password });
   if (!result.ok) return authProblem(result, 'The account could not be deleted.');
