@@ -73,27 +73,18 @@ function ipDayView(main, doc, index) {
 
   const line = ipNode('ol', 'ip-line');
   if (!day.items.length) line.appendChild(ipNode('li', 'ip-none', 'Nothing planned for this day yet.'));
+  // the empty meals are slots in the timeline, each where that meal would go (breakfast first, lunch after the morning, dinner in the evening)
+  const slots = ITIN_MEALS.filter((m) => !day.items.some((i) => i.meal === m)).map((m) => ({ meal: m, at: itinMealSlot(day, m) }));
+  const slotsAt = (k) => slots.filter((s) => s.at === k).forEach((s) => line.appendChild(ipMealSlot(doc, index, s.meal)));
   let number = 0;
   day.items.forEach((it, pos) => {
+    slotsAt(pos);
     if (!ITIN_NO_PIN.includes(it.kind)) number += 1;
     line.appendChild(ipItemRow(doc, index, it, pos, day.items.length, ITIN_NO_PIN.includes(it.kind) ? 0 : number));
   });
+  slotsAt(day.items.length);
   if (index < doc.days.length - 1) line.appendChild(ipNightRow(doc, day.stop));
   wrap.appendChild(line);
-
-  const meals = ipNode('div', 'ip-meals');
-  ITIN_MEALS.forEach((m) => {
-    const open = !!ipState.addMeal && ipState.addMeal.day === index && ipState.addMeal.meal === m;
-    const b = ipNode('button', 'ip-meal');
-    b.type = 'button';
-    b.dataset.meal = m;
-    b.setAttribute('aria-expanded', String(open));
-    b.append(ipIcon('fork'), document.createTextNode(`${open ? '−' : '+'} Add ${m}`));
-    b.addEventListener('click', () => { ipState.addMeal = open ? null : { day: index, meal: m }; ipState.adding = null; ipRenderMain(); });
-    meals.appendChild(b);
-  });
-  wrap.appendChild(meals);
-  if (ipState.addMeal && ipState.addMeal.day === index) wrap.appendChild(ipMealPanel(doc, index, ipState.addMeal.meal));
 
   const add = ipNode('button', 'ip-plus');
   add.type = 'button';
@@ -114,6 +105,7 @@ function ipNightRow(doc, stopName) {
   const hotel = itinHotel(doc, stopName);
   card.appendChild(ipNode('p', 'ip-when', `Tonight in ${itinTown(stopName)}`));
   if (hotel) {
+    if (itinCleanPhoto(hotel.photo)) card.appendChild(ipHotelPhoto(hotel));
     card.appendChild(el('h3', hotel.name));
     if (hotel.address) card.appendChild(ipNode('p', 'ip-meta', hotel.address));
     card.appendChild(ipLinkOut('Maps', itinMapsLink({ name: hotel.name, area: hotel.address }, itinTown(stopName))));
@@ -124,6 +116,10 @@ function ipNightRow(doc, stopName) {
   toggle.type = 'button';
   toggle.addEventListener('click', () => { ipState.hotelEdit = ipState.hotelEdit === stopName ? null : stopName; ipRenderMain(); });
   card.appendChild(toggle);
+  const find = ipNode('button', 'ip-textbtn', 'Find hotels with prices');
+  find.type = 'button';
+  find.addEventListener('click', () => ipHotelOpen(stopName, ''));
+  card.appendChild(find);
   if (ipState.hotelEdit === stopName) card.appendChild(ipHotelForm(doc, stopName));
   li.appendChild(card);
   return li;
@@ -339,6 +335,26 @@ function ipAddPanel(doc, dayIndex) {
 /* ---------- breakfast, lunch and dinner ---------- */
 
 // "+ Add lunch": search real restaurants near the day's places, ask the AI, or type the place (and a Google Maps link, if there is one)
+// An empty meal in the timeline: a full-width "+ Add lunch" where the meal would go, which opens its panel right there
+function ipMealSlot(doc, dayIndex, meal) {
+  const open = !!ipState.addMeal && ipState.addMeal.day === dayIndex && ipState.addMeal.meal === meal;
+  const li = ipNode('li', `ip-mealslot${open ? ' is-open' : ''}`);
+  li.dataset.meal = meal;
+  const dot = ipNode('span', 'ip-dot is-meal');
+  dot.appendChild(ipIcon('fork'));
+  const body = ipNode('div', 'ip-slot');
+  const b = ipNode('button', 'ip-meal');
+  b.type = 'button';
+  b.dataset.meal = meal;
+  b.setAttribute('aria-expanded', String(open));
+  b.append(document.createTextNode(`${open ? '−' : '+'} Add ${meal}`));
+  b.addEventListener('click', () => { ipState.addMeal = open ? null : { day: dayIndex, meal }; ipState.adding = null; ipRenderMain(); });
+  body.appendChild(b);
+  if (open) body.appendChild(ipMealPanel(doc, dayIndex, meal));
+  li.append(dot, body);
+  return li;
+}
+
 function ipMealPanel(doc, dayIndex, meal) {
   const day = doc.days[dayIndex];
   const label = meal.charAt(0).toUpperCase() + meal.slice(1);

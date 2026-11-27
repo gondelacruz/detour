@@ -31,8 +31,10 @@ const FOOD_ANSWER = {
 };
 const HOTEL_ANSWER = {
   results: [
-    { name: 'Nile View Inn', type: 'hotel', stars: 4, rating: 4.4, reviews: 1500, per_night: 85, total: 255, currency: 'EUR', lat: 52.5, lon: 13.4, maps_url: 'https://www.google.com/maps/search/?api=1&query=Nile%20View%20Inn' },
-    { name: 'Downtown flat', type: 'vacation rental', stars: null, rating: null, reviews: null, per_night: null, total: null, currency: 'EUR', lat: null, lon: null, maps_url: 'https://www.google.com/maps/search/?api=1&query=Downtown%20flat' },
+    { name: 'Nile View Inn', type: 'hotel', stars: 4, rating: 4.4, reviews: 1500, per_night: 85, total: 255, currency: 'EUR', lat: 52.5, lon: 13.4, maps_url: 'https://www.google.com/maps/search/?api=1&query=Nile%20View%20Inn',
+      images: ['https://lh3.googleusercontent.com/one=s287', 'https://lh3.googleusercontent.com/two=s287', 'https://lh3.googleusercontent.com/three=s287'], location_rating: 4.3,
+      aspects: [{ name: 'Rooms', mentioned: 300, good: 80 }, { name: 'Location', mentioned: 100, good: 50 }], amenities: ['Pool', 'Spa'], nearby: [{ name: 'Tahrir Square', trip: '8 min walking' }], website: 'https://nileview.example/' },
+    { name: 'Downtown flat', type: 'vacation rental', stars: null, rating: null, reviews: null, per_night: null, total: null, currency: 'EUR', lat: null, lon: null, maps_url: 'https://www.google.com/maps/search/?api=1&query=Downtown%20flat', images: [], location_rating: null, aspects: [], amenities: [], nearby: [], website: null },
   ],
   google_url: 'https://www.google.com/travel/search?q=hotels', fetched_at: '2026-11-27T12:00:00+00:00', source: 'Google, through SerpApi', cached: true,
   city: 'Berlin', query: '', check_in: '2027-03-30', check_out: '2027-04-02', adults: 2, currency: 'EUR', searches_left: 12,
@@ -273,6 +275,8 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(x_order(x_r1) === 'b c a d' && x_r1.items[2].when === 'Afternoon' && x_r1.same === null, 'dragging a place takes the part of the day of the place it passed');
   x_r1 = x_sorted(`const res = itinReorder(base, 0, 'd', 0); return { items: res.doc.days[0].items.map((i) => ({ id: i.id, when: i.when })) };`);
   ok(x_order(x_r1) === 'd a b c' && x_r1.items[0].when === 'Morning', 'and the other way too');
+  x_r1 = x_sorted(`const slots = ['breakfast', 'lunch', 'dinner'].map((m) => itinMealSlot(base.days[0], m)); let next = itinAddItem(base, 0, { name: 'L', kind: 'food', meal: 'lunch', when: 'Afternoon' }); next = itinAddItem(next, 0, { name: 'D', kind: 'food', meal: 'dinner', when: 'Evening' }); next = itinAddItem(next, 0, { name: 'B', kind: 'food', meal: 'breakfast', when: 'Morning' }); let timed = itinAddItem(base, 0, { name: 'T', kind: 'food', meal: 'lunch', when: 'Afternoon', time: '13:15' }); return { slots, items: next.days[0].items.map((i) => ({ id: i.id.length < 3 ? i.id : i.name })), timed: timed.days[0].items.map((i) => i.name) };`);
+  ok(JSON.stringify(x_r1.slots) === '[0,2,3]' && x_r1.items.map((i) => i.id).join(' ') === 'B a b L c D d' && x_r1.timed.join(' ') === 'a b T c d', 'each empty meal has its slot where it would go (breakfast first, lunch after the morning, dinner in the evening) and a new meal lands exactly there');
   ok(w.eval(`itinCleanUrl('https://maps.app.goo.gl/abc') && itinCleanUrl('https://www.google.com/maps/place/X/@30.04,31.23,17z') && !itinCleanUrl('https://evil.example/maps/') && !itinCleanUrl('http://maps.app.goo.gl/abc') && !itinCleanUrl('javascript:alert(1)')`), 'only Google Maps links are kept');
   ok(w.eval(`JSON.stringify(itinLinkPoint('https://www.google.com/maps/place/X/@30.04441,31.23571,17z'))`).includes('30.04441') && w.eval(`itinLinkPoint('https://maps.app.goo.gl/abc')`) === null, 'a long link gives the place its position, a short one does not');
 
@@ -280,8 +284,12 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   const windowOpen = () => d.querySelector('.ip-finder-overlay');
   const x_mealButtons = () => $$('.ip-meal');
   ok(x_mealButtons().map((b) => text(b)).join('|') === '+ Add breakfast|+ Add lunch|+ Add dinner', 'every day has + Add breakfast, + Add lunch and + Add dinner');
+  const slotList = $$('.ip-line > li').map((li) => (li.classList.contains('ip-mealslot') ? `slot:${li.dataset.meal}` : li.dataset.id ? 'item' : 'other'));
+  const dayNow = doc().days[0].items;
+  const slotWhen = (m) => { const at = slotList.indexOf(`slot:${m}`); const items = slotList.slice(0, at).filter((x) => x === 'item').length; return items; };
+  ok(slotWhen('breakfast') === 0 && slotWhen('lunch') === w.eval(`itinMealSlot(itinGet(${JSON.stringify(TRIP)}).days[0], 'lunch')`) && slotWhen('dinner') === w.eval(`itinMealSlot(itinGet(${JSON.stringify(TRIP)}).days[0], 'dinner')`) && slotList.indexOf('slot:breakfast') < slotList.indexOf('slot:lunch') && slotList.indexOf('slot:lunch') <= slotList.indexOf('slot:dinner') && dayNow.length > 0 && !d.querySelector('.ip-meals'), 'they sit in the timeline between the places, in the order of the day, not in a row under it');
   click(x_mealButtons()[1]);
-  ok(!!d.querySelector('.ip-mealpanel') && /Lunch on day 1/.test(text(d.querySelector('.ip-mealpanel'))) && !!button('Search restaurants nearby') && !!button('Ask the AI for ideas') && x_mealButtons()[1].getAttribute('aria-expanded') === 'true', 'one opens: search nearby, ask the AI, or add the place yourself');
+  ok(!!d.querySelector('.ip-mealslot[data-meal="lunch"] .ip-mealpanel') && /Lunch on day 1/.test(text(d.querySelector('.ip-mealpanel'))) && !!button('Search restaurants nearby') && !!button('Ask the AI for ideas') && x_mealButtons()[1].getAttribute('aria-expanded') === 'true', 'one opens: search nearby, ask the AI, or add the place yourself');
   const x_mealForm = () => d.querySelector('.ip-mealform');
   const x_mealCount = () => doc().days[0].items.length;
   const x_before = x_mealCount();
@@ -298,7 +306,8 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   const x_riche = doc().days[0].items.find((i) => i.name === 'Cafe Riche');
   ok(!!x_riche && x_riche.kind === 'food' && x_riche.meal === 'lunch' && x_riche.time === '13:15' && x_riche.when === 'Afternoon' && !x_riche.url && !x_riche.ai && !d.querySelector('.ip-mealpanel'), 'a place typed in without a link is a lunch at 13:15, in the afternoon');
   ok(/13:15/.test(text($$('.ip-it').find((n) => /Cafe Riche/.test(text(n))))) && /Lunch/i.test(text($$('.ip-it').find((n) => /Cafe Riche/.test(text(n))))), 'and the day shows the time and that it is lunch');
-  click(x_mealButtons()[2]);
+  ok(!x_mealButtons().some((b) => b.dataset.meal === 'lunch') && !d.querySelector('.ip-mealslot[data-meal="lunch"]'), 'a meal that is in the day no longer offers its slot');
+  click(x_mealButtons().find((b) => b.dataset.meal === 'dinner'));
   type(x_mealForm().querySelectorAll('input[type="text"]')[0], 'Rooftop');
   type(x_mealForm().querySelectorAll('input[type="text"]')[1], 'https://www.google.com/maps/place/Rooftop/@30.04441,31.23571,17z');
   submit(x_mealForm());
@@ -536,6 +545,7 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
     if (button('All days')) click(button('All days'));
     const foodForm = () => d.querySelector('.ip-foodsec .ip-findform') || $$('.ip-findform').find((f) => f.querySelector('[aria-label="Which day"]'));
     ok(!!foodForm() && !windowOpen() && /Find a place to eat/.test(text(d.querySelector('.ip-find:not(.ip-findhotels)'))), 'the overview has a restaurant search form: a day and some words');
+    ok($$('.ip-findform label').map((l) => text(l.querySelector('span'))).join('|') === 'Day|What are you after?' && !!$$('.ip-findform label')[0].querySelector('select'), 'the day and the words each have a caption above them');
     const scrollY0 = [];
     w.scrollTo = (o) => scrollY0.push(o.top);
     foodForm().querySelector('[aria-label="Which day"]').value = '0';
@@ -617,29 +627,65 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
     // hotels
     findAnswer = null;
     findAsked.length = 0;
+    maps.length = 0;
     const card = () => $$('.ip-hotel')[0];
-    ok(!!button('Find hotels with prices', card()) && !card().querySelector('.ip-results'), 'each city\'s stay card offers a search for hotels with prices');
+    const hotelWindow = () => d.querySelector('.ip-finder.is-hotel');
+    const hotelRows = () => $$('.ip-finder-list li');
+    ok(!!button('Find hotels with prices', card()) && !hotelWindow(), 'each city\'s stay card offers a search for hotels with prices');
     click(button('Find hotels with prices', card()));
-    const hotelForm = () => card().querySelector('.ip-findform');
-    ok(!!hotelForm() && /Google Hotels for \d+ \w+ – \d+ \w+, priced for [12] adults? in one room/.test(text(card())), 'it opens with the dates of the stay and what the price is for');
-    type(hotelForm().querySelector('input[type="text"]'), 'with a pool');
-    submit(hotelForm());
-    await tick(80);
+    await tick(120);
     const hotelAsk = findAsked.find((a) => a.kind === 'hotels');
-    ok(!!hotelAsk && /^\d{4}-\d{2}-\d{2}$/.test(hotelAsk.params.checkin) && hotelAsk.params.checkout > hotelAsk.params.checkin && Number(hotelAsk.params.adults) <= 2 && hotelAsk.params.currency === 'EUR' && hotelAsk.params.q === 'with a pool' && hotelAsk.params.city === town, 'it sends the dates of the stay, one room\'s adults, the chosen currency and the words');
-    const hotelRows = () => $$('.ip-results li', card());
-    ok(hotelRows().length === 2 && /€85/.test(text(hotelRows()[0])) && /a night/.test(text(hotelRows()[0])) && /€255 for \d+ nights?/.test(text(hotelRows()[0])) && /4-star/.test(text(hotelRows()[0])) && /★ 4\.4 \(1,500\)/.test(text(hotelRows()[0])), 'hotels are listed with price a night, price for the stay, stars and rating');
-    ok(/No price for these dates/.test(text(hotelRows()[1])) && /estimates for these dates/.test(text(card())) && !!card().querySelector('a[href="https://www.google.com/travel/search?q=hotels"]'), 'a hotel with no price says so, and the page says the prices are estimates and links to Google Hotels');
+    ok(!!hotelWindow() && !!hotelAsk && /^\d{4}-\d{2}-\d{2}$/.test(hotelAsk.params.checkin) && hotelAsk.params.checkout > hotelAsk.params.checkin && Number(hotelAsk.params.adults) <= 2 && hotelAsk.params.currency === 'EUR' && hotelAsk.params.city === town, 'it opens a window and asks for the stay\'s own dates, the adults of one room and the site\'s currency');
+    ok(/Berlin/.test(text(d.querySelector('.ip-finder-head p'))) && /\d+ \w+ – \d+ \w+/.test(text(d.querySelector('.ip-finder-head p'))) && /[12] adults?/.test(text(d.querySelector('.ip-finder-head p'))) && d.querySelector('.ip-finder-meals').hidden, 'the window says the city, the dates and who it is priced for, and has no meal switch');
+    ok(/Change the search: near the old town/.test(bar().placeholder), 'the bar at the bottom changes the search');
+    ok(hotelRows().length === 2 && /€85/.test(text(hotelRows()[0])) && /a night/.test(text(hotelRows()[0])) && /€255 for \d+ nights?/.test(text(hotelRows()[0])) && /4-star/.test(text(hotelRows()[0])) && /★ 4\.4 \(1,500 reviews\)/.test(text(hotelRows()[0])) && /^A/.test(text(hotelRows()[0].querySelector('.ip-letter'))), 'each hotel has its stars, rating, the price a night and for the stay, and a letter');
+    const pictures = (row) => $$('.ip-photo img', row);
+    ok(pictures(hotelRows()[0]).length === 1 && pictures(hotelRows()[0])[0].src === 'https://lh3.googleusercontent.com/one=s287' && pictures(hotelRows()[0])[0].referrerPolicy === 'no-referrer' && !!hotelRows()[0].querySelector('[aria-label^="Next picture"]') && /1\/3/.test(text(hotelRows()[0].querySelector('.ip-photo-count'))), 'a hotel shows its first picture, with arrows and a count when it has several');
+    click(hotelRows()[0].querySelector('[aria-label^="Next picture"]'));
+    ok(pictures(hotelRows()[0])[0].src === 'https://lh3.googleusercontent.com/two=s287' && /2\/3/.test(text(hotelRows()[0].querySelector('.ip-photo-count'))), 'the arrow shows the next one');
+    click(hotelRows()[0].querySelector('[aria-label^="Previous picture"]'));
+    click(hotelRows()[0].querySelector('[aria-label^="Previous picture"]'));
+    ok(/3\/3/.test(text(hotelRows()[0].querySelector('.ip-photo-count'))), 'and it goes round');
+    ok(/Location 4\.3\/5/.test(text(hotelRows()[0])) && $$('.ip-aspect', hotelRows()[0]).map(text).join('|') === 'Rooms 80% good|Location 50% good' && $$('.ip-aspect.is-good', hotelRows()[0]).length === 1 && /Near: Tahrir Square \(8 min walking\)/.test(text(hotelRows()[0])) && /Pool · Spa/.test(text(hotelRows()[0])), 'it shows what Google says about the location and what guests mention most, what is near and the amenities');
+    ok(!!hotelRows()[0].querySelector('a[href^="https://www.google.com/maps/"]') && !!hotelRows()[0].querySelector('a[href="https://nileview.example/"]') && /Reviews on Google Maps/.test(text(hotelRows()[0])), 'with a link to its reviews on Google Maps and to its own website');
+    ok(/No price for these dates/.test(text(hotelRows()[1])) && !hotelRows()[1].querySelector('img') && hotelRows()[1].querySelector('.ip-photo').classList.contains('is-broken') && /Prices and pictures are Google's/.test(text(d.querySelector('.ip-finder-foot'))) && !!d.querySelector('.ip-finder-foot a[href="https://www.google.com/travel/search?q=hotels"]'), 'a hotel with no picture or price says so; the window says the prices are Google\'s and links to Google Hotels');
+    const cityPlaces = doc().days.filter((x) => x.stop === stopName).reduce((n, x) => n + x.items.filter((i) => !['travel', 'free', 'stay', 'flight', 'note', 'relax'].includes(i.kind) && Number.isFinite(i.lat)).length, 0);
+    const hotelPins = groups[groups.length - 1].items;
+    ok(hotelPins.filter((m) => /^\d+$/.test(m.o.icon.html.replace(/<[^>]+>/g, ''))).length === cityPlaces && hotelPins.some((m) => m.o.icon.html.replace(/<[^>]+>/g, '') === 'A' && /Nile View Inn · €85 a night/.test(m.tip)), `the map shows the places of every day in the city (numbered by day) and the hotels found (lettered, with the price): ${hotelPins.length} pins`);
+    click(hotelRows()[0]);
+    ok(hotelRows()[0].classList.contains('is-on') && hotelPins.some((m) => /is-selected/.test(m.o.icon.className)), 'pressing a hotel marks it on the map');
+    await sayInBar('near the old town with a pool');
+    ok(findAsked.filter((a) => a.kind === 'hotels').pop().params.q === 'near the old town with a pool' && bar().value === '', 'what is typed in the bar is the new search');
     click(button('Choose', hotelRows()[0]));
     const chosen = doc().hotels.find((h) => h.stop === stopName);
-    ok(!!chosen && chosen.name === 'Nile View Inn' && /^4-star · About €85 a night for [12] adults? · Google Hotels, 27 Nov 2026$/.test(chosen.note), 'choosing a hotel saves it as the stay, with its price and the day it was looked up in the note');
-    ok(/Nile View Inn/.test(text(card())) && /Google Hotels, 27 Nov 2026/.test(text(card())) && !!button('Find hotels with prices', card()) && !card().querySelector('.ip-results'), 'the card shows it with the note, and the search is closed again');
+    ok(!!chosen && chosen.name === 'Nile View Inn' && /^4-star · About €85 a night for [12] adults? · Google Hotels, 27 Nov 2026$/.test(chosen.note) && chosen.photo === 'https://lh3.googleusercontent.com/one=s287', 'choosing a hotel saves it as the stay, with its price as a dated note and its first picture');
+    ok(/Your hotel in/.test(text(hotelRows()[0])) && !button('Choose', hotelRows()[0]) && !!windowOpen(), 'the window says so and stays open');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    ok(!windowOpen() && /Nile View Inn/.test(text(card())) && /Google Hotels, 27 Nov 2026/.test(text(card())) && !!card().querySelector('img.ip-hotelphoto') && card().querySelector('img.ip-hotelphoto').src === 'https://lh3.googleusercontent.com/one=s287', 'the card shows it with its note and picture');
     findAnswer = () => ({ status: 429, body: { detail: { code: 'budget', message: 'Place search is paused until next month to stay inside the search budget.' } } });
     click(button('Find hotels with prices', card()));
-    submit(hotelForm());
     await tick(80);
-    ok(/paused until next month/.test(text(card().querySelector('.ip-problem'))), 'when the month\'s searches are used up the page says so');
+    ok(/paused until next month/.test(text(d.querySelector('.ip-finder-status'))) && hotelRows().length === 0, 'when the month\'s searches are used up the window says so');
     findAnswer = null;
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    // the bar finds hotels in words, in the city that is named
+    findAsked.length = 0;
+    await sayInBar(`find hotels with a rooftop pool in ${town}`, 120);
+    ok(!!hotelWindow() && findAsked.length === 1 && findAsked[0].kind === 'hotels' && findAsked[0].params.q === 'rooftop pool' && /Berlin/.test(text(d.querySelector('.ip-finder-head p'))), 'asking for hotels in the bar opens the window for that city, without the city name in the words');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    ok(w.eval(`JSON.stringify(ipFinderWanted('Find hotels near the old town'))`) === '{"kind":"hotel","day":null,"town":null,"words":"old town"}' && w.eval(`ipFinderWanted('where can we stay on day 2').kind`) === 'hotel' && w.eval(`ipFinderWanted('add a dinner overlooking the Nile')`) === null && w.eval(`ipFinderWanted('hotels in Rome')`) === null && w.eval(`ipFinderWanted('find a rooftop dinner').kind`) === 'food', 'a request for hotels is told from one for food, and from anything else for the AI');
+    click(rows()[0]);
+    await tick(60);
+    const night = () => d.querySelector('.ip-night');
+    ok(!!night().querySelector('img.ip-hotelphoto') && !!button('Find hotels with prices', night()), 'the night at the end of a day shows the hotel\'s picture and offers the search');
+    click(button('Find hotels with prices', night()));
+    await tick(100);
+    ok(!!hotelWindow(), 'which opens the same window');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (button('All days')) click(button('All days'));
+    await tick(40);
+    chatBodies.length = 0;
+    w.eval('ipChatTrips.clear(); ipChatSampleLog.clear(); ipChatRender()');
   }
 
   // ---- the list again, a city chooser, a trip that is gone, leaving

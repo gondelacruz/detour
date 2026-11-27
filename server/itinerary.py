@@ -11,7 +11,8 @@ A document is plain JSON:
    pool  {place: [guide place]}      every place in that city's guide: what the + button offers without asking a model
    stay  [{stop, area, why}]         where to stay, from the guides (areas, never a hotel name)
    tips  [{stop, text, ai}],
-   hotels  [{stop, name, address, note}]   where the person is staying, as they typed it (one per place; never looked up)
+   hotels  [{stop, name, address, note, photo?}]   where the person is staying, as they typed it or chose it from a search (one per place);
+                                                    photo is a picture address from Google's image servers, only when it came from a search
    flights [{id, code, from, to, date, dep, arr, arr_days, note}]   flights the person added by their code; nothing is looked up,
                                                                   so the route and times are what they typed
    guide {ai, curated, none, model, generated_at}   where the places came from, so the page can say so
@@ -62,6 +63,17 @@ def clean_url(value):
         return ""
     value = value.strip()
     return value if len(value) <= 300 and MAPS_LINK_RE.match(value) else ""
+
+PHOTO_RE = re.compile(r"^https://[a-z0-9-]+\.(googleusercontent\.com|ggpht\.com|gstatic\.com)/[^\s<>\"']+$")
+
+
+def clean_photo(value):
+    """A picture address from Google's own image servers (what Google Hotels gives), or "" when it is anything else."""
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    return value if len(value) <= 500 and PHOTO_RE.match(value) else ""
+
 
 MAX_DOCS = 30           # itineraries one person keeps
 MAX_STOPS = 8
@@ -250,7 +262,7 @@ def clean_document(raw, key=None):
         if isinstance(x, dict) and plain(x.get("name"), 80) and plain(x.get("stop"), 80) and plain(x.get("stop"), 80) not in hotel_stops:
             hotel_stops.add(plain(x.get("stop"), 80))
             hotels.append({"stop": plain(x.get("stop"), 80), "name": plain(x.get("name"), 80), "address": plain(x.get("address"), 120),
-                           "note": plain(x.get("note"), 160)})
+                           "note": plain(x.get("note"), 160), **({"photo": clean_photo(x.get("photo"))} if clean_photo(x.get("photo")) else {})})
 
     flights, flight_ids = [], set()
     raw_flights = raw.get("flights") if isinstance(raw.get("flights"), list) else []

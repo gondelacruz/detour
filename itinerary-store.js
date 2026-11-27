@@ -192,7 +192,7 @@ function itinAddItem(doc, dayIndex, fields) {
   const day = next.days[dayIndex];
   if (!day || day.items.length >= ITIN_MAX_ITEMS) return null;
   const kind = fields.kind || 'sight';
-  day.items.push({
+  const item = {
     id: itinNewId(),
     when: ITIN_WHENS.includes(fields.when) ? fields.when : itinDefaultWhen(kind),
     kind,
@@ -206,9 +206,26 @@ function itinAddItem(doc, dayIndex, fields) {
     ...(typeof fields.time === 'string' && ITIN_TIME_RE.test(fields.time.trim()) ? { time: fields.time.trim() } : {}),
     ...(itinCleanUrl(fields.url) ? { url: itinCleanUrl(fields.url) } : {}),
     ...(Number.isFinite(fields.lat) && Number.isFinite(fields.lon) ? { lat: Math.round(fields.lat * 1e5) / 1e5, lon: Math.round(fields.lon * 1e5) / 1e5 } : {}),
-  });
+  };
+  if (item.time) {
+    day.items.push(item);
+    itinPlaceByTime(day, item, item.time);        // an exact time: the start of its part of the day, among the timed places by time
+  } else if (item.meal) {
+    // a meal with no time goes where its slot is shown: the start of its part of the day
+    const at = day.items.findIndex((i) => itinWhenOrder(itinBand(i)) >= itinWhenOrder(item.when));
+    day.items.splice(at < 0 ? day.items.length : at, 0, item);
+  } else {
+    day.items.push(item);
+  }
   itinSortDay(day);
   return next;
+}
+
+// Where a meal's "+ Add" slot is shown in a day (its index in the list of places): before the first place of its part of the day or later
+function itinMealSlot(day, meal) {
+  const order = itinWhenOrder(ITIN_MEAL_WHEN[meal]);
+  const at = day.items.findIndex((i) => itinWhenOrder(itinBand(i)) >= order);
+  return at < 0 ? day.items.length : at;
 }
 
 function itinRemoveItem(doc, dayIndex, itemId) {
@@ -490,11 +507,16 @@ function itinHotel(doc, stop) {
 }
 
 // Where they stay in a place. An empty name takes it away.
+// A picture address is kept only when it is on Google's own image servers (what a hotel search gives); the server checks the same
+const ITIN_PHOTO = /^https:\/\/[a-z0-9-]+\.(googleusercontent\.com|ggpht\.com|gstatic\.com)\/[^\s<>"']+$/;
+const itinCleanPhoto = (value) => (typeof value === 'string' && value.trim().length <= 500 && ITIN_PHOTO.test(value.trim()) ? value.trim() : '');
+
 function itinSetHotel(doc, stop, fields) {
   const next = itinClone(doc);
   next.hotels = next.hotels.filter((h) => h.stop !== stop);
   const name = itinPlain(fields.name, 80);
-  if (name) next.hotels.push({ stop, name, address: itinPlain(fields.address, 120), note: itinPlain(fields.note, 160) });
+  const photo = itinCleanPhoto(fields.photo);
+  if (name) next.hotels.push({ stop, name, address: itinPlain(fields.address, 120), note: itinPlain(fields.note, 160), ...(photo ? { photo } : {}) });
   return next;
 }
 
@@ -749,6 +771,7 @@ function itinHotelFromResult(r, found) {
     name: itinPlain(r.name, 80),
     address: '',
     note: itinPlain([stars, price].filter(Boolean).join(' · ') + `${stars || price ? ' · ' : ''}Google Hotels, ${itinWhen(found.fetched_at)}`, 160),
+    photo: (r.images || []).map(itinCleanPhoto).find(Boolean) || '',
   };
 }
 

@@ -24,6 +24,7 @@ from urllib.parse import quote
 
 from . import live
 from .geo import km_between
+from .itinerary import clean_photo
 from .live import NotConfigured, OverBudget, Upstream
 
 MAX_RESULTS = 20
@@ -205,6 +206,52 @@ def parse_restaurants(payload, centre):
     return {"results": out}
 
 
+def _images(raw):
+    """Up to five small pictures (Google's thumbnails: they come with the search and cost nothing more). Only Google's image servers."""
+    out = []
+    for x in raw.get("images") if isinstance(raw.get("images"), list) else []:
+        url = clean_photo(x.get("thumbnail") if isinstance(x, dict) else None)
+        if url and url not in out:
+            out.append(url)
+        if len(out) >= 5:
+            break
+    return out
+
+
+def _aspects(raw):
+    """What guests mention most, with how many of those mentions were good (Google's review summary: "Service 92% good")."""
+    out = []
+    for x in raw.get("reviews_breakdown") if isinstance(raw.get("reviews_breakdown"), list) else []:
+        if not isinstance(x, dict):
+            continue
+        name, mentioned, good = _text(x.get("name"), 30), _number(x.get("total_mentioned")), _number(x.get("positive"))
+        if name and mentioned and mentioned >= 10 and good is not None and 0 <= good <= mentioned:
+            out.append({"name": name, "mentioned": int(mentioned), "good": round(100 * good / mentioned)})
+    return sorted(out, key=lambda a: -a["mentioned"])[:3]
+
+
+def _amenities(raw):
+    found = raw.get("amenities") if isinstance(raw.get("amenities"), list) else []
+    return [t for t in (_text(x, 30) for x in found[:12]) if t][:6]
+
+
+def _nearby(raw):
+    out = []
+    for x in raw.get("nearby_places") if isinstance(raw.get("nearby_places"), list) else []:
+        if not isinstance(x, dict) or not _text(x.get("name"), 40):
+            continue
+        way = next((t for t in (x.get("transportations") or []) if isinstance(t, dict) and _text(t.get("duration"), 20)), None)
+        out.append({"name": _text(x.get("name"), 40), "trip": f"{_text(way.get('duration'), 20)} {_text(way.get('type'), 15).lower()}".strip() if way else ""})
+        if len(out) >= 3:
+            break
+    return out
+
+
+def _website(raw):
+    link = raw.get("link")
+    return link.strip() if isinstance(link, str) and len(link.strip()) <= 300 and re.match(r"^https://[^\s<>\"']+$", link.strip()) else None
+
+
 def parse_hotels(payload, centre, currency):
     found = payload.get("properties") if isinstance(payload, dict) else None
     out, seen = [], set()
@@ -225,6 +272,7 @@ def parse_hotels(payload, centre, currency):
         rating = _number(raw.get("overall_rating"))
         reviews = _number(raw.get("reviews"))
         stars = raw.get("extracted_hotel_class")
+        location = _number(raw.get("location_rating"))
         out.append({
             "name": name, "type": _text(raw.get("type"), 30),
             "stars": int(stars) if isinstance(stars, (int, float)) and not isinstance(stars, bool) and 1 <= stars <= 5 else None,
@@ -235,6 +283,8 @@ def parse_hotels(payload, centre, currency):
             "currency": currency,
             "lat": point[0] if point else None, "lon": point[1] if point else None,
             "maps_url": maps_link(name, "", None, point),
+            "images": _images(raw), "location_rating": round(location, 1) if location is not None and 0 < location <= 5 else None,
+            "aspects": _aspects(raw), "amenities": _amenities(raw), "nearby": _nearby(raw), "website": _website(raw),
         })
         if len(out) >= MAX_RESULTS:
             break
@@ -269,7 +319,7 @@ def hotels(conn, city, centre, check_in, check_out, adults=2, query="", currency
     wanted = f"{query} {town}".strip() if query else f"hotels {town}"
     params = {"engine": "google_hotels", "q": wanted, "check_in_date": check_in.isoformat(), "check_out_date": check_out.isoformat(),
               "adults": adults, "currency": currency, "hl": "en"}
-    key = f"hotels|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}|{check_in.isoformat()}|{check_out.isoformat()}|{adults}|{currency}"
+    key = f"hotels2|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}|{check_in.isoformat()}|{check_out.isoformat()}|{adults}|{currency}"
     answer = _ask(conn, params, key, "hotels", lambda payload: parse_hotels(payload, centre, currency), allow, now, fetcher)
     return {**answer, "city": town, "query": query, "check_in": check_in.isoformat(), "check_out": check_out.isoformat(),
             "adults": adults, "currency": currency}

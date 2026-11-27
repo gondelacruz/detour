@@ -46,6 +46,18 @@ function ipHotelForm(doc, stopName) {
   return form;
 }
 
+// The picture of a hotel that was chosen from a search (Google's own picture server; nothing is stored here but its address)
+function ipHotelPhoto(hotel) {
+  const img = el('img');
+  img.className = 'ip-hotelphoto';
+  img.src = itinCleanPhoto(hotel.photo);
+  img.alt = hotel.name;
+  img.loading = 'lazy';
+  img.referrerPolicy = 'no-referrer';
+  img.addEventListener('error', () => img.remove());
+  return img;
+}
+
 function ipHotels(doc) {
   const sec = ipSection('Where you sleep', 'Add the hotel you have, find one with real prices, or open a search for an area the city guide suggests.');
   const adults = Math.max(1, Math.min(9, ipItem.people || 1));
@@ -65,6 +77,7 @@ function ipHotels(doc) {
     const editing = ipState.hotelEdit === stop.name;
     if (hotel && !editing) {
       const mine = ipNode('div', 'ip-mine');
+      if (itinCleanPhoto(hotel.photo)) card.appendChild(ipHotelPhoto(hotel));
       mine.append(ipIcon('bed'), ipNode('strong', '', hotel.name));
       if (hotel.address) mine.appendChild(ipNode('span', '', hotel.address));
       card.appendChild(mine);

@@ -178,6 +178,32 @@ class Hotels(Base):
         self.assertEqual(got["google_url"], "https://www.google.com/travel/search?q=hotels")
         self.assertEqual((got["check_in"], got["check_out"], got["adults"]), ("2026-12-10", "2026-12-13", 2))
 
+    def test_pictures_reviews_and_the_rest_come_only_in_a_safe_shape(self):
+        rich = {"properties": [{
+            "name": "Nile View Inn", "gps_coordinates": {"latitude": 30.05, "longitude": 31.23}, "location_rating": 4.26, "link": "https://nileview.example/",
+            "images": [{"thumbnail": "https://lh3.googleusercontent.com/a=s287-w287-h192"}, {"thumbnail": "https://evil.example/x.jpg"},
+                       {"thumbnail": "http://lh3.googleusercontent.com/insecure"}, {"thumbnail": "https://lh3.googleusercontent.com/a=s287-w287-h192"},
+                       {"thumbnail": "https://encrypted-tbn0.gstatic.com/b"}, {"original_image": "https://lh3.googleusercontent.com/big"}, "nope",
+                       {"thumbnail": "https://lh4.googleusercontent.com/c"}, {"thumbnail": "https://lh5.googleusercontent.com/d"},
+                       {"thumbnail": "https://lh6.googleusercontent.com/e"}, {"thumbnail": "https://lh3.googleusercontent.com/f"}],
+            "reviews_breakdown": [{"name": "Service", "total_mentioned": 200, "positive": 180}, {"name": "Rooms", "total_mentioned": 300, "positive": 240},
+                                  {"name": "Rare", "total_mentioned": 4, "positive": 4}, {"name": "Odd", "total_mentioned": 50, "positive": 80},
+                                  {"name": "Location", "total_mentioned": 100, "positive": 50}, {"name": "Food", "total_mentioned": 20, "positive": 10}],
+            "amenities": ["Pool", "  Free   Wi-Fi ", 7, "Spa", "Bar", "Gym", "Parking", "Breakfast", "Kids club"],
+            "nearby_places": [{"name": "Tahrir Square", "transportations": [{"type": "Walking", "duration": "8 min"}]}, {"name": "No way"},
+                              {"name": "Airport", "transportations": [{"type": "Taxi", "duration": "35 min"}]}, {"name": "<i>Museum</i>"}, {"name": "Fourth"}]},
+            {"name": "Plain place", "link": "javascript:alert(1)", "location_rating": 9}]}
+        a, b = self.find(Fake(rich))["results"]
+        self.assertEqual(a["images"], ["https://lh3.googleusercontent.com/a=s287-w287-h192", "https://encrypted-tbn0.gstatic.com/b",
+                                       "https://lh4.googleusercontent.com/c", "https://lh5.googleusercontent.com/d", "https://lh6.googleusercontent.com/e"])
+        self.assertEqual(a["location_rating"], 4.3)
+        self.assertEqual(a["aspects"], [{"name": "Rooms", "mentioned": 300, "good": 80}, {"name": "Service", "mentioned": 200, "good": 90},
+                                        {"name": "Location", "mentioned": 100, "good": 50}])
+        self.assertEqual(a["amenities"], ["Pool", "Free Wi-Fi", "Spa", "Bar", "Gym", "Parking"])
+        self.assertEqual(a["nearby"], [{"name": "Tahrir Square", "trip": "8 min walking"}, {"name": "No way", "trip": ""}, {"name": "Airport", "trip": "35 min taxi"}])
+        self.assertEqual(a["website"], "https://nileview.example/")
+        self.assertEqual((b["images"], b["location_rating"], b["aspects"], b["amenities"], b["nearby"], b["website"]), ([], None, [], [], [], None))
+
     def test_what_is_asked(self):
         fake = Fake(HOTELS)
         self.find(fake)

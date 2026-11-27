@@ -79,6 +79,16 @@ class Cleaning(unittest.TestCase):
                     "https://www.google.com/search?q=x", "https://maps.app.goo.gl/" + "a" * 300, "maps.app.goo.gl/abc", 5):
             self.assertNotIn("url", itinerary.clean_item({"name": "X", "url": bad}), bad)
 
+    def test_a_chosen_hotel_keeps_a_picture_only_from_googles_image_servers(self):
+        def photo(url):
+            raw = doc(hotels=[{"stop": "Lisbon", "name": "Hotel Sol", "photo": url}])
+            return itinerary.clean_document(raw)["hotels"][0].get("photo")
+        self.assertEqual(photo("https://lh3.googleusercontent.com/abc=s287-w287-h192"), "https://lh3.googleusercontent.com/abc=s287-w287-h192")
+        self.assertEqual(photo("https://encrypted-tbn0.gstatic.com/images?q=tbn:x"), "https://encrypted-tbn0.gstatic.com/images?q=tbn:x")
+        for bad in ("http://lh3.googleusercontent.com/a", "https://evil.example/a.jpg", "https://googleusercontent.com.evil.example/a", "javascript:alert(1)",
+                    "https://lh3.googleusercontent.com/" + "a" * 500, "", 5, None):
+            self.assertIsNone(photo(bad), bad)
+
     def test_item_ids_are_kept_when_good_and_made_when_not(self):
         self.assertEqual(itinerary.clean_item({"name": "X", "id": "i_abc123"})["id"], "i_abc123")
         for bad in ("a b", "x", "../../etc", "é" * 6, 5, None):
