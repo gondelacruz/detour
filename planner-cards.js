@@ -579,6 +579,90 @@ function plMoney(value, currency) {
   try { return value.toLocaleString('en-GB', { style: 'currency', currency: currency || 'EUR', maximumFractionDigits: 0 }); } catch (e) { return plEuro(value); }
 }
 
+
+/* ---------- putting a hotel or a restaurant from the chat into a saved itinerary ---------- */
+
+// The person's saved itineraries, the ones that stop in this city first
+function plSavedItineraries(city) {
+  const want = String(city || '').trim().toLowerCase();
+  const all = Object.values(itinAll()).filter((d) => d && Array.isArray(d.days) && d.days.length)
+    .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+  const fits = all.filter((d) => d.days.some((day) => itinTown(day.stop).toLowerCase() === want));
+  return { fits, all, list: fits.length ? fits : all };
+}
+
+function plSelect(label, options, value) {
+  const wrap = plNode('label', 'pl-add-field');
+  wrap.appendChild(plNode('span', '', label));
+  const select = plNode('select', 'pl-sel');
+  options.forEach(([val, text]) => { const o = plNode('option', '', text); o.value = val; if (String(val) === String(value)) o.selected = true; select.appendChild(o); });
+  wrap.appendChild(select);
+  return { wrap, select };
+}
+
+/* Returns { button, panel }. `kind` is 'hotel' or 'food'; `make(doc, choice)` returns the changed itinerary, or null when it does not fit
+   (the day is full, the restaurant is already there). choice: { day, stop, meal }. */
+function plAddToItinerary(kind, city, make) {
+  const button = plNode('button', 'pl-act is-small pl-add-btn', kind === 'hotel' ? 'Add as my hotel' : 'Add to a day');
+  button.type = 'button';
+  button.setAttribute('aria-expanded', 'false');
+  const panel = plNode('div', 'pl-add-panel');
+  panel.hidden = true;
+  const draw = () => {
+    panel.replaceChildren();
+    const { fits, list } = plSavedItineraries(city);
+    if (!list.length) {
+      panel.appendChild(plNode('p', 'pl-add-note', `You have no saved itinerary yet. Ask me for an itinerary for ${city}, press Save to My trips on it, then come back here.`));
+      return;
+    }
+    const itin = plSelect('Itinerary', list.map((d) => [d.id, d.title || 'Itinerary']), list[0].id);
+    const rest = plNode('div', 'pl-add-rest');
+    const result = plNode('p', 'pl-add-note');
+    const paintRest = () => {
+      const doc = itinGet(itin.select.value);
+      rest.replaceChildren();
+      if (!doc) return;
+      const here = (i) => itinTown(doc.days[i].stop).toLowerCase() === String(city).toLowerCase();
+      if (kind === 'hotel') {
+        const stops = itinStopsOf(doc);
+        const first = stops.find((g) => itinTown(g.stop).toLowerCase() === String(city).toLowerCase()) || stops[0];
+        rest.appendChild(plSelect('Stay in', stops.map((g) => [g.stop, `${itinTown(g.stop)}${g.days.length ? ` · ${g.days.length} ${g.days.length === 1 ? 'day' : 'days'}` : ''}`]), first.stop).wrap);
+      } else {
+        const options = doc.days.map((d, i) => [i, itinDayName(doc, i)]);
+        const firstDay = doc.days.findIndex((d, i) => here(i));
+        rest.appendChild(plSelect('Day', options, firstDay < 0 ? 0 : firstDay).wrap);
+        rest.appendChild(plSelect('Meal', [['dinner', 'Dinner'], ['lunch', 'Lunch'], ['breakfast', 'Breakfast'], ['', 'Just a place to eat']], 'dinner').wrap);
+      }
+      if (!fits.length) rest.appendChild(plNode('p', 'pl-add-note', `None of your saved itineraries stops in ${city}; you can still add it to one.`));
+    };
+    itin.select.addEventListener('change', paintRest);
+    const go = plAction('Add', () => {
+      const doc = itinGet(itin.select.value);
+      if (!doc) return;
+      const selects = [...rest.querySelectorAll('select')];
+      const choice = kind === 'hotel' ? { stop: selects[0].value } : { day: Number(selects[0].value), meal: selects[1].value };
+      const next = make(doc, choice);
+      if (!next) { result.textContent = kind === 'hotel' ? 'That did not fit in this itinerary.' : 'That day is full, or this place is already in it. Pick another day.'; result.className = 'pl-add-note is-bad'; return; }
+      const saved = itinPut(next);
+      panel.replaceChildren(plNode('p', 'pl-add-note is-good', kind === 'hotel' ? `Saved as your hotel in ${itinTown(choice.stop)}, in ${saved.title || 'your itinerary'}.` : `Added to ${saved.title || 'your itinerary'}, ${itinDayName(saved, choice.day)}.`),
+        plAction('Open the itinerary', () => { go(`itinerary/${encodeURIComponent(saved.id)}`); }));
+      button.textContent = kind === 'hotel' ? 'Added as my hotel' : 'Added';
+    }, 'is-primary');
+    const cancel = plAction('Cancel', () => { panel.hidden = true; button.setAttribute('aria-expanded', 'false'); });
+    const actions = plNode('div', 'pl-add-actions');
+    actions.append(go, cancel);
+    panel.append(itin.wrap, rest, actions, result);
+    paintRest();
+  };
+  button.addEventListener('click', () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) draw();
+  });
+  return { button, panel };
+}
+
 function plHotels(card) {
   const box = plNode('section', 'pl-card pl-hotels');
   box.appendChild(plCardHead(`Hotels in ${card.city}${card.near ? `, near ${card.near}` : ''}`,
@@ -603,8 +687,10 @@ function plHotels(card) {
     const links = plNode('div', 'pl-hotel-links');
     if (h.maps_url) links.appendChild(plLink('Reviews', h.maps_url, 'is-small'));
     if (h.website) links.appendChild(plLink('Website', h.website, 'is-small'));
+    const addHotel = plAddToItinerary('hotel', card.city, (doc, choice) => itinSetHotel(doc, choice.stop, itinHotelFromResult({ ...h, currency: card.currency }, { adults: card.adults, fetched_at: card.fetched_at })));
+    links.appendChild(addHotel.button);
     body.appendChild(links);
-    li.append(pic, body);
+    li.append(pic, body, addHotel.panel);
     if (h.images && h.images.length) plPeekWire(li, { key: `hotel|${h.name}`, name: h.name, town: card.city, when: [plStars(h.stars), plRating(h.rating, h.reviews)].filter(Boolean).join(' · '), area: '', note: near ? (typeof near === 'string' ? near : near.name || '') : '', images: h.images, source: 'Pictures from Google Hotels' });
     list.appendChild(li);
   });
@@ -629,11 +715,18 @@ function plRestaurants(card) {
     if (r.photo) thumb.style.backgroundImage = `url("${r.photo}")`;
     else thumb.innerHTML = PL_KIND_ICON.food;
     const go = r.maps_url ? plLink('Maps', r.maps_url, 'is-small') : plNode('span');
-    row.append(text, thumb, go);
+    const add = plAddToItinerary('food', card.city, (doc, choice) => {
+      const fields = itinFoodFromResult(r, { fetched_at: card.fetched_at });
+      if (doc.days[choice.day] && doc.days[choice.day].items.some((i) => i.name.toLowerCase() === fields.name.toLowerCase())) return null;
+      return itinAddItem(doc, choice.day, { kind: 'food', ...fields, meal: choice.meal || undefined, when: choice.meal ? ITIN_MEAL_WHEN[choice.meal] : undefined, url: r.maps_url, source: 'manual' });
+    });
+    const side = plNode('div', 'pl-food-side');
+    side.append(go, add.button);
+    row.append(text, thumb, side, add.panel);
     if (r.photo) plPeekWire(row, { key: `food|${r.name}`, name: r.name, town: card.city, when: [r.category, r.price].filter(Boolean).join(' · '), area: r.address, note: r.snippet, images: [r.photo], source: 'Picture from Google Maps' });
     list.appendChild(row);
   });
-  box.append(list, plNode('p', 'pl-note', 'Names, ratings and prices exactly as Google gave them. To put one in a day, use Search restaurants nearby on the itinerary page.'));
+  box.append(list, plNode('p', 'pl-note', 'Names, ratings and prices exactly as Google gave them. Add to a day puts one in a saved itinerary.'));
   return box;
 }
 

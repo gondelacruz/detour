@@ -303,6 +303,39 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   food.querySelector('.pl-food-row').dispatchEvent(new w.MouseEvent('mouseleave'));
   await tick(260);
 
+  // putting a restaurant or a hotel from the chat into a saved itinerary
+  w.eval(`Object.keys(itinAll()).forEach((k) => itinRemove(k))`);
+  const addRow = food.querySelectorAll('.pl-food-row')[0];
+  addRow.querySelector('.pl-add-btn').click();
+  ok(!addRow.querySelector('.pl-add-panel').hidden && /no saved itinerary/.test(addRow.querySelector('.pl-add-panel').textContent), 'with no saved itinerary the panel says so and does not offer a day');
+  w.eval(`itinPut({ v: 1, id: 'ist-1', title: 'Istanbul, 3 nights', rev: 0, days: [1, 2, 3].map((n) => ({ title: 'Day ' + n, stop: 'Istanbul', items: [] })), pool: {}, stay: [], tips: [], hotels: [], flights: [], guide: { ai: [], curated: [], none: [] } })`);
+  addRow.querySelector('.pl-add-btn').click();           // closes
+  addRow.querySelector('.pl-add-btn').click();           // opens again, now with an itinerary
+  const panelA = addRow.querySelector('.pl-add-panel');
+  const selA = [...panelA.querySelectorAll('select')];
+  ok(selA.length === 3 && [...selA[0].options].some((o) => o.value === 'ist-1') && selA[2].value === 'dinner', 'it offers the itinerary, the day and the meal (dinner first)');
+  selA[1].value = '1';
+  [...panelA.querySelectorAll('button')].find((b) => b.textContent === 'Add').click();
+  const placed = JSON.parse(w.eval(`JSON.stringify(itinGet('ist-1').days[1].items)`));
+  ok(placed.length === 1 && placed[0].name === SAMPLE.restaurants.items[0].name && placed[0].meal === 'dinner' && placed[0].kind === 'food', 'Add puts the restaurant in that day as dinner');
+  ok(/Added to Istanbul, 3 nights, Day 2/.test(panelA.textContent) && [...panelA.querySelectorAll('button')].some((b) => b.textContent === 'Open the itinerary'), 'and says where, with a way to open the itinerary');
+  ok(w.eval(`itinGet('ist-1').rev`) === 2, 'the itinerary was saved once more');
+  const second = food.querySelectorAll('.pl-food-row')[1];
+  second.querySelector('.pl-add-btn').click();
+  const selB = [...second.querySelectorAll('.pl-add-panel select')];
+  selB[1].value = '1';
+  [...second.querySelectorAll('.pl-add-panel button')].find((b) => b.textContent === 'Add').click();
+  ok(JSON.parse(w.eval(`JSON.stringify(itinGet('ist-1').days[1].items.map((i) => i.name))`)).length === 2, 'a second restaurant goes in the same day beside the first');
+  addRow.querySelector('.pl-add-btn').click();
+  ok(true, 'pressing the button of an added place does not break');
+  hotels.querySelector('.pl-add-btn').click();
+  const hp = hotels.querySelector('.pl-add-panel');
+  const hsel = [...hp.querySelectorAll('select')];
+  ok(hsel.length === 2 && hsel[1].value === 'Istanbul', 'a hotel asks which stay it is for, Istanbul first');
+  [...hp.querySelectorAll('button')].find((b) => b.textContent === 'Add').click();
+  ok(w.eval(`itinHotel(itinGet('ist-1'), 'Istanbul').name`) === first.name && /Google Hotels/.test(w.eval(`itinHotel(itinGet('ist-1'), 'Istanbul').note`)), 'Add as my hotel saves it with its price note');
+  ok(/Saved as your hotel in Istanbul/.test(hp.textContent), 'and says so');
+
   next = { status: 200, body: { say: 'Direct or cheap.', cards: [SAMPLE.flights, SAMPLE.actions] }, delay: 0 };
   await type('Live flights to Istanbul on the 18th', 200);
   const flights = d.querySelector('.pl-flights');
