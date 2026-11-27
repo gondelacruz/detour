@@ -4,13 +4,13 @@
    few plain sentences. Next to the words come CARDS, and the cards are built by the server from the tools' results and drawn here: a
    price, a visa status or a fee on a card was never written by the model. Everything the server sends is shown as text, never as markup.
    Nothing starts a paid live search: a trip card has a button that opens Book flights, where live prices are one click.
-   The conversation is kept on this device only (detour.planner), and the travellers (name, city, passports) come from the account. */
+   The conversation is kept on this device only (detour.planner), and the people saved in the account (name, city, passports) are only offered to the model as options: it asks who is going. */
 
 const PLANNER_KEY = 'detour.planner';
 const PLANNER_KEEP = 40;
 const PLANNER_STARTERS = [
-  'Where could we go for 5 nights without spending much?',
-  'Plan a week in two cities we can all enter without a visa',
+  'I want to go somewhere warm in December',
+  'Help me plan a trip with my friends',
   'Can everyone in my group enter Japan?',
   'Is a stopover worth it on the way to Baku?',
 ];
@@ -52,6 +52,12 @@ function plannerCards(list) {
   return Array.isArray(list) ? list.filter((c) => c && PLANNER_CARDS.includes(c.type) && PLANNER_NEEDS[c.type](c)).slice(0, 6) : [];
 }
 
+// The short answers offered as buttons: two to five plain texts
+function plannerChoices(list) {
+  const out = Array.isArray(list) ? list.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim().slice(0, 40)) : [];
+  return out.length >= 2 ? out.slice(0, 5) : [];
+}
+
 // Stored messages as they may be used: a role, some text, and only cards of a kind the page draws
 function plannerClean(list) {
   if (!Array.isArray(list)) return [];
@@ -59,7 +65,10 @@ function plannerClean(list) {
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
     .map((m) => {
       const out = { role: m.role, text: m.text.slice(0, 2000) };
-      if (m.role === 'assistant') out.cards = plannerCards(m.cards);
+      if (m.role === 'assistant') {
+        out.cards = plannerCards(m.cards);
+        out.choices = plannerChoices(m.choices);
+      }
       if (m.error === true) out.error = true;
       return out;
     })
@@ -104,7 +113,7 @@ async function plannerAsk(messages, travellers) {
       const detail = body && typeof body.detail === 'object' && body.detail ? body.detail : {};
       return { ok: false, code: detail.code || 'upstream', message: typeof detail.message === 'string' ? detail.message.slice(0, 200) : '' };
     }
-    return { ok: true, say: String(body.say || ''), cards: plannerCards(body.cards) };
+    return { ok: true, say: String(body.say || ''), cards: plannerCards(body.cards), choices: plannerChoices(body.choices) };
   } catch (error) {
     return { ok: false, code: error.name === 'AbortError' ? 'slow' : 'offline' };
   } finally {
@@ -125,7 +134,7 @@ async function plannerSend(text) {
   const result = await plannerAsk(state.messages.slice(-20).map((m) => ({ role: m.role, text: m.text })), plannerTravellers());
   state.busy = false;
   if (result.ok && result.say.trim()) {
-    state.messages.push({ role: 'assistant', text: result.say.slice(0, 2000), cards: result.cards });
+    state.messages.push({ role: 'assistant', text: result.say.slice(0, 2000), cards: result.cards, choices: result.choices });
   } else {
     state.messages.push({ role: 'assistant', text: result.message || PLANNER_ERRORS[result.code] || PLANNER_ERRORS.upstream, error: true });
   }
@@ -223,17 +232,21 @@ function plThumb(wiki) {
 function plDestinations(card) {
   const box = plNode('section', 'pl-card pl-dest');
   box.appendChild(plCardHead('Where you could go', `${card.nights} nights · ${card.travellers} ${card.travellers === 1 ? 'traveller' : 'travellers'} · euros per person, cached fares and estimates, not live`));
-  const list = plNode('ul', 'pl-rows');
+  const list = plNode('ul', 'pl-tiles');
   (card.items || []).forEach((item) => {
-    const row = plNode('li', 'pl-row');
+    const tile = plNode('li', 'pl-tile');
+    const cover = plThumb(item.wiki);
+    cover.classList.add('pl-cover');
+    const body = plNode('div', 'pl-tile-body');
     const who = plNode('div', 'pl-who-row');
     who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
     const price = plNode('div', 'pl-price');
-    price.append(plNode('strong', '', plEuro(item.avg_pp_eur)), plNode('small', '', item.worst_pp_eur > item.avg_pp_eur ? `up to ${plEuro(item.worst_pp_eur)}` : 'per person'));
+    price.append(plNode('strong', '', plEuro(item.avg_pp_eur)), plNode('small', '', item.worst_pp_eur > item.avg_pp_eur ? `per person, up to ${plEuro(item.worst_pp_eur)}` : 'per person'));
     const chips = plNode('div', 'pl-chips');
     chips.append(plChip(item.visa_label || 'No visa data', item.visa), costChip(item.basis === 'cached' ? 'cached' : 'estimate'));
-    row.append(plThumb(item.wiki), who, price, chips, plAction('Plan this', () => plannerSend(`Plan ${card.nights} nights in ${item.name} and price it.`)));
-    list.appendChild(row);
+    body.append(who, price, chips, plAction('Plan this', () => plannerSend(`I like ${item.name}. Let's plan it.`), 'is-primary'));
+    tile.append(cover, body);
+    list.appendChild(tile);
   });
   box.appendChild(list);
   return box;
@@ -243,7 +256,13 @@ function plTrip(card) {
   const box = plNode('section', 'pl-card pl-trip');
   box.appendChild(plCardHead(card.stops.map((s) => s.name).join(' → '), `${card.nights} nights · ${card.people ? `${card.people} ${card.people === 1 ? 'traveller' : 'travellers'}` : 'no travellers yet'} · euros per person`));
   const stops = plNode('ul', 'pl-stops');
-  card.stops.forEach((s) => stops.appendChild(plNode('li', '', `${s.name}, ${s.country} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`)));
+  card.stops.forEach((s) => {
+    const item = plNode('li', 'pl-stop');
+    const text = plNode('div', 'pl-who-row');
+    text.append(plNode('strong', '', s.name), plNode('small', '', `${s.country} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`));
+    item.append(plThumb(s.wiki), text);
+    stops.appendChild(item);
+  });
   box.appendChild(stops);
 
   const lines = plNode('ul', 'pl-lines');
@@ -325,13 +344,6 @@ const PLANNER_DRAW = { destinations: plDestinations, trip: plTrip, visa: plVisa,
 
 /* ---------- the page ---------- */
 
-function plannerWho() {
-  const travellers = plannerTravellers();
-  if (travellers.length) return `Planning for ${travellers.map((t) => `${t.name || 'a traveller'} (${t.origin})`).join(', ')}.`;
-  if (typeof authUser === 'function' && authUser()) return 'Save your city and passport in your account and I can price flights and check visas for you. Or just tell me here.';
-  return 'Tell me where you start from and which passport each person holds, or sign in and keep them in your account.';
-}
-
 function plannerMessage(m) {
   const row = plNode('article', `pl-msg ${m.role === 'user' ? 'is-user' : 'is-ai'}${m.error ? ' is-error' : ''}`);
   const bubble = plNode('p', 'pl-text', m.text);          // text only, never markup
@@ -354,45 +366,56 @@ function plannerMessage(m) {
 function plannerRender(scroll = false) {
   const ui = plannerState.ui;
   if (!ui) return;
-  ui.who.textContent = plannerWho();
   ui.thread.replaceChildren();
   if (!plannerState.messages.length) {
     const intro = plNode('div', 'pl-intro');
-    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'Tell me when you can go, for how long and what you want to spend. I use Detour\'s own prices and visa data, and show you cards you can save.'));
+    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'We will go step by step. I will ask who is going, when, and what you are after, then show you options built on Detour\'s own prices and visa data.'));
     const starters = plNode('div', 'pl-starters');
     PLANNER_STARTERS.forEach((text) => starters.appendChild(plAction(text, () => plannerSend(text), 'is-starter')));
     intro.appendChild(starters);
     ui.thread.appendChild(intro);
   }
   plannerState.messages.forEach((m) => ui.thread.appendChild(plannerMessage(m)));
+  const last = plannerState.messages[plannerState.messages.length - 1];
+  const quick = last && last.role === 'assistant' && !last.error ? plannerChoices(last.choices) : [];
+  if (!plannerState.busy && quick.length) {
+    const choices = plNode('div', 'pl-choices');
+    choices.setAttribute('aria-label', 'Quick answers');
+    quick.forEach((text) => choices.appendChild(plAction(text, () => plannerSend(text), 'is-choice')));
+    ui.thread.appendChild(choices);
+  }
   if (plannerState.busy) {
     const wait = plNode('article', 'pl-msg is-ai is-wait');
     wait.setAttribute('role', 'status');
-    wait.append(plNode('span', 'pl-dots'), plNode('span', '', 'Planning…'));
+    wait.append(plNode('span', 'pl-dots'), plNode('span', '', 'Thinking…'));
     ui.thread.appendChild(wait);
   }
   ui.send.disabled = plannerState.busy;
   ui.newChat.hidden = !plannerState.messages.length;
-  const last = ui.thread.lastElementChild;
-  if (scroll && last && plannerState.messages.length && typeof last.scrollIntoView === 'function') last.scrollIntoView({ block: 'nearest' });
+  if (scroll) {
+    // a new answer is read from its top; waiting or sending goes to the bottom
+    const answer = !plannerState.busy && last && last.role === 'assistant' ? ui.thread.querySelectorAll('.pl-msg.is-ai')[ui.thread.querySelectorAll('.pl-msg.is-ai').length - 1] : null;
+    ui.thread.scrollTop = answer ? Math.max(0, answer.offsetTop - ui.thread.offsetTop - 12) : ui.thread.scrollHeight;
+  }
 }
 
 function plannerBuild(root) {
   root.replaceChildren();
-  const page = plNode('div', 'planner');
-  const head = plNode('header', 'pl-head');
-  const titles = el('div');
-  titles.append(plNode('h2', 'title', 'AI planner'), plNode('p', 'pl-who', ''));
+  const top = plNode('div', 'plan-top pl-top');
+  const titles = plNode('div', 'plan-title-row');
+  titles.append(plNode('h2', 'title', 'AI planner'), plNode('p', 'plan-facts pl-sub', 'A trip, step by step'));
   const newChat = plAction('New chat', plannerNew);
-  head.append(titles, newChat);
+  newChat.className = 'pill';
+  top.append(titles, newChat);
   const thread = plNode('div', 'pl-thread');
   thread.setAttribute('role', 'log');
   thread.setAttribute('aria-live', 'polite');
-  const form = plNode('form', 'ai-bar pl-bar');
+  const bar = plNode('div', 'plan-bar pl-bar');
+  const form = plNode('form', 'ai-bar plan-composer');
   form.autocomplete = 'off';
   const box = el('textarea');
   box.rows = 1;
-  box.placeholder = 'Describe the trip you have in mind';
+  box.placeholder = 'Tell me about the trip you have in mind';
   box.setAttribute('aria-label', 'Message to the AI planner');
   box.maxLength = 1500;
   const send = plNode('button', 'ai-send');
@@ -400,6 +423,7 @@ function plannerBuild(root) {
   send.setAttribute('aria-label', 'Send');
   send.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   form.append(box, send);
+  bar.appendChild(form);
   if (typeof helperTextBox === 'function') helperTextBox(form, box);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -408,9 +432,8 @@ function plannerBuild(root) {
     box.value = '';
     plannerSend(text);
   });
-  page.append(head, thread, form);
-  root.appendChild(page);
-  plannerState.ui = { root, thread, who: titles.querySelector('.pl-who'), send, newChat, box };
+  root.append(top, thread, bar);
+  plannerState.ui = { root, thread, send, newChat, box };
 }
 
 // The AI planner tool of Plan a trip is opened

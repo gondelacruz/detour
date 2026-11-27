@@ -67,14 +67,15 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const panel = d.querySelector('[data-tool-panel="ai-planner"]');
   ok(panel && !panel.hidden, 'the AI planner panel opens from the menu route');
   ok(d.querySelector('[data-tool="ai-planner"]').getAttribute('aria-current') === 'true', 'its menu item is the current one');
-  ok(/Gon \(Madrid\), Ana \(Dubai\)/.test(d.querySelector('.pl-who').textContent) && !/Nobody/.test(d.querySelector('.pl-who').textContent), 'it says who it plans for, without people who have no city or passport');
+  ok(panel.classList.contains('plan-tool') && d.querySelector('.pl-bar').classList.contains('plan-bar') && panel.lastElementChild === d.querySelector('.pl-bar'), 'it uses the full-screen chat layout of Plan my trip, with the bar as its last part, at the bottom');
+  ok(d.querySelector('.pl-bar form').classList.contains('ai-bar') && !d.querySelector('.helper-float:not([hidden]) .ai-bar'), 'the bar is the usual AI bar and the floating helper bar is not shown as well');
   ok(d.querySelectorAll('.pl-act.is-starter').length === 4, 'four starter questions are offered when the chat is empty');
   ok(d.querySelector('.pl-bar textarea') && d.querySelector('.pl-thread').getAttribute('role') === 'log', 'it has a text box and a log for the conversation');
-  ok(d.querySelector('.pl-head .pl-act').hidden, 'New chat is hidden while the chat is empty');
+  ok(d.querySelector('.pl-top .pill').hidden, 'New chat is hidden while the chat is empty');
 
   const type = async (text, wait = 80) => {
     d.querySelector('.pl-bar textarea').value = text;
-    d.querySelector('.pl-bar').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    d.querySelector('.pl-bar form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
     await tick(wait);
   };
 
@@ -85,19 +86,19 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(d.querySelector('.pl-bar .ai-send').disabled, 'the send button is off while waiting');
   await tick(120);
   ok(requests.length === 1 && requests[0].messages.length === 1 && requests[0].messages[0].role === 'user', 'one request with the person\'s message');
-  ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'] }, { name: 'Ana', origin: 'Dubai', passports: ['India'] }]), 'the travellers sent are name, city and passports of people who have both');
+  ok(JSON.stringify(requests[0].travellers) === JSON.stringify([{ name: 'Gon', origin: 'Madrid', passports: ['Spain'] }, { name: 'Ana', origin: 'Dubai', passports: ['India'] }]), 'the people saved in the account go along as options (name, city, passports of those who have both), not as the party');
   ok(d.querySelector('.pl-msg.is-user .pl-text').textContent.includes('<b>x</b>') && !d.querySelector('.pl-msg.is-user b'), 'what the person typed is shown as text, not markup');
   ok(d.querySelector('.pl-msg.is-ai .pl-text').textContent === 'Porto looks cheapest.', 'the answer is shown');
-  ok(d.querySelectorAll('.pl-dest .pl-row').length === 2 && /€220/.test(d.querySelector('.pl-dest .pl-row').textContent), 'the destinations card has its rows with euro prices');
+  ok(d.querySelectorAll('.pl-dest .pl-tile').length === 2 && /€220/.test(d.querySelector('.pl-dest .pl-tile').textContent), 'the destinations card has its rows with euro prices');
   ok(d.querySelector('.pl-dest .pl-chip.is-free') && d.querySelector('.pl-dest .pl-chip.is-electronic'), 'visa chips follow the group');
   ok(d.querySelector('.pl-dest .cost-chip.is-cached') && d.querySelector('.pl-dest .cost-chip.is-estimate'), 'each price says whether it is cached or an estimate');
   ok(!d.querySelector('.pl-starters'), 'the starters are gone once the chat has begun');
-  ok(!d.querySelector('.pl-head .pl-act').hidden, 'New chat shows');
+  ok(!d.querySelector('.pl-top .pill').hidden, 'New chat shows');
   ok(JSON.parse(w.localStorage.getItem('detour.planner')).length === 2, 'the conversation is kept on this device');
 
   // Plan this sends a message
   next = { status: 200, body: { say: 'Here is Porto.', cards: [TRIP] }, delay: 0 };
-  d.querySelector('.pl-dest .pl-row .pl-act').click();
+  d.querySelector('.pl-dest .pl-tile .pl-act').click();
   await tick(100);
   ok(requests.length === 2 && requests[1].messages.length === 3 && /Porto/.test(requests[1].messages[2].text), 'Plan this sends a message about that place, with the history');
   ok(requests[1].messages.every((m) => Object.keys(m).sort().join() === 'role,text'), 'only role and text go with each message (no cards)');
@@ -135,6 +136,24 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await type('Odd card');
   ok(/Odd\./.test(d.querySelector('.pl-thread').textContent) && !d.querySelector('.pl-msg:last-child .pl-cards'), 'an unknown card type is dropped and a card that cannot be drawn leaves nothing behind');
 
+  // Quick answers: buttons under the last answer, only there, that send what they say
+  next = { status: 200, body: { say: 'Who is going?', cards: [], choices: ['Just me', 'Ana and me', '<b>x</b>'] }, delay: 0 };
+  await type('Somewhere warm in December');
+  const buttons = () => [...d.querySelectorAll('.pl-choices .pl-act')];
+  ok(buttons().length === 3 && buttons()[2].textContent === '<b>x</b>' && !d.querySelector('.pl-choices b'), 'the quick answers show under the last answer, as text');
+  ok(d.querySelector('.pl-thread').lastElementChild.classList.contains('pl-choices'), 'they sit at the end of the conversation');
+  next = { status: 200, body: { say: 'And where do you start from?', cards: [], choices: [] }, delay: 0 };
+  const sent = requests.length;
+  buttons()[1].click();
+  await tick(100);
+  ok(requests.length === sent + 1 && requests[sent].messages[requests[sent].messages.length - 1].text === 'Ana and me', 'pressing one sends it as the person\'s message');
+  ok(!d.querySelector('.pl-choices') && /where do you start/.test(d.querySelector('.pl-thread').textContent), 'they are gone once answered, and none show when the answer has none');
+  w.eval("plannerState.messages.push({ role: 'assistant', text: 'One option only', choices: ['Only'] })");
+  w.eval('plannerRender()');
+  ok(!d.querySelector('.pl-choices'), 'fewer than two quick answers are not shown');
+  w.eval('plannerState.messages.pop()');
+  ok(JSON.stringify(w.eval("plannerClean([{ role: 'assistant', text: 'x', choices: ['a', 5, '', 'b', 'c', 'd', 'e', 'f'] }])[0].choices")) === JSON.stringify(['a', 'b', 'c', 'd', 'e']), 'stored quick answers are kept as at most five texts');
+
   // Errors and retry
   next = { status: 429, body: { detail: { code: 'rate' } }, delay: 0 };
   const count = requests.length;
@@ -166,7 +185,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   w.localStorage.setItem('detour.planner', JSON.stringify([{ role: 'system', text: 'x' }, { role: 'assistant', text: 'ok', cards: [{ type: 'bad' }, { type: 'visa' }] }, 5, null]));
   w.eval('plannerState.ui = null; showPlanner()');
   ok(d.querySelectorAll('.pl-msg').length === 1 && d.querySelectorAll('.pl-card').length === 0, 'damaged stored messages are dropped');
-  d.querySelector('.pl-head .pl-act').click();
+  d.querySelector('.pl-top .pill').click();
   ok(d.querySelectorAll('.pl-msg').length === 0 && d.querySelector('.pl-starters') && w.localStorage.getItem('detour.planner') === '[]', 'New chat clears the conversation');
 
   const real2 = errors.filter((e) => !e.includes('Could not load') && !e.includes('L is not defined'));
