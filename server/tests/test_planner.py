@@ -230,8 +230,8 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover"])
-        for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "FOLLOW THE PERSON", "Always write something"):
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover"])
+        for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
             self.assertNotIn(secret, sent["system"].replace("which passport", ""))
@@ -265,11 +265,11 @@ class Conversation(WithDb):
         got = self.run_chat(model)
         refused = model.requests[1]["messages"][-1]["content"][0]
         self.assertTrue(refused["is_error"])
-        self.assertIn("Nobody is travelling", refused["content"])
+        self.assertIn("has not said who is going", refused["content"])
         self.assertEqual(got["cards"], [])
         stranger = Scripted(answer(block_use("find_destinations", {"nights": 5, "travellers": [{"name": "Bob"}]}), stop="tool_use"), answer(block_text("Where does Bob start from?")))
         self.assertEqual(self.run_chat(stranger)["cards"], [])
-        self.assertIn("where they start from", stranger.requests[1]["messages"][-1]["content"][0]["content"])
+        self.assertIn("start from", stranger.requests[1]["messages"][-1]["content"][0]["content"])
 
     def test_a_tool_that_fails_is_reported_to_the_model_which_can_try_again(self):
         model = Scripted(answer(block_use("price_trip", {"stops": [{"name": "Atlantis", "nights": 2}], "travellers": GOING, "evidence": EVIDENCE}), stop="tool_use"),
@@ -597,6 +597,94 @@ class Endpoint(unittest.TestCase):
             self.post()
             got = self.post()
         self.assertEqual((got.status_code, got.json()["detail"]["code"]), (429, "budget"))
+
+
+ME = {"name": "Gon", "origin": "Dubai", "passports": [], "you": True}
+
+
+class SixthRound(WithDb):
+    """Doing what the person asks: an itinerary, a full comparison, the person using the app priced alone, and what was already shown."""
+
+    def test_compare_trips_prices_every_line_for_each_place(self):
+        said = ["Compare Prague, Vienna and Strasbourg for me, 3 nights"]
+        summary, card = planner.run_tool(self.conn, "compare_trips", {"places": ["Prague", "Vienna", "Strasbourg"], "nights": 3}, self.people(ME), said=said)
+        self.assertEqual(card["type"], "compare")
+        self.assertEqual([c["stops"][0]["name"] for c in card["items"]], ["Prague", "Vienna"])
+        self.assertEqual(card["not_known"], ["Strasbourg"])
+        totals = {c["stops"][0]["name"]: c["cost"]["total_eur"] for c in card["items"]}
+        self.assertEqual(card["cheapest"], min(totals, key=totals.get))
+        self.assertTrue(all(c["cost"]["lines"] for c in card["items"]))
+        self.assertIn("flights_eur", summary["places"][0])
+        self.assertIn("Priced for you alone", card["assumed"])            # nobody said who: the person using the app
+        self.assertIn("travellers_assumed", summary)
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "compare_trips", {"places": ["Prague", "Atlantis"], "nights": 3}, self.people(ME), said=said)
+
+    def test_the_person_using_the_app_is_priced_alone_only_when_their_city_is_known(self):
+        said = ["How much is Lisbon for 5 nights?"]
+        summary, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 5}]}, self.people(ME, ANA), said=said)
+        self.assertEqual((card["people"], card["travellers"][0]["name"]), (1, "Gon"))
+        self.assertIn("Gon alone", summary["travellers_assumed"])
+        with self.assertRaises(ValueError) as err:
+            planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 5}]}, self.people({**ME, "origin": ""}), said=said)
+        self.assertIn("which city they start from", str(err.exception))
+        # someone else is never assumed, even if the model names them
+        summary, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 5}], "travellers": [{"name": "Ana"}]}, self.people(ME, ANA), said=said)
+        self.assertEqual([t["name"] for t in card["travellers"]], ["Gon"])
+
+    def test_an_itinerary_from_detours_guide(self):
+        said = ["Give me an itinerary for 4 nights in Prague"]
+        summary, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Prague", "nights": 4}]}, self.people(ME), said=said)
+        self.assertEqual((card["type"], card["source"], card["nights"]), ("itinerary", "guide", 4))
+        self.assertEqual(len(card["doc"]["days"]), len(summary["days"]))
+        self.assertGreaterEqual(len(card["doc"]["days"]), 4)
+        self.assertTrue(all(d["items"] for d in card["doc"]["days"][1:]))
+        self.assertEqual(card["doc"]["id"], planner.ITIN_DRAFT_ID)
+        self.assertEqual(card["trip"]["type"], "trip")                    # so the person can save it
+        self.assertEqual(card["stops"][0]["country"], "Czechia")
+
+    def test_an_itinerary_the_model_writes_is_cleaned(self):
+        days = [{"title": "Christmas markets", "places": [
+                    {"name": "Old Town Square Christmas market", "when": "Evening", "kind": "market", "note": "Mulled wine for 5 euros"},
+                    {"name": "Charles Bridge", "when": "Morning", "kind": "sight", "note": "Go at 7:30 before the crowds"},
+                    {"name": "Lunch for €12", "when": "Afternoon", "kind": "food"}]},
+                {"title": "Castle", "places": [{"name": "Prague Castle", "when": "Morning", "kind": "castle"}]}]
+        summary, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Prague", "nights": 2}], "focus": "Christmas markets", "days": days}, self.people(ME), said=["x"])
+        first = card["doc"]["days"][0]["items"]
+        self.assertEqual([i["name"] for i in first], ["Charles Bridge", "Old Town Square Christmas market"])      # in order of the day; the priced lunch dropped
+        self.assertEqual([i["note"] for i in first], ["", ""])                                                   # no clock time, no price
+        self.assertTrue(all(i["ai"] for i in first))
+        self.assertEqual(card["doc"]["days"][1]["items"][0]["kind"], "sight")
+        self.assertEqual((card["source"], card["focus"]), ("ai", "Christmas markets"))
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Prague", "nights": 1}], "days": days + days}, self.people(ME), said=["x"])
+
+    def test_a_place_detour_has_no_guide_for_needs_written_days_and_has_no_price(self):
+        with self.assertRaises(ValueError) as err:
+            planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Salzburg", "nights": 2}]}, self.people(ME), said=["x"])
+        self.assertIn("write the days yourself", str(err.exception))
+        _, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Salzburg", "nights": 1}], "days": [{"title": "Old town", "places": [{"name": "Hohensalzburg Fortress", "when": "Morning", "kind": "sight"}]}]}, self.people(ME), said=["x"])
+        self.assertIsNone(card["trip"])
+        self.assertFalse(card["stops"][0]["known"])
+
+    def test_the_model_is_told_what_was_shown_under_each_answer(self):
+        turns = planner.history([{"role": "user", "text": "Prague?"}, {"role": "assistant", "text": "Here it is.", "shown": ["trip card: Prague, 4 nights"]},
+                                 {"role": "user", "text": "I said itinerary"}])
+        self.assertIn("[Shown under this message: trip card: Prague, 4 nights]", turns[1]["text"])
+        self.assertNotIn("Shown", turns[0]["text"])
+
+    def test_the_prompt_tells_the_model_to_do_what_was_asked(self):
+        model = Scripted(answer(block_text("Sure.")))
+        planner.reply(self.conn, [{"role": "user", "text": "hi"}], [ME], call=model)
+        system = model.requests[0]["system"]
+        for needle in ("DO WHAT THEY ASK", "plan_itinerary", "compare_trips", "I said itinerary", "Vary how you end"):
+            self.assertIn(needle, system)
+
+    def test_an_itinerary_is_a_card_in_the_conversation(self):
+        model = Scripted(answer(block_text("Here is a plan."), block_use("plan_itinerary", {"stops": [{"name": "Prague", "nights": 3}]}), stop="tool_use"),
+                         answer(block_text("Here is a plan: easy first day, the castle on the second.")))
+        got = planner.reply(self.conn, [{"role": "user", "text": "An itinerary for Prague please"}], [ME], call=model)
+        self.assertEqual([c["type"] for c in got["cards"]], ["itinerary"])
 
 
 if __name__ == "__main__":

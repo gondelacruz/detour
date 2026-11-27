@@ -127,6 +127,35 @@ async function plannerAsk(messages, travellers) {
   }
 }
 
+// What was shown under an answer, in a few words, so the model knows it and does not show it again
+function plannerCardWords(card) {
+  const euro = (v) => (Number.isFinite(v) ? `€${Math.round(v)}` : '');
+  try {
+    switch (card.type) {
+      case 'trip': return `trip card: ${card.stops.map((s) => s.name).join(' → ')}, ${card.nights} nights, ${euro(card.cost.total_eur)} per person`;
+      case 'destinations': return `places card (${card.nights} nights): ${card.items.map((i) => `${i.name} ${euro(i.avg_pp_eur)}`).join(', ')}`;
+      case 'compare': return `comparison table (${card.nights} nights, everything included): ${card.items.map((c) => `${c.stops[0].name} ${euro(c.cost.total_eur)}`).join(', ')}`;
+      case 'itinerary': return `itinerary card for ${card.stops.map((s) => `${s.name} (${s.nights} nights)`).join(', ')}${card.focus ? `, ${card.focus}` : ''}: ${card.doc.days.map((d, i) => `day ${i + 1} ${d.title}`).join('; ')}`;
+      case 'visa': return `visa card: ${card.country}`;
+      case 'layover': return `stopover card: ${card.origin} to ${card.destination}`;
+      case 'photos': return `pictures: ${card.items.map((i) => i.name).join(', ')}`;
+      default: return '';
+    }
+  } catch (error) {
+    return '';
+  }
+}
+
+// A message as the server gets it: the words, and for an answer what was shown under it
+function plannerTurn(m) {
+  const turn = { role: m.role, text: m.text };
+  if (m.role === 'assistant' && Array.isArray(m.cards) && m.cards.length) {
+    const shown = m.cards.map(plannerCardWords).filter(Boolean).map((w) => w.slice(0, 290));
+    if (shown.length) turn.shown = shown.slice(0, 4);
+  }
+  return turn;
+}
+
 // Sends what the person wrote (or retries after an error) and shows the answer
 async function plannerSend(text) {
   const state = plannerState;
@@ -137,7 +166,7 @@ async function plannerSend(text) {
   state.busy = true;
   plannerKeep();
   plannerRender('send');
-  const result = await plannerAsk(state.messages.slice(-20).map((m) => ({ role: m.role, text: m.text })), plannerTravellers());
+  const result = await plannerAsk(state.messages.slice(-20).map(plannerTurn), plannerTravellers());
   state.busy = false;
   if (result.ok && result.say.trim()) {
     state.messages.push({ role: 'assistant', text: result.say.slice(0, 2000), cards: result.cards, choices: result.choices });

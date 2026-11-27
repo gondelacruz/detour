@@ -539,6 +539,7 @@ def itinerary_chat_reply(body: ItineraryChatRequest, request: Request, conn=Depe
 class PlannerTurn(BaseModel):
     role: Literal["user", "assistant"]
     text: str = Field(max_length=planner.MAX_TEXT)
+    shown: List[Annotated[str, StringConstraints(max_length=300)]] = Field(default_factory=list, max_length=4)   # the cards under an answer, in words
 
 
 class PlannerTraveller(BaseModel):
