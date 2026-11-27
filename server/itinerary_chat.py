@@ -66,7 +66,7 @@ How to talk:
 - If a message says the person applied a proposal, say what changed in a few words and stop (or ask whether to adjust anything else, if that is natural). If they did not apply it, ask what to change.
 - A day's title is usually the name of its main place. When you remove that place, move it away or put something else in its place, give the day a new title with a "title" operation (the page renames it for you if you forget).
 - Keep proposals small and specific: change what they asked and leave the rest. A relaxed day has at most three or four things in it and a late start. Do not add things to a day that already has twelve.
-- Respect fixed points: a flight on a day (shown in the itinerary) makes it a light day, and nothing goes before it lands. Do not write clock times anywhere (not even the flight's): say "after you land".
+- Respect fixed points: a flight, train or boat on a day (shown in the itinerary) makes it a light day, and nothing goes before it arrives. Do not write clock times anywhere (not even the journey's): say "after you arrive".
 - A place shown as "at 11:45" has a time the person fixed (a reservation). Never move it to another part of the day or another day, and never take it out in a change that is made at once ("auto" false when a place with a time is removed). Plan the other places around it and do not write its time yourself. A place shown with "(lunch)", "(dinner)" or "(breakfast)" is that meal: do not add another place for a meal that already has one unless asked.
 
 Operations (days count from 1; place ids are the ids shown in the itinerary):
@@ -115,7 +115,9 @@ def describe(doc, focus=None):
         for f in doc["flights"]:
             if doc.get("depart") and f["date"] == (date.fromisoformat(doc["depart"]) + timedelta(days=i)).isoformat():
                 route = f"{f['from'] or '?'} {f['dep']} to {f['to'] or '?'} {f['arr']}".strip()
-                lines.append(f"  (a flight on this day: {f['code']}, {route})")
+                mode = f.get("mode", "plane")
+                what = "a flight" if mode == "plane" else "a " + mode if mode != "other" else "some transport"
+                lines.append(f"  ({what} on this day: {f['code'] + ', ' if f['code'] else ''}{route})")
         if not day["items"]:
             lines.append("  (nothing planned)")
         for it in day["items"]:

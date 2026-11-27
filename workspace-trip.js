@@ -1,4 +1,4 @@
-/* Detour: the itinerary page, under the days: where they sleep, tips, food and markets, flights, and the one line about AI
+/* Detour: the itinerary page, under the days: where they sleep, tips, food and markets, transport, and the one line about AI
    (see workspace.js). Hotels and flights are what the person types or picks from a real search (workspace-find.js); Detour never makes one up. */
 
 function ipSection(title, sub) {
@@ -235,35 +235,50 @@ function ipFood(doc) {
   return sec;
 }
 
-/* ---------- flights ---------- */
+/* ---------- transport: flights, trains, boats, buses, cars ---------- */
 
-function ipFlightCard(doc, f) {
+// What each kind asks for: the words on the form, and an example of each
+const IP_TRANSPORT_FORM = {
+  plane: { code: ['Flight code', 'EK 924', 12], from: ['From', 'DXB', 3], to: ['To', 'CAI', 3], next: 'Lands the next day' },
+  train: { code: ['Train number or name (optional)', 'Nile Express', 30], from: ['From', 'Cairo Ramses', 40], to: ['To', 'Luxor', 40], next: 'Arrives the next day' },
+  boat: { code: ['Boat or line (optional)', 'Blue Star Ferries', 30], from: ['From', 'Piraeus', 40], to: ['To', 'Naxos', 40], next: 'Arrives the next day' },
+  bus: { code: ['Bus company or number (optional)', 'FlixBus 1234', 30], from: ['From', 'Central bus station', 40], to: ['To', 'Old town', 40], next: 'Arrives the next day' },
+  car: { code: ['Label (optional)', 'Rental car', 30], from: ['From', 'Airport', 40], to: ['To', 'Hotel', 40], next: 'Arrives the next day' },
+  other: { code: ['Name (optional)', 'Night ferry', 30], from: ['From', 'Pier 4', 40], to: ['To', 'Island', 40], next: 'Arrives the next day' },
+};
+
+function ipTransportCard(doc, f) {
   const card = ipNode('article', 'ip-flight');
+  const mode = itinModeOf(f);
+  const plane = mode === 'plane';
+  const modeLabel = itinModeName(mode).replace(/^./, (c) => c.toUpperCase());
   const code = el('div');
-  const airline = itinAirline(f.code);
-  code.append(ipNode('strong', '', f.code), ipNode('span', '', airline || 'Airline not in Detour\'s list'));
+  const airline = plane ? itinAirline(f.code) : '';
+  code.append(ipNode('strong', '', f.code || modeLabel), ipNode('span', '', plane ? (airline || 'Airline not in Detour\'s list') : (f.code ? modeLabel : '')));
   const route = el('div');
   const line = ipNode('p', 'ip-route-line');
-  const end = (airport, time, plus) => {
+  const end = (place, time, plus) => {
     const part = ipNode('span');
-    part.append(ipNode('b', '', airport || '?'), document.createTextNode(time ? ` ${time}${plus ? ` +${plus}` : ''}` : ''));
+    part.append(ipNode('b', '', place || '?'), document.createTextNode(time ? ` ${time}${plus ? ` +${plus}` : ''}` : ''));
     return part;
   };
-  line.append(end(f.from, f.dep, 0), ipIcon('plane'), end(f.to, f.arr, f.arr_days));
+  line.append(end(f.from, f.dep, 0), ipIcon(mode), end(f.to, f.arr, f.arr_days));
   const when = parseIso(f.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const dayAt = doc.depart ? Math.round((parseIso(f.date) - parseIso(doc.depart)) / 86400000) : -1;
   const onTrip = dayAt >= 0 && dayAt < doc.days.length ? ` · on day ${dayAt + 1}` : '';
   route.append(line, ipNode('p', 'ip-flight-date', `${when}${onTrip}`));
   const remove = ipNode('button', 'ip-textbtn is-remove', 'Remove');
   remove.type = 'button';
-  remove.setAttribute('aria-label', `Remove flight ${f.code}`);
-  remove.addEventListener('click', () => ipChange(itinRemoveFlight(doc, f.id)));
+  remove.setAttribute('aria-label', `Remove ${itinModeName(mode)} ${f.code || `${f.from} to ${f.to}`.trim()}`.trim());
+  remove.addEventListener('click', () => ipChange(itinRemoveTransport(doc, f.id)));
   card.append(code, route, remove);
   return card;
 }
 
-function ipFlightForm(doc) {
+function ipTransportForm(doc) {
   const form = ipNode('form', 'ip-form ip-flightform');
+  const mode = ITIN_MODES.some((m) => m[0] === ipState.transportMode) ? ipState.transportMode : 'plane';
+  const words = IP_TRANSPORT_FORM[mode];
   const field = (label, attrs) => {
     const wrap = ipNode('label');
     const input = el('input');
@@ -272,55 +287,68 @@ function ipFlightForm(doc) {
     form.appendChild(wrap);
     return input;
   };
+  // What kind of journey it is comes first: the rest of the form follows from it
+  const kindWrap = ipNode('label');
+  const kind = el('select');
+  kind.name = 'mode';
+  ITIN_MODES.forEach(([value, label]) => {
+    const option = el('option', label);
+    option.value = value;
+    option.selected = value === mode;
+    kind.appendChild(option);
+  });
+  kind.addEventListener('change', () => { ipState.transportMode = kind.value; ipState.transportError = ''; ipRenderMain(); });
+  kindWrap.append(ipNode('span', '', 'How'), kind);
+  form.appendChild(kindWrap);
   const lastDay = doc.flights.length ? doc.flights[doc.flights.length - 1].date : (doc.depart || '');
-  const code = field('Flight code', { type: 'text', placeholder: 'EK 924', maxLength: 12, name: 'code' });
+  const code = field(words.code[0], { type: 'text', placeholder: words.code[1], maxLength: words.code[2], name: 'code' });
   const date = field('Date', { type: 'date', value: lastDay, name: 'date' });
-  const from = field('From', { type: 'text', placeholder: 'DXB', maxLength: 3, name: 'from' });
-  const to = field('To', { type: 'text', placeholder: 'CAI', maxLength: 3, name: 'to' });
+  const from = field(words.from[0], { type: 'text', placeholder: words.from[1], maxLength: words.from[2], name: 'from' });
+  const to = field(words.to[0], { type: 'text', placeholder: words.to[1], maxLength: words.to[2], name: 'to' });
   const dep = field('Departs', { type: 'time', name: 'dep' });
   const arr = field('Arrives', { type: 'time', name: 'arr' });
   const nextDay = ipNode('label', 'ip-check');
   const box = el('input');
   box.type = 'checkbox';
-  nextDay.append(box, ipNode('span', '', 'Lands the next day'));
+  nextDay.append(box, ipNode('span', '', words.next));
   form.appendChild(nextDay);
-  if (ipState.flightError) {
-    const problem = ipNode('p', 'ip-problem', ipState.flightError);
+  if (ipState.transportError) {
+    const problem = ipNode('p', 'ip-problem', ipState.transportError);
     problem.setAttribute('role', 'alert');
     form.appendChild(problem);
   }
-  const add = ipNode('button', 'ip-primary is-small', 'Add flight');
+  const add = ipNode('button', 'ip-primary is-small', `Add ${itinModeName(mode)}`);
   add.type = 'submit';
   const cancel = ipNode('button', 'ip-ghost', 'Cancel');
   cancel.type = 'button';
-  cancel.addEventListener('click', () => { ipState.flightForm = false; ipState.flightError = ''; ipRenderMain(); });
+  cancel.addEventListener('click', () => { Object.assign(ipState, { transportForm: false, transportError: '', transportMode: 'plane' }); ipRenderMain(); });
   form.append(add, cancel);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const made = itinAddFlight(doc, { code: code.value, date: date.value, from: from.value, to: to.value, dep: dep.value, arr: arr.value, arr_days: box.checked ? 1 : 0 });
-    if (made.error) { ipState.flightError = made.error; ipRenderMain(); return; }
-    Object.assign(ipState, { flightForm: false, flightError: '' });
+    const made = itinAddTransport(doc, { mode, code: code.value, date: date.value, from: from.value, to: to.value, dep: dep.value, arr: arr.value, arr_days: box.checked ? 1 : 0 });
+    if (made.error) { ipState.transportError = made.error; ipRenderMain(); return; }
+    Object.assign(ipState, { transportForm: false, transportError: '', transportMode: 'plane' });
     ipChange(made.doc);
   });
   return form;
 }
 
-function ipFlights(doc) {
-  const sec = ipSection('Flights', 'Add a flight by its code and it shows on its day above. Detour cannot look flights up yet, so the airports and times are the ones you type from your booking.');
+function ipTransport(doc) {
+  const sec = ipSection('Transport', 'How you get between places: a flight by its code, or a train, boat, bus or car by hand. It shows on its day above. Detour cannot look any of it up yet, so the places and times are the ones you type from your booking.');
   if (doc.flights.length) {
     const list = ipNode('div', 'ip-flights');
-    doc.flights.forEach((f) => list.appendChild(ipFlightCard(doc, f)));
+    doc.flights.forEach((f) => list.appendChild(ipTransportCard(doc, f)));
     sec.appendChild(list);
-  } else if (!ipState.flightForm) {
-    sec.appendChild(ipNode('p', 'ip-nothing', 'No flights added yet.'));
+  } else if (!ipState.transportForm) {
+    sec.appendChild(ipNode('p', 'ip-nothing', 'No transport added yet.'));
   }
-  if (ipState.flightForm) {
-    sec.appendChild(ipFlightForm(doc));
-  } else if (doc.flights.length < ITIN_MAX_FLIGHTS) {
+  if (ipState.transportForm) {
+    sec.appendChild(ipTransportForm(doc));
+  } else if (doc.flights.length < ITIN_MAX_TRANSPORT) {
     const add = ipNode('button', 'ip-plus is-slim');
     add.type = 'button';
-    add.append(ipNode('b', '', '+'), el('span', 'Add a flight'));
-    add.addEventListener('click', () => { ipState.flightForm = true; ipRenderMain(); });
+    add.append(ipNode('b', '', '+'), el('span', 'Add transport'));
+    add.addEventListener('click', () => { ipState.transportForm = true; ipRenderMain(); });
     sec.appendChild(add);
   }
   return sec;

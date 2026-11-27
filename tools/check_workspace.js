@@ -209,7 +209,7 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(rows().slice(0, 3).every((r) => /Staying at/.test(text(r.querySelector('.ip-stay')))) && /No hotel added yet/.test(text(rows()[3].querySelector('.ip-stay'))), 'and on each night of that city\'s days, not the next city\'s');
 
   // ---- flights, by their code
-  click($$('.ip-plus').find((b) => /Add a flight/.test(text(b))));
+  click($$('.ip-plus').find((b) => /Add transport/.test(text(b))));
   const fform = () => d.querySelector('.ip-flightform');
   const field = (name) => fform().querySelector(`[name="${name}"]`);
   type(field('code'), 'nonsense'); field('date').value = '2027-03-30';
@@ -224,6 +224,33 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(!!flight && /EK 924/.test(text(flight)) && /Emirates/.test(text(flight)) && /DXB 08:05/.test(text(flight)) && /BER 12:20/.test(text(flight)) && /on day 1/.test(text(flight)), `the flight shows below the itinerary ${text(flight)}`);
   ok(/EK 924/.test(text(rows()[0].querySelector('.ip-fl'))) && !rows()[1].querySelector('.ip-fl'), 'and on the day it leaves');
   ok(doc().flights.length === 1 && doc().flights[0].code === 'EK 924' && doc().flights[0].from === 'DXB', 'kept in the itinerary, tidied');
+
+  // ---- other kinds of transport, typed by hand
+  const legs = () => $$('.ip-flight');
+  click($$('.ip-plus').find((b) => /Add transport/.test(text(b))));
+  const setMode = (value) => { const m = fform().querySelector('[name="mode"]'); m.value = value; m.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  ok(fform().querySelector('[name="mode"]').value === 'plane' && $$('.ip-flightform option').map(text).join('|') === 'Plane|Train|Boat|Bus|Car|Other', 'the form asks how first: plane, train, boat, bus, car or other');
+  setMode('train');
+  ok(fform().querySelector('[name="mode"]').value === 'train' && /Train number or name/.test(text(fform())) && /Add train/.test(text(fform())) && field('from').maxLength === 40, 'choosing a train changes the form: a free name, places with no three letter limit');
+  field('date').value = '2027-03-31';
+  submit(fform());
+  ok(/Say what it is/.test(text(d.querySelector('.ip-problem'))) && legs().length === 1, 'a train with nothing said about it is refused');
+  type(field('code'), 'Nile <b>Express</b>'); field('date').value = '2027-03-31'; type(field('from'), 'Cairo Ramses'); type(field('to'), 'Luxor'); type(field('dep'), '20:00'); type(field('arr'), '05:30');
+  fform().querySelector('input[type="checkbox"]').checked = true;
+  submit(fform());
+  const trainLeg = doc().flights.find((f) => f.mode === 'train');
+  ok(legs().length === 2 && !!trainLeg && trainLeg.code === 'Nile Express' && trainLeg.from === 'Cairo Ramses' && trainLeg.to === 'Luxor' && trainLeg.arr_days === 1 && doc().flights[0].code === 'EK 924', 'the train is kept as typed, with no markup, in date order after the flight');
+  ok(/Nile Express/.test(text(legs()[1])) && /Cairo Ramses 20:00/.test(text(legs()[1])) && /Luxor 05:30 \+1/.test(text(legs()[1])) && /on day 2/.test(text(legs()[1])) && !!legs()[1].querySelector('svg'), 'its card says where it goes from and to, with the times');
+  ok(/Nile Express/.test(text(rows()[1].querySelector('.ip-fl'))) && !rows()[0].querySelector('.ip-fl').textContent.includes('Nile'), 'and it shows on its own day');
+  click($$('.ip-plus').find((b) => /Add transport/.test(text(b))));
+  setMode('boat');
+  type(field('from'), 'Piraeus'); type(field('to'), 'Naxos'); field('date').value = '2027-04-01';
+  submit(fform());
+  ok(doc().flights.find((f) => f.mode === 'boat').code === '' && /Boat/.test(text(legs()[2])) && /Piraeus/.test(text(legs()[2])), 'a boat needs no name when it says where it goes');
+  click(d.querySelector('[aria-label="Remove train Nile Express"]'));
+  ok(!doc().flights.some((f) => f.mode === 'train') && legs().length === 2, 'any kind can be removed');
+  click(d.querySelector('[aria-label^="Remove boat"]'));
+  ok(doc().flights.length === 1, 'including the boat');
 
   // ---- one day opened
   const dayOne = doc().days[0].items.length;
@@ -426,9 +453,9 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(!d.querySelector('.ip-night') && text(d.querySelector('.ip-bignum')) === String(doc().days.length).padStart(2, '0'), 'the last day has no night after it');
   click(button('All days'));
   ok(rows().length === doc().days.length && !d.querySelector('.ip-dayview'), 'All days goes back to the overview');
-  ok(/Add a flight/.test(text(page())) && $$('.ip-flight').length === 1, 'the flight is still there');
+  ok(/Add transport/.test(text(page())) && $$('.ip-flight').length === 1, 'the flight is still there');
   click(d.querySelector('[aria-label="Remove flight EK 924"]'));
-  ok(doc().flights.length === 0 && !rows()[0].querySelector('.ip-fl') && /No flights added yet/.test(text(page())), 'a flight can be removed');
+  ok(doc().flights.length === 0 && !rows()[0].querySelector('.ip-fl') && /No transport added yet/.test(text(page())), 'a flight can be removed');
 
   // ---- the map
   const draws = groups.length;
@@ -700,6 +727,29 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   await open('sample-Lisbon-Porto-81');
   ok(text(d.querySelector('.ip-title')) === 'Lisbon & Porto' || /Lisbon/.test(text(d.querySelector('.ip-title'))), 'another trip opens on its own state');
   ok(!!button('Create the itinerary') && !d.querySelector('.ip-days'), 'with nothing carried over from the first');
+  // ---- the stage of a trip: idea, planned, booked (this example trip starts as booked)
+  {
+    const stageOf = () => w.eval('ipItem.stage');
+    const stageBtn = (label) => $$('.ip-stageactions button').find((b) => text(b).startsWith(label));
+    const where = () => w.eval(`JSON.stringify({ saved: savedStore.list.filter((t) => t.id === ipItem.id).map((t) => t.stage || null), booked: bookedTrips.filter((t) => t.id === ipItem.id).length })`);
+    ok(stageOf() === 'booked' && !!d.querySelector('.ip-stagebar.is-booked') && $$('.ip-steps li').map(text).join('|') === '✓Idea|✓Planned|3Booked' && /Itinerary · Booked/.test(text(d.querySelector('.ip-cap'))) && where() === '{"saved":[],"booked":1}', 'a booked trip shows its three stages, the last one reached, even before it has an itinerary');
+    ok($$('.ip-stageactions button').map(text).join('|') === 'Back to planned', 'and only offers to go back one step');
+    click(stageBtn('Back to planned'));
+    ok(stageOf() === 'planned' && !!d.querySelector('.ip-stagebar.is-planned') && /Itinerary · Planned/.test(text(d.querySelector('.ip-cap'))) && !!stageBtn('Mark as booked') && !!stageBtn('Back to idea') && where() === '{"saved":["planned"],"booked":0}', 'going back makes it planned and takes it out of the booked trips');
+    ok(w.eval(`(() => { tripsView.status = 'planned'; const found = filteredTrips().some((t) => t.id === ipItem.id); tripsView.status = 'booked'; const also = filteredTrips().some((t) => t.id === ipItem.id); tripsView.status = 'all'; return found && !also; })()`), 'My trips can filter for planned trips');
+    ok(w.eval('(() => { const b = statusBadge(allTrips().find((t) => t.id === ipItem.id)); return b.textContent + "|" + b.className; })()') === 'Planned|rvt-badge is-planned', 'a planned trip has its own badge');
+    click(stageBtn('Back to idea'));
+    ok(stageOf() === 'idea' && !!d.querySelector('.ip-stagebar.is-idea') && where() === '{"saved":["idea"],"booked":0}' && !!stageBtn('Confirm plan') && !!stageBtn('Already booked'), 'an idea offers to confirm the plan, or to say it is already booked');
+    click(stageBtn('Already booked'));
+    ok(stageOf() === 'booked' && where() === '{"saved":[],"booked":1}' && w.eval('bookedTrips.find((t) => t.id === ipItem.id).stage') === 'booked' && w.eval('allTrips().find((t) => t.id === ipItem.id).booked') === true, 'an idea can be marked as booked at once');
+    click(stageBtn('Back to planned'));
+    click(stageBtn('Back to idea'));
+    click(stageBtn('Confirm plan'));
+    ok(stageOf() === 'planned' && where() === '{"saved":["planned"],"booked":0}', 'Confirm plan moves an idea to planned');
+    click(stageBtn('Mark as booked'));
+    ok(stageOf() === 'booked' && !!d.querySelector('.ip-stagebar.is-booked') && where() === '{"saved":[],"booked":1}', 'and Mark as booked moves it to the booked trips');
+    ok(!!button('Create the itinerary'), 'moving between stages does not touch the itinerary');
+  }
   const chips = $$('.ip-cities button');
   ok(chips.length === 2 && chips[0].getAttribute('aria-pressed') === 'true', 'a trip with two places has a button for each, the first chosen');
   ok($$('.ip-photo .ip-pcard').length === 2 && $$('.ip-photo .ip-ptag').map(text).join('|') === 'Lisbon|Porto' && $$('.ip-pcard')[0].classList.contains('is-front') && Number($$('.ip-pcard')[0].style.zIndex) > Number($$('.ip-pcard')[1].style.zIndex) && /rotate\(0deg\)/.test($$('.ip-pcard')[0].style.transform) && !/rotate\(0deg\)/.test($$('.ip-pcard')[1].style.transform), 'a trip with several places shows a stack of pictures, one for each, the first in front and the others fanned behind');

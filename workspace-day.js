@@ -46,10 +46,10 @@ function ipDayView(main, doc, index) {
   head.append(ipNode('span', 'ip-bignum', String(index + 1).padStart(2, '0')), when);
   wrap.appendChild(head);
 
-  const flights = itinFlightsOn(doc, index);
+  const flights = itinTransportOn(doc, index);
   if (flights.length) {
     const box = ipNode('div', 'ip-flightday');
-    flights.forEach((f) => box.appendChild(ipFlightLine(f)));
+    flights.forEach((f) => box.appendChild(ipTransportLine(f)));
     wrap.appendChild(box);
   }
 

@@ -13,8 +13,12 @@ A document is plain JSON:
    tips  [{stop, text, ai}],
    hotels  [{stop, name, address, note, photo?}]   where the person is staying, as they typed it or chose it from a search (one per place);
                                                     photo is a picture address from Google's image servers, only when it came from a search
-   flights [{id, code, from, to, date, dep, arr, arr_days, note}]   flights the person added by their code; nothing is looked up,
-                                                                  so the route and times are what they typed
+   flights [{id, mode, code, from, to, date, dep, arr, arr_days, note}]   how the person gets between places: a plane, train, boat,
+                                                                  bus, car or other, added by hand (the key keeps its first name). mode is one of
+                                                                  plane, train, boat, bus, car, other (older entries have none: a plane). For a plane,
+                                                                  code is the flight code and from/to are airport codes; for the others, code is the
+                                                                  train number or the boat's name (optional) and from/to are place names as typed.
+                                                                  Nothing is looked up, so the route and times are what they typed
    guide {ai, curated, none, model, generated_at}   where the places came from, so the page can say so
    note}
 
@@ -83,7 +87,8 @@ MAX_POOL_PER_STOP = 30
 MAX_STAY = 12
 MAX_TIPS = 24
 MAX_HOTELS = 8
-MAX_FLIGHTS = 12
+MAX_FLIGHTS = 24                       # transport legs (the key keeps its first name, `flights`, so saved itineraries still read)
+TRANSPORT_MODES = ("plane", "train", "boat", "bus", "car", "other")
 
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}$")
@@ -157,29 +162,40 @@ def clean_item(raw):
 
 
 def clean_flight(raw):
-    """A flight the person added by its code. Raises ValueError saying what is wrong. Nothing is looked up: the airports and the
-    times are what they typed (and may be left out), so a flight is never shown as checked."""
+    """A leg of transport the person added: a flight by its code, or a train, boat, bus, car or other by hand. Raises ValueError
+    saying what is wrong. Nothing is looked up: the places and the times are what they typed (and may be left out), so a leg is
+    never shown as checked."""
     if not isinstance(raw, dict):
-        raise ValueError("A flight must be an object.")
-    typed = re.sub(r"[\s-]+", "", plain(raw.get("code"), 12)).upper()
-    found = FLIGHT_RE.match(typed)
-    if not found or not found.group(2).strip("0"):
-        raise ValueError("A flight code is the airline's two letters and the number, for example EK 924.")
+        raise ValueError("A flight or other transport must be an object.")
+    mode = raw.get("mode") if isinstance(raw.get("mode"), str) and raw.get("mode") in TRANSPORT_MODES else "plane"
     day = _iso_day(raw.get("date"))
+    if mode == "plane":
+        typed = re.sub(r"[\s-]+", "", plain(raw.get("code"), 12)).upper()
+        found = FLIGHT_RE.match(typed)
+        if not found or not found.group(2).strip("0"):
+            raise ValueError("A flight code is the airline's two letters and the number, for example EK 924.")
+        code = f"{found.group(1)} {found.group(2).lstrip('0')}{found.group(3)}"
+    else:
+        code = plain(raw.get("code"), 30)         # a train number, a boat's name: free text, and optional
     if day is None:
-        raise ValueError("A flight needs its date.")
-    airports = {}
+        raise ValueError("Transport needs its date.")
+    places = {}
     for key in ("from", "to"):
-        text = plain(raw.get(key), 12).upper()     # longer than a code is not a code (not cut down to one)
-        airports[key] = text if AIRPORT_RE.match(text) else ""
+        if mode == "plane":
+            text = plain(raw.get(key), 12).upper()     # longer than a code is not a code (not cut down to one)
+            places[key] = text if AIRPORT_RE.match(text) else ""
+        else:
+            places[key] = plain(raw.get(key), 40)
+    if mode != "plane" and not (code or places["from"] or places["to"]):
+        raise ValueError("Say what it is (a train number, a boat's name) or where it goes from and to.")
     times = {}
     for key in ("dep", "arr"):
         text = plain(raw.get(key), 5)
         times[key] = text if TIME_RE.match(text) else ""
     flight_id = raw.get("id") if isinstance(raw.get("id"), str) and ITEM_ID_RE.match(raw["id"]) else new_id("f")
-    return {"id": flight_id, "code": f"{found.group(1)} {found.group(2).lstrip('0')}{found.group(3)}", "from": airports["from"],
-            "to": airports["to"], "date": day, "dep": times["dep"], "arr": times["arr"],
-            "arr_days": _whole(raw.get("arr_days"), 0, 2, 0), "note": plain(raw.get("note"), 120)}
+    return {"id": flight_id, "mode": mode, "code": code, "from": places["from"], "to": places["to"], "date": day,
+            "dep": times["dep"], "arr": times["arr"], "arr_days": _whole(raw.get("arr_days"), 0, 2, 0),
+            "note": plain(raw.get("note"), 120)}
 
 
 def clean_pool_item(raw):
@@ -267,12 +283,12 @@ def clean_document(raw, key=None):
     flights, flight_ids = [], set()
     raw_flights = raw.get("flights") if isinstance(raw.get("flights"), list) else []
     if len(raw_flights) > MAX_FLIGHTS:
-        raise ValueError(f"An itinerary can have at most {MAX_FLIGHTS} flights.")
+        raise ValueError(f"An itinerary can have at most {MAX_FLIGHTS} flights and other transport.")
     for k, f in enumerate(raw_flights, 1):
         try:
             flight = clean_flight(f)
         except ValueError as err:
-            raise ValueError(f"Flight {k}: {err}")
+            raise ValueError(f"Transport {k}: {err}")
         flight["id"] = _fresh(flight["id"], flight_ids, "f")
         flights.append(flight)
     flights.sort(key=lambda f: (f["date"], f["dep"]))

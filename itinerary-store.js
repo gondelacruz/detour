@@ -520,9 +520,19 @@ function itinSetHotel(doc, stop, fields) {
   return next;
 }
 
-/* ---------- flights, added by their code ---------- */
+/* ---------- transport: a flight by its code, or a train, boat, bus or car by hand ---------- */
 
-const ITIN_MAX_FLIGHTS = 12;
+const ITIN_MAX_TRANSPORT = 24;
+const ITIN_MODES = [['plane', 'Plane'], ['train', 'Train'], ['boat', 'Boat'], ['bus', 'Bus'], ['car', 'Car'], ['other', 'Other']];
+// What a leg is called, for a sentence: "Remove train Nile Express"
+function itinModeName(mode) {
+  const found = ITIN_MODES.find((m) => m[0] === mode);
+  return found && mode !== 'plane' ? found[1].toLowerCase() : 'flight';      // a plane is a flight
+}
+function itinModeOf(leg) {
+  return ITIN_MODES.some((m) => m[0] === leg.mode) ? leg.mode : 'plane';     // the first versions only had planes
+}
+
 // The airlines people are most likely to fly. A code that is not here is still kept; it just has no name next to it.
 const ITIN_AIRLINES = {
   EK: 'Emirates', EY: 'Etihad', QR: 'Qatar Airways', TK: 'Turkish Airlines', PC: 'Pegasus', XQ: 'SunExpress', FZ: 'flydubai', G9: 'Air Arabia',
@@ -546,34 +556,47 @@ function itinAirline(code) {
   return ITIN_AIRLINES[String(code || '').slice(0, 2)] || '';
 }
 
-/* Adds a flight. `fields`: { code, date (YYYY-MM-DD), from, to (airport codes, optional), dep, arr (HH:MM, optional), arr_days }.
-   Returns { doc } or { error }. Nothing is looked up: what is shown is what was typed. */
-function itinAddFlight(doc, fields) {
-  const code = itinFlightCode(fields.code);
-  if (!code) return { error: "A flight code is the airline's two letters and the number, for example EK 924." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fields.date || '')) || Number.isNaN(parseIso(fields.date).getTime())) return { error: 'Pick the date of the flight.' };
-  if (doc.flights.length >= ITIN_MAX_FLIGHTS) return { error: `An itinerary can hold ${ITIN_MAX_FLIGHTS} flights.` };
-  const airport = (text) => (/^[A-Za-z]{3}$/.test(String(text || '').trim()) ? String(text).trim().toUpperCase() : '');
+/* Adds a leg. `fields`: { mode (plane, train, boat, bus, car, other; plane if missing), code, date (YYYY-MM-DD), from, to, dep, arr (HH:MM, optional),
+   arr_days }. A plane needs its flight code and airport codes; the others take free text: a number or a name (optional) and the places
+   (the same rules as the server's). Returns { doc } or { error }. Nothing is looked up: what is shown is what was typed. */
+function itinAddTransport(doc, fields) {
+  const mode = ITIN_MODES.some((m) => m[0] === fields.mode) ? fields.mode : 'plane';
+  const plane = mode === 'plane';
+  const code = plane ? itinFlightCode(fields.code) : itinPlain(fields.code, 30);
+  if (plane && !code) return { error: "A flight code is the airline's two letters and the number, for example EK 924." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fields.date || '')) || Number.isNaN(parseIso(fields.date).getTime())) return { error: `Pick the date of the ${itinModeName(mode)}.` };
+  if (doc.flights.length >= ITIN_MAX_TRANSPORT) return { error: `An itinerary can hold ${ITIN_MAX_TRANSPORT} flights and other transport.` };
   const clock = (text) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(text || '')) ? text : '');
-  if (String(fields.from || '').trim() && !airport(fields.from)) return { error: 'An airport is its three letters, for example DXB.' };
-  if (String(fields.to || '').trim() && !airport(fields.to)) return { error: 'An airport is its three letters, for example CAI.' };
+  let from;
+  let to;
+  if (plane) {
+    const airport = (text) => (/^[A-Za-z]{3}$/.test(String(text || '').trim()) ? String(text).trim().toUpperCase() : '');
+    if (String(fields.from || '').trim() && !airport(fields.from)) return { error: 'An airport is its three letters, for example DXB.' };
+    if (String(fields.to || '').trim() && !airport(fields.to)) return { error: 'An airport is its three letters, for example CAI.' };
+    from = airport(fields.from);
+    to = airport(fields.to);
+  } else {
+    from = itinPlain(fields.from, 40);
+    to = itinPlain(fields.to, 40);
+    if (!code && !from && !to) return { error: "Say what it is (a train number, a boat's name) or where it goes from and to." };
+  }
   const next = itinClone(doc);
   next.flights.push({
-    id: itinNewId('f'), code, from: airport(fields.from), to: airport(fields.to), date: fields.date, dep: clock(fields.dep), arr: clock(fields.arr),
+    id: itinNewId('f'), mode, code: code || '', from, to, date: fields.date, dep: clock(fields.dep), arr: clock(fields.arr),
     arr_days: Math.max(0, Math.min(2, Math.round(Number(fields.arr_days) || 0))), note: '',
   });
   next.flights.sort((a, b) => (a.date + a.dep).localeCompare(b.date + b.dep));
   return { doc: next };
 }
 
-function itinRemoveFlight(doc, flightId) {
+function itinRemoveTransport(doc, legId) {
   const next = itinClone(doc);
-  next.flights = next.flights.filter((f) => f.id !== flightId);
+  next.flights = next.flights.filter((f) => f.id !== legId);
   return next;
 }
 
-// The flights that leave on a day of the trip
-function itinFlightsOn(doc, dayIndex) {
+// The transport that leaves on a day of the trip
+function itinTransportOn(doc, dayIndex) {
   const date = itinDayDate(doc, dayIndex);
   return date ? doc.flights.filter((f) => f.date === isoDay(date)) : [];
 }

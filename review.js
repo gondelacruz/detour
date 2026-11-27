@@ -13,6 +13,14 @@ const TRIP_TONES = [
 const tripsView = { view: 'calendar', status: 'all', month: 'any' };
 let bookedTrips = readStore(BOOKED_KEY, []);
 
+// The stages of a trip: an idea (starred), a plan confirmed, then booked. Booked trips live in their own list; the other two are in the starred list
+const TRIP_STAGES = [['idea', 'Idea'], ['planned', 'Planned'], ['booked', 'Booked']];
+const TRIP_STAGE_NAME = { idea: 'Idea', planned: 'Planned', booked: 'Booked' };
+
+function tripStageOf(trip, booked) {
+  return booked ? 'booked' : trip.stage === 'planned' ? 'planned' : 'idea';
+}
+
 /* ---------- dates ---------- */
 
 function isoDay(date) {
@@ -120,6 +128,7 @@ function allTrips() {
       trip,
       id: trip.id,
       booked,
+      stage: tripStageOf(trip, booked),
       sample: !!trip.sample,
       title: trip.stops.map((s) => s.name).join(' · '),
       short: trip.stops.length > 1 ? `${trip.stops[0].name} +${trip.stops.length - 1}` : trip.stops[0].name,
@@ -153,8 +162,9 @@ function paintTrip(node, item, shade = 'rgba(20, 28, 36, .35)') {
 
 function filteredTrips() {
   return allTrips().filter((t) => {
-    if (tripsView.status === 'booked' && !t.booked) return false;
-    if (tripsView.status === 'ideas' && t.booked) return false;
+    if (tripsView.status === 'booked' && t.stage !== 'booked') return false;
+    if (tripsView.status === 'planned' && t.stage !== 'planned') return false;
+    if (tripsView.status === 'ideas' && t.stage !== 'idea') return false;
     if (tripsView.month === 'undated') return !t.from;
     if (tripsView.month !== 'any') {
       if (!t.from) return false;
@@ -173,8 +183,28 @@ function bookTrip(trip) {
     savedStore.list.splice(index, 1);
     storeSavedTrips(savedStore.list);
   }
-  if (!bookedTrips.some((t) => t.id === trip.id)) bookedTrips.unshift({ ...trip, booked: true });
+  if (!bookedTrips.some((t) => t.id === trip.id)) bookedTrips.unshift({ ...trip, booked: true, stage: 'booked' });
   writeStore(BOOKED_KEY, bookedTrips);
+}
+
+/* Moves a trip to another stage (idea, planned or booked), wherever it is kept now. Booked trips are in their own list, so going back
+   from booked puts the trip in the starred list again. The itinerary belongs to the trip's id and does not move. */
+function setTripStage(item, stage) {
+  if (!TRIP_STAGE_NAME[stage] || stage === item.stage) return;
+  if (stage === 'booked') {
+    bookTrip(item.trip);
+    return;
+  }
+  if (item.booked) {
+    bookedTrips = bookedTrips.filter((t) => t.id !== item.id);
+    writeStore(BOOKED_KEY, bookedTrips);
+    const back = { ...item.trip, stage };
+    delete back.booked;
+    savedStore.list.unshift(back);
+  } else {
+    item.trip.stage = stage;
+  }
+  storeSavedTrips(savedStore.list);
 }
 
 function forgetTrip(item) {
@@ -191,8 +221,9 @@ function forgetTrip(item) {
 /* ---------- shared parts ---------- */
 
 function statusBadge(item) {
-  const badge = el('span', item.booked ? 'Booked' : 'Idea');
-  badge.className = `rvt-badge ${item.booked ? 'is-booked' : 'is-idea'}`;
+  const stage = item.stage || (item.booked ? 'booked' : 'idea');
+  const badge = el('span', TRIP_STAGE_NAME[stage]);
+  badge.className = `rvt-badge is-${stage}`;
   return badge;
 }
 
@@ -484,7 +515,7 @@ function monthGrid(first, trips) {
     bars.forEach(({ t, c0, c1, lane, startsHere, endsHere }) => {
       const bar = el('button');
       bar.type = 'button';
-      bar.className = `rvc-bar ${t.deciding ? 'is-deciding' : t.booked ? 'is-booked' : 'is-idea'}${startsHere ? ' starts' : ''}${endsHere ? ' ends' : ''}`;
+      bar.className = `rvc-bar ${t.deciding ? 'is-deciding' : `is-${t.stage || (t.booked ? 'booked' : 'idea')}`}${startsHere ? ' starts' : ''}${endsHere ? ' ends' : ''}`;
       bar.style.gridColumn = `${c0 + 1} / ${c1 + 2}`;
       bar.style.gridRow = String(lane + 1);
       if (!t.deciding) paintTrip(bar, t, 'rgba(20, 28, 36, .45)');
@@ -562,7 +593,7 @@ function calendarView(trips) {
 
 function reviewTripCard(item) {
   const card = el('article');
-  card.className = `rvt-card ${item.booked ? 'is-booked' : 'is-idea'}`;
+  card.className = `rvt-card is-${item.stage || (item.booked ? 'booked' : 'idea')}`;
   const photo = el('div');
   photo.className = 'rvt-card-photo';
   paintTrip(photo, item, 'rgba(20, 28, 36, .1)');
@@ -625,7 +656,7 @@ function renderTrips() {
   const top = el('div');
   top.className = 'rvts-head-top';
   const titleBox = el('div');
-  const counts = `${all.filter((t) => t.booked).length} booked · ${all.filter((t) => !t.booked).length} ideas`;
+  const counts = `${all.filter((t) => t.stage === 'booked').length} booked · ${all.filter((t) => t.stage === 'planned').length} planned · ${all.filter((t) => t.stage === 'idea').length} ideas`;
   titleBox.append(el('h2', 'My trips'), el('p', counts));
   const views = segmented([['calendar', 'Calendar'], ['cards', 'Cards']], tripsView.view, (v) => { tripsView.view = v; renderTrips(); });
   views.classList.add('rvts-views');
@@ -633,7 +664,7 @@ function renderTrips() {
 
   const filters = el('div');
   filters.className = 'rvts-filters';
-  const status = segmented([['all', 'All'], ['booked', 'Booked'], ['ideas', 'Ideas']], tripsView.status, (v) => { tripsView.status = v; renderTrips(); });
+  const status = segmented([['all', 'All'], ['booked', 'Booked'], ['planned', 'Planned'], ['ideas', 'Ideas']], tripsView.status, (v) => { tripsView.status = v; renderTrips(); });
   const now = today();
   const months = [['any', 'Any time']];
   for (let i = 0; i < 12; i += 1) {
@@ -646,7 +677,7 @@ function renderTrips() {
   month.setAttribute('aria-label', 'Filter by date');
   const legend = el('div');
   legend.className = 'rvts-legend';
-  legend.innerHTML = '<span class="is-booked">Booked</span><span class="is-idea">Idea</span>';
+  legend.innerHTML = '<span class="is-booked">Booked</span><span class="is-planned">Planned</span><span class="is-idea">Idea</span>';
   filters.append(status, month);
   if (tripsView.view === 'calendar') filters.appendChild(legend);
   head.append(top, filters);

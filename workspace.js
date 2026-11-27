@@ -15,7 +15,7 @@ const IP_KIND = {
 const IP_DAY_COLOURS = ['#d8695d', '#dca03f', '#5aa079', '#4a91b5', '#7e6fc4', '#c4689a', '#6d8896', '#a98253'];
 
 // What the page is showing. `day` is 'overview' or a day's index; `stop` is the place whose photo is shown.
-const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', placing: '', editing: null, myMaps: false, find: null, shown: '', addMeal: null };
+const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, transportForm: false, transportError: '', transportMode: 'plane', placing: '', editing: null, myMaps: false, find: null, shown: '', addMeal: null };
 let ipItem = null;
 const ipUi = {};
 const ipMapState = { map: null, layer: null, route: null, pins: new Map(), centres: new Map() };
@@ -29,6 +29,11 @@ function ipNode(tag, className, text) {
 // An inline icon: the shapes are fixed here, nothing from outside goes into the markup
 const IP_ICONS = {
   plane: '<path d="M2.5 13.5 21 4.5l-3.5 15-5-4-3 3.5v-5L2.5 13.5Z"/><path d="m11.5 14 6-6.5"/>',
+  train: '<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 11h12M9 20.5l1.5-4M15 20.5l-1.5-4"/><circle cx="9.2" cy="14" r=".7"/><circle cx="14.8" cy="14" r=".7"/>',
+  boat: '<path d="M3 16h18l-2.5 4h-13L3 16Z"/><path d="M12 3v13M12 4.5 18 14h-6M10.5 7 6 14h4.5"/>',
+  bus: '<rect x="5" y="4" width="14" height="13" rx="3"/><path d="M5 11h14M7.5 20v-3M16.5 20v-3"/><circle cx="8.8" cy="14" r=".7"/><circle cx="15.2" cy="14" r=".7"/>',
+  car: '<path d="M4 16v-3l2-5h12l2 5v3H4Z"/><path d="M4 13h16M6 16v2.5M18 16v2.5"/><circle cx="8" cy="14.5" r=".7"/><circle cx="16" cy="14.5" r=".7"/>',
+  other: '<path d="M4 12h13M12 6l6 6-6 6"/>',
   bed: '<path d="M3 18V7M3 14h18v4M21 14v-2.5A2.5 2.5 0 0 0 18.5 9H11v5"/><circle cx="7" cy="11" r="1.6"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
@@ -89,7 +94,7 @@ function showItinerary(sub) {
     return;
   }
   if (ipState.trip !== item.id) {
-    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', editing: null, myMaps: false, find: null, addMeal: null });
+    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, transportForm: false, transportError: '', transportMode: 'plane', editing: null, myMaps: false, find: null, addMeal: null });
   }
   ipItem = item;
   ipBuild(host);
@@ -227,7 +232,7 @@ function ipPaintMedia() {
   }
 
   ipUi.cap.replaceChildren();
-  ipUi.cap.append(ipNode('small', '', 'Itinerary'), ipNode('h2', 'ip-title', ipItem.title), ipNode('p', 'ip-facts', ipFacts(doc)));
+  ipUi.cap.append(ipNode('small', '', `Itinerary · ${TRIP_STAGE_NAME[ipItem.stage] || 'Idea'}`), ipNode('h2', 'ip-title', ipItem.title), ipNode('p', 'ip-facts', ipFacts(doc)));
   if (stops.length > 1) {
     const chips = ipNode('div', 'ip-cities');
     stops.forEach((s, i) => {

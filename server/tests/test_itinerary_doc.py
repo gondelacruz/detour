@@ -193,10 +193,33 @@ class FlightsAndHotels(unittest.TestCase):
     def test_one_bad_flight_refuses_the_document_and_says_which(self):
         with self.assertRaises(ValueError) as caught:
             itinerary.clean_document(doc(flights=[{"code": "EK 924", "date": "2027-03-30"}, {"code": "nonsense", "date": "2027-03-30"}]))
-        self.assertIn("Flight 2", str(caught.exception))
+        self.assertIn("Transport 2", str(caught.exception))
         with self.assertRaises(ValueError):
             itinerary.clean_document(doc(flights=[{"code": f"EK {n}", "date": "2027-03-30"} for n in range(1, itinerary.MAX_FLIGHTS + 2)]))
         self.assertEqual(itinerary.clean_document(doc())["flights"], [])
+
+    def test_other_transport_is_typed_by_hand_with_no_codes_to_check(self):
+        train = itinerary.clean_flight({"mode": "train", "code": " <b>ICE</b> 123 ", "from": "Cairo Ramses", "to": "Luxor", "date": "2027-04-01", "dep": "08:00", "arr": "17:40"})
+        self.assertEqual((train["mode"], train["code"], train["from"], train["to"], train["dep"], train["arr"]), ("train", "bICE/b 123", "Cairo Ramses", "Luxor", "08:00", "17:40"))
+        boat = itinerary.clean_flight({"mode": "boat", "from": "Piraeus", "to": "Naxos", "date": "2027-04-01"})
+        self.assertEqual((boat["mode"], boat["code"], boat["from"]), ("boat", "", "Piraeus"))
+        self.assertEqual(itinerary.clean_flight({"mode": "car", "code": "Rental", "date": "2027-04-01"})["code"], "Rental")
+        self.assertEqual(len(itinerary.clean_flight({"mode": "bus", "code": "x" * 90, "date": "2027-04-01"})["code"]), 30)
+        self.assertEqual(len(itinerary.clean_flight({"mode": "bus", "from": "y" * 90, "date": "2027-04-01"})["from"]), 40)
+
+    def test_other_transport_needs_something_to_say_and_a_date_and_a_known_kind(self):
+        with self.assertRaises(ValueError):
+            itinerary.clean_flight({"mode": "train", "date": "2027-04-01"})
+        with self.assertRaises(ValueError):
+            itinerary.clean_flight({"mode": "train", "code": "ICE 1", "date": "soon"})
+        # a kind we do not know is a plane, and then it has to be a real flight code
+        with self.assertRaises(ValueError):
+            itinerary.clean_flight({"mode": "rocket", "code": "Falcon", "date": "2027-04-01"})
+        self.assertEqual(itinerary.clean_flight({"mode": ["train"], "code": "EK 924", "date": "2027-04-01"})["mode"], "plane")
+
+    def test_an_older_flight_has_no_kind_and_is_a_plane(self):
+        got = itinerary.clean_document(doc(flights=[{"code": "EK 924", "date": "2027-03-30"}, {"mode": "train", "code": "Nile Express", "date": "2027-04-01"}]))
+        self.assertEqual([f["mode"] for f in got["flights"]], ["plane", "train"])
 
     def test_a_hotel_is_text_the_person_typed_one_per_place(self):
         got = itinerary.clean_document(doc(hotels=[{"stop": "Lisbon", "name": " <b>Hotel</b> Sol ", "address": "Rua 1", "note": "x" * 500},

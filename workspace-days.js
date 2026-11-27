@@ -25,7 +25,7 @@ function ipRenderMain() {
 function ipRenderMainNow(main) {
   const doc = itinGet(ipItem.id);
   if (ipState.busy === ipItem.id) { main.appendChild(ipLoading(doc)); return; }
-  if (!doc) { main.appendChild(ipEmpty()); return; }
+  if (!doc) { main.append(ipStageBar(), ipEmpty()); return; }
   if (ipState.day !== 'overview' && !doc.days[ipState.day]) ipState.day = 'overview';
   if (ipState.day === 'overview') ipOverview(main, doc);
   else ipDayView(main, doc, ipState.day);
@@ -185,7 +185,52 @@ function ipMyMapsPanel(doc) {
   return box;
 }
 
+/* Where the trip is: an idea, a plan that is confirmed, or booked. The button moves it one step on (or back); the same stage shows in My trips. */
+const IP_STAGE_TEXT = {
+  idea: 'This trip is still an idea. Confirm the plan when the days and places are settled.',
+  planned: 'The plan is confirmed. Mark the trip as booked when your transport and stays are booked.',
+  booked: 'This trip is booked.',
+};
+
+function ipSetStage(stage) {
+  setTripStage(ipItem, stage);
+  ipItem = allTrips().find((t) => t.id === ipItem.id) || ipItem;
+  ipPaintMedia();
+  ipRenderMain();
+}
+
+function ipStageBar() {
+  const stage = ipItem.stage || 'idea';
+  const bar = ipNode('section', `ip-stagebar is-${stage}`);
+  bar.setAttribute('aria-label', 'Stage of the trip');
+  const steps = ipNode('ol', 'ip-steps');
+  const at = TRIP_STAGES.findIndex((x) => x[0] === stage);
+  TRIP_STAGES.forEach(([key, label], i) => {
+    const step = ipNode('li', i < at ? 'is-done' : i === at ? 'is-now' : '');
+    if (i === at) step.setAttribute('aria-current', 'step');
+    step.append(ipNode('b', '', i < at ? '✓' : String(i + 1)), ipNode('span', '', label));
+    steps.appendChild(step);
+  });
+  const note = ipNode('p', 'ip-stagenote', IP_STAGE_TEXT[stage]);
+  const actions = ipNode('div', 'ip-stageactions');
+  const button = (label, kind, to) => {
+    const b = ipNode('button', kind, label);
+    b.type = 'button';
+    b.dataset.stage = to;
+    b.addEventListener('click', () => ipSetStage(to));
+    return b;
+  };
+  if (stage === 'idea') actions.append(button('Confirm plan', 'ip-primary is-small', 'planned'), button('Already booked? Mark as booked', 'ip-textbtn', 'booked'));
+  else if (stage === 'planned') actions.append(button('Mark as booked', 'ip-primary is-small', 'booked'), button('Back to idea', 'ip-textbtn', 'idea'));
+  else actions.append(button('Back to planned', 'ip-textbtn', 'planned'));
+  const text = el('div');
+  text.append(steps, note);
+  bar.append(text, actions);
+  return bar;
+}
+
 function ipOverview(main, doc) {
+  main.appendChild(ipStageBar());
   main.appendChild(ipToolbar(doc));
   if (ipState.myMaps) main.appendChild(ipMyMapsPanel(doc));
   main.appendChild(ipDays(doc));
@@ -194,7 +239,7 @@ function ipOverview(main, doc) {
   if (tips) main.appendChild(tips);
   const food = ipFood(doc);
   if (food) main.appendChild(food);
-  main.appendChild(ipFlights(doc));
+  main.appendChild(ipTransport(doc));
   const foot = ipFootnote(doc);
   if (foot) main.appendChild(foot);
 }
@@ -221,12 +266,15 @@ function ipStayLine(doc, stopName, isLast) {
   return line;
 }
 
-function ipFlightLine(f, withDate) {
+function ipTransportLine(f, withDate) {
   const line = ipNode('span', 'ip-fl');
-  line.appendChild(ipIcon('plane'));
-  const airline = itinAirline(f.code);
+  const mode = itinModeOf(f);
+  line.appendChild(ipIcon(mode));
+  const plane = mode === 'plane';
+  const name = f.code || itinModeName(mode).replace(/^./, (c) => c.toUpperCase());
+  const airline = plane ? itinAirline(f.code) : '';
   const route = f.from || f.to ? `${f.from || '?'}${f.dep ? ` ${f.dep}` : ''} → ${f.to || '?'}${f.arr ? ` ${f.arr}${f.arr_days ? ` +${f.arr_days}` : ''}` : ''}` : 'Route not added';
-  line.append(ipNode('strong', '', f.code), document.createTextNode(` ${airline ? `${airline} · ` : ''}${route}${withDate ? ` · ${f.date}` : ''}`));
+  line.append(ipNode('strong', '', name), document.createTextNode(` ${airline ? `${airline} · ` : ''}${route}${withDate ? ` · ${f.date}` : ''}`));
   return line;
 }
 
@@ -251,7 +299,7 @@ function ipDays(doc) {
     btn.dataset.day = String(i);
     const body = ipNode('span', 'ip-body');
     body.append(ipNode('span', 'ip-date', ipDateText(doc, i) || itinTown(day.stop)), ipNode('span', 'ip-name', day.title));
-    itinFlightsOn(doc, i).forEach((f) => body.appendChild(ipFlightLine(f)));
+    itinTransportOn(doc, i).forEach((f) => body.appendChild(ipTransportLine(f)));
     const real = day.items.filter(ITIN_REAL);
     if (real.length) {
       const places = ipNode('span', 'ip-places');
