@@ -239,12 +239,11 @@ def _auth(timeout=15):
     return {"authorization": f"Bearer {token}"}, token
 
 
-def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_name=None, effort=None):
-    """One request to the Messages API. Returns the text of the answer, or raises AiError. The key or token never appears in an error.
-    `effort` (low, medium, high) sets how much the model thinks; None leaves it to DETOUR_AI_EFFORT, then to the model."""
+def _send(request_body, timeout, effort=None):
+    """Sends one request body to the Messages API and returns the parsed answer, or raises AiError (Refused for a refusal or a request
+    the service rejects). The key or token never appears in an error. `effort` (low, medium, high) sets how much the model thinks;
+    None leaves it to DETOUR_AI_EFFORT, then to the model."""
     auth_headers, secret = _auth()
-    request_body = {"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS,
-                    "system": system or SYSTEM, "messages": messages}
     setting = os.environ.get("DETOUR_AI_EFFORT", "").strip().lower()
     effort = (effort or setting).lower()
     if effort and setting != "none":          # DETOUR_AI_EFFORT=none keeps the setting out of every request
@@ -271,11 +270,25 @@ def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_nam
         raise Refused("The AI service declined this request.")
     if data.get("stop_reason") == "max_tokens":
         raise AiError("The AI service's answer was cut off.")
+    return data
+
+
+def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_name=None, effort=None):
+    """One request to the Messages API. Returns the text of the answer, or raises AiError."""
+    data = _send({"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS,
+                  "system": system or SYSTEM, "messages": messages}, timeout, effort)
     # the answer may start with thinking blocks: only the text blocks are the answer
     parts = [b.get("text", "") for b in data.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
     if not parts:
         raise AiError("The AI service sent no text.")
     return "".join(parts)
+
+
+def anthropic_turn(messages, tools, system, timeout=60, max_tokens=None, model_name=None, effort=None):
+    """One request with tools. Returns the whole answer ({content: [thinking, text and tool_use blocks], stop_reason, ...}): a caller that
+    runs the tools must send `content` back unchanged (thinking blocks included) next to its tool results. Tool choice is left to the model."""
+    return _send({"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS, "system": system,
+                  "messages": messages, "tools": tools}, timeout, effort)
 
 
 # ---------------------------------------------------------------- reading an answer

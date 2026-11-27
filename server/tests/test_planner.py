@@ -1,0 +1,385 @@
+"""The AI planner chat: the tools, the cards, the checks on what the model writes, and the endpoint. The model is a stand-in."""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from server import ai_content, db, planner, seed
+
+ANA = {"name": "Ana", "origin": "Madrid", "passports": ["Spain"]}
+SAM = {"name": "Sam", "origin": "Dubai", "passports": ["Algeria"]}
+
+
+def block_text(text):
+    return {"type": "text", "text": text}
+
+
+def block_use(name, args, use_id="toolu_1"):
+    return {"type": "tool_use", "id": use_id, "name": name, "input": args}
+
+
+def answer(*blocks, stop="end_turn"):
+    return {"content": list(blocks), "stop_reason": stop}
+
+
+class Scripted:
+    """A model that says what it is told to, one answer per request, and remembers what it was asked."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.requests = []
+
+    def __call__(self, messages, tools, system, **options):
+        self.requests.append({"messages": json.loads(json.dumps(messages)), "tools": tools, "system": system, "options": options})
+        return self.answers.pop(0)
+
+
+class WithDb(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.patch = mock.patch.object(db, "DB_PATH", Path(cls.tmp.name) / "test.db")
+        cls.patch.start()
+        cls.conn = db.connect()
+        seed.seed(cls.conn)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.conn.close()
+        cls.patch.stop()
+        cls.tmp.cleanup()
+
+    def people(self, *travellers):
+        found, _ = planner.resolve_people(self.conn, planner.clean_travellers(list(travellers)))
+        return found
+
+
+class Reading(unittest.TestCase):
+    def test_the_conversation_ends_with_the_person_and_starts_with_them_too(self):
+        got = planner.history([{"role": "assistant", "text": "Hi"}, {"role": "user", "text": " Somewhere <b>warm</b> "}, {"role": "user", "text": "for 5 nights"}])
+        self.assertEqual(got, [{"role": "user", "text": "Somewhere b warm /b for 5 nights"}])
+        for bad in ([], [{"role": "assistant", "text": "Hi"}], [{"role": "user", "text": "  "}], [{"role": "robot", "text": "x"}], "no"):
+            with self.assertRaises(ValueError):
+                planner.history(bad)
+
+    def test_only_the_last_messages_go_to_the_model(self):
+        many = [{"role": "user" if i % 2 == 0 else "assistant", "text": f"m{i}"} for i in range(60)] + [{"role": "user", "text": "last"}]
+        self.assertLessEqual(len(planner.history(many)), planner.MAX_TURNS)
+        self.assertEqual(planner.history(many)[-1]["text"], "last")
+
+    def test_a_traveller_needs_a_city_and_a_passport(self):
+        got = planner.clean_travellers([ANA, {"name": "No passport", "origin": "Dubai", "passports": []}, {"origin": "", "passports": ["Spain"]}])
+        self.assertEqual([t["name"] for t in got], ["Ana"])
+        with self.assertRaises(ValueError):
+            planner.clean_travellers([ANA] * (planner.MAX_TRAVELLERS + 1))
+        self.assertEqual(planner.clean_travellers(None), [])
+
+
+class Money(unittest.TestCase):
+    def test_amounts_are_read_in_the_ways_they_are_written(self):
+        self.assertEqual(planner.amounts("It is €1,250 or 1.250 euros, about 300 euros, 45 EUR, $50 and £7.5."), [1250, 1250, 300, 45, 50, 7.5])
+        self.assertEqual(planner.amounts("5 nights for 2 people in 2027"), [])
+
+    def test_an_amount_has_to_come_from_a_tool_or_the_person(self):
+        allowed = planner.numbers_in({"total": 707.4, "lines": [{"eur": 155}], "text": "from 1,250 euros"})
+        self.assertEqual(planner.unsupported("About €707 in all, with €155 for the stay and 1250 euros of flights.", allowed), [])
+        self.assertEqual(planner.unsupported("It costs €999.", allowed), [999])
+        self.assertEqual(planner.unsupported("Roughly €710.", allowed), [])           # read off a result and rounded a little
+        self.assertEqual(planner.without_unsupported("Cairo is a good pick. It costs €999. Go in spring.", allowed), "Cairo is a good pick. Go in spring.")
+
+    def test_the_answer_is_plain_sentences(self):
+        self.assertEqual(planner.tidy("## Pick\n**Cairo** is [great](https://evil.example/x). <script>x</script> `ok`"), "Pick\nCairo is great. scriptx/script ok")
+
+
+class Tools(WithDb):
+    def test_find_destinations_makes_a_card_from_the_ranking(self):
+        summary, card = planner.run_tool(self.conn, "find_destinations", {"nights": 5, "limit": 3}, self.people(ANA, SAM))
+        self.assertEqual((card["type"], card["nights"], card["travellers"], len(card["items"])), ("destinations", 5, 2, 3))
+        first = card["items"][0]
+        self.assertEqual(summary["places"][0]["name"], first["name"])
+        self.assertEqual(summary["places"][0]["avg_per_person_eur"], first["avg_pp_eur"])
+        self.assertIn(first["basis"], ("cached", "estimate"))
+        self.assertTrue(first["country"] and first["visa_label"])
+        self.assertEqual([i["avg_pp_eur"] for i in card["items"]], sorted(i["avg_pp_eur"] for i in card["items"]))
+
+    def test_a_budget_and_the_visa_limit_leave_places_out(self):
+        people = self.people(ANA)
+        _, wide = planner.run_tool(self.conn, "find_destinations", {"nights": 4, "limit": 6}, people)
+        _, free = planner.run_tool(self.conn, "find_destinations", {"nights": 4, "limit": 6, "max_visa": "free"}, people)
+        self.assertTrue(all(i["visa"] == "free" for i in free["items"]))
+        cheapest = wide["items"][0]["avg_pp_eur"]
+        summary, card = planner.run_tool(self.conn, "find_destinations", {"nights": 4, "budget_per_person_eur": cheapest - 1}, people)
+        self.assertIsNone(card)
+        self.assertEqual(summary["places"], [])
+
+    def test_a_tool_says_what_is_wrong_in_words(self):
+        people = self.people(ANA)
+        for name, args, needle in (("find_destinations", {}, "nights"), ("find_destinations", {"nights": 99}, "nights"),
+                                   ("price_trip", {"stops": [{"name": "Atlantis", "nights": 2}]}, "Atlantis"),
+                                   ("price_trip", {"stops": []}, "one to six"),
+                                   ("price_trip", {"stops": [{"name": "Lisbon", "nights": 2}, {"name": "lisbon", "nights": 1}]}, "twice"),
+                                   ("check_visa", {"destination": "Narnia"}, "Narnia"), ("find_layover", {"destination": "Atlantis"}, "Atlantis"),
+                                   ("nothing", {}, "no tool"), ("find_destinations", [], "object")):
+            with self.assertRaises(ValueError) as caught:
+                planner.run_tool(self.conn, name, args, people)
+            self.assertIn(needle, str(caught.exception), name)
+        with self.assertRaises(ValueError) as caught:
+            planner.run_tool(self.conn, "find_destinations", {"nights": 3}, [])
+        self.assertIn("No travellers", str(caught.exception))
+
+    def test_the_model_can_name_the_travellers_when_the_page_has_none(self):
+        _, card = planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": [ANA]}, [])
+        self.assertEqual(card["travellers"], 1)
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": [{"origin": "Nowhere", "passports": ["Spain"]}]}, [])
+
+    def test_a_trip_is_priced_line_by_line_with_each_travellers_entry_rules(self):
+        summary, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}, {"name": "porto", "nights": 2}]},
+                                         self.people(ANA, SAM))
+        self.assertEqual((card["type"], card["nights"], card["people"]), ("trip", 5, 2))
+        self.assertEqual([(s["name"], s["nights"], s["country"]) for s in card["stops"]], [("Lisbon", 3, "Portugal"), ("Porto", 2, "Portugal")])
+        self.assertEqual([k["key"] for k in card["cost"]["lines"]], ["flights", "stay", "food", "transport", "visa"])
+        self.assertEqual(card["cost"]["total_eur"], summary["total_per_person_eur"])
+        self.assertEqual([t["name"] for t in card["travellers"]], ["Ana", "Sam"])
+        self.assertTrue(all(t["flight_eur"] for t in card["travellers"]))
+        ana, sam = card["visa"]
+        self.assertEqual((ana["items"][0]["label"], ana["items"][0]["eur"]), ("Visa free", 0))
+        self.assertEqual(len(sam["items"]), 1)                              # Portugal once, though it is two stops
+        self.assertEqual(sam["items"][0]["country"], "Portugal")
+        self.assertIsInstance(sam["items"][0]["eur"], int)
+        self.assertTrue(any(e["traveller"] == "Sam" and e["country"] == "Portugal" for e in summary["entry"]))
+        self.assertNotIn("passport", json.dumps(summary).lower().replace("passports", ""))
+
+    def test_a_trip_without_travellers_still_prices_the_stay_and_says_flights_are_not(self):
+        summary, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}]}, [])
+        self.assertEqual(card["people"], 0)
+        self.assertIn("not priced", summary["note"])
+        flight = card["cost"]["lines"][0]
+        self.assertIsNone(flight["eur"])
+
+    def test_a_visa_check_takes_a_city_or_a_country(self):
+        people = self.people(ANA, SAM)
+        summary, card = planner.run_tool(self.conn, "check_visa", {"destination": "Tokyo"}, people)
+        self.assertEqual(card["type"], "visa")
+        _, by_country = planner.run_tool(self.conn, "check_visa", {"destination": "Japan"}, people)
+        self.assertEqual(by_country["country"], "Japan")
+        ana, sam = by_country["rows"]
+        self.assertEqual((ana["label"], ana["group"]), ("Visa free", "free"))
+        self.assertEqual(sam["group"], "visa")
+        self.assertEqual(sam["fee_eur"], 91)
+        self.assertEqual(sam["passport"], "Algeria")
+        self.assertIn("not legal advice", card["note"])
+
+    def test_a_layover_card_lists_the_best_three_stops(self):
+        summary, card = planner.run_tool(self.conn, "find_layover", {"destination": "Baku", "nights": 1}, self.people(ANA))
+        self.assertEqual((card["type"], card["origin"], card["destination"]), ("layover", "Madrid", "Baku"))
+        self.assertLessEqual(len(card["stops"]), 3)
+        self.assertTrue(all(s["ticket"].startswith("Two separate tickets") for s in card["stops"]))
+        self.assertEqual([s["stop"] for s in summary["stops"]], [s["name"] for s in card["stops"]])
+
+
+class Conversation(WithDb):
+    def run_chat(self, model, text="Where could we go for 5 nights?", travellers=(ANA, SAM)):
+        return planner.reply(self.conn, [{"role": "user", "text": text}], list(travellers), call=model)
+
+    def test_the_model_asks_for_a_tool_gets_its_result_and_answers(self):
+        thinking = {"type": "thinking", "thinking": "", "signature": "sig-1"}
+        model = Scripted(answer(thinking, block_use("find_destinations", {"nights": 5, "limit": 2}), stop="tool_use"), answer(block_text("Placeholder")))
+        # the second answer needs a real amount from the first result: build it once the result is known
+        first = planner.run_tool(self.conn, "find_destinations", {"nights": 5, "limit": 2}, self.people(ANA, SAM))[1]["items"][0]
+        model.answers[1] = answer(block_text(f"{first['name']} looks best: about €{first['avg_pp_eur']} a person for 5 nights, from cached fares."))
+        got = self.run_chat(model)
+        self.assertEqual(got["say"], f"{first['name']} looks best: about €{first['avg_pp_eur']} a person for 5 nights, from cached fares.")
+        self.assertEqual([c["type"] for c in got["cards"]], ["destinations"])
+        self.assertEqual(len(model.requests), 2)
+        second = model.requests[1]["messages"]
+        self.assertEqual(second[1], {"role": "assistant", "content": [thinking, block_use("find_destinations", {"nights": 5, "limit": 2})]})
+        result = second[2]["content"][0]
+        self.assertEqual((second[2]["role"], result["type"], result["tool_use_id"]), ("user", "tool_result", "toolu_1"))
+        self.assertIn(first["name"], result["content"])
+        self.assertNotIn("is_error", result)
+
+    def test_what_the_model_is_given(self):
+        model = Scripted(answer(block_text("Tell me how many nights.")))
+        self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
+        sent = model.requests[0]
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "check_visa", "find_layover"])
+        for needle in ("Ana, starting from Madrid", "Sam, starting from Dubai", "Lost", "Today is "):
+            self.assertIn(needle, sent["system"])
+        for secret in ("Spain", "Algeria", "passport: "):
+            self.assertNotIn(secret, sent["system"].replace("which passport", ""))
+        self.assertNotIn("Algeria", json.dumps(sent["messages"]))
+        self.assertEqual(sent["options"]["model_name"], planner.planner_model())
+        self.assertEqual(sent["options"]["effort"], "medium")
+        self.assertLessEqual(sent["options"]["timeout"], planner.STEP_SECONDS)
+
+    def test_a_tool_that_fails_is_reported_to_the_model_which_can_try_again(self):
+        model = Scripted(answer(block_use("price_trip", {"stops": [{"name": "Atlantis", "nights": 2}]}), stop="tool_use"),
+                         answer(block_use("price_trip", {"stops": [{"name": "Lisbon", "nights": 2}]}, "toolu_2"), stop="tool_use"),
+                         answer(block_text("Lisbon is possible.")))
+        got = self.run_chat(model)
+        self.assertEqual(got["say"], "Lisbon is possible.")
+        failed = model.requests[1]["messages"][-1]["content"][0]
+        self.assertTrue(failed["is_error"])
+        self.assertIn("Atlantis", failed["content"])
+        self.assertEqual([c["type"] for c in got["cards"]], ["trip"])
+
+    def test_several_tools_at_once_each_get_a_result(self):
+        model = Scripted(answer(block_use("check_visa", {"destination": "Japan"}, "a"), block_use("check_visa", {"destination": "Egypt"}, "b"), stop="tool_use"),
+                         answer(block_text("Both are possible.")))
+        got = self.run_chat(model)
+        self.assertEqual([r["tool_use_id"] for r in model.requests[1]["messages"][-1]["content"]], ["a", "b"])
+        self.assertEqual([c["destination"] for c in got["cards"]], ["Japan", "Egypt"])
+
+    def test_the_same_card_is_shown_once_and_there_are_not_too_many(self):
+        same = Scripted(answer(block_use("check_visa", {"destination": "Japan"}, "a"), block_use("check_visa", {"destination": "Japan"}, "b"), stop="tool_use"),
+                        answer(block_text("Done.")))
+        self.assertEqual(len(self.run_chat(same)["cards"]), 1)
+        many = [answer(block_use("check_visa", {"destination": place}, f"id{i}"), stop="tool_use") for i, place in enumerate(["Japan", "Egypt", "Georgia", "Turkey", "Thailand"])]
+        capped = Scripted(*many, answer(block_text("Done.")))
+        got = self.run_chat(capped)
+        self.assertLessEqual(len(got["cards"]), planner.MAX_CARDS)
+
+    def test_an_amount_no_tool_returned_makes_the_model_write_again(self):
+        model = Scripted(answer(block_text("A week in Cairo costs €999 a person.")), answer(block_text("A week in Cairo is possible; check the cards.")))
+        got = self.run_chat(model)
+        self.assertEqual(got["say"], "A week in Cairo is possible; check the cards.")
+        ask = model.requests[1]["messages"][-1]
+        self.assertEqual(ask["role"], "user")
+        self.assertIn("999", ask["content"])
+
+    def test_an_amount_that_stays_is_taken_out_with_its_sentence(self):
+        model = Scripted(answer(block_text("Cairo is a good pick. It costs €999. Go in spring.")), answer(block_text("Cairo is a good pick. It costs €999. Go in spring.")))
+        self.assertEqual(self.run_chat(model)["say"], "Cairo is a good pick. Go in spring.")
+        only = Scripted(answer(block_text("It costs €999.")), answer(block_text("It costs €999.")))
+        self.assertEqual(self.run_chat(only)["say"], "The cards hold the numbers.")
+
+    def test_an_amount_the_person_said_may_be_used(self):
+        model = Scripted(answer(block_text("With €500 each we have room to look.")))
+        self.assertEqual(self.run_chat(model, "We have 500 euros each")["say"], "With €500 each we have room to look.")
+
+    def test_a_model_that_never_stops_asking_gives_up(self):
+        loop = [answer(block_use("check_visa", {"destination": "Japan"}, f"id{i}"), stop="tool_use") for i in range(planner.MAX_ROUNDS + 2)]
+        with self.assertRaises(ai_content.AiError):
+            self.run_chat(Scripted(*loop))
+
+    def test_an_empty_answer_is_an_error_and_markup_is_cleaned(self):
+        with self.assertRaises(ai_content.AiError):
+            self.run_chat(Scripted(answer({"type": "thinking", "thinking": "", "signature": "s"})))
+        self.assertEqual(self.run_chat(Scripted(answer(block_text("**Cairo** [here](http://x.example) is fun."))))["say"], "Cairo here is fun.")
+
+    def test_a_message_without_the_person_is_refused(self):
+        with self.assertRaises(ValueError):
+            planner.reply(self.conn, [{"role": "assistant", "text": "Hi"}], [], call=Scripted())
+
+
+class TheRequest(unittest.TestCase):
+    def test_a_request_with_tools_and_no_forced_tool(self):
+        sent = {}
+
+        class Reply:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps({"content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn"}).encode()
+
+        def fake(request, timeout=None, context=None):
+            sent.update(json.loads(request.data.decode()), timeout=timeout)
+            return Reply()
+
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"}), mock.patch("urllib.request.urlopen", fake):
+            got = ai_content.anthropic_turn([{"role": "user", "content": "hi"}], planner.TOOLS, "system words", timeout=12, model_name="m", effort="medium")
+        self.assertEqual(got["stop_reason"], "end_turn")
+        self.assertEqual((sent["model"], sent["system"], sent["tools"], sent["output_config"], sent["timeout"]), ("m", "system words", planner.TOOLS, {"effort": "medium"}, 12))
+        self.assertNotIn("tool_choice", sent)
+        for tool in planner.TOOLS:
+            self.assertEqual(tool["input_schema"]["type"], "object")
+
+
+class Endpoint(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.patch = mock.patch.object(db, "DB_PATH", Path(cls.tmp.name) / "test.db")
+        cls.patch.start()
+        conn = db.connect()
+        seed.seed(conn)
+        conn.close()
+        from server import app as app_module
+        cls.app_module = app_module
+        cls.client = TestClient(app_module.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.patch.stop()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.app_module._planner_hits.clear()
+        conn = db.connect()
+        conn.execute("DELETE FROM ai_usage")
+        conn.commit()
+        conn.close()
+        env = mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def post(self, model=None, **body):
+        body.setdefault("messages", [{"role": "user", "text": "Where could we go?"}])
+        body.setdefault("travellers", [ANA])
+        with mock.patch.object(ai_content, "anthropic_turn", model or Scripted(answer(block_text("Tell me the nights.")))):
+            return self.client.post("/api/planner/chat", json=body)
+
+    def test_an_answer_with_its_cards(self):
+        model = Scripted(answer(block_use("check_visa", {"destination": "Japan"}), stop="tool_use"), answer(block_text("Japan is visa free for you.")))
+        got = self.post(model)
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual((got.json()["say"], [c["type"] for c in got.json()["cards"]]), ("Japan is visa free for you.", ["visa"]))
+
+    def test_without_the_service_set_up(self):
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), mock.patch.object(ai_content, "configured", return_value=False):
+            got = self.post()
+        self.assertEqual((got.status_code, got.json()["detail"]["code"]), (503, "not_configured"))
+
+    def test_a_request_that_is_not_right_is_refused_and_not_counted(self):
+        for body in ({"messages": [{"role": "assistant", "text": "Hi"}]}, {"messages": [{"role": "user", "text": " "}]}):
+            got = self.post(**body)
+            self.assertEqual((got.status_code, got.json()["detail"]["code"]), (400, "bad_request"))
+        self.assertEqual(self.post(messages=[]).status_code, 422)
+        self.assertEqual(self.post(messages=[{"role": "user", "text": "x" * 2000}]).status_code, 422)
+        conn = db.connect()
+        self.assertEqual(ai_content._used_today(conn, "planner"), 0)
+        conn.close()
+
+    def test_a_failing_model_is_a_bad_gateway_and_still_counts(self):
+        class Broken:
+            def __call__(self, *a, **k):
+                raise ai_content.AiError("Could not reach the AI service.")
+
+        got = self.post(Broken())
+        self.assertEqual((got.status_code, got.json()["detail"]["code"]), (502, "upstream"))
+        conn = db.connect()
+        self.assertEqual(ai_content._used_today(conn, "planner"), 1)
+        conn.close()
+
+    def test_limits_per_visitor_and_per_day(self):
+        with mock.patch.object(self.app_module, "PLANNER_PER_HOUR", 2):
+            codes = [self.post().status_code for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+        self.app_module._planner_hits.clear()
+        with mock.patch.object(self.app_module, "PLANNER_DAILY_LIMIT", 1):
+            self.post()
+            got = self.post()
+        self.assertEqual((got.status_code, got.json()["detail"]["code"]), (429, "budget"))
+
+
+if __name__ == "__main__":
+    unittest.main()

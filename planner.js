@@ -1,0 +1,425 @@
+/* Detour: the AI planner, a conversation that plans a whole trip (the server side is server/planner.py).
+
+   The person writes; the server's model may use Detour's own read-only tools (cached fares, the visa table, stopovers) and answers in a
+   few plain sentences. Next to the words come CARDS, and the cards are built by the server from the tools' results and drawn here: a
+   price, a visa status or a fee on a card was never written by the model. Everything the server sends is shown as text, never as markup.
+   Nothing starts a paid live search: a trip card has a button that opens Book flights, where live prices are one click.
+   The conversation is kept on this device only (detour.planner), and the travellers (name, city, passports) come from the account. */
+
+const PLANNER_KEY = 'detour.planner';
+const PLANNER_KEEP = 40;
+const PLANNER_STARTERS = [
+  'Where could we go for 5 nights without spending much?',
+  'Plan a week in two cities we can all enter without a visa',
+  'Can everyone in my group enter Japan?',
+  'Is a stopover worth it on the way to Baku?',
+];
+const PLANNER_ERRORS = {
+  not_configured: 'The AI planner is not set up on this server yet. The other tools in the menu work as usual.',
+  rate: 'That is a lot of messages. Try again in a little while.',
+  budget: 'The AI planner has had its messages for today. You can still plan with the other tools.',
+  slow: 'That took too long. Try again, or ask for something smaller.',
+  offline: 'Could not reach Detour. Check your connection and try again.',
+  upstream: 'The planner could not answer just now. Try again.',
+  bad_request: 'The planner could not read that. Try different words.',
+};
+const PLANNER_CARDS = ['destinations', 'trip', 'visa', 'layover'];
+
+const plannerState = { messages: [], busy: false, ui: null, saved: {} };
+
+function plNode(tag, className, text) {
+  const node = el(tag, text);
+  if (className) node.className = className;
+  return node;
+}
+
+function plEuro(value) {
+  return Number.isFinite(value) ? `€${Math.round(value).toLocaleString('en-GB')}` : '—';
+}
+
+/* ---------- what is kept ---------- */
+
+// What each card needs to be drawn: a card of the right kind that lacks it is not used
+const PLANNER_NEEDS = {
+  destinations: (c) => Array.isArray(c.items),
+  trip: (c) => Array.isArray(c.stops) && c.stops.length && Array.isArray(c.travellers) && c.cost && Array.isArray(c.cost.lines),
+  visa: (c) => Array.isArray(c.rows),
+  layover: (c) => Array.isArray(c.stops),
+};
+
+// The cards of a kind the page draws, at most six
+function plannerCards(list) {
+  return Array.isArray(list) ? list.filter((c) => c && PLANNER_CARDS.includes(c.type) && PLANNER_NEEDS[c.type](c)).slice(0, 6) : [];
+}
+
+// Stored messages as they may be used: a role, some text, and only cards of a kind the page draws
+function plannerClean(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .map((m) => {
+      const out = { role: m.role, text: m.text.slice(0, 2000) };
+      if (m.role === 'assistant') out.cards = plannerCards(m.cards);
+      if (m.error === true) out.error = true;
+      return out;
+    })
+    .slice(-PLANNER_KEEP);
+}
+
+function plannerLoad() {
+  plannerState.messages = plannerClean(readStore(PLANNER_KEY, []));
+  plannerState.saved = {};
+}
+
+function plannerKeep() {
+  plannerState.messages = plannerState.messages.slice(-PLANNER_KEEP);
+  try {
+    localStorage.setItem(PLANNER_KEY, JSON.stringify(plannerState.messages));      // this device only: not sent to the account
+  } catch (error) {
+    // Nothing to do: the conversation lasts until the page is closed
+  }
+}
+
+/* ---------- the travellers and the server ---------- */
+
+// The people planning together, from the account: each needs a city and a passport
+function plannerTravellers() {
+  if (typeof commonTravellers !== 'function') return [];
+  return commonTravellers()
+    .filter((t) => t.origin && t.origin.name && Array.isArray(t.nationalities) && t.nationalities.length)
+    .slice(0, 8)
+    .map((t) => ({ name: String(t.name || '').slice(0, 40), origin: t.origin.name, passports: t.nationalities.slice(0, 4).map((n) => n.name) }));
+}
+
+// { ok: true, say, cards } or { ok: false, code }
+async function plannerAsk(messages, travellers) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 100000);
+  try {
+    const response = await fetch('/api/planner/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers }), signal: controller.signal,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = body && typeof body.detail === 'object' && body.detail ? body.detail : {};
+      return { ok: false, code: detail.code || 'upstream', message: typeof detail.message === 'string' ? detail.message.slice(0, 200) : '' };
+    }
+    return { ok: true, say: String(body.say || ''), cards: plannerCards(body.cards) };
+  } catch (error) {
+    return { ok: false, code: error.name === 'AbortError' ? 'slow' : 'offline' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Sends what the person wrote (or retries after an error) and shows the answer
+async function plannerSend(text) {
+  const state = plannerState;
+  const said = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+  if (state.busy || !said) return;
+  state.messages = state.messages.filter((m) => !m.error);
+  state.messages.push({ role: 'user', text: said });
+  state.busy = true;
+  plannerKeep();
+  plannerRender(true);
+  const result = await plannerAsk(state.messages.slice(-20).map((m) => ({ role: m.role, text: m.text })), plannerTravellers());
+  state.busy = false;
+  if (result.ok && result.say.trim()) {
+    state.messages.push({ role: 'assistant', text: result.say.slice(0, 2000), cards: result.cards });
+  } else {
+    state.messages.push({ role: 'assistant', text: result.message || PLANNER_ERRORS[result.code] || PLANNER_ERRORS.upstream, error: true });
+  }
+  plannerKeep();
+  plannerRender(true);
+}
+
+function plannerNew() {
+  if (plannerState.busy) return;
+  plannerState.messages = [];
+  plannerState.saved = {};
+  plannerKeep();
+  plannerRender();
+}
+
+/* ---------- saving a trip from its card ---------- */
+
+function plannerTripKey(card) {
+  return JSON.stringify([card.stops.map((s) => [s.name, s.nights]), card.nights]);
+}
+
+// The saved trip made from this card earlier, if any (in the starred or the booked trips)
+function plannerSavedTrip(card) {
+  const key = plannerTripKey(card);
+  const all = [...(typeof savedStore !== 'undefined' ? savedStore.list : []), ...(typeof bookedTrips !== 'undefined' ? bookedTrips : [])];
+  return all.find((t) => t && t.plannerKey === key) || null;
+}
+
+/* The same shape Plan my trip makes (so My trips, the itinerary and the deck read it as they read any trip), kept as an idea. The price is
+   the card's own: per person, with the flights from each traveller's city. */
+function plannerSaveTrip(card) {
+  const found = plannerSavedTrip(card);
+  if (found) return found;
+  const known = new Map(plannerTravellers().map((t) => [t.name, t]));
+  const travellers = card.travellers.map((t) => ({ name: t.name, origin: t.origin, passports: (known.get(t.name) || { passports: [] }).passports }));
+  const people = Math.max(1, card.people || 0);
+  const perPerson = Math.round(card.cost.total_eur);
+  let day = 1;
+  const days = card.stops.map((s) => {
+    const entry = { from: day, to: day + s.nights - 1, city: { name: s.name, wiki: s.wiki, highlights: (cityNamed(s.name) || {}).highlights || [] } };
+    day += s.nights;
+    return entry;
+  });
+  const origins = card.travellers.map((t) => ({ name: t.origin, flights: t.flight_eur || 0 }));
+  const trip = {
+    id: `ai-${card.stops.map((s) => s.name).join('-')}-${Math.random().toString(36).slice(2, 7)}`,
+    plannerKey: plannerTripKey(card),
+    origin: [...new Set(origins.map((o) => o.name))].join(', '),
+    origins,
+    nationalities: [...new Set(travellers.flatMap((t) => t.passports))],
+    stops: card.stops.map((s) => ({ name: s.name, country: s.country, wiki: s.wiki, lat: s.lat, lon: s.lon })),
+    nights: card.nights,
+    dates: null,
+    search: { id: String(Date.now()), made: new Date().toISOString(), label: 'Made with the AI planner' },
+    travellers,
+    people,
+    flights: origins.reduce((sum, o) => sum + o.flights, 0),
+    flightBasis: card.travellers.length && card.travellers.every((t) => t.flight_basis === 'cached') ? 'cached' : 'estimate',
+    flightsAsOf: null,
+    perPerson,
+    total: perPerson * people,
+    days,
+  };
+  savedStore.list.unshift(trip);
+  storeSavedTrips(savedStore.list);
+  return trip;
+}
+
+/* ---------- the cards ---------- */
+
+function plAction(label, onClick, kind = '') {
+  const button = plNode('button', `pl-act ${kind}`.trim(), label);
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function plCardHead(title, sub) {
+  const head = plNode('header', 'pl-card-head');
+  head.append(plNode('h3', '', title), plNode('small', '', sub));
+  return head;
+}
+
+function plChip(text, group) {
+  return plNode('span', `pl-chip is-${group || 'unknown'}`, text);
+}
+
+function plThumb(wiki) {
+  const thumb = plNode('div', 'pl-thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  if (typeof loadPhoto === 'function') loadPhoto(wiki).then((url) => { if (url) thumb.style.backgroundImage = `url("${url}")`; });
+  return thumb;
+}
+
+function plDestinations(card) {
+  const box = plNode('section', 'pl-card pl-dest');
+  box.appendChild(plCardHead('Where you could go', `${card.nights} nights · ${card.travellers} ${card.travellers === 1 ? 'traveller' : 'travellers'} · euros per person, cached fares and estimates, not live`));
+  const list = plNode('ul', 'pl-rows');
+  (card.items || []).forEach((item) => {
+    const row = plNode('li', 'pl-row');
+    const who = plNode('div', 'pl-who-row');
+    who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
+    const price = plNode('div', 'pl-price');
+    price.append(plNode('strong', '', plEuro(item.avg_pp_eur)), plNode('small', '', item.worst_pp_eur > item.avg_pp_eur ? `up to ${plEuro(item.worst_pp_eur)}` : 'per person'));
+    const chips = plNode('div', 'pl-chips');
+    chips.append(plChip(item.visa_label || 'No visa data', item.visa), costChip(item.basis === 'cached' ? 'cached' : 'estimate'));
+    row.append(plThumb(item.wiki), who, price, chips, plAction('Plan this', () => plannerSend(`Plan ${card.nights} nights in ${item.name} and price it.`)));
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+  return box;
+}
+
+function plTrip(card) {
+  const box = plNode('section', 'pl-card pl-trip');
+  box.appendChild(plCardHead(card.stops.map((s) => s.name).join(' → '), `${card.nights} nights · ${card.people ? `${card.people} ${card.people === 1 ? 'traveller' : 'travellers'}` : 'no travellers yet'} · euros per person`));
+  const stops = plNode('ul', 'pl-stops');
+  card.stops.forEach((s) => stops.appendChild(plNode('li', '', `${s.name}, ${s.country} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`)));
+  box.appendChild(stops);
+
+  const lines = plNode('ul', 'pl-lines');
+  (card.cost.lines || []).forEach((line) => {
+    const item = plNode('li', 'pl-line');
+    const what = plNode('div');
+    what.append(plNode('strong', '', line.label), plNode('small', '', line.detail || ''));
+    item.append(what, costChip(line.basis || 'unknown', line.source || ''), plNode('span', 'pl-amount', Number.isFinite(line.eur) ? plEuro(line.eur) : '—'));
+    lines.appendChild(item);
+  });
+  box.appendChild(lines);
+  const total = plNode('div', 'pl-total');
+  total.append(plNode('span', '', card.cost.complete ? 'Total per person' : 'Total per person, so far'), plNode('strong', '', plEuro(card.cost.total_eur)));
+  box.appendChild(total);
+  if ((card.cost.unpriced || []).length) box.appendChild(plNode('p', 'pl-warn', `Not in the total yet: ${card.cost.unpriced.join(', ')}.`));
+
+  const flights = (card.travellers || []).filter((t) => t.flight_eur !== null && t.flight_eur !== undefined);
+  if (flights.length) {
+    const list = plNode('ul', 'pl-notes');
+    flights.forEach((t) => list.appendChild(plNode('li', '', `${t.name} from ${t.origin}: ${plEuro(t.flight_eur)} in flights (${t.flight_basis === 'cached' ? 'cached fares' : 'estimate'})`)));
+    box.appendChild(list);
+  }
+  const visas = (card.visa || []).flatMap((v) => v.items.map((i) => `${v.name || 'Traveller'} · ${i.country}: ${i.label}${Number.isFinite(i.eur) && i.eur > 0 ? `, about ${plEuro(i.eur)}` : ''}`));
+  if (visas.length) {
+    const list = plNode('ul', 'pl-notes');
+    visas.forEach((text) => list.appendChild(plNode('li', '', text)));
+    box.appendChild(list);
+  }
+
+  const actions = plNode('div', 'pl-actions');
+  const saved = plannerSavedTrip(card);
+  if (saved) actions.appendChild(plAction('Saved in My trips', () => go('review/trips'), 'is-done'));
+  else actions.appendChild(plAction('Save to My trips', () => { plannerSaveTrip(card); plannerRender(); }, 'is-primary'));
+  actions.appendChild(plAction('Make an itinerary', () => { const trip = plannerSaveTrip(card); go(`itinerary/${encodeURIComponent(trip.id)}`); }));
+  actions.appendChild(plAction('Check live flight prices', () => runAction({ spec: HELPER_ACTIONS.book_flights, place: { name: card.stops[0].name } })));
+  box.appendChild(actions);
+  box.appendChild(plNode('p', 'pl-note', 'Flights are cached fares or estimates. The live price is one click away in Book flights.'));
+  return box;
+}
+
+function plVisa(card) {
+  const box = plNode('section', 'pl-card pl-visa');
+  box.appendChild(plCardHead(`Entering ${card.country}`, card.destination !== card.country ? card.destination : 'by passport'));
+  const list = plNode('ul', 'pl-rows');
+  (card.rows || []).forEach((r) => {
+    const row = plNode('li', 'pl-row is-visa');
+    const who = plNode('div', 'pl-who-row');
+    who.append(plNode('strong', '', r.name), plNode('small', '', `${r.passport} passport`));
+    const detail = [r.days ? `up to ${r.days} days` : '', r.fee_eur ? `about ${plEuro(r.fee_eur)}` : ''].filter(Boolean).join(' · ');
+    row.append(who, plChip(r.label || 'No visa data', r.group), plNode('small', 'pl-detail', detail || r.detail || ''));
+    list.appendChild(row);
+  });
+  box.append(list, plNode('p', 'pl-note', card.note || ''));
+  return box;
+}
+
+function plLayover(card) {
+  const box = plNode('section', 'pl-card pl-layover');
+  box.appendChild(plCardHead(`${card.origin} → ${card.destination}`, `Stops of ${card.nights === 0 ? 'a few hours' : `${card.nights} ${card.nights === 1 ? 'night' : 'nights'}`} · one way · euros per person`));
+  if (Number.isFinite(card.direct_eur)) box.appendChild(plNode('p', 'pl-detail', `Direct flight: ${plEuro(card.direct_eur)} (one ticket).`));
+  const list = plNode('ul', 'pl-rows');
+  (card.stops || []).forEach((s) => {
+    const row = plNode('li', 'pl-row is-layover');
+    const who = plNode('div', 'pl-who-row');
+    who.append(plNode('strong', '', s.name), plNode('small', '', s.ticket));
+    const price = plNode('div', 'pl-price');
+    price.append(plNode('strong', '', plEuro(s.flights_eur)), plNode('small', '', Number.isFinite(s.extra_eur) ? `${s.extra_eur >= 0 ? '+' : '−'}${plEuro(Math.abs(s.extra_eur))} all in vs direct` : 'two flights'));
+    const chips = plNode('div', 'pl-chips');
+    chips.append(plChip(`${s.risk} risk`, `risk-${s.risk}`), costChip(s.priced_on === 'real' ? 'cached' : 'estimate'));
+    row.append(who, price, chips);
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+  box.appendChild(plNode('p', 'pl-note', (card.notes || []).join(' ')));
+  return box;
+}
+
+const PLANNER_DRAW = { destinations: plDestinations, trip: plTrip, visa: plVisa, layover: plLayover };
+
+/* ---------- the page ---------- */
+
+function plannerWho() {
+  const travellers = plannerTravellers();
+  if (travellers.length) return `Planning for ${travellers.map((t) => `${t.name || 'a traveller'} (${t.origin})`).join(', ')}.`;
+  if (typeof authUser === 'function' && authUser()) return 'Save your city and passport in your account and I can price flights and check visas for you. Or just tell me here.';
+  return 'Tell me where you start from and which passport each person holds, or sign in and keep them in your account.';
+}
+
+function plannerMessage(m) {
+  const row = plNode('article', `pl-msg ${m.role === 'user' ? 'is-user' : 'is-ai'}${m.error ? ' is-error' : ''}`);
+  const bubble = plNode('p', 'pl-text', m.text);          // text only, never markup
+  row.appendChild(bubble);
+  if (m.role === 'assistant' && Array.isArray(m.cards) && m.cards.length) {
+    const cards = plNode('div', 'pl-cards');
+    m.cards.forEach((card) => {
+      try {
+        cards.appendChild(PLANNER_DRAW[card.type](card));
+      } catch (error) {
+        // a card that cannot be drawn (an old one from another version) is left out
+      }
+    });
+    if (cards.childElementCount) row.appendChild(cards);
+  }
+  if (m.error) row.appendChild(plAction('Try again', () => { const last = [...plannerState.messages].reverse().find((x) => x.role === 'user'); if (last) { plannerState.messages = plannerState.messages.filter((x) => !x.error); plannerState.messages.pop(); plannerSend(last.text); } }));
+  return row;
+}
+
+function plannerRender(scroll = false) {
+  const ui = plannerState.ui;
+  if (!ui) return;
+  ui.who.textContent = plannerWho();
+  ui.thread.replaceChildren();
+  if (!plannerState.messages.length) {
+    const intro = plNode('div', 'pl-intro');
+    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'Tell me when you can go, for how long and what you want to spend. I use Detour\'s own prices and visa data, and show you cards you can save.'));
+    const starters = plNode('div', 'pl-starters');
+    PLANNER_STARTERS.forEach((text) => starters.appendChild(plAction(text, () => plannerSend(text), 'is-starter')));
+    intro.appendChild(starters);
+    ui.thread.appendChild(intro);
+  }
+  plannerState.messages.forEach((m) => ui.thread.appendChild(plannerMessage(m)));
+  if (plannerState.busy) {
+    const wait = plNode('article', 'pl-msg is-ai is-wait');
+    wait.setAttribute('role', 'status');
+    wait.append(plNode('span', 'pl-dots'), plNode('span', '', 'Planning…'));
+    ui.thread.appendChild(wait);
+  }
+  ui.send.disabled = plannerState.busy;
+  ui.newChat.hidden = !plannerState.messages.length;
+  const last = ui.thread.lastElementChild;
+  if (scroll && last && plannerState.messages.length && typeof last.scrollIntoView === 'function') last.scrollIntoView({ block: 'nearest' });
+}
+
+function plannerBuild(root) {
+  root.replaceChildren();
+  const page = plNode('div', 'planner');
+  const head = plNode('header', 'pl-head');
+  const titles = el('div');
+  titles.append(plNode('h2', 'title', 'AI planner'), plNode('p', 'pl-who', ''));
+  const newChat = plAction('New chat', plannerNew);
+  head.append(titles, newChat);
+  const thread = plNode('div', 'pl-thread');
+  thread.setAttribute('role', 'log');
+  thread.setAttribute('aria-live', 'polite');
+  const form = plNode('form', 'ai-bar pl-bar');
+  form.autocomplete = 'off';
+  const box = el('textarea');
+  box.rows = 1;
+  box.placeholder = 'Describe the trip you have in mind';
+  box.setAttribute('aria-label', 'Message to the AI planner');
+  box.maxLength = 1500;
+  const send = plNode('button', 'ai-send');
+  send.type = 'submit';
+  send.setAttribute('aria-label', 'Send');
+  send.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  form.append(box, send);
+  if (typeof helperTextBox === 'function') helperTextBox(form, box);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = box.value;
+    if (!text.trim() || plannerState.busy) return;
+    box.value = '';
+    plannerSend(text);
+  });
+  page.append(head, thread, form);
+  root.appendChild(page);
+  plannerState.ui = { root, thread, who: titles.querySelector('.pl-who'), send, newChat, box };
+}
+
+// The AI planner tool of Plan a trip is opened
+function showPlanner() {
+  const root = document.getElementById('planner-root');
+  if (!root) return;
+  if (!plannerState.ui) {
+    plannerLoad();
+    plannerBuild(root);
+  }
+  plannerRender();
+}

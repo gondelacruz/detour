@@ -188,7 +188,7 @@ function helperScreen() {
 }
 
 // These screens have a bar of their own; every other screen gets one floating at the bottom.
-const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa'];
+const HELPER_OWN_BAR = ['plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner'];
 
 /* Where the floating bar goes: the same width as Plan my trip's bar, the page's content box less the same side margin
    (CSS: --bar-inset, clamp(16px, 4vw, 48px)). rect is the page's box; null when the page has no size yet (then CSS decides). */

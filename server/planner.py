@@ -1,0 +1,510 @@
+"""The AI planner chat: a conversation that plans a whole trip with Detour's own numbers.
+
+The model talks to the person and, when it needs a fact, asks one of four tools (below). The tools are read-only and use only what Detour
+already holds: cached fares and the country price model, the visa table and the stopover rules. They never start a paid live search; live
+prices stay a button the person presses. Every tool also makes a **card**, built here from the tool's own result, and the page draws the
+cards under the model's message. So a price, a visa status or a fee that the person sees on a card was never written by the model.
+
+What the model writes is a few plain sentences. They are checked before the page sees them: no markup or links, and an amount of money that
+no tool returned (and the person did not say) is not allowed: the model is asked once to rewrite, and a sentence that still has one is dropped.
+
+Nothing is kept here: the page sends the conversation and the travellers every time. The model sees the travellers' first names and cities,
+never their passports; the tools read the passports on the server.
+
+  reply(conn, messages, travellers)  ->  {say, cards}
+"""
+import json
+import os
+import re
+import time
+from datetime import date
+
+from . import ai_content, costs, optimizer, stopovers
+from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
+
+MAX_TEXT = 1500            # one message
+MAX_TURNS = 20             # messages sent to the model
+MAX_TRAVELLERS = 8
+MAX_ROUNDS = 6             # requests to the model for one message (each tool round is one)
+MAX_TOOLS_PER_ROUND = 4
+MAX_CARDS = 6
+MAX_SAY = 1800
+STEP_SECONDS = 45          # one request to the model
+TOTAL_SECONDS = 85         # all of them for one message
+
+
+def planner_model():
+    return os.environ.get("DETOUR_AI_PLANNER_MODEL") or ai_content.model()
+
+
+def planner_effort():
+    return os.environ.get("DETOUR_AI_PLANNER_EFFORT", "medium").strip().lower() or "medium"
+
+
+# ---------------------------------------------------------------- what the model is told and may ask
+
+SYSTEM = """You are the trip planner inside Detour, a trip planner for students and other budget travellers. You help a person or a group work out a trip: where to go, for how long, what it costs, whether everyone can enter, and what the route looks like.
+
+How you work
+- Ask at most one or two short questions when something that matters is missing (where from, how many nights, the budget, who is going), then use your tools. If the person has already given enough, do not ask: use the tools.
+- Your tools are the only source of prices, visa rules and fees. Never state a price, a fee, an entry rule, a date, an airline or an opening time that a tool did not return. If you do not have it, say so or call a tool.
+- All amounts are in euros per person. Flight prices are cached fares or estimates, never live: say so in a few words when you give numbers, and say the person can check live prices with the button on the trip card.
+- The app shows a card under your message for every tool you use (destinations, trip cost, visas, stopovers). The card holds the numbers, so do not copy them all out: give your pick and the reason in two to four short sentences, and name the one or two figures that matter most.
+- Plan with places Detour knows: use find_destinations to see what is possible, and price_trip for a route. A place a tool does not know is not available; say so and offer another.
+- Answer in the language the person writes in. Plain sentences, no markdown, no links, no tables, no emoji. Be warm and brief.
+- Never write clock times, hotel names or restaurant names. You do not book anything: the person saves a trip with the button on its card and opens the itinerary from there."""
+
+_PERSON = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "description": "A first name, for the card"},
+        "origin": {"type": "string", "description": "The city or airport they start from"},
+        "passports": {"type": "array", "items": {"type": "string"}, "description": "Passport countries, for example Spain"},
+    },
+    "required": ["origin", "passports"],
+}
+_TRAVELLERS_NOTE = ("Leave this out to use the travellers the person is already planning with (listed above). Give it only when the person "
+                    "told you who is travelling and the list above is empty or wrong.")
+TOOLS = [
+    {"name": "find_destinations",
+     "description": ("Which of Detour's places a group could visit for a number of nights, cheapest first, with each place's average cost per person "
+                     "and the group's visa situation. Uses cached fares: a ranking, not a live price. Returns at most 6 places."),
+     "input_schema": {"type": "object", "properties": {
+         "nights": {"type": "integer", "minimum": 1, "maximum": 30},
+         "budget_per_person_eur": {"type": "number", "description": "Leave places that cost more per person (flights, stay, food, transport, visa) out"},
+         "max_visa": {"type": "string", "enum": ["free", "electronic", "visa"], "description": "free: only visa-free places; electronic: also ETA and e-visa; visa: any (default)"},
+         "limit": {"type": "integer", "minimum": 1, "maximum": 6},
+         "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
+     }, "required": ["nights"]}},
+    {"name": "price_trip",
+     "description": ("What one trip costs one person, line by line (flights from each traveller's city, stay, food, local transport, visa fees), and each "
+                     "traveller's entry status for every country on it. Shows the trip as a card the person can save. Use it for every route you suggest."),
+     "input_schema": {"type": "object", "properties": {
+         "stops": {"type": "array", "minItems": 1, "maxItems": 6, "description": "Places in the order they are visited",
+                   "items": {"type": "object", "properties": {"name": {"type": "string"}, "nights": {"type": "integer", "minimum": 1, "maximum": 30}},
+                             "required": ["name", "nights"]}},
+         "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
+     }, "required": ["stops"]}},
+    {"name": "check_visa",
+     "description": "Whether each traveller can enter a country, how long they may stay and what the visa costs where Detour has priced it. Shows a card.",
+     "input_schema": {"type": "object", "properties": {
+         "destination": {"type": "string", "description": "A city Detour knows, or a country"},
+         "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
+     }, "required": ["destination"]}},
+    {"name": "find_layover",
+     "description": ("Stops worth breaking a flight at between two places, each as two separate tickets with its risks and what it costs against "
+                     "the direct flight. Shows a card with the best three."),
+     "input_schema": {"type": "object", "properties": {
+         "origin": {"type": "string", "description": "Leave out to use the first traveller's city"},
+         "destination": {"type": "string"},
+         "nights": {"type": "integer", "minimum": 0, "maximum": 3, "description": "Nights in the stop; 0 for a same-day change"},
+         "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
+     }, "required": ["destination"]}},
+]
+TOOL_NAMES = [t["name"] for t in TOOLS]
+
+
+# ---------------------------------------------------------------- reading what the page sends
+
+def _plain(value, limit):
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"\s+", " ", re.sub(r"[<>\x00-\x1f]", " ", value)).strip()[:limit]
+
+
+def history(messages):
+    """The conversation as the model gets it: text only, ending with what the person just said. ValueError says what is wrong."""
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("Say what you would like to plan.")
+    turns = []
+    for m in messages[-MAX_TURNS:]:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
+            raise ValueError("A message must say who wrote it.")
+        text = _plain(m.get("text"), MAX_TEXT)
+        if not text:
+            continue
+        if turns and turns[-1]["role"] == m["role"]:
+            turns[-1]["text"] = (turns[-1]["text"] + " " + text)[:MAX_TEXT]
+        else:
+            turns.append({"role": m["role"], "text": text})
+    while turns and turns[0]["role"] != "user":
+        turns.pop(0)
+    if not turns or turns[-1]["role"] != "user":
+        raise ValueError("Say what you would like to plan.")
+    return turns
+
+
+def clean_travellers(raw):
+    """The people on the trip, as the page knows them: [{name, origin, passports}]. Anything else is ignored."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_TRAVELLERS:
+        raise ValueError(f"A trip can have at most {MAX_TRAVELLERS} travellers.")
+    out = []
+    for t in raw:
+        if not isinstance(t, dict):
+            raise ValueError("A traveller must be an object.")
+        origin = _plain(t.get("origin"), 60)
+        passports = [_plain(p, 60) for p in (t.get("passports") if isinstance(t.get("passports"), list) else [])[:4]]
+        passports = [p for p in passports if p]
+        if origin and passports:
+            out.append({"name": _plain(t.get("name"), 40), "origin": origin, "passports": passports})
+    return out
+
+
+def resolve_people(conn, travellers):
+    """Travellers whose city and passports Detour knows: [{label, origin (a places row), codes, countries}] and the ones it could not match
+    (named, so the model can say so)."""
+    people, unknown = [], []
+    for i, t in enumerate(travellers, 1):
+        label = t["name"] or f"Traveller {i}"
+        try:
+            origin = optimizer._place(conn, t["origin"])
+            codes, countries = optimizer._passport_codes(conn, t["passports"])
+        except ValueError:
+            unknown.append(label)
+            continue
+        people.append({"label": label, "origin": origin, "codes": codes, "countries": [countries[c] for c in codes]})
+    return people, unknown
+
+
+def system_prompt(people, unknown, today=None):
+    today = today or date.today()
+    lines = [SYSTEM, "", f"Today is {today.isoformat()}."]
+    if people:
+        lines.append("The travellers the person is planning with:")
+        for p in people:
+            lines.append(f"- {p['label']}, starting from {p['origin']['name']}")
+        lines.append("Passports are known to the tools; you never need to ask for them again.")
+    else:
+        lines.append("No travellers are known yet. Ask where they start from and which passport each person holds, then give them to the tools.")
+    if unknown:
+        lines.append("These travellers could not be matched to a place Detour knows, so they are left out: " + ", ".join(unknown) + ".")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- the tools
+
+def _whole(value, low, high, name, default=None):
+    if value is None and default is not None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or not low <= value <= high:
+        raise ValueError(f"{name} must be a whole number from {low} to {high}.")
+    return int(round(value))
+
+
+def _who(conn, args, people):
+    """Who a tool is for: the travellers it was given, else the ones the person is planning with."""
+    if args.get("travellers"):
+        given, unknown = resolve_people(conn, clean_travellers(args["travellers"]))
+        if not given:
+            raise ValueError("Detour does not know that city or passport" + (f" ({', '.join(unknown)})." if unknown else "."))
+        return given
+    if not people:
+        raise ValueError("No travellers yet: ask where they start from and which passports they hold, then give them to the tool.")
+    return people
+
+
+def _row(conn, name):
+    row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (_plain(name, 80),)).fetchone()
+    if not row:
+        raise ValueError(f"Detour does not know a place called {_plain(name, 40)!r}.")
+    return row
+
+
+def _country_name(conn, code):
+    row = conn.execute("SELECT name FROM countries WHERE code = ?", (code,)).fetchone()
+    return row["name"] if row else code
+
+
+def _eur(value):
+    return None if value is None else round(value)
+
+
+def _basis(prices):
+    """cached when every fare behind a price is a real one seen in other people's searches, else estimate."""
+    return "estimate" if prices["is_estimate"] or prices.get("total_fares", 0) == 0 else "cached"
+
+
+def _find_destinations(conn, args, people):
+    who = _who(conn, args, people)
+    nights = _whole(args.get("nights"), 1, 30, "nights")
+    limit = _whole(args.get("limit"), 1, 6, "limit", default=5)
+    max_visa = args.get("max_visa") if args.get("max_visa") in ("free", "electronic", "visa") else "visa"
+    budget = args.get("budget_per_person_eur")
+    if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget < 100000):
+        raise ValueError("The budget must be an amount in euros.")
+    found = optimizer.search(conn, [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who],
+                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=limit)
+    items = []
+    for r in found["results"]:
+        d, g = r["destination"], r["group"]
+        items.append({"name": d["name"], "country": _country_name(conn, d["country_code"]), "country_code": d["country_code"], "wiki": d["wiki"],
+                      "lat": d["lat"], "lon": d["lon"], "avg_pp_eur": g["avg_total_pp_eur"], "worst_pp_eur": g["worst_total_pp_eur"],
+                      "visa": g["friction"], "visa_label": g["friction_label"], "basis": _basis(r["prices"]),
+                      "snapshot_at": r["prices"]["snapshot_at"]})
+    if not items:
+        return ({"places": [], "note": "No place fits. Try more nights, a higher budget or allowing visas."}, None)
+    summary = {"nights": nights, "travellers": len(who), "per_person_eur_includes": "flights, stay, food, local transport, visa fees where priced",
+               "prices_are": "cached fares and estimates, not live",
+               "places": [{"name": i["name"], "country": i["country"], "avg_per_person_eur": i["avg_pp_eur"], "worst_per_person_eur": i["worst_pp_eur"],
+                           "group_visa": i["visa_label"], "price_basis": i["basis"]} for i in items]}
+    card = {"type": "destinations", "nights": nights, "travellers": len(who), "items": items, "note": "Cached fares and estimates, not live prices."}
+    return summary, card
+
+
+def _flights_for(conn, people, stops, total_nights, cache):
+    """Each traveller's flights to every stop, as the trip cards price them (home to each place, return when there are nights). A traveller
+    whose city has no fare to one of the places has no flight price."""
+    by_person, kinds, snaps = [], [], []
+    for p in people:
+        name = p["origin"]["name"]
+        if name not in cache:
+            cache[name] = optimizer.fares_from(conn, name, total_nights)["fares"]
+        legs = [cache[name].get(s["name"]) for s in stops]
+        if any(leg is None for leg in legs):
+            by_person.append({"name": p["label"], "origin": name, "eur": None, "basis": None})
+            continue
+        eur = sum(leg["flight"] for leg in legs)
+        basis = "cached" if all(leg["kind"] in ("real", "via_hub") for leg in legs) else "estimate"
+        kinds.append(basis)
+        snaps += [leg["snapshot_at"] for leg in legs if leg.get("snapshot_at")]
+        by_person.append({"name": p["label"], "origin": name, "eur": eur, "basis": basis})
+    flight = None
+    if by_person and all(b["eur"] is not None for b in by_person):
+        flight = {"eur": round(sum(b["eur"] for b in by_person) / len(by_person)), "basis": "estimate" if "estimate" in kinds else "cached",
+                  "source": "Detour's fare cache", "checked_at": min(snaps) if snaps else None,
+                  "detail": "Average of the travellers' flights from their own cities to each place"}
+    return by_person, flight
+
+
+def _price_trip(conn, args, people):
+    raw = args.get("stops")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 6:
+        raise ValueError("A trip needs one to six stops.")
+    stops, seen = [], set()
+    for s in raw:
+        if not isinstance(s, dict):
+            raise ValueError("A stop is a place and its nights.")
+        row = _row(conn, s.get("name"))
+        if row["id"] in seen:
+            raise ValueError(f"{row['name']} is in the trip twice.")
+        seen.add(row["id"])
+        stops.append({"name": row["name"], "nights": _whole(s.get("nights"), 1, 30, "nights"), "country": row["country_code"], "wiki": row["wiki"],
+                      "lat": row["lat"], "lon": row["lon"]})
+    total_nights = sum(s["nights"] for s in stops)
+    who = _who(conn, args, people) if (args.get("travellers") or people) else []
+    by_person, flight = _flights_for(conn, who, stops, total_nights, {}) if who else ([], None)
+    cost = optimizer.trip_cost(conn, [{"name": s["name"], "nights": s["nights"]} for s in stops], flight,
+                               [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who])
+    visa = [{"name": t["name"], "items": [{"country": _country_name(conn, i["country"]), "label": i["label"], "status": i["status"],
+                                           "eur": _eur(i["eur"]), "detail": i["detail"]} for i in t["items"]]} for t in cost["travellers"]]
+    summary = {"stops": [{"name": s["name"], "nights": s["nights"]} for s in stops], "nights": total_nights, "travellers": len(who),
+               "total_per_person_eur": cost["total_eur"], "complete": cost["complete"], "not_priced": cost["unpriced"],
+               "lines": [{"label": l["label"], "eur": l["eur"], "basis": l["basis"]} for l in cost["lines"]],
+               "flights": [{"traveller": b["name"], "from": b["origin"], "eur": b["eur"], "basis": b["basis"]} for b in by_person],
+               "entry": [{"traveller": v["name"], "country": i["country"], "status": i["label"], "fee_eur": i["eur"]} for v in visa for i in v["items"]]}
+    if not who:
+        summary["note"] = "No travellers are known, so flights and visas are not priced."
+    card = {"type": "trip", "nights": total_nights, "people": len(who),
+            "stops": [{"name": s["name"], "country": _country_name(conn, s["country"]), "country_code": s["country"], "wiki": s["wiki"],
+                       "lat": s["lat"], "lon": s["lon"], "nights": s["nights"]} for s in stops],
+            "travellers": [{"name": b["name"], "origin": b["origin"], "flight_eur": b["eur"], "flight_basis": b["basis"]} for b in by_person],
+            "cost": {"lines": cost["lines"], "total_eur": cost["total_eur"], "complete": cost["complete"], "unpriced": cost["unpriced"]},
+            "visa": visa}
+    return summary, card
+
+
+def _check_visa(conn, args, people):
+    who = _who(conn, args, people)
+    name = _plain(args.get("destination"), 80)
+    row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (name,)).fetchone()
+    if row:
+        code, place = row["country_code"], row["name"]
+    else:
+        country = conn.execute("SELECT code, name FROM countries WHERE lower(name) = lower(?) OR code = ?", (name, name.upper())).fetchone()
+        if not country:
+            raise ValueError(f"Detour does not know a place or country called {name!r}.")
+        code, place = country["code"], country["name"]
+    rules = optimizer._rules(conn, sorted({c for p in who for c in p["codes"]}))
+    rows = []
+    for p in who:
+        check = traveller_check(rules, p["codes"], code, p["origin"]["country_code"])
+        fee = costs.visa_fee(code, check["status"] if check else None)
+        rows.append({"name": p["label"], "passport": p["countries"][p["codes"].index(check["passport"])] if check else p["countries"][0],
+                     "status": check["status"] if check else None, "label": fee["label"],
+                     "group": STATUS_GROUP.get(check["status"]) if check else None, "days": (check or {}).get("days"), "fee_eur": _eur(fee["eur"]),
+                     "detail": fee["detail"], "source": fee.get("source")})
+    country = _country_name(conn, code)
+    summary = {"destination": place, "country": country,
+               "travellers": [{"name": r["name"], "passport": r["passport"], "entry": r["label"], "days_allowed": r["days"], "fee_eur": r["fee_eur"],
+                               "note": r["detail"]} for r in rows],
+               "note": optimizer.DISCLAIMER}
+    card = {"type": "visa", "destination": place, "country": country, "rows": rows, "note": optimizer.DISCLAIMER}
+    return summary, card
+
+
+def _find_layover(conn, args, people):
+    who = _who(conn, args, people) if (args.get("travellers") or people) else []
+    origin = _plain(args.get("origin"), 80) or (who[0]["origin"]["name"] if who else "")
+    if not origin:
+        raise ValueError("Say where the flight starts.")
+    destination = _row(conn, args.get("destination"))["name"]
+    nights = _whole(args.get("nights"), 0, 3, "nights", default=1)
+    found = optimizer.layover_options(conn, origin, destination, nights, None, [p["codes"][0] for p in who])
+    hubs = list(found["hubs"].items())[:3]
+    direct = found["direct"]
+    stops = [{"name": name, "flights_eur": h["flights_eur"], "vs_direct_eur": h["vs_direct_eur"], "extra_eur": h["extra_eur"],
+              "ticket": h["ticket_label"], "risk": h["risk"], "priced_on": h["priced_on"]} for name, h in hubs]
+    summary = {"origin": found["origin"], "destination": found["destination"], "nights_in_stop": nights,
+               "direct_flight_eur": direct["flight"] if direct else None,
+               "stops": [{"stop": s["name"], "two_flights_eur": s["flights_eur"], "against_direct_eur": s["vs_direct_eur"],
+                          "all_in_against_direct_eur": s["extra_eur"], "tickets": s["ticket"], "risk": s["risk"],
+                          "prices": "real cached fares" if s["priced_on"] == "real" else "includes estimates"} for s in stops],
+               "left_out": [x["text"] for x in found["skipped"][:4]], "notes": found["notes"]}
+    if not stops:
+        return (dict(summary, note="No stop with prices on both flights."), None)
+    card = {"type": "layover", "origin": found["origin"], "destination": found["destination"], "nights": nights,
+            "direct_eur": direct["flight"] if direct else None, "stops": stops, "left_out": len(found["skipped"]), "notes": found["notes"]}
+    return summary, card
+
+
+_RUN = {"find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+
+
+def run_tool(conn, name, args, people):
+    """One tool for the model: (what the model is told, the card for the page or None). ValueError says why it cannot be done."""
+    if name not in _RUN:
+        raise ValueError(f"There is no tool called {name}.")
+    if not isinstance(args, dict):
+        raise ValueError("The tool's input must be an object.")
+    return _RUN[name](conn, args, people)
+
+
+# ---------------------------------------------------------------- what the model writes
+
+_AMOUNT = re.compile(r"(?:€|\$|£|\bEUR\b|\bUSD\b|\bGBP\b)\s?(\d[\d.,]*)|(\d[\d.,]*)\s?(?:€|\$|£|\bEUR\b|\bUSD\b|\bGBP\b|\beuros?\b|\bdollars?\b|\bpounds?\b)", re.I)
+
+
+def _value(text):
+    text = text.strip(".,")
+    if re.fullmatch(r"\d{1,3}([.,]\d{3})+", text):          # 1,250 or 1.250
+        return float(re.sub(r"[.,]", "", text))
+    return float(text.replace(",", ".")) if re.fullmatch(r"\d+([.,]\d+)?", text) else None
+
+
+def amounts(text):
+    """The amounts of money in a text, as numbers."""
+    out = []
+    for m in _AMOUNT.finditer(text):
+        v = _value(m.group(1) or m.group(2))
+        if v is not None:
+            out.append(v)
+    return out
+
+
+def numbers_in(value, into=None):
+    """Every number inside a JSON-like value (and every number written in a text), rounded: what an amount in the answer may be."""
+    into = set() if into is None else into
+    if isinstance(value, bool):
+        return into
+    if isinstance(value, (int, float)):
+        into.add(round(value))
+    elif isinstance(value, str):
+        into.update(round(float(n.replace(",", ""))) for n in re.findall(r"\d[\d,]*\.?\d*", value) if re.fullmatch(r"\d[\d,]*(\.\d+)?", n))
+    elif isinstance(value, dict):
+        for v in value.values():
+            numbers_in(v, into)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            numbers_in(v, into)
+    return into
+
+
+def _supported(amount, allowed):
+    slack = max(2, amount * 0.02)                # an amount read off a result may be rounded a little
+    return any(abs(amount - a) <= slack for a in allowed)
+
+
+def unsupported(text, allowed):
+    """The amounts of money in `text` that no tool returned and the person did not say."""
+    return [a for a in amounts(text) if not _supported(a, allowed)]
+
+
+def tidy(text):
+    """The answer as plain sentences: no markup, links or headings."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text or "")
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[<>*`_]{1,}", "", text)
+    text = re.sub(r"^[ \t]*#+[ \t]*", "", text, flags=re.M)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()[:MAX_SAY]
+
+
+def without_unsupported(text, allowed):
+    """The text with every sentence that holds an unsupported amount taken out."""
+    kept = [s for s in re.split(r"(?<=[.!?])\s+", text) if not unsupported(s, allowed)]
+    return " ".join(kept).strip()
+
+
+# ---------------------------------------------------------------- the conversation
+
+class Busy(ai_content.AiError):
+    code = "upstream"
+
+
+def reply(conn, messages, travellers=None, call=None, today=None):
+    """The planner's answer to the conversation: {say, cards}. `messages` is [{role, text}] ending with the person; `travellers` is
+    [{name, origin, passports}]. ValueError for a request that is not right; ai_content's errors when the service fails."""
+    turns = history(messages)
+    people, unknown = resolve_people(conn, clean_travellers(travellers))
+    system = system_prompt(people, unknown, today)
+    call = call or ai_content.anthropic_turn
+    convo = [{"role": t["role"], "content": t["text"]} for t in turns]
+    allowed = set()
+    for t in turns:
+        if t["role"] == "user":
+            numbers_in(t["text"], allowed)
+    cards, seen, corrected = [], set(), False
+    started = time.monotonic()
+    for _ in range(MAX_ROUNDS):
+        left = TOTAL_SECONDS - (time.monotonic() - started)
+        if left < 5:
+            break
+        data = call(convo, TOOLS, system, timeout=min(STEP_SECONDS, left), max_tokens=6000, model_name=planner_model(), effort=planner_effort())
+        content = [b for b in (data.get("content") or []) if isinstance(b, dict)]
+        uses = [b for b in content if b.get("type") == "tool_use"]
+        if uses:
+            convo.append({"role": "assistant", "content": content})       # unchanged, thinking blocks included
+            results = []
+            for use in uses[:MAX_TOOLS_PER_ROUND]:
+                try:
+                    summary, card = run_tool(conn, use.get("name"), use.get("input"), people)
+                    numbers_in(summary, allowed)
+                    if card:
+                        key = json.dumps(card, sort_keys=True)
+                        if key not in seen and len(cards) < MAX_CARDS:
+                            seen.add(key)
+                            cards.append(card)
+                    results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": json.dumps(summary, separators=(",", ":"))})
+                except ValueError as err:
+                    results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": str(err), "is_error": True})
+            for use in uses[MAX_TOOLS_PER_ROUND:]:
+                results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "Too many tools at once: ask again.", "is_error": True})
+            convo.append({"role": "user", "content": results})
+            continue
+        text = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text"))
+        if not text:
+            raise ai_content.AiError("The AI service sent no text.")
+        bad = unsupported(text, allowed)
+        if bad and not corrected:
+            corrected = True
+            convo.append({"role": "assistant", "content": content})
+            convo.append({"role": "user", "content": "An amount in your answer (" + ", ".join(f"{b:g}" for b in bad[:3]) + ") is not in any tool result. "
+                          "Write the answer again using only amounts the tools returned, or no amounts."})
+            continue
+        if bad:
+            text = without_unsupported(text, allowed) or "The cards hold the numbers."
+        return {"say": text, "cards": cards}
+    raise Busy("The planner needed too many steps for that. Try a simpler request.")

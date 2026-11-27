@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, places as finder, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, places as finder, planner, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -527,6 +527,71 @@ def itinerary_chat_reply(body: ItineraryChatRequest, request: Request, conn=Depe
     conn.commit()
     try:
         return itinerary_chat.reply(body.document, [m.model_dump() for m in body.messages], body.day)
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_request", "message": str(err)})
+    except ai_content.NotConfigured as err:
+        raise HTTPException(503, {"code": err.code, "message": err.message})
+    except ai_content.AiError as err:
+        raise HTTPException(502, {"code": err.code, "message": err.message})
+
+
+class PlannerTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=planner.MAX_TEXT)
+
+
+class PlannerTraveller(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=40)
+    origin: str = Field(max_length=60)
+    passports: List[Annotated[str, StringConstraints(max_length=60)]] = Field(default_factory=list, max_length=4)
+
+
+class PlannerRequest(BaseModel):
+    messages: List[PlannerTurn] = Field(min_length=1, max_length=40)
+    travellers: List[PlannerTraveller] = Field(default_factory=list, max_length=planner.MAX_TRAVELLERS)
+
+
+_planner_hits = {}   # client address -> times of its recent planner messages
+PLANNER_PER_HOUR = int(os.environ.get("DETOUR_AI_PLANNER_PER_HOUR", "20"))
+PLANNER_DAILY_LIMIT = int(os.environ.get("DETOUR_AI_PLANNER_DAILY_LIMIT", "150"))
+
+
+def _planner_allowed(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    who = forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    now = time.time()
+    recent = [t for t in _planner_hits.get(who, []) if now - t < 3600]
+    allowed = len(recent) < PLANNER_PER_HOUR
+    if allowed:
+        recent.append(now)
+    _planner_hits[who] = recent
+    return allowed
+
+
+@app.post("/api/planner/chat")
+def planner_reply(body: PlannerRequest, request: Request, conn=Depends(get_conn)):
+    """The AI planner chat. The page sends the conversation and the travellers (the server keeps nothing). The model may use Detour's own
+    read-only tools (cached fares, visa table, stopovers); the answer is {say, cards}, where every card was built from a tool's result,
+    never from the model's words (see planner.py). Errors carry detail.code: not_configured (503), rate or budget (429), upstream (502),
+    bad_request (400)."""
+    if not ai_content.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "The AI planner is not set up on this server yet."})
+    if not _planner_allowed(request):
+        raise HTTPException(429, {"code": "rate", "message": "That is a lot of messages. Try again in a little while."})
+    if ai_content._used_today(conn, "planner") >= PLANNER_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "budget", "message": "The AI planner has had its messages for today. You can still plan with the other tools."})
+    messages = [m.model_dump() for m in body.messages]
+    travellers = [t.model_dump() for t in body.travellers]
+    try:
+        # checked before it is counted, so a broken request does not use up a message
+        planner.history(messages)
+        planner.clean_travellers(travellers)
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_request", "message": str(err)})
+    ai_content._count(conn, 1, "planner")      # counted when asked, so a failing request cannot be retried without limit
+    conn.commit()
+    try:
+        return planner.reply(conn, messages, travellers)
     except ValueError as err:
         raise HTTPException(400, {"code": "bad_request", "message": str(err)})
     except ai_content.NotConfigured as err:

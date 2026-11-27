@@ -11,7 +11,7 @@ const VIEWS = {
   itinerary: 'Itinerary',
 };
 
-const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa'];
+const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner'];
 const REVIEW_ITEMS = ['trips', 'itineraries', 'tracker'];
 const lastTool = { plan: 'plan-my-trip', review: 'trips' };
 const MAPS = [];   // every map on the page, so each can be resized when its page shows
@@ -73,6 +73,7 @@ function showTool(name) {
   if (name === 'layover') ensureLayMap();
   if (name === 'meet') ensureMeetMap();
   if (name === 'visa') ensureVisaMap();
+  if (name === 'ai-planner') showPlanner();
   if (name === 'dashboard') renderDashboard();
 
   // The menu tucks away once a tool is chosen; only the dashboard keeps it open.
