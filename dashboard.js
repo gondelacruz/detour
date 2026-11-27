@@ -2,13 +2,33 @@
    Prices sit on split-flap tiles that roll on every price check, the way the favourites board did.
    Fares come from the server (api.js). Only if the server cannot be reached are placeholder fares used (randomFares in ui.js). */
 
-// Fixed dates only, so the next holiday can be worked out without a calendar service.
+// The next holiday comes from the server's table of public holidays (GET /api/holidays), for the country of the place the person is in.
+// This short list is only for when the server cannot be reached.
 const DASH_HOLIDAYS = [
   { name: 'UAE National Day', date: '2026-12-02' },
   { name: 'Christmas', date: '2026-12-25' },
   { name: 'New Year', date: '2027-01-01' },
   { name: 'Easter', date: '2027-03-28' },
 ];
+
+// country name -> the holidays the server gave ([{ name, date, estimated }]), or null while it is being asked
+const dashHolidayCache = new Map();
+
+// Asks the server for the holidays of the place's country once; true when something new arrived
+async function dashLoadHolidays(place) {
+  const country = place.country || place.name;
+  if (dashHolidayCache.has(country)) return false;
+  dashHolidayCache.set(country, null);
+  try {
+    const response = await fetch(`/api/holidays?country=${encodeURIComponent(country)}&months=12&limit=6`);
+    const body = response.ok ? await response.json() : { holidays: [] };
+    dashHolidayCache.set(country, (body.holidays || []).map((h) => ({ name: String(h.name), date: String(h.start), estimated: !!h.estimated })));
+    return true;
+  } catch (error) {
+    dashHolidayCache.delete(country);             // the server could not be reached: the short list is used, and it is asked again next time
+    return false;
+  }
+}
 
 // How often the prices are checked again while the dashboard is open
 const DASH_CHECK_MS = 60000;
@@ -52,9 +72,11 @@ function dashWeekend(today) {
   return { from: dashIso(from), to: dashIso(to) };
 }
 
-function dashHoliday(today) {
+function dashHoliday(today, place) {
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  return DASH_HOLIDAYS.find((h) => new Date(`${h.date}T00:00:00`) >= start) || null;
+  const known = place ? dashHolidayCache.get(place.country || place.name) : null;
+  const list = Array.isArray(known) ? known : DASH_HOLIDAYS;
+  return list.find((h) => new Date(`${h.date}T00:00:00`) >= start) || null;
 }
 
 // The cheapest cities to fly to from an origin
@@ -207,7 +229,7 @@ function dashExploreCard(origin) {
 function dashHolidayCard(origin) {
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const holiday = dashHoliday(today);
+  const holiday = dashHoliday(today, origin);
   const days = holiday ? Math.round((new Date(`${holiday.date}T00:00:00`) - start) / 864e5) : null;
   const card = dashCard('dash-ticket');
 
@@ -217,7 +239,7 @@ function dashHolidayCard(origin) {
   cut.className = 'dash-cut';
 
   card.append(
-    dashTag(holiday ? `Next holiday · ${shortDate(holiday.date)}` : 'Next holiday'),
+    dashTag(holiday ? `Next holiday · ${shortDate(holiday.date)}${holiday.estimated ? ' (may move)' : ''}` : 'Next holiday'),
     el('h3', holiday ? holiday.name : 'None listed ahead'),
     count,
     dashSub(days === null ? 'Nothing listed ahead' : days === 0 ? 'Enjoy it' : 'days to go'),
@@ -330,6 +352,7 @@ async function dashSetOrigin(place) {
     if (dashState.origin !== place) return; // someone picked another place while this loaded
   }
   dashDraw();
+  dashLoadHolidays(place).then((arrived) => { if (arrived && dashState.origin === place) dashDraw(); });
 }
 
 // The location is a word with a pin. Click the word to type or pick another place;

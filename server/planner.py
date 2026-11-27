@@ -476,13 +476,16 @@ def _public_holidays(conn, args, people, said=None, today=None):
     if not code:
         raise ValueError(f"Detour does not know a country called {name!r}.")
     months = _whole(args.get("months"), 1, 24, "months", default=12)
-    items = publicdays.upcoming(code, today, months=months, limit=10)
-    if items is None:
+    got = publicdays.upcoming(conn, code, today, months=months, limit=10)
+    if got is None:
         raise ValueError("Detour has no public holiday dates for that country.")
-    if not items:
-        return {"country": publicdays.country_name(conn, code), "holidays": [], "note": "No public holidays in that time."}, None
-    return {"country": publicdays.country_name(conn, code), "holidays": publicdays.describe(items),
-            "note": "Dates marked estimated follow the moon and can be a day off."}, None
+    country = publicdays.country_name(conn, code)
+    if not got["holidays"]:
+        return {"country": country, "holidays": [], "note": "No public holidays in that time."}, None
+    note = "Dates marked estimated follow the moon and can be a day off."
+    if got["source"] == "calendarific":
+        note = "From Calendarific, refreshed " + (got["updated"] or "")[:10] + "; dates announced later can still change."
+    return {"country": country, "holidays": publicdays.describe(got["holidays"]), "note": note}, None
 
 
 _RUN = {"public_holidays": _public_holidays, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}

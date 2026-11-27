@@ -3,6 +3,7 @@
 """
 import json
 import os
+import re
 from pathlib import Path
 import time
 from datetime import date
@@ -566,6 +567,21 @@ def _planner_allowed(request: Request) -> bool:
         recent.append(now)
     _planner_hits[who] = recent
     return allowed
+
+
+@app.get("/api/holidays")
+def public_holidays(country: str = Query(..., min_length=2, max_length=60), months: int = Query(12, ge=1, le=24), limit: int = Query(8, ge=1, le=20),
+                    conn=Depends(get_conn)):
+    """The next public holidays of a country (its name or ISO code), from the holidays table (see publicdays.py), which refreshes itself when a
+    country is asked about and its stored year is older than DETOUR_HOLIDAYS_REFRESH_DAYS. {country, code, holidays: [{start, end, name,
+    estimated}], source, updated}; `estimated` is true for a date that follows the moon and is not confirmed. 404 when nothing is known."""
+    code = country.strip().upper() if re.fullmatch(r"[A-Za-z]{2}", country.strip()) else publicdays.country_in(conn, country)
+    if not code or not conn.execute("SELECT 1 FROM countries WHERE code = ?", (code,)).fetchone():
+        raise HTTPException(404, "Unknown country.")
+    got = publicdays.upcoming(conn, code, months=months, limit=limit)
+    if got is None:
+        raise HTTPException(404, "No public holiday dates for that country.")
+    return {"country": publicdays.country_name(conn, code), "code": code, **got}
 
 
 @app.post("/api/planner/chat")

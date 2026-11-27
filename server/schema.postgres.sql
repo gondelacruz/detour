@@ -152,3 +152,24 @@ CREATE TABLE IF NOT EXISTS place_usage (
   day TEXT PRIMARY KEY,
   searches INTEGER NOT NULL
 );
+
+-- Public holidays (see publicdays.py): one row per country and day, refreshed from a source every few weeks, so a moving holiday such as Eid
+-- is stored for the year it falls in and updated when its date is announced. `estimated` is 1 when the date follows the moon and is not confirmed.
+CREATE TABLE IF NOT EXISTS public_holidays (
+  country TEXT NOT NULL,
+  day TEXT NOT NULL,
+  name TEXT NOT NULL,
+  estimated INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (country, day, name)
+);
+
+-- When each country's year was last refreshed, and from where ("calendarific", "package", or "none" when nothing could be found).
+CREATE TABLE IF NOT EXISTS holiday_sync (
+  country TEXT NOT NULL,
+  year INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (country, year)
+);
