@@ -163,6 +163,7 @@ function itinAddItem(doc, dayIndex, fields) {
     note: itinPlain(fields.note, 240),
     source: fields.source || 'manual',
     ai: fields.ai === true,
+    ...(Number.isFinite(fields.lat) && Number.isFinite(fields.lon) ? { lat: Math.round(fields.lat * 1e5) / 1e5, lon: Math.round(fields.lon * 1e5) / 1e5 } : {}),
   });
   itinSortDay(day);
   return next;
@@ -285,13 +286,13 @@ function itinRemoveTip(doc, index) {
 }
 
 // A place to eat or a market in a city's list (the + button offers it for a day too). Returns null for no name, a full list or a repeat.
-function itinAddFood(doc, stop, name, kind) {
+function itinAddFood(doc, stop, name, kind, extra = {}) {
   const clean = itinPlain(name, 80);
   const list = doc.pool[stop] || [];
   const planned = doc.days.some((d) => d.items.some((i) => i.name.toLowerCase() === clean.toLowerCase()));
   if (!clean || !doc.stops.some((s) => s.name === stop) || list.length >= ITIN_MAX_POOL || planned || list.some((p) => p.name.toLowerCase() === clean.toLowerCase())) return null;
   const next = itinClone(doc);
-  next.pool[stop] = [...(next.pool[stop] || []), { name: clean, kind: kind === 'market' ? 'market' : 'food', area: '', hours: 0, note: '' }];
+  next.pool[stop] = [...(next.pool[stop] || []), { name: clean, kind: kind === 'market' ? 'market' : 'food', area: itinPlain(extra.area, 60), hours: 0, note: itinPlain(extra.note, 240) }];
   return next;
 }
 
@@ -449,7 +450,9 @@ function itinFlightsOn(doc, dayIndex) {
 
 const ITIN_NO_PIN = ['travel', 'free', 'stay', 'flight', 'note', 'relax'];     // rest has a Maps search but no pin of its own
 const itinMissed = new Set();      // places looked up without luck during this visit, so they are not asked again
-let ITIN_PAUSE = 1100;             // milliseconds between two look-ups: the map service allows one a second
+let ITIN_PAUSE = 0;                // milliseconds between two look-ups: none, the server keeps to the map service's one a second
+const ITIN_BATCH = 4;              // found positions are saved together, this many at a time (the first one at once)
+const ITIN_FLUSH_MS = 2500;        // ...or when this long has passed since the last save
 let itinPlacing = 0;               // which run of lookups is current; starting another stops the one before
 
 const itinKm = (a, b) => {
@@ -461,38 +464,43 @@ const itinKm = (a, b) => {
 const itinPinKey = (item, stop) => `${stop}|${item.name}`.toLowerCase();
 const itinWantsPin = (item) => !ITIN_NO_PIN.includes(item.kind) && !(Number.isFinite(item.lat) && Number.isFinite(item.lon));
 
-/* One look-up at OpenStreetMap's Nominatim, only inside a box around the place (a day trip gets a wider one), so a name that
-   exists in another country can never land on the map. Returns { lat, lon } or null for no answer; throws when the service
-   cannot be reached. */
+/* One look-up of a place's position, asked of Detour's own server, which keeps what it has been told and asks OpenStreetMap
+   at most once a second for everybody. The server only answers with a place near the city centre (a day trip gets a wider
+   reach), so a name that exists in another country can never land on the map. Returns { lat, lon } or null for no answer;
+   throws when the server cannot be reached or says it could not look it up. */
 async function itinGeocode(query, centre, wide) {
-  const span = wide ? 1.2 : 0.45;
-  const lonSpan = span / Math.max(0.2, Math.cos((centre.lat * Math.PI) / 180));
-  const params = new URLSearchParams({
-    format: 'jsonv2', limit: '1', bounded: '1', 'accept-language': 'en', q: query,
-    viewbox: `${centre.lon - lonSpan},${centre.lat + span},${centre.lon + lonSpan},${centre.lat - span}`,
-  });
-  const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+  const params = new URLSearchParams({ q: query, lat: String(centre.lat), lon: String(centre.lon) });
+  if (wide) params.set('wide', '1');
+  const response = await fetch(`/api/geocode?${params}`);
   if (!response.ok) throw new Error(`The map service answered ${response.status}`);
-  const rows = await response.json();
-  const hit = Array.isArray(rows) ? rows[0] : null;
-  const point = hit ? { lat: Number(hit.lat), lon: Number(hit.lon) } : null;
-  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return null;
-  return itinKm(centre, point) <= (wide ? 140 : 60) ? point : null;
+  const answer = await response.json();
+  const point = answer && answer.found ? { lat: Number(answer.lat), lon: Number(answer.lon), cached: answer.cached === true } : null;
+  return point && Number.isFinite(point.lat) && Number.isFinite(point.lon) ? point : null;
 }
 
-// Keeps a found position on the item, in whatever the itinerary is in now (it may have been edited meanwhile)
-function itinSetPin(docId, itemId, point) {
+// Keeps found positions on their items, in whatever the itinerary is in now (it may have been edited meanwhile), in ONE save.
+// `found` is [{ id, point }]; returns the ids that were still in the itinerary.
+function itinSetPins(docId, found) {
   const doc = itinGet(docId);
-  if (!doc) return false;
-  let done = false;
-  doc.days.forEach((d) => d.items.forEach((i) => { if (i.id === itemId) { i.lat = Math.round(point.lat * 1e5) / 1e5; i.lon = Math.round(point.lon * 1e5) / 1e5; done = true; } }));
-  if (done) itinPut(doc, itinMemory.has(doc.id));
+  if (!doc || !found.length) return [];
+  const wanted = new Map(found.map((f) => [f.id, f.point]));
+  const done = [];
+  doc.days.forEach((d) => d.items.forEach((i) => {
+    const point = wanted.get(i.id);
+    if (!point) return;
+    i.lat = Math.round(point.lat * 1e5) / 1e5;
+    i.lon = Math.round(point.lon * 1e5) / 1e5;
+    done.push(i.id);
+  }));
+  if (done.length) itinPut(doc, itinMemory.has(doc.id));
   return done;
 }
 
-/* Puts the places of an itinerary on the map, one look-up a second (the service's rule), the days in `order` first.
-   hooks: centre(stop) -> { lat, lon } | null, found(item, point), progress(done, total), stopped(reason) with 'offline' or 'done'.
-   Starting a new run ends the one before. Nothing is asked for a place that already has a position. */
+/* Puts the places of an itinerary on the map, the days in `order` first. The server paces the look-ups (one a second at the
+   map service, none for a place it already knows), and the positions found are saved together, not one by one.
+   hooks: centre(stop) -> { lat, lon } | null, found(item, point) once a position is saved, progress(done, total),
+   stopped(reason) with 'offline' or 'done'. Starting a new run ends the one before. Nothing is asked for a place that
+   already has a position. */
 async function itinPlaceAll(docId, order, hooks, pause = ITIN_PAUSE) {
   const run = ++itinPlacing;
   const doc = itinGet(docId);
@@ -503,10 +511,20 @@ async function itinPlaceAll(docId, order, hooks, pause = ITIN_PAUSE) {
   }));
   let done = 0;
   let failures = 0;
+  const pending = [];          // found but not saved yet: { item, point }
+  let lastSave = 0;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Saves what is waiting in one write. A run that has been replaced still saves (the positions are right) but says nothing.
+  const save = () => {
+    if (!pending.length) return;
+    const batch = pending.splice(0);
+    const kept = new Set(itinSetPins(docId, batch.map((b) => ({ id: b.item.id, point: b.point }))));
+    lastSave = Date.now();
+    if (run === itinPlacing) batch.forEach((b) => { if (kept.has(b.item.id)) hooks.found(b.item, b.point); });
+  };
   hooks.progress(0, todo.length);
   for (const t of todo) {
-    if (run !== itinPlacing) return;
+    if (run !== itinPlacing) { save(); return; }
     const centre = await hooks.centre(t.stop);
     let point = null;
     if (centre) {
@@ -516,26 +534,28 @@ async function itinPlaceAll(docId, order, hooks, pause = ITIN_PAUSE) {
       try {
         for (const q of asks) {
           point = await itinGeocode(q, centre, t.item.kind === 'trip');
-          if (run !== itinPlacing) return;
+          if (run !== itinPlacing) { save(); return; }
           if (point) break;
-          await wait(pause);
+          if (pause) await wait(pause);
         }
         failures = 0;
       } catch (error) {
         failures += 1;
-        if (failures >= 3) { hooks.stopped('offline'); return; }
+        if (failures >= 3) { save(); if (run === itinPlacing) hooks.stopped('offline'); return; }
       }
     }
-    if (run !== itinPlacing) return;
+    if (run !== itinPlacing) { save(); return; }
     if (point) {
-      if (itinSetPin(docId, t.item.id, point)) hooks.found(t.item, point);
+      pending.push({ item: t.item, point });
+      if (!lastSave || pending.length >= ITIN_BATCH || Date.now() - lastSave >= ITIN_FLUSH_MS) save();
     } else if (centre) {
       itinMissed.add(itinPinKey(t.item, t.stop));
     }
     done += 1;
     hooks.progress(done, todo.length);
-    if (done < todo.length) await wait(pause);
+    if (pause && done < todo.length) await wait(pause);
   }
+  save();
   if (run === itinPlacing) hooks.stopped('done');
 }
 
@@ -554,3 +574,139 @@ function itinDayRouteLink(doc, dayIndex) {
   if (stops.length > 2) params.set('waypoints', stops.slice(1, -1).join('|'));
   return `https://www.google.com/maps/dir/?${params}`;
 }
+
+/* ---------- real restaurants and hotels, found through the server (see server/places.py) ---------- */
+
+/* One search. kind is 'restaurants' or 'hotels'; params go in the address. Returns the server's answer; throws an Error whose
+   message is fit to show and whose code is the server's (not_configured, budget, rate, bad_dates, upstream) or 'offline'. */
+async function itinFind(kind, params) {
+  let response;
+  try {
+    response = await fetch(`/api/find/${kind}?${new URLSearchParams(params)}`);
+  } catch (error) {
+    throw Object.assign(new Error('Could not reach the server.'), { code: 'offline' });
+  }
+  let body = null;
+  try { body = await response.json(); } catch (error) { body = null; }
+  if (!response.ok) {
+    const detail = body && body.detail;
+    const message = detail && typeof detail === 'object' && detail.message ? detail.message : typeof detail === 'string' ? detail : `The search answered ${response.status}.`;
+    throw Object.assign(new Error(message), { code: detail && detail.code ? detail.code : 'upstream' });
+  }
+  return body;
+}
+
+// The day a search was made, as it is shown next to what it found: "27 Nov 2026"
+function itinWhen(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function itinMoney(amount, code) {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency: code, maximumFractionDigits: 0 }).format(amount);
+  } catch (error) {
+    return `${amount} ${code}`;
+  }
+}
+
+// What Google gave about a place, in one line: "★ 4.6 (3,210) · $$ · Egyptian restaurant"
+function itinFoundLine(r) {
+  const bits = [];
+  if (r.rating) bits.push(`★ ${r.rating}${r.reviews ? ` (${r.reviews.toLocaleString('en')})` : ''}`);
+  if (r.price) bits.push(r.price);
+  if (r.category) bits.push(r.category);
+  return bits.join(' · ');
+}
+
+// The fields of a day's place (or a list entry) from a restaurant the search found. The note says where the rating came from and when.
+function itinFoodFromResult(r, found) {
+  const rating = [r.rating ? `★ ${r.rating}${r.reviews ? ` (${r.reviews.toLocaleString('en')})` : ''}` : '', r.price].filter(Boolean).join(' · ');
+  return {
+    name: itinPlain(r.name, 80),
+    area: itinPlain(r.address, 60),
+    note: itinPlain(`${rating ? `${rating} · ` : ''}Google Maps, ${itinWhen(found.fetched_at)}`, 240),
+    lat: r.lat,
+    lon: r.lon,
+  };
+}
+
+// The fields of a stay from a hotel the search found. Hotels are kept as typed text, so the note carries the price and its day.
+function itinHotelFromResult(r, found) {
+  const price = r.per_night ? `About ${itinMoney(r.per_night, r.currency)} a night for ${found.adults} ${found.adults === 1 ? 'adult' : 'adults'}` : '';
+  const stars = r.stars ? `${r.stars}-star` : '';
+  return {
+    name: itinPlain(r.name, 80),
+    address: '',
+    note: itinPlain([stars, price].filter(Boolean).join(' · ') + `${stars || price ? ' · ' : ''}Google Hotels, ${itinWhen(found.fetched_at)}`, 160),
+  };
+}
+
+/* ---------- taking the itinerary to Google My Maps ---------- */
+
+const itinXml = (text) => String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const itinHasPoint = (i) => Number.isFinite(i.lat) && Number.isFinite(i.lon);
+const itinDayName = (doc, index) => {
+  const date = itinDayDate(doc, index);
+  const when = date ? ` (${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})` : '';
+  return `Day ${index + 1}: ${doc.days[index].title || itinTown(doc.days[index].stop)}${when}`;
+};
+
+/* A KML file of the places that have a position, one folder per day (My Maps makes each folder a layer). Returns
+   { kml, placed, missing }: how many places are in it and how many have no position yet (those are in the spreadsheet). */
+function itinKml(doc) {
+  let placed = 0;
+  let missing = 0;
+  const folders = doc.days.map((day, index) => {
+    const marks = [];
+    day.items.forEach((i) => {
+      if (ITIN_NO_PIN.includes(i.kind)) return;
+      if (!itinHasPoint(i)) { missing += 1; return; }
+      placed += 1;
+      const text = [i.when, i.area, i.note].filter(Boolean).join(' · ');
+      marks.push(`<Placemark><name>${itinXml(i.name)}</name>${text ? `<description>${itinXml(text)}</description>` : ''}<Point><coordinates>${i.lon},${i.lat},0</coordinates></Point></Placemark>`);
+    });
+    return marks.length ? `<Folder><name>${itinXml(itinDayName(doc, index))}</name>${marks.join('')}</Folder>` : '';
+  }).filter(Boolean);
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${itinXml(doc.title || 'Detour itinerary')}</name>${folders.join('')}</Document></kml>\n`;
+  return { kml, placed, missing };
+}
+
+// One spreadsheet cell. A text that a spreadsheet could take for a formula gets a leading apostrophe.
+function itinCsvCell(value) {
+  if (typeof value === 'number') return String(value);
+  let text = String(value == null ? '' : value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/* Every place as a row: the day, the name, an address text My Maps can look up, and the position where there is one.
+   When it asks which columns place the rows, choose "Address to look up" (or Latitude and Longitude for a file whose
+   places all have a position). */
+function itinCsv(doc) {
+  const rows = [['Day', 'Day title', 'Date', 'Time of day', 'Type', 'Name', 'Area', 'Address to look up', 'Latitude', 'Longitude', 'Note']];
+  doc.days.forEach((day, index) => {
+    const town = itinTown(day.stop);
+    const date = itinDayDate(doc, index);
+    day.items.forEach((i) => {
+      if (ITIN_NO_PIN.includes(i.kind)) return;
+      rows.push([index + 1, day.title, date ? isoDay(date) : '', i.when, i.kind, i.name, i.area, [i.name, i.area, town].filter(Boolean).join(', '),
+        itinHasPoint(i) ? i.lat : '', itinHasPoint(i) ? i.lon : '', i.note]);
+    });
+  });
+  return `\uFEFF${rows.map((r) => r.map(itinCsvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+// Hands a text to the browser as a file to save
+function itinDownload(text, filename, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+const itinFileName = (doc, ext) => `detour-${String(doc.title || 'itinerary').replace(/→/g, 'to').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'itinerary'}.${ext}`;

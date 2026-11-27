@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, tracking
+from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, optimizer, places as finder, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -588,6 +588,105 @@ def live_flights(request: Request, origin: str, destination: str, depart: str,
                for o in found["options"]]
     return {"source": "live", "currency": "EUR", "per": "adult", "depart": start.isoformat(),
             "return": end.isoformat() if end else None, **{**found, "options": options}}
+
+
+def _client_of(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
+def _within_limit(hits: dict, request: Request, per_hour: int) -> bool:
+    """True when this visitor has made fewer than `per_hour` requests of this kind in the last hour (and counts this one)."""
+    who, now = _client_of(request), time.time()
+    recent = [t for t in hits.get(who, []) if now - t < 3600]
+    allowed = len(recent) < per_hour
+    if allowed:
+        recent.append(now)
+    hits[who] = recent
+    return allowed
+
+
+_geo_hits = {}   # client address -> times of its recent place look-ups
+GEO_PER_HOUR = int(os.environ.get("DETOUR_GEO_PER_HOUR", "400"))
+
+
+@app.get("/api/geocode")
+def geocode(request: Request, q: str = Query(min_length=2, max_length=160), lat: float = Query(ge=-90, le=90),
+            lon: float = Query(ge=-180, le=180), wide: bool = False, conn=Depends(get_conn)):
+    """Where one place is, near a city centre (lat, lon): {found, lat, lon, cached}. Answers are kept in the database, and
+    OpenStreetMap is asked at most once a second for the whole site (see geo.py). `wide` is for a day trip. Errors carry
+    detail.code: rate (429), busy (503), upstream (502)."""
+    if not _within_limit(_geo_hits, request, GEO_PER_HOUR):
+        raise HTTPException(429, {"code": "rate", "message": "That is a lot of map look-ups. Try again in a little while."})
+    try:
+        return geo.lookup(conn, q, (lat, lon), wide)
+    except geo.GeoError as err:
+        raise HTTPException(503 if err.code == "busy" else 502, {"code": err.code, "message": err.message})
+
+
+def tile_config():
+    """The map tiles the page should draw: the provider named in DETOUR_TILE_URL (a template with {z}/{x}/{y}, and {key} for
+    DETOUR_TILE_KEY), or None, which means OpenStreetMap's own tiles. OpenStreetMap's tile servers are for light use; a site
+    with real traffic should name a provider here (MapTiler, Stadia Maps, Thunderforest and the like have free plans)."""
+    url = os.environ.get("DETOUR_TILE_URL", "").strip()
+    key = os.environ.get("DETOUR_TILE_KEY", "").strip()
+    if "{key}" in url:
+        if not key:
+            return None
+        url = url.replace("{key}", key)
+    if not url.startswith("https://") or not all(part in url for part in ("{z}", "{x}", "{y}")):
+        return None
+    attribution = os.environ.get("DETOUR_TILE_ATTRIBUTION", "").replace("<", "").replace(">", "").strip()
+    try:
+        zoom = max(5, min(20, int(os.environ.get("DETOUR_TILE_MAX_ZOOM", "19"))))
+    except ValueError:
+        zoom = 19
+    return {"url": url, "attribution": attribution or "© OpenStreetMap contributors", "max_zoom": zoom}
+
+
+@app.get("/api/map/config")
+def map_config():
+    """What the itinerary map needs to know: {tiles: {url, attribution, max_zoom} or null (use OpenStreetMap's)}."""
+    return {"tiles": tile_config()}
+
+
+_find_hits = {}   # client address -> times of its recent restaurant and hotel searches that went out to SerpApi
+FIND_PER_HOUR = int(os.environ.get("DETOUR_PLACES_PER_HOUR", "12"))
+
+
+def _find(conn, request, run):
+    """Runs a restaurant or hotel search and turns what can go wrong into the page's errors. The answer says how many of the
+    month's searches are left. Errors carry detail.code: not_configured (503), budget or rate (429), bad_dates (400), upstream (502)."""
+    try:
+        answer = run(lambda: _within_limit(_find_hits, request, FIND_PER_HOUR))
+    except finder.Refused as err:
+        raise HTTPException(429, {"code": "rate", "message": err.message})
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_dates", "message": str(err)})
+    except live.LiveError as err:
+        status = 503 if err.code == "not_configured" else 429 if err.code == "budget" else 502
+        raise HTTPException(status, {"code": err.code, "message": err.message})
+    return {**answer, "searches_left": finder.budget(conn)["left"]}
+
+
+@app.get("/api/find/restaurants")
+def find_restaurants(request: Request, city: str = Query(min_length=2, max_length=80), lat: float = Query(ge=-90, le=90),
+                     lon: float = Query(ge=-180, le=180), q: str = Query(default="", max_length=80), conn=Depends(get_conn)):
+    """Real restaurants near a city centre from Google Maps (through SerpApi), for what was typed or just "restaurants":
+    {results: [{name, category, address, rating, reviews, price, snippet, lat, lon, maps_url}], fetched_at, cached, searches_left}.
+    Kept 21 days; a search that is not kept uses one of the month's SerpApi searches (see places.py)."""
+    return _find(conn, request, lambda allow: finder.restaurants(conn, city, (lat, lon), q, allow=allow))
+
+
+@app.get("/api/find/hotels")
+def find_hotels(request: Request, city: str = Query(min_length=2, max_length=80), lat: float = Query(ge=-90, le=90),
+                lon: float = Query(ge=-180, le=180), checkin: date = Query(), checkout: date = Query(),
+                adults: int = Query(default=2, ge=1, le=9), q: str = Query(default="", max_length=80),
+                currency: str = Query(default="EUR", min_length=3, max_length=3), conn=Depends(get_conn)):
+    """Real hotels for a city and dates from Google Hotels (through SerpApi), priced for `adults` in `currency`:
+    {results: [{name, type, stars, rating, reviews, per_night, total, currency, lat, lon, maps_url}], google_url, fetched_at, cached,
+    searches_left}. Prices are Google's estimates for those dates; kept 2 days."""
+    return _find(conn, request, lambda allow: finder.hotels(conn, city, (lat, lon), checkin, checkout, adults, q, currency, allow=allow))
 
 
 @app.get("/api/book/flight")

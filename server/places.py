@@ -1,0 +1,275 @@
+"""Real restaurants and real hotels for a city, from Google Maps and Google Hotels through SerpApi.
+
+Names, addresses, ratings and prices come from the source and are shown as it gave them, with the day they were looked up.
+Nothing here is written by an AI model (a model may only pick from these lists, never make an entry up).
+
+One search costs one of SerpApi's monthly searches, the same pool the live flight prices use, so:
+  - an answer is kept in the database (table place_cache) and reused: restaurants 21 days, hotels 2 days (prices move),
+  - a search only happens when a person asks for it on the page,
+  - places may use at most DETOUR_PLACES_MONTHLY_LIMIT searches a month (default 100), and never more than the whole
+    monthly limit (SERPAPI_MONTHLY_LIMIT, see live.py), so flights always keep the rest,
+  - how many one visitor can start an hour is limited by the caller (see app.py).
+
+Settings (environment variables, on top of SERPAPI_KEY from live.py):
+  DETOUR_PLACES_MONTHLY_LIMIT   searches for restaurants and hotels in a calendar month (default 100).
+  DETOUR_PLACES_FOOD_DAYS       days a restaurant answer is kept (default 21).
+  DETOUR_PLACES_HOTEL_HOURS     hours a hotel answer is kept (default 48).
+"""
+import json
+import os
+import re
+import time
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote
+
+from . import live
+from .geo import km_between
+from .live import NotConfigured, OverBudget, Upstream
+
+MAX_RESULTS = 20
+NEAR_KM = 40                  # a restaurant or hotel further than this from the city centre is left out
+FOOD_WORDS = re.compile(r"restaurant|cafe|café|coffee|bar\b|pub\b|food|bakery|brunch|breakfast|lunch|dinner|eat|pizza|burger|kebab|sushi|tapas|market|street", re.I)
+
+
+class Refused(Exception):
+    """The visitor asked for too many searches (the caller decides what too many is)."""
+    message = "That is a lot of searches. Try again in a little while."
+
+
+# ---- the budget ----
+
+def monthly_limit():
+    try:
+        return max(0, int(os.environ.get("DETOUR_PLACES_MONTHLY_LIMIT", "100")))
+    except ValueError:
+        return 100
+
+
+def spent_this_month(conn, today=None):
+    month = (today or date.today()).strftime("%Y-%m")
+    row = conn.execute("SELECT COALESCE(SUM(searches), 0) AS n FROM place_usage WHERE day LIKE ?", (month + "-%",)).fetchone()
+    return int(row["n"])
+
+
+def _record(conn, today=None):
+    """Counts one search, here and in the pool that flights share."""
+    day = (today or date.today()).isoformat()
+    conn.execute("INSERT INTO place_usage (day, searches) VALUES (?, 1) "
+                 "ON CONFLICT (day) DO UPDATE SET searches = place_usage.searches + 1", (day,))
+    live.record_search(conn, today)           # commits
+
+
+def budget(conn):
+    """{used, limit, left}: this month's searches for places, and what is left before places or the whole pool run out."""
+    used = spent_this_month(conn)
+    left = max(0, min(monthly_limit() - used, live.monthly_limit() - live.spent_this_month(conn)))
+    return {"used": used, "limit": monthly_limit(), "left": left}
+
+
+# ---- the cache ----
+
+def _ttl(kind):
+    if kind == "hotels":
+        try:
+            return timedelta(hours=float(os.environ.get("DETOUR_PLACES_HOTEL_HOURS", "48")))
+        except ValueError:
+            return timedelta(hours=48)
+    try:
+        return timedelta(days=float(os.environ.get("DETOUR_PLACES_FOOD_DAYS", "21")))
+    except ValueError:
+        return timedelta(days=21)
+
+
+def _kept(conn, key, kind, now):
+    row = conn.execute("SELECT payload, fetched_at FROM place_cache WHERE key = ?", (key,)).fetchone()
+    if not row:
+        return None
+    try:
+        fetched = datetime.fromisoformat(row["fetched_at"])
+        payload = json.loads(row["payload"])
+    except ValueError:
+        return None
+    if now - fetched >= _ttl(kind) or not isinstance(payload, dict):
+        return None
+    return {**payload, "cached": True}
+
+
+def _keep(conn, key, payload, now):
+    conn.execute("INSERT INTO place_cache (key, payload, fetched_at) VALUES (?, ?, ?) "
+                 "ON CONFLICT (key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at",
+                 (key, json.dumps(payload, separators=(",", ":")), now.isoformat()))
+    conn.commit()
+
+
+def _ask(conn, params, key, kind, parse, allow, now, fetcher):
+    """The cached answer, or one search (if the budget and `allow` say so), parsed, counted and kept."""
+    remembered = _kept(conn, key, kind, now)
+    if remembered:
+        return remembered
+    if not live.configured() and fetcher is None:
+        raise NotConfigured("Place search is not set up on this server yet.")
+    if spent_this_month(conn) >= monthly_limit() or live.spent_this_month(conn) >= live.monthly_limit():
+        raise OverBudget("Place search is paused until next month to stay inside the search budget.")
+    if allow is not None and not allow():
+        raise Refused()
+    payload = (fetcher or live.fetch)(params)
+    problem = payload.get("error") if isinstance(payload, dict) else None
+    if problem and not re.search(r"hasn't returned any results|no results", str(problem), re.I):
+        key_text = os.environ.get("SERPAPI_KEY", "")
+        message = _text(str(problem), 160)
+        raise Upstream(f"SerpApi said: {message.replace(key_text, '***') if key_text else message}")
+    result = {**parse(payload), "fetched_at": now.replace(microsecond=0).isoformat(), "source": "Google, through SerpApi"}
+    _record(conn)
+    _keep(conn, key, result, now)
+    return {**result, "cached": False}
+
+
+# ---- reading answers ----
+
+def _text(value, limit):
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"\s+", " ", re.sub(r"[<>]", "", re.sub(r"[\x00-\x1f\x7f]", " ", value))).strip()[:limit]
+
+
+def _number(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        found = re.search(r"\d[\d,]*\.?\d*", value)
+        if found:
+            try:
+                return float(found.group(0).replace(",", ""))
+            except ValueError:
+                return None
+    return None
+
+
+def _point(raw):
+    gps = raw.get("gps_coordinates") if isinstance(raw, dict) else None
+    if not isinstance(gps, dict):
+        return None
+    lat, lon = _number(gps.get("latitude")), _number(gps.get("longitude"))
+    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return round(lat, 5), round(lon, 5)
+
+
+def maps_link(name, address, place_id=None, point=None):
+    """Google Maps' own address for a place: by its place id when Google gave one, else by name and address, else by position."""
+    query = ", ".join(x for x in (name, address) if x) or (f"{point[0]},{point[1]}" if point else "")
+    url = f"https://www.google.com/maps/search/?api=1&query={quote(query, safe='')}"
+    if place_id and re.fullmatch(r"[A-Za-z0-9_-]{10,200}", place_id):
+        url += f"&query_place_id={place_id}"
+    return url
+
+
+def parse_restaurants(payload, centre):
+    """Google Maps results (SerpApi's local_results, or the single place_results) as a short list. Leaves out
+    places that are closed for good or far from the city, and ones with no name."""
+    found = payload.get("local_results") if isinstance(payload, dict) else None
+    if not isinstance(found, list):
+        single = payload.get("place_results") if isinstance(payload, dict) else None
+        found = [single] if isinstance(single, dict) else []
+    out, seen = [], set()
+    for raw in found:
+        if not isinstance(raw, dict):
+            continue
+        name = _text(raw.get("title"), 80)
+        point = _point(raw)
+        address = _text(raw.get("address"), 120)
+        if not name or raw.get("permanently_closed") is True or (name.lower(), address.lower()) in seen:
+            continue
+        if point and km_between(centre, point) > NEAR_KM:
+            continue
+        seen.add((name.lower(), address.lower()))
+        kind = raw.get("type")
+        kinds = raw.get("types") if isinstance(raw.get("types"), list) else []
+        category = _text(kind if isinstance(kind, str) else (kinds[0] if kinds and isinstance(kinds[0], str) else ""), 40)
+        rating = _number(raw.get("rating"))
+        reviews = _number(raw.get("reviews"))
+        place_id = raw.get("place_id") if isinstance(raw.get("place_id"), str) else None
+        out.append({
+            "name": name, "category": category, "address": address,
+            "rating": round(rating, 1) if rating is not None and 0 < rating <= 5 else None,
+            "reviews": int(reviews) if reviews is not None and reviews >= 0 else None,
+            "price": _text(raw.get("price"), 20),
+            "snippet": _text(raw.get("description"), 160),
+            "lat": point[0] if point else None, "lon": point[1] if point else None,
+            "maps_url": maps_link(name, address, place_id, point),
+        })
+        if len(out) >= MAX_RESULTS:
+            break
+    return {"results": out}
+
+
+def parse_hotels(payload, centre, currency):
+    found = payload.get("properties") if isinstance(payload, dict) else None
+    out, seen = [], set()
+    for raw in found if isinstance(found, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        name = _text(raw.get("name"), 80)
+        point = _point(raw)
+        if not name or name.lower() in seen:
+            continue
+        if point and km_between(centre, point) > NEAR_KM:
+            continue
+        seen.add(name.lower())
+        night = raw.get("rate_per_night") if isinstance(raw.get("rate_per_night"), dict) else {}
+        total = raw.get("total_rate") if isinstance(raw.get("total_rate"), dict) else {}
+        per_night = _number(night.get("extracted_lowest", night.get("lowest")))
+        stay = _number(total.get("extracted_lowest", total.get("lowest")))
+        rating = _number(raw.get("overall_rating"))
+        reviews = _number(raw.get("reviews"))
+        stars = raw.get("extracted_hotel_class")
+        out.append({
+            "name": name, "type": _text(raw.get("type"), 30),
+            "stars": int(stars) if isinstance(stars, (int, float)) and not isinstance(stars, bool) and 1 <= stars <= 5 else None,
+            "rating": round(rating, 1) if rating is not None and 0 < rating <= 5 else None,
+            "reviews": int(reviews) if reviews is not None and reviews >= 0 else None,
+            "per_night": round(per_night) if per_night is not None and per_night > 0 else None,
+            "total": round(stay) if stay is not None and stay > 0 else None,
+            "currency": currency,
+            "lat": point[0] if point else None, "lon": point[1] if point else None,
+            "maps_url": maps_link(name, "", None, point),
+        })
+        if len(out) >= MAX_RESULTS:
+            break
+    link = (payload.get("search_metadata") or {}).get("google_hotels_url") if isinstance(payload, dict) else None
+    return {"results": out, "google_url": link if isinstance(link, str) and link.startswith("https://www.google.com/") else None}
+
+
+# ---- the two searches ----
+
+def restaurants(conn, city, centre, query="", allow=None, now=None, fetcher=None):
+    """Restaurants and the like near `centre` (lat, lon) in `city`, for what the person typed (or just restaurants).
+    Returns {results, fetched_at, source, cached}. Raises NotConfigured, OverBudget, Upstream or Refused."""
+    now = now or datetime.now(timezone.utc)
+    query = _text(query, 80)
+    wanted = query if query and FOOD_WORDS.search(query) else f"{query} restaurant".strip() if query else "restaurants"
+    params = {"engine": "google_maps", "type": "search", "q": wanted, "ll": f"@{centre[0]:.5f},{centre[1]:.5f},14z", "hl": "en"}
+    key = f"food|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}"
+    answer = _ask(conn, params, key, "food", lambda payload: parse_restaurants(payload, centre), allow, now, fetcher)
+    return {**answer, "city": _text(city, 80), "query": query}
+
+
+def hotels(conn, city, centre, check_in, check_out, adults=2, query="", currency="EUR", allow=None, now=None, fetcher=None):
+    """Hotels in `city` for these dates (dates, not text) and this many adults, priced in `currency`.
+    Returns {results, google_url, fetched_at, source, cached, check_in, check_out, adults, currency}."""
+    now = now or datetime.now(timezone.utc)
+    if check_in < now.date() or check_out <= check_in or (check_out - check_in).days > 30:
+        raise ValueError("Pick dates in the future, with at least one night and at most thirty.")
+    adults = max(1, min(9, int(adults)))
+    currency = currency.upper() if isinstance(currency, str) and re.fullmatch(r"[A-Za-z]{3}", currency) else "EUR"
+    query = _text(query, 80)
+    town = _text(city, 80)
+    wanted = f"{query} {town}".strip() if query else f"hotels {town}"
+    params = {"engine": "google_hotels", "q": wanted, "check_in_date": check_in.isoformat(), "check_out_date": check_out.isoformat(),
+              "adults": adults, "currency": currency, "hl": "en"}
+    key = f"hotels|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}|{check_in.isoformat()}|{check_out.isoformat()}|{adults}|{currency}"
+    answer = _ask(conn, params, key, "hotels", lambda payload: parse_hotels(payload, centre, currency), allow, now, fetcher)
+    return {**answer, "city": town, "query": query, "check_in": check_in.isoformat(), "check_out": check_out.isoformat(),
+            "adults": adults, "currency": currency}

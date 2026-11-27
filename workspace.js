@@ -15,7 +15,7 @@ const IP_KIND = {
 const IP_DAY_COLOURS = ['#d8695d', '#dca03f', '#5aa079', '#4a91b5', '#7e6fc4', '#c4689a', '#6d8896', '#a98253'];
 
 // What the page is showing. `day` is 'overview' or a day's index; `stop` is the place whose photo is shown.
-const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', placing: '', editing: null };
+const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', placing: '', editing: null, myMaps: false, find: null };
 let ipItem = null;
 const ipUi = {};
 const ipMapState = { map: null, layer: null, route: null, pins: new Map(), centres: new Map() };
@@ -87,7 +87,7 @@ function showItinerary(sub) {
     return;
   }
   if (ipState.trip !== item.id) {
-    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', editing: null });
+    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, flightForm: false, flightError: '', editing: null, myMaps: false, find: null });
   }
   ipItem = item;
   ipBuild(host);
@@ -215,11 +215,26 @@ function ipShowMap(on) {
   ipStartPlacing();
 }
 
+// The map tiles to draw. The server says which provider it is set up with (DETOUR_TILE_URL, see server/app.py); without one, or
+// when the server does not answer, it is OpenStreetMap's own tile server, which is meant for light use.
+const IP_OSM_TILES = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', max_zoom: 19 };
+let ipTileAsk = null;
+
+function ipTiles() {
+  if (!ipTileAsk) {
+    ipTileAsk = fetch('/api/map/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => (body && body.tiles && typeof body.tiles.url === 'string' ? { ...IP_OSM_TILES, ...body.tiles } : IP_OSM_TILES))
+      .catch(() => IP_OSM_TILES);
+  }
+  return ipTileAsk;
+}
+
 function ipEnsureMap() {
   if (typeof L === 'undefined') return false;
   if (ipMapState.map) return true;
   const map = L.map(ipUi.mapBox, { zoomControl: false, minZoom: 3 }).setView([30, 31], 11);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+  ipTiles().then((tiles) => { if (ipMapState.map === map) L.tileLayer(tiles.url, { maxZoom: tiles.max_zoom, attribution: tiles.attribution }).addTo(map); });
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   ipMapState.map = map;
   ipMapState.layer = L.layerGroup().addTo(map);

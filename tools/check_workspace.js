@@ -15,7 +15,28 @@ vc.on('jsdomError', (e) => { const text = String(e.message || e); if (!text.incl
 const asked = [];          // POST /api/itinerary/document bodies
 const popupAsked = [];     // POST /api/itinerary bodies (the pop-up idea)
 const fetched = [];        // other API urls
-const looked = [];         // look-ups at the map service: { q, viewbox }
+const looked = [];         // look-ups of a place's position at the server: { q, lat, lon, wide }
+const tileCalls = [];      // the map tile layers the page asked for
+let tileConfig = { tiles: { url: 'https://tiles.example/{z}/{x}/{y}.png?key=k', attribution: '© Example © OpenStreetMap contributors', max_zoom: 18 } };
+const downloads = [];      // files the page handed to the browser: { text, name, type }
+const findAsked = [];      // GET /api/find/restaurants and /api/find/hotels: { kind, params }
+let findAnswer = null;     // null for the usual answers, 'down' for no network, or (kind) => { status, body }
+const FOOD_ANSWER = {
+  results: [
+    { name: 'Abou El Sid', category: 'Egyptian restaurant', address: '157 26th of July Corridor, Zamalek', rating: 4.6, reviews: 3210, price: '$$', snippet: 'Cosy Egyptian classics.', lat: 52.5, lon: 13.4, maps_url: 'https://www.google.com/maps/search/?api=1&query=Abou%20El%20Sid' },
+    { name: 'Zooba', category: 'Street food', address: 'Zamalek', rating: 4.4, reviews: 880, price: '', snippet: '', lat: null, lon: null, maps_url: 'https://evil.example/not-maps' },
+    { name: 'Koshary Abou Tarek', category: '', address: '40 Champollion St', rating: null, reviews: null, price: '€', snippet: '', lat: null, lon: null, maps_url: 'https://www.google.com/maps/search/?api=1&query=Koshary' },
+  ],
+  fetched_at: '2026-11-27T12:00:00+00:00', source: 'Google, through SerpApi', cached: false, city: 'Berlin', query: '', searches_left: 57,
+};
+const HOTEL_ANSWER = {
+  results: [
+    { name: 'Nile View Inn', type: 'hotel', stars: 4, rating: 4.4, reviews: 1500, per_night: 85, total: 255, currency: 'EUR', lat: 52.5, lon: 13.4, maps_url: 'https://www.google.com/maps/search/?api=1&query=Nile%20View%20Inn' },
+    { name: 'Downtown flat', type: 'vacation rental', stars: null, rating: null, reviews: null, per_night: null, total: null, currency: 'EUR', lat: null, lon: null, maps_url: 'https://www.google.com/maps/search/?api=1&query=Downtown%20flat' },
+  ],
+  google_url: 'https://www.google.com/travel/search?q=hotels', fetched_at: '2026-11-27T12:00:00+00:00', source: 'Google, through SerpApi', cached: true,
+  city: 'Berlin', query: '', check_in: '2027-03-30', check_out: '2027-04-02', adults: 2, currency: 'EUR', searches_left: 12,
+};
 let answer = (body) => ({ status: 200, body: { ...sample.doc_two, id: body.trip_id }, delay: 0 });
 const chatBodies = [];     // POST /api/itinerary/chat bodies
 const helperBodies = [];   // POST /api/assistant bodies (the general helper)
@@ -27,15 +48,15 @@ const groups = [];         // every layer group: [0] the pins, [1] the day's rou
 function geocode(params) {
   const q = params.get('q');
   if (mapService === 'down') return Promise.reject(new TypeError('network down'));
-  looked.push({ q, viewbox: params.get('viewbox'), bounded: params.get('bounded') });
-  const [left, top, right, bottom] = params.get('viewbox').split(',').map(Number);
-  if (/Nowhere/.test(q)) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
+  looked.push({ q, lat: params.get('lat'), lon: params.get('lon'), wide: params.get('wide') });
+  const reply = (body) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  // the server says "not found" for a name nobody knows, and for one that lies far from the city (it checks the distance)
+  if (/Nowhere|Faraway/.test(q)) return reply({ found: false, cached: false });
   let h = 0;
   for (const ch of q.split(',')[0]) h = (h * 31 + ch.codePointAt(0)) % 1000;
-  const lat = (top + bottom) / 2 + ((h % 21) - 10) * 0.002;
-  const lon = (left + right) / 2 + (((h >> 2) % 21) - 10) * 0.002;
-  if (/Faraway/.test(q)) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ lat: String(lat + 3), lon: String(lon), display_name: 'Far' }]) });
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ lat: String(lat), lon: String(lon), display_name: 'Here' }]) });
+  const lat = Number(params.get('lat')) + ((h % 21) - 10) * 0.002;
+  const lon = Number(params.get('lon')) + (((h >> 2) % 21) - 10) * 0.002;
+  return reply({ found: true, lat, lon, cached: false });
 }
 
 function leaflet() {
@@ -46,7 +67,7 @@ function leaflet() {
       maps.push(m);
       return m;
     },
-    tileLayer: () => ({ addTo() { return this; } }),
+    tileLayer: (url, o) => { tileCalls.push({ url, o }); return { addTo() { return this; } }; },
     control: { zoom: () => ({ addTo() { return this; } }) },
     layerGroup: group,
     marker: (ll, o) => {
@@ -65,7 +86,15 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
     window.L = leaflet();
     window.fetch = (url, options = {}) => {
       const u = new URL(String(url), 'http://x');
-      if (u.host === 'nominatim.openstreetmap.org') return geocode(u.searchParams);
+      if (u.pathname === '/api/geocode') return geocode(u.searchParams);
+      if (u.pathname.startsWith('/api/find/')) {
+        const kind = u.pathname.split('/').pop();
+        findAsked.push({ kind, params: Object.fromEntries(u.searchParams) });
+        if (findAnswer === 'down') return Promise.reject(new TypeError('offline'));
+        const a = findAnswer ? findAnswer(kind) : { status: 200, body: kind === 'hotels' ? HOTEL_ANSWER : FOOD_ANSWER };
+        return Promise.resolve({ ok: a.status < 400, status: a.status, json: () => Promise.resolve(a.body) });
+      }
+      if (u.pathname === '/api/map/config') return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(tileConfig) });
       if (u.pathname === '/api/itinerary') {
         popupAsked.push(JSON.parse(options.body));
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(sample.two) });
@@ -266,17 +295,20 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
 
   // ---- the map
   const draws = groups.length;
+  const rev0 = doc().rev;
   click(d.querySelector('[data-show="map"]'));
   await tick(30);
   ok(maps.length === 1 && d.querySelector('.ip-media').classList.contains('is-map') && !d.querySelector('.ip-map').hidden, 'the photo turns into a map');
   await tick(400);
   const pinned = (kind) => doc().days.reduce((n, day) => n + day.items.filter((i) => !['travel', 'free', 'note', 'stay', 'flight'].includes(i.kind) && Number.isFinite(i.lat)).length, 0);
-  ok(looked.length > 0 && looked.every((l) => l.bounded === '1' && /^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/.test(l.viewbox)), `places with no position were looked up, inside the city's area (${looked.length})`);
+  ok(looked.length > 0 && looked.every((l) => /^-?[\d.]+$/.test(l.lat) && /^-?[\d.]+$/.test(l.lon)), `places with no position were looked up at the server, around the city centre (${looked.length})`);
   ok(looked.every((l) => /, (Berlin|Prague)/.test(l.q)), 'each search names the city');
+  ok(tileCalls.length === 1 && tileCalls[0].url === 'https://tiles.example/{z}/{x}/{y}.png?key=k' && tileCalls[0].o.maxZoom === 18 && /Example/.test(tileCalls[0].o.attribution), 'the map is drawn with the tiles the server names');
   ok(/places on the map/.test(text(d.querySelector('.ip-status'))), `it says how many are on the map: ${text(d.querySelector('.ip-status'))}`);
   const pins = groups[draws].items;
   ok(pins.length > 3 && pins.length === pinned(), `a pin for each place found (${pins.length})`);
   ok(pins.every((p) => /^\d+$/.test(p.o.icon.html.replace(/<[^>]+>/g, ''))), 'numbered by day on the overview');
+  ok(doc().rev - rev0 >= 2 && doc().rev - rev0 <= Math.ceil(pins.length / 2), `the positions were saved in a few batches, not one by one (${pins.length} pins, ${doc().rev - rev0} saves)`);
   ok(doc().days[0].items.some((i) => Number.isFinite(i.lat)) && w.localStorage.getItem('detour.itineraries') === null, 'the positions are saved onto the places (in memory for an example trip)');
   const calls = looked.length;
   click(d.querySelector('[data-show="photo"]'));
@@ -310,6 +342,134 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(/could not be reached/.test(text(d.querySelector('.ip-status'))), `a map service that is down is said to be down: ${text(d.querySelector('.ip-status'))}`);
   ok(!d.querySelector('.ip-media').hidden && !!d.querySelector('.ip-dayview'), 'and the page keeps working');
   mapService = 'ok';
+
+  map_extras: {
+  // without a provider named by the server, or with a server that does not answer, the tiles are OpenStreetMap's
+  w.eval('ipTileAsk = null');
+  tileConfig = { tiles: null };
+  const fallback = await w.eval('ipTiles()');
+  ok(/^https:\/\/tile\.openstreetmap\.org\//.test(fallback.url) && /OpenStreetMap/.test(fallback.attribution) && fallback.max_zoom === 19, 'no provider named: OpenStreetMap\'s own tiles');
+  w.eval('ipTileAsk = null');
+  const realFetch = w.fetch;
+  w.fetch = () => Promise.reject(new TypeError('offline'));
+  ok(/openstreetmap/.test((await w.eval('ipTiles()')).url), 'a server that does not answer: the same');
+  w.fetch = realFetch;
+
+  // ---- Google My Maps
+  w.itinDownload = (text, name, type) => downloads.push({ text, name, type });
+  click(button('All days'));
+  ok(!d.querySelector('.ip-mymaps'), 'the My Maps panel is closed until asked for');
+  click(button('Google My Maps'));
+  const panel = d.querySelector('.ip-mymaps');
+  ok(!!panel && /Create a new map/.test(text(panel)) && /Import/.test(text(panel)), 'the My Maps button opens its steps');
+  const kmlButton = [...panel.querySelectorAll('button')].find((b) => /KML/.test(text(b)));
+  const csvButton = [...panel.querySelectorAll('button')].find((b) => /CSV/.test(text(b)));
+  ok(!kmlButton.disabled && /have a position/.test(text(panel)) && !!panel.querySelector('a[href^="https://www.google.com/maps/d/"]'), 'places with a position can be downloaded, and My Maps opens from a link');
+  click(kmlButton);
+  click(csvButton);
+  ok(downloads.length === 2 && /\.kml$/.test(downloads[0].name) && /\.csv$/.test(downloads[1].name) && /kml/.test(downloads[0].type) && /csv/.test(downloads[1].type), 'each button hands over its file');
+  const parsed = new w.DOMParser().parseFromString(downloads[0].text, 'application/xml');
+  const marks = [...parsed.getElementsByTagName('Placemark')];
+  const wantedMarks = doc().days.reduce((n, day) => n + day.items.filter((i) => !['travel', 'free', 'stay', 'flight', 'note', 'relax'].includes(i.kind) && Number.isFinite(i.lat)).length, 0);
+  ok(!parsed.getElementsByTagName('parsererror').length && marks.length === wantedMarks && parsed.getElementsByTagName('Folder').length >= 1, `the map file is well-formed, one layer a day, a placemark for each place with a position (${marks.length})`);
+  const placedFirst = doc().days[0].items.find((i) => Number.isFinite(i.lat));
+  const firstMark = marks.find((m) => m.getElementsByTagName('name')[0].textContent === placedFirst.name);
+  ok(!!firstMark && firstMark.getElementsByTagName('coordinates')[0].textContent === `${placedFirst.lon},${placedFirst.lat},0`, 'coordinates are longitude first, as KML wants');
+  const rowsOfCsv = downloads[1].text.replace(/^\uFEFF/, '').trim().split('\r\n');
+  ok(downloads[1].text.startsWith('\uFEFF') && /^Day,Day title,Date,Time of day,Type,Name,Area,Address to look up,Latitude,Longitude,Note$/.test(rowsOfCsv[0]), 'the spreadsheet has a header (and a mark so Excel reads the accents)');
+  ok(rowsOfCsv.length - 1 >= wantedMarks && rowsOfCsv.slice(1).every((r) => /^\d+,/.test(r)), 'and a row for every place, the ones with no position too');
+
+  // odd names stay odd text: markup, quotes, and what a spreadsheet would take for a formula
+  const odd = JSON.parse(JSON.stringify(doc()));
+  odd.days[0].items.push({ id: 'odd1', when: 'Evening', kind: 'food', name: '=SUM(A1) & <b>"Tom\'s"</b>', area: 'Old, town', hours: 1, note: 'say "hi"', source: 'manual', ai: false, lat: -1.5, lon: -2.25 });
+  odd.days[0].items.push({ id: 'odd2', when: 'Morning', kind: 'sight', name: 'No position, yet', area: '', hours: 1, note: '', source: 'manual', ai: false });
+  const oddKml = w.itinKml(odd);
+  const oddParsed = new w.DOMParser().parseFromString(oddKml.kml, 'application/xml');
+  ok(!oddParsed.getElementsByTagName('parsererror').length && [...oddParsed.getElementsByTagName('name')].some((n) => n.textContent === '=SUM(A1) & <b>"Tom\'s"</b>'), 'markup in a name is escaped, not obeyed, in the map file');
+  ok(oddKml.missing >= 1 && oddKml.placed === wantedMarks + 1, 'and it counts the places with and without a position');
+  const oddCsv = w.itinCsv(odd);
+  ok(oddCsv.includes('"\'=SUM(A1) & <b>""Tom\'s""</b>"') && oddCsv.includes(',-1.5,-2.25,') && oddCsv.includes('"say ""hi"""') && oddCsv.includes('"Old, town"'), 'in the spreadsheet a formula gets an apostrophe, quotes are doubled, commas are quoted, and a negative position is left as a number');
+  ok(/No position\W+yet.*,,,/.test(oddCsv.replace(/\r\n/g, '\n').split('\n').find((r) => /No position/.test(r))), 'a place with no position has empty latitude and longitude, and an address to look up');
+  click(button('Google My Maps'));
+  ok(!d.querySelector('.ip-mymaps'), 'the panel closes again');
+  }
+
+  // ---- finding real restaurants and hotels
+  find_tests: {
+    const stopName = doc().stops[0].name;
+    const town = w.eval(`itinTown(${JSON.stringify(stopName)})`);
+    const foodForm = () => d.querySelector('.ip-findform');
+    const found = () => $$('.ip-results li');
+    ok(!!foodForm() && /Find a place to eat/.test(text(d.querySelector('.ip-find:not(.ip-findhotels)'))) && !!button('Find restaurants'), 'the overview offers a restaurant search under Food and markets');
+    type(foodForm().querySelector('input[type="text"]'), 'rooftop dinner');
+    submit(foodForm());
+    await tick(80);
+    const ask = findAsked[0];
+    ok(findAsked.length === 1 && ask.kind === 'restaurants' && ask.params.q === 'rooftop dinner' && ask.params.city === town && /^-?[\d.]+$/.test(ask.params.lat) && /^-?[\d.]+$/.test(ask.params.lon), 'it asks the server for the city and what was typed');
+    ok(found().length === 3 && /Abou El Sid/.test(text(found()[0])) && /★ 4\.6 \(3,210\)/.test(text(found()[0])) && /\$\$/.test(text(found()[0])) && /Zamalek/.test(text(found()[0])) && /Cosy Egyptian classics/.test(text(found()[0])), 'the real places are listed with rating, price and address as Google gave them');
+    ok(/Looked up 27 Nov 2026 on Google/.test(text(d.querySelector('.ip-findmeta'))) && !/searches left/.test(text(d.querySelector('.ip-findmeta'))) && !/kept, so it cost nothing/.test(text(d.querySelector('.ip-findmeta'))), 'it says when they were looked up, and says nothing about the budget while it is large');
+    ok(found()[0].querySelector('a').href.startsWith('https://www.google.com/maps/') && found()[1].querySelector('a').href.startsWith('https://www.google.com/maps/'), 'each opens in Google Maps (a link that is not Google Maps is replaced by a Maps search)');
+
+    const dayPick = found()[0].querySelector('select');
+    dayPick.value = dayPick.options[1].value;
+    const dayNo = Number(dayPick.value);
+    click(button('Add to day', found()[0]));
+    const planned = doc().days[dayNo].items.find((i) => i.name === 'Abou El Sid');
+    ok(!!planned && planned.kind === 'food' && planned.source === 'manual' && planned.ai === false && planned.lat === 52.5 && planned.lon === 13.4 && /★ 4\.6 \(3,210\) · \$\$ · Google Maps, 27 Nov 2026/.test(planned.note), 'adding puts it in the chosen day as an ordinary place with the position Google gave, and a note of where the rating came from');
+    ok(/Added to day/.test(text(found()[0])) && !button('Add to day', found()[0]), 'and the row says so');
+    click(button('Keep on list', found()[1]));
+    const kept = (doc().pool[stopName] || []).find((p) => p.name === 'Zooba');
+    ok(!!kept && kept.kind === 'food' && /Google Maps, 27 Nov 2026/.test(kept.note) && /Kept on the list/.test(text(found()[1])), 'or it can be kept on the list of food');
+    type(foodForm().querySelector('input[type="text"]'), 'again');
+    submit(foodForm());
+    await tick(80);
+    click(button('Keep on list', found()[1]));
+    ok(/already planned or on the list/.test(text(d.querySelector('.ip-found .ip-problem'))) && doc().pool[stopName].filter((p) => p.name === 'Zooba').length === 1, 'a place that is already there is not added twice');
+
+    findAnswer = () => ({ status: 503, body: { detail: { code: 'not_configured', message: 'Place search is not set up on this server yet.' } } });
+    submit(foodForm());
+    await tick(80);
+    ok(/not set up on this server/.test(text(d.querySelector('.ip-found .ip-problem'))) && found().length === 0, 'a server without search says so, and shows no results');
+    findAnswer = 'down';
+    submit(foodForm());
+    await tick(80);
+    ok(/Could not reach the server/.test(text(d.querySelector('.ip-found .ip-problem'))), 'no network is said too');
+    findAnswer = (kind) => ({ status: 200, body: { ...FOOD_ANSWER, results: [], cached: true } });
+    submit(foodForm());
+    await tick(80);
+    ok(/found nothing/.test(text(d.querySelector('.ip-found'))) && found().length === 0, 'a search with no results says that');
+    findAnswer = (kind) => ({ status: 200, body: { ...FOOD_ANSWER, cached: true, searches_left: 12 } });
+    submit(foodForm());
+    await tick(80);
+    ok(/an earlier search that was kept, so it cost nothing/.test(text(d.querySelector('.ip-findmeta'))) && /12 searches left this month/.test(text(d.querySelector('.ip-findmeta'))), 'a kept answer says it cost nothing, and the page says when the month\'s searches run low');
+
+    // hotels
+    findAnswer = null;
+    findAsked.length = 0;
+    const card = () => $$('.ip-hotel')[0];
+    ok(!!button('Find hotels with prices', card()) && !card().querySelector('.ip-results'), 'each city\'s stay card offers a search for hotels with prices');
+    click(button('Find hotels with prices', card()));
+    const hotelForm = () => card().querySelector('.ip-findform');
+    ok(!!hotelForm() && /Google Hotels for \d+ \w+ – \d+ \w+, priced for [12] adults? in one room/.test(text(card())), 'it opens with the dates of the stay and what the price is for');
+    type(hotelForm().querySelector('input[type="text"]'), 'with a pool');
+    submit(hotelForm());
+    await tick(80);
+    const hotelAsk = findAsked.find((a) => a.kind === 'hotels');
+    ok(!!hotelAsk && /^\d{4}-\d{2}-\d{2}$/.test(hotelAsk.params.checkin) && hotelAsk.params.checkout > hotelAsk.params.checkin && Number(hotelAsk.params.adults) <= 2 && hotelAsk.params.currency === 'EUR' && hotelAsk.params.q === 'with a pool' && hotelAsk.params.city === town, 'it sends the dates of the stay, one room\'s adults, the chosen currency and the words');
+    const hotelRows = () => $$('.ip-results li', card());
+    ok(hotelRows().length === 2 && /€85/.test(text(hotelRows()[0])) && /a night/.test(text(hotelRows()[0])) && /€255 for \d+ nights?/.test(text(hotelRows()[0])) && /4-star/.test(text(hotelRows()[0])) && /★ 4\.4 \(1,500\)/.test(text(hotelRows()[0])), 'hotels are listed with price a night, price for the stay, stars and rating');
+    ok(/No price for these dates/.test(text(hotelRows()[1])) && /estimates for these dates/.test(text(card())) && !!card().querySelector('a[href="https://www.google.com/travel/search?q=hotels"]'), 'a hotel with no price says so, and the page says the prices are estimates and links to Google Hotels');
+    click(button('Choose', hotelRows()[0]));
+    const chosen = doc().hotels.find((h) => h.stop === stopName);
+    ok(!!chosen && chosen.name === 'Nile View Inn' && /^4-star · About €85 a night for [12] adults? · Google Hotels, 27 Nov 2026$/.test(chosen.note), 'choosing a hotel saves it as the stay, with its price and the day it was looked up in the note');
+    ok(/Nile View Inn/.test(text(card())) && /Google Hotels, 27 Nov 2026/.test(text(card())) && !!button('Find hotels with prices', card()) && !card().querySelector('.ip-results'), 'the card shows it with the note, and the search is closed again');
+    findAnswer = () => ({ status: 429, body: { detail: { code: 'budget', message: 'Place search is paused until next month to stay inside the search budget.' } } });
+    click(button('Find hotels with prices', card()));
+    submit(hotelForm());
+    await tick(80);
+    ok(/paused until next month/.test(text(card().querySelector('.ip-problem'))), 'when the month\'s searches are used up the page says so');
+    findAnswer = null;
+  }
 
   // ---- the list again, a city chooser, a trip that is gone, leaving
   go_review: {

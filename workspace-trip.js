@@ -1,5 +1,5 @@
 /* Detour: the itinerary page, under the days: where they sleep, tips, food and markets, flights, and the one line about AI
-   (see workspace.js). Hotels and flights are what the person types; Detour looks nothing up for them. */
+   (see workspace.js). Hotels and flights are what the person types or picks from a real search (workspace-find.js); Detour never makes one up. */
 
 function ipSection(title, sub) {
   const sec = ipNode('section', 'ip-sec');
@@ -47,7 +47,7 @@ function ipHotelForm(doc, stopName) {
 }
 
 function ipHotels(doc) {
-  const sec = ipSection('Where you sleep', 'Detour does not list hotels. Add the one you have, or open a search for an area the city guide suggests.');
+  const sec = ipSection('Where you sleep', 'Add the hotel you have, find one with real prices, or open a search for an area the city guide suggests.');
   const adults = Math.max(1, Math.min(9, ipItem.people || 1));
   const short = (iso) => parseIso(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const cards = ipNode('div', 'ip-hotels');
@@ -68,6 +68,7 @@ function ipHotels(doc) {
       mine.append(ipIcon('bed'), ipNode('strong', '', hotel.name));
       if (hotel.address) mine.appendChild(ipNode('span', '', hotel.address));
       card.appendChild(mine);
+      if (hotel.note) card.appendChild(ipNode('p', 'ip-sub ip-hotelnote', hotel.note));
       const row = ipNode('p', 'ip-links');
       row.appendChild(ipLinkOut('Maps', itinMapsLink({ name: hotel.name, area: hotel.address }, itinTown(stop.name))));
       const change = ipNode('button', 'ip-textbtn', 'Change');
@@ -103,6 +104,7 @@ function ipHotels(doc) {
       have.addEventListener('click', () => { ipState.hotelEdit = stop.name; ipRenderMain(); });
       card.appendChild(have);
     }
+    if (!editing) card.appendChild(ipFindHotels(doc, stop));
     cards.appendChild(card);
   });
   sec.appendChild(cards);
@@ -216,6 +218,7 @@ function ipFood(doc) {
     ipChange(next);
   });
   sec.appendChild(form);
+  sec.appendChild(ipFindFood(doc));
   return sec;
 }
 

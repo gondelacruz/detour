@@ -136,13 +136,42 @@ function ipToolbar(doc) {
     again.type = 'button';
     again.addEventListener('click', () => { ipState.confirm = true; ipRenderMain(); });
     actions.appendChild(again);
+    const maps = ipNode('button', 'ip-ghost', 'Google My Maps');
+    maps.type = 'button';
+    maps.setAttribute('aria-expanded', String(ipState.myMaps));
+    maps.addEventListener('click', () => { ipState.myMaps = !ipState.myMaps; ipRenderMain(); });
+    actions.appendChild(maps);
   }
   bar.append(text, actions);
   return bar;
 }
 
+// The places as files Google My Maps can import: a KML (one layer a day, only places with a position) and a spreadsheet of all
+function ipMyMapsPanel(doc) {
+  const box = ipNode('section', 'ip-mymaps');
+  const kml = itinKml(doc);
+  box.appendChild(ipNode('p', '', 'Make your own map in Google My Maps with these places. Download a file here, then in My Maps choose Create a new map, then Import.'));
+  const row = ipNode('div', 'ip-actions');
+  const map = ipNode('button', 'ip-primary is-small', 'Download map file (KML)');
+  map.type = 'button';
+  map.disabled = kml.placed === 0;
+  map.addEventListener('click', () => itinDownload(kml.kml, itinFileName(doc, 'kml'), 'application/vnd.google-earth.kml+xml'));
+  const sheet = ipNode('button', 'ip-ghost', 'Download spreadsheet (CSV)');
+  sheet.type = 'button';
+  sheet.addEventListener('click', () => itinDownload(itinCsv(doc), itinFileName(doc, 'csv'), 'text/csv'));
+  const open = ipLinkOut('Open Google My Maps', 'https://www.google.com/maps/d/');
+  row.append(map, sheet, open);
+  box.appendChild(row);
+  const notes = [];
+  notes.push(kml.placed ? `${kml.placed} ${kml.placed === 1 ? 'place has' : 'places have'} a position and ${kml.placed === 1 ? 'is' : 'are'} in the map file, one layer for each day.` : 'No place has a position yet. Open the map on the left so Detour can find them, or use the spreadsheet.');
+  if (kml.missing && kml.placed) notes.push(`${kml.missing} more ${kml.missing === 1 ? 'has' : 'have'} none yet. Open the map to find them, or use the spreadsheet: choose its "Address to look up" column when My Maps asks which column places the rows.`);
+  box.appendChild(ipNode('p', 'ip-sub', notes.join(' ')));
+  return box;
+}
+
 function ipOverview(main, doc) {
   main.appendChild(ipToolbar(doc));
+  if (ipState.myMaps) main.appendChild(ipMyMapsPanel(doc));
   main.appendChild(ipDays(doc));
   main.appendChild(ipHotels(doc));
   const tips = ipTips(doc);

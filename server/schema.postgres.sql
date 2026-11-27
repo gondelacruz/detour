@@ -131,3 +131,24 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   day TEXT PRIMARY KEY,
   calls INTEGER NOT NULL
 );
+
+-- Where a place is, as OpenStreetMap's Nominatim answered (see geo.py). A row with no position is a place it could not find.
+CREATE TABLE IF NOT EXISTS geo_cache (
+  key TEXT PRIMARY KEY,
+  lat DOUBLE PRECISION,
+  lon DOUBLE PRECISION,
+  asked_at TEXT NOT NULL
+);
+
+-- Restaurant and hotel searches (see places.py): the answer of each search, kept so the same search is not paid for twice.
+CREATE TABLE IF NOT EXISTS place_cache (
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
+
+-- How many of those searches were paid for each day (keeps the monthly limit for places across restarts).
+CREATE TABLE IF NOT EXISTS place_usage (
+  day TEXT PRIMARY KEY,
+  searches INTEGER NOT NULL
+);
