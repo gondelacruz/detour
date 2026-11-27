@@ -17,7 +17,7 @@ function ipRenderMain() {
 
 // Another day, or the overview. Brings the photo to that day's place, and the map to that day's places.
 function ipGo(key) {
-  Object.assign(ipState, { day: key, adding: null, undo: null, edit: false, hotelEdit: null });
+  Object.assign(ipState, { day: key, adding: null, undo: null, edit: false, hotelEdit: null, editing: null });
   const doc = itinGet(ipItem.id);
   if (typeof key === 'number' && doc && doc.days[key]) {
     const at = ipItem.trip.stops.findIndex((s) => s.name === doc.days[key].stop);

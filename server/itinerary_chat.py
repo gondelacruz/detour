@@ -31,6 +31,7 @@ MAX_SAY = 600
 MAX_OPS = 8
 MAX_SUGGESTIONS = 3
 ADD_KINDS = ("sight", "museum", "walk", "view", "market", "food", "trip", "relax")
+NOT_A_PLACE = ("travel", "free", "note", "stay", "flight")
 FALLBACK_SAY = "I could not turn that into changes. Try putting it another way."
 
 PRICE = re.compile(r"[€$£¥]|\b\d+(?:[.,]\d+)?\s?(?:eur|euros?|usd|dollars?|gbp|pounds?|dirhams?|aed)\b|\b(?:euros?|usd|dollars?|gbp|dirhams?)\b", re.I)
@@ -55,13 +56,15 @@ Reply with one JSON object and nothing else: no introduction, no code fence.
 
 "say": what the person reads: one to three short, friendly sentences, in the language they write in.
 "suggestions": up to three short answers (under 40 characters) the person can tap, only when you ask a question. Otherwise [].
-"proposal": null, or {"summary": "one sentence saying what would change", "ops": [ ... ]}.
+"proposal": null, or {"summary": "one sentence saying what would change", "auto": false, "ops": [ ... ]}.
 
 How to talk:
 - First understand what they want. When the request is vague in a way that changes what you would propose ("make day 5 more chill", "something fun for the evening"), ask ONE short question (for example what kind of relaxing, or whether anything that day must stay) and give two or three suggestions to tap. Ask nothing when the answer would not change your proposal. Never ask two questions in one reply. After two questions, propose with what you know.
 - When the request is specific ("take the market out of day 3", "move the museum to the morning"), propose straight away.
 - "I do not care for X" or "drop X" means propose removing X; say what is left of that day and offer something in its place, or include one.
-- A proposal is only a suggestion: the person presses Apply. After a proposal, your "say" introduces it in a sentence; do not list the operations again. If a message says the person applied it, say what changed in a few words and stop (or ask whether to adjust anything else, if that is natural). If they did not apply it, ask what to change.
+- "auto": set it to true when the person asked for something clear and small ("add a dinner overlooking the Nile", "move the museum to the morning", "take the market out of day 3"): the page makes the change at once, so your "say" tells them what you did, in the past tense ("I added dinner overlooking the Nile to day 3."). Leave it false for anything bigger or where you chose among several ways (rearranging a day, a more relaxed day, removing several things): the person looks at the card and presses Apply, and your "say" introduces it in a sentence without listing the operations again. A change of up to three operations that removes at most one place is the most that can be auto. If the person agrees in words to a proposal that is still waiting ("yes", "do it"), send the same operations again with "auto": true.
+- If a message says the person applied a proposal, say what changed in a few words and stop (or ask whether to adjust anything else, if that is natural). If they did not apply it, ask what to change.
+- A day's title is usually the name of its main place. When you remove that place, move it away or put something else in its place, give the day a new title with a "title" operation (the page renames it for you if you forget).
 - Keep proposals small and specific: change what they asked and leave the rest. A relaxed day has at most three or four things in it and a late start. Do not add things to a day that already has twelve.
 - Respect fixed points: a flight on a day (shown in the itinerary) makes it a light day, and nothing goes before it lands. Do not write clock times anywhere (not even the flight's): say "after you land".
 
@@ -194,7 +197,8 @@ def _ops(raw, doc):
         raise Unclear("A proposal needs at least one operation.")
     if len(raw) > MAX_OPS:
         raise Unclear(f"A proposal has at most {MAX_OPS} operations.")
-    days = [{"stop": d["stop"], "items": [dict(i) for i in d["items"]]} for d in doc["days"]]
+    days = [{"stop": d["stop"], "title": d["title"], "items": [{"id": i["id"], "name": i["name"], "kind": i["kind"], "when": i["when"]} for i in d["items"]]}
+            for d in doc["days"]]
     where = {i["id"]: n for n, d in enumerate(days) for i in d["items"]}
     names = {i["name"].lower(): n + 1 for n, d in enumerate(days) for i in d["items"]}
     ai_stops = set((doc.get("guide") or {}).get("ai") or [])
@@ -229,7 +233,7 @@ def _ops(raw, doc):
                         "when": op.get("when") if op.get("when") in doc_module.WHENS else None, "source": "ai", "ai": True}
             if item["when"] is None:
                 item["when"] = {"food": "Evening", "trip": "All day", "market": "Morning"}.get(item["kind"], "Afternoon")
-            days[n]["items"].append({"id": f"new{k}", "name": item["name"]})
+            days[n]["items"].append({"id": f"new{k}", "name": item["name"], "kind": item["kind"], "when": item["when"]})
             names[item["name"].lower()] = op["day"]
             out.append({"op": "add", "day": op["day"], "item": item})
         elif kind == "remove":
@@ -264,6 +268,8 @@ def _ops(raw, doc):
                 days[n]["items"] = [i for i in days[n]["items"] if i["id"] != item_id]
                 days[target - 1]["items"].append(moved)
                 where[item_id] = target - 1
+            if when is not None:
+                moved["when"] = when
             entry = {"op": "move", "id": item_id, "name": moved["name"], "from": n + 1}
             if target is not None:
                 entry["day"] = target
@@ -271,9 +277,34 @@ def _ops(raw, doc):
                 entry["when"] = when
             out.append(entry)
         elif kind == "title":
-            out.append({"op": "title", "day": op["day"], "title": _text(op.get("title"), 80, f"{label} title", strict=True)})
+            title = _text(op.get("title"), 80, f"{label} title", strict=True)
+            days[op["day"] - 1]["title"] = title
+            out.append({"op": "title", "day": op["day"], "title": title})
         else:
             raise Unclear(f"{label}: op must be add, remove, move or title.")
+    out.extend(follow_titles(doc, days))
+    return out
+
+
+def auto_title(items):
+    """A title for a day from what is in it: its first real place, as the day planner does; "Free day" when there is none."""
+    order = {w: n for n, w in enumerate(doc_module.WHENS)}
+    for item in sorted(items, key=lambda i: order.get(i.get("when"), 1)):
+        if item["kind"] not in NOT_A_PLACE:
+            return item["name"][:80]
+    return "Free day"
+
+
+def follow_titles(doc, days):
+    """A day is usually titled with the name of its main place. When that place is no longer in the day and nothing renamed the day,
+    the day gets a new title, so "Egyptian Museum" does not stay on a day the museum was taken out of."""
+    out = []
+    for n, day in enumerate(days):
+        was = doc["days"][n]
+        old = was["title"].lower()
+        if day["title"].lower() == old and any(i["name"].lower() == old for i in was["items"]) \
+                and not any(i["name"].lower() == old for i in day["items"]):
+            out.append({"op": "title", "day": n + 1, "title": auto_title(day["items"])})
     return out
 
 
@@ -294,7 +325,21 @@ def read(raw, doc):
     if not isinstance(proposal, dict):
         raise Unclear("proposal must be null or an object.")
     summary = _text(proposal.get("summary"), 160, "The summary")
-    return {"say": say, "suggestions": [], "proposal": {"summary": summary, "ops": _ops(proposal.get("ops"), doc)}}
+    asked = proposal.get("ops") if isinstance(proposal.get("ops"), list) else []
+    ops = _ops(proposal.get("ops"), doc)
+    return {"say": say, "suggestions": [], "proposal": {"summary": summary, "ops": ops, "auto": proposal.get("auto") is True and _small(asked, ops)}}
+
+
+def _small(asked, ops):
+    """A change the page may make without asking: up to three operations from the model, at most one place removed, at most two days touched."""
+    days = set()
+    for op in ops:
+        days.update([op["day"]] if "day" in op else [])
+        if op["op"] == "move":
+            days.add(op["from"])
+        if op["op"] == "remove":
+            days.add(op["day"])
+    return len(asked) <= 3 and sum(1 for op in ops if op["op"] == "remove") <= 1 and len(days) <= 2
 
 
 def reply(document, messages, focus=None, call=None):

@@ -143,9 +143,9 @@ function itinSortDay(day) {
 }
 
 // A new item for a day. Returns the new document, or null when the day is full.
-// The same tidy-up the server does to text (one line, no angle brackets), so what is shown is what is kept
+// Tidies text that was typed in: one line, no markup tags and no angle brackets (the server also removes angle brackets), so what is shown is what is kept
 function itinPlain(value, max) {
-  return String(value || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  return String(value || '').replace(/<[^>]*>/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 function itinAddItem(doc, dayIndex, fields) {
@@ -173,7 +173,7 @@ function itinRemoveItem(doc, dayIndex, itemId) {
   const day = next.days[dayIndex];
   if (!day) return doc;
   day.items = day.items.filter((i) => i.id !== itemId);
-  return next;
+  return itinKeepTitles(doc, next);
 }
 
 /* Up or down one place in the day. Next to an item of another part of the day it joins that part: "up" from the first of
@@ -212,6 +212,92 @@ function itinMoveToDay(doc, fromDay, itemId, toDay) {
   if (at < 0) return null;
   to.items.push(from.items.splice(at, 1)[0]);
   itinSortDay(to);
+  return itinKeepTitles(doc, next);
+}
+
+const ITIN_NOT_A_PLACE = ['travel', 'free', 'note', 'stay', 'flight'];
+
+/* A day is usually titled with the name of its main place (the day planner does it). When that place is no longer in the day and
+   nothing renamed the day, the day is titled after what is first in it now, so "Egyptian Museum" does not stay on a day the museum
+   was taken out of. The server does the same to an AI proposal (server/itinerary_chat.py, follow_titles). */
+function itinAutoTitle(items) {
+  const first = items.map((item, k) => ({ item, k }))
+    .sort((a, b) => itinWhenOrder(a.item.when) - itinWhenOrder(b.item.when) || a.k - b.k)
+    .map((x) => x.item)
+    .find((item) => !ITIN_NOT_A_PLACE.includes(item.kind));
+  return first ? first.name.slice(0, 80) : 'Free day';
+}
+
+// `after` is a changed copy of `before`: gives it the new titles that follow from the places that left their days. Returns `after`.
+function itinKeepTitles(before, after) {
+  after.days.forEach((day, n) => {
+    const was = before.days[n];
+    if (!was) return;
+    const old = String(was.title || '').toLowerCase();
+    if (day.title.toLowerCase() === old && was.items.some((i) => i.name.toLowerCase() === old) && !day.items.some((i) => i.name.toLowerCase() === old)) {
+      day.title = itinAutoTitle(day.items);
+    }
+  });
+  return after;
+}
+
+/* Changes what the person typed for one place: any of name, area, note, hours, when. A new name makes it the person's own place (no AI mark);
+   the day's title follows the name when it was the place's. Returns the changed copy, or null when there is no such place or no name. */
+function itinEditItem(doc, dayIndex, itemId, fields) {
+  const next = itinClone(doc);
+  const day = next.days[dayIndex];
+  const item = day && day.items.find((i) => i.id === itemId);
+  if (!item) return null;
+  const name = itinPlain(fields.name !== undefined ? fields.name : item.name, 80);
+  if (!name) return null;
+  if (name !== item.name) {
+    if (day.title.toLowerCase() === item.name.toLowerCase()) day.title = name;
+    Object.assign(item, { name, source: 'manual', ai: false });
+    delete item.lat;
+    delete item.lon;                       // a new name is a new place to look up
+  }
+  if (fields.area !== undefined) item.area = itinPlain(fields.area, 60);
+  if (fields.note !== undefined) item.note = itinPlain(fields.note, 240);
+  if (fields.hours !== undefined) item.hours = Number.isFinite(Number(fields.hours)) ? Math.max(0, Math.min(12, Math.round(Number(fields.hours)))) : item.hours;
+  if (fields.when !== undefined && ITIN_WHENS.includes(fields.when)) item.when = fields.when;
+  itinSortDay(day);
+  return next;
+}
+
+/* ---------- tips and food the person adds ---------- */
+
+const ITIN_MAX_TIPS = 24;
+const ITIN_MAX_POOL = 30;
+
+function itinAddTip(doc, stop, text) {
+  const clean = itinPlain(text, 260);
+  if (!clean || doc.tips.length >= ITIN_MAX_TIPS || !doc.stops.some((s) => s.name === stop)) return null;
+  const next = itinClone(doc);
+  next.tips.push({ stop, text: clean, ai: false });
+  return next;
+}
+
+function itinRemoveTip(doc, index) {
+  if (!doc.tips[index]) return doc;
+  const next = itinClone(doc);
+  next.tips.splice(index, 1);
+  return next;
+}
+
+// A place to eat or a market in a city's list (the + button offers it for a day too). Returns null for no name, a full list or a repeat.
+function itinAddFood(doc, stop, name, kind) {
+  const clean = itinPlain(name, 80);
+  const list = doc.pool[stop] || [];
+  const planned = doc.days.some((d) => d.items.some((i) => i.name.toLowerCase() === clean.toLowerCase()));
+  if (!clean || !doc.stops.some((s) => s.name === stop) || list.length >= ITIN_MAX_POOL || planned || list.some((p) => p.name.toLowerCase() === clean.toLowerCase())) return null;
+  const next = itinClone(doc);
+  next.pool[stop] = [...(next.pool[stop] || []), { name: clean, kind: kind === 'market' ? 'market' : 'food', area: '', hours: 0, note: '' }];
+  return next;
+}
+
+function itinRemoveFood(doc, stop, name) {
+  const next = itinClone(doc);
+  next.pool[stop] = (next.pool[stop] || []).filter((p) => p.name.toLowerCase() !== String(name).toLowerCase());
   return next;
 }
 

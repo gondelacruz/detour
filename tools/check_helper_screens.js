@@ -56,7 +56,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
 
   const goTo = async (hash) => { w.location.hash = hash; await tick(60); };
   const float = d.querySelector('.helper-float');
-  const floatInput = float.querySelector('input');
+  const floatInput = float.querySelector('textarea');
   const bubbleOf = (container) => container.querySelector('.ai-reply');
   const say = (container) => (bubbleOf(container).hidden ? '' : bubbleOf(container).querySelector('.ai-reply-text').textContent);
   const ask = async (form, input, text, wait = 80) => {
@@ -80,6 +80,24 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
     ok(requests.length === before + 1 && requests[before].stage === id && requests[before].text === 'what is the weather like in Hungary in March?',
       `${id}: the question is sent with the screen's id ${JSON.stringify(requests[before] && requests[before].stage)}`);
     ok(say(float) === `Answer for ${id}.`, `${id}: the answer shows in the bubble above the bar`);
+  }
+
+  // ---- the bars have a text box that grows, and Enter sends
+  ok(floatInput.tagName === 'TEXTAREA' && floatInput.rows === 1 && float.querySelector('form').classList.contains('has-textarea') && d.querySelectorAll('.ai-bar input').length === 0, 'every bar has a growing text box, not a one-line input');
+  await goTo('#home');
+  next = { status: 200, body: { answer: '', say: 'Sent with Enter.', action: null }, delay: 0 };
+  const beforeEnter = requests.length;
+  floatInput.value = 'first line';
+  const shift = new w.KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true });
+  floatInput.dispatchEvent(shift);
+  await tick(60);
+  ok(!shift.defaultPrevented && requests.length === beforeEnter, 'Shift+Enter makes a new line');
+  const press = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  floatInput.dispatchEvent(press);
+  await tick(80);
+  ok(press.defaultPrevented && requests.length === beforeEnter + 1 && requests[beforeEnter].text === 'first line' && floatInput.value === '' && say(float) === 'Sent with Enter.', 'Enter sends it');
+  for (const id of ['plan-text', 'ai-input', 'ai-input-dest', 'ai-input-lay', 'ai-input-meet', 'ai-input-visa']) {
+    ok(d.getElementById(id).tagName === 'TEXTAREA' && d.getElementById(id).dataset.grows === '1', `${id} grows with what is typed`);
   }
 
   // ---- the floating bar is as wide as the page's panel less Plan my trip's side margin (the page has no layout here, so the sizes are made up)

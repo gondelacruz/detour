@@ -31,18 +31,19 @@ async function itinAiAsk(doc, messages, day) {
   }
 }
 
-// A proposal as the page will use it, or null when it has nothing usable: { summary, ops }
+// A proposal as the page will use it, or null when it has nothing usable: { summary, ops, auto }. `auto` is the server's word that the
+// change is small and clear enough to make without asking (the server only says so for up to three operations and one removal).
 function itinAiProposal(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.ops)) return null;
   const whole = (n) => Number.isInteger(n) && n >= 1 && n <= ITIN_MAX_DAYS;
-  const ops = raw.ops.slice(0, 8).filter((op) => {
+  const ops = raw.ops.slice(0, 12).filter((op) => {
     if (!op || !ITIN_AI_OPS.includes(op.op)) return false;
     if (op.op === 'add') return whole(op.day) && op.item && typeof op.item.name === 'string' && op.item.name.trim();
     if (op.op === 'remove') return typeof op.id === 'string' && op.id;
     if (op.op === 'move') return typeof op.id === 'string' && op.id && (whole(op.day) || ITIN_WHENS.includes(op.when));
     return whole(op.day) && typeof op.title === 'string' && op.title.trim();
   });
-  return ops.length ? { summary: String(raw.summary || '').slice(0, 160), ops } : null;
+  return ops.length ? { summary: String(raw.summary || '').slice(0, 160), ops, auto: raw.auto === true } : null;
 }
 
 function itinAiSetTitle(doc, dayIndex, title) {
@@ -92,5 +93,6 @@ function itinAiApply(doc, ops) {
     if (changed) next = changed;
     else skipped += 1;
   });
+  if (next !== doc) itinKeepTitles(doc, next);        // a day whose place was taken out gets a new title, unless a title operation renamed it
   return { doc: next, added, skipped };
 }

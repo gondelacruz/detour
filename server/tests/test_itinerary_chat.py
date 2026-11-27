@@ -191,6 +191,80 @@ class Reading(unittest.TestCase):
         self.assertEqual(got["suggestions"], ["a", "b", "c"])
 
 
+class Titles(unittest.TestCase):
+    """A day is titled with its main place; taking that place out must not leave its name on the day."""
+
+    def titled(self):
+        doc = make()
+        doc["days"][1]["title"] = "City Museum"
+        return doc
+
+    def ops(self, doc, *operations, auto=False):
+        return chat.read(reply_json("x", dict(proposal(*operations), auto=auto)), doc)["proposal"]
+
+    def test_removing_the_place_the_day_is_named_after_renames_the_day(self):
+        got = self.ops(self.titled(), {"op": "remove", "id": "i_museum01"})["ops"]
+        self.assertEqual(got[-1], {"op": "title", "day": 2, "title": "Tile Museum"})
+
+    def test_moving_it_away_does_too(self):
+        got = self.ops(self.titled(), {"op": "move", "id": "i_museum01", "day": 4})["ops"]
+        self.assertEqual(got[-1], {"op": "title", "day": 2, "title": "Tile Museum"})
+
+    def test_a_title_the_model_chose_is_kept_and_nothing_is_added(self):
+        got = self.ops(self.titled(), {"op": "remove", "id": "i_museum01"}, {"op": "title", "day": 2, "title": "A slow day"})["ops"]
+        self.assertEqual([o["op"] for o in got], ["remove", "title"])
+        self.assertEqual(got[-1]["title"], "A slow day")
+
+    def test_the_first_place_of_the_day_by_part_of_the_day_gives_the_new_title(self):
+        got = self.ops(self.titled(), {"op": "remove", "id": "i_museum01"},
+                       {"op": "add", "day": 2, "name": "Pool afternoon", "kind": "relax", "when": "Morning"})["ops"]
+        self.assertEqual(got[-1], {"op": "title", "day": 2, "title": "Pool afternoon"})
+
+    def test_a_day_with_nothing_left_is_a_free_day(self):
+        doc = self.titled()
+        got = self.ops(doc, {"op": "remove", "id": "i_museum01"}, {"op": "remove", "id": "i_tiles001"})["ops"]
+        self.assertEqual(got[-1], {"op": "title", "day": 2, "title": "Free day"})
+
+    def test_a_title_that_names_no_place_is_left_alone(self):
+        got = self.ops(make(), {"op": "remove", "id": "i_museum01"})["ops"]
+        self.assertEqual([o["op"] for o in got], ["remove"])
+
+    def test_a_place_that_stays_keeps_the_title(self):
+        got = self.ops(self.titled(), {"op": "remove", "id": "i_tiles001"})["ops"]
+        self.assertEqual([o["op"] for o in got], ["remove"])
+
+    def test_the_rules_tell_it_about_titles_and_the_automatic_change(self):
+        for needle in ('"auto"', "A day's title is usually the name of its main place", "in the past tense", "do it"):
+            self.assertIn(needle, chat.SYSTEM)
+
+
+class Automatic(unittest.TestCase):
+    def read(self, *operations, auto=True):
+        return chat.read(reply_json("Done.", dict(proposal(*operations), auto=auto)), make())["proposal"]
+
+    def test_a_small_clear_change_the_model_marks_auto_is_auto(self):
+        self.assertTrue(self.read({"op": "add", "day": 3, "name": "Dinner overlooking the river", "kind": "food"})["auto"])
+        self.assertTrue(self.read({"op": "move", "id": "i_tiles001", "when": "Morning"})["auto"])
+
+    def test_the_model_has_to_ask_for_it(self):
+        self.assertFalse(self.read({"op": "add", "day": 3, "name": "Dinner overlooking the river", "kind": "food"}, auto=False)["auto"])
+        got = chat.read(reply_json("Done.", {"summary": "s", "ops": [{"op": "title", "day": 1, "title": "A"}]}), make())["proposal"]
+        self.assertFalse(got["auto"])
+
+    def test_a_big_change_is_never_auto_whatever_the_model_says(self):
+        four = [{"op": "title", "day": n, "title": f"T{n}"} for n in (1, 2, 3, 4)]
+        self.assertFalse(self.read(*four)["auto"])
+        self.assertFalse(self.read({"op": "remove", "id": "i_museum01"}, {"op": "remove", "id": "i_tiles001"})["auto"])
+        self.assertFalse(self.read({"op": "title", "day": 1, "title": "A"}, {"op": "title", "day": 2, "title": "B"}, {"op": "title", "day": 3, "title": "C"})["auto"])
+
+    def test_the_title_that_follows_a_removal_does_not_make_it_big(self):
+        doc = make()
+        doc["days"][1]["title"] = "City Museum"
+        got = chat.read(reply_json("Done.", dict(proposal({"op": "remove", "id": "i_museum01"}, {"op": "add", "day": 2, "name": "Pool afternoon", "kind": "relax"}),
+                                                 auto=True)), doc)["proposal"]
+        self.assertTrue(got["auto"])
+
+
 class Replying(unittest.TestCase):
     messages = [{"role": "user", "text": "make day 2 more chill and go to a pool"}]
 

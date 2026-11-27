@@ -100,10 +100,42 @@ function helperProblem(result) {
   return 'I could not reach the helper just now. Try again in a moment.';
 }
 
+/* The text box of a bar grows with what is typed (up to six lines) and the bar grows with it, upwards on the floating bar, so the whole
+   message stays in view. Enter sends it; Shift+Enter starts a new line (and Enter while an input method is composing, as in Chinese, only
+   confirms the word). A box that is not a textarea is left alone. */
+const HELPER_BOX_LINES = 6;
+
+function helperTextBox(form, box) {
+  if (!form || !box || box.tagName !== 'TEXTAREA' || box.dataset.grows) return;
+  box.dataset.grows = '1';
+  box.rows = 1;
+  const grow = () => {
+    box.style.height = 'auto';
+    if (!box.scrollHeight) return;                       // not on screen (or no layout): the box keeps its natural height
+    const style = window.getComputedStyle(box);
+    const line = parseFloat(style.lineHeight) || 24;
+    const room = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+    const most = line * HELPER_BOX_LINES + room;
+    box.style.height = `${Math.min(box.scrollHeight, most)}px`;
+    box.style.overflowY = box.scrollHeight > most ? 'auto' : 'hidden';
+  };
+  box.addEventListener('input', grow);
+  box.addEventListener('focus', grow);
+  box.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  });
+  form.addEventListener('submit', () => setTimeout(grow, 0));       // what was sent has left the box: back to one line
+  form.classList.add('has-textarea');
+}
+
 /* Makes a bar ask the helper. `screen` is the screen's id (or a function that gives it), `facts` an optional function that
    gives a short line about what is on the form. The bubble floats just above the bar. */
 function bindHelperBar(form, input, screen, facts) {
   const screenOf = typeof screen === 'function' ? screen : () => screen;
+  helperTextBox(form, input);
   const wrap = document.createElement('div');
   wrap.className = 'helper-bar';
   form.parentNode.insertBefore(wrap, form);
@@ -175,11 +207,11 @@ function startGlobalHelper() {
   dock.hidden = true;
   dock.innerHTML =
     '<form class="ai-bar" autocomplete="off">' +
-    '<input type="text" placeholder="Ask anything about your trip" aria-label="Ask Detour AI" autocomplete="off">' +
+    '<textarea rows="1" placeholder="Ask anything about your trip" aria-label="Ask Detour AI" autocomplete="off"></textarea>' +
     '<button class="ai-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
     '</form>';
   document.body.append(dock);
-  bindHelperBar(dock.querySelector('form'), dock.querySelector('input'), helperScreen);
+  bindHelperBar(dock.querySelector('form'), dock.querySelector('textarea'), helperScreen);
 
   // Lines up with the page's panel (beside the side menu, wherever it is) so the bar is as wide as the one in Plan my trip
   function place() {

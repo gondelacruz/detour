@@ -327,7 +327,7 @@ function openTripDrawer(item) {
   });
   const itineraryHead = el('h4', 'Itinerary');
   itineraryHead.className = 'rvt-drawer-h';
-  const explore = itineraryButton(() => ({ stops: item.trip.stops, nights: item.nights, stopNights: itinStopNights(item.trip), from: item.trip.dates && item.trip.dates.from }));
+  const explore = itineraryButton(() => ({ tripId: item.id, stops: item.trip.stops, nights: item.nights, stopNights: itinStopNights(item.trip), from: item.trip.dates && item.trip.dates.from }));
   body.append(title, sub, facts, price, people, itineraryHead, stops, explore, tripActions(item, () => { closeTripDrawer(); renderTrips(); }));
   drawer.replaceChildren(photo, body);
   drawer.hidden = false;

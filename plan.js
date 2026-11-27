@@ -30,6 +30,7 @@ const planResults = $('plan-results');
 const planBar = $('plan-bar');
 const planComposer = $('plan-composer');
 const planText = $('plan-text');
+helperTextBox(planComposer, planText);
 const planLiked = $('plan-liked');
 const planCompare = $('plan-compare');
 
@@ -1007,7 +1008,7 @@ function tripCard(trip) {
   grab.append(eyebrow, heading, price);
   // The itinerary idea, day by day, from the top of the card
   if (typeof itineraryButton === 'function') {
-    const explore = itineraryButton(() => ({ stops: trip.stops, nights: trip.nights, stopNights: itinStopNights(trip), from: trip.dates && trip.dates.from }));
+    const explore = itineraryButton(() => ({ tripId: trip.id, stops: trip.stops, nights: trip.nights, stopNights: itinStopNights(trip), from: trip.dates && trip.dates.from }));
     explore.classList.add('is-solid', 'hinge-itin');
     grab.appendChild(explore);
   }

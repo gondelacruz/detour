@@ -268,11 +268,11 @@ function openItinerary(options) {
       problem = result.message;
       note = 'A general outline, not written for these places: Detour could not load its guides for this trip.';
     }
-    drawItinerary({ overlay, box, head, subtitle, waiting, days, cities, start, note, problem, retry: () => openItinerary(options) });
+    drawItinerary({ overlay, box, head, subtitle, waiting, days, cities, start, note, problem, retry: () => openItinerary(options), item: options.item || null });
   });
 }
 
-function drawItinerary({ overlay, box, subtitle, waiting, days, start, note, problem, retry }) {
+function drawItinerary({ overlay, box, subtitle, waiting, days, start, note, problem, retry, item = null }) {
   let current = 0;
   box.classList.remove('is-loading');
   subtitle.textContent = `${days.length} days${start ? ` · ${shortRange(start, addDays(start, days.length - 1))}` : ''} · an itinerary idea`;
@@ -401,12 +401,59 @@ function drawItinerary({ overlay, box, subtitle, waiting, days, start, note, pro
 
   prev.addEventListener('click', () => show(current - 1));
   next.addEventListener('click', () => show(current + 1));
-  waiting.replaceWith(track, body);
+  waiting.replaceWith(...(item && !problem ? [track, body, itinAcceptBar(item)] : [track, body]));
+  box.classList.toggle('has-accept', !!(item && !problem));
   overlay.go = (step) => show(current + step);
   show(0);
 }
 
-// A small button that opens the itinerary idea, for any card that shows a destination
+/* The bottom of the pop-up for a trip of the person's: "Accept itinerary" writes it into their itineraries (the same document the
+   itineraries page makes) and goes there, where it can be edited and changed with the AI. */
+function itinAcceptBar(item) {
+  const bar = el('div');
+  bar.className = 'itin-accept';
+  const text = el('p', 'Like it? Accept it to keep it in your itineraries, where you can edit it, add flights and hotels and change it with the AI.');
+  const side = el('div');
+  side.className = 'itin-accept-side';
+  const message = el('small');
+  message.setAttribute('role', 'status');
+  const button = el('button', 'Accept itinerary');
+  button.type = 'button';
+  button.className = 'itin-accept-btn';
+  button.addEventListener('click', async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    message.textContent = '';
+    const box = itinBox;
+    const result = await itinCreate(item);
+    if (!box || itinBox !== box) return;            // the pop-up was closed while it was being written
+    if (!result.ok) {
+      button.disabled = false;
+      button.textContent = 'Accept itinerary';
+      message.textContent = result.message || 'The itinerary could not be saved.';
+      return;
+    }
+    const old = itinGet(item.id);
+    if (old) Object.assign(result.doc, { flights: old.flights, hotels: old.hotels });
+    itinPut(result.doc, item.sample);
+    itinMissed.clear();
+    closeItinerary();
+    if (typeof closeTripDrawer === 'function') closeTripDrawer();
+    go(`itinerary/${encodeURIComponent(item.id)}`);
+  });
+  side.append(message, button);
+  bar.append(text, side);
+  return bar;
+}
+
+// The trip's saved itinerary, if there is one (options.tripId is the id of one of the person's trips)
+function itinSavedFor(options) {
+  return options && options.tripId ? itinGet(options.tripId) : null;
+}
+
+/* A small button for any card that shows a destination. When the trip already has an itinerary the button opens it on the
+   itineraries page; otherwise it opens the pop-up idea, which can be accepted into the itineraries. */
 function itineraryButton(options, label = 'Explore itinerary') {
   const button = el('button');
   button.type = 'button';
@@ -415,7 +462,15 @@ function itineraryButton(options, label = 'Explore itinerary') {
   button.appendChild(el('span', label));
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    openItinerary(typeof options === 'function' ? options() : options);
+    const opts = typeof options === 'function' ? options() : options;
+    if (itinSavedFor(opts)) {
+      closeItinerary();
+      if (typeof closeTripDrawer === 'function') closeTripDrawer();
+      go(`itinerary/${encodeURIComponent(opts.tripId)}`);
+      return;
+    }
+    const item = opts.tripId && typeof allTrips === 'function' ? allTrips().find((t) => t.id === opts.tripId) : null;
+    openItinerary(item ? { ...opts, item } : opts);
   });
   return button;
 }

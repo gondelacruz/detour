@@ -125,7 +125,16 @@ function ipItemRow(doc, dayIndex, it, pos, total, number) {
     badge.title = 'Suggested by an AI model and not checked by a person. Check opening times before you go.';
     when.appendChild(badge);
   }
-  card.append(when, el('h3', it.name));
+  const nameRow = ipNode('div', 'ip-name-row');
+  const pencil = ipNode('button', 'ip-pencil');
+  pencil.type = 'button';
+  pencil.setAttribute('aria-label', `Edit ${it.name}`);
+  pencil.setAttribute('aria-expanded', String(ipState.editing === it.id));
+  pencil.title = 'Edit this, or ask the AI to change it';
+  pencil.appendChild(ipIcon('edit'));
+  pencil.addEventListener('click', () => { ipState.editing = ipState.editing === it.id ? null : it.id; ipRenderMain(); });
+  nameRow.append(el('h3', it.name), pencil);
+  card.append(when, nameRow);
   const meta = [it.area, it.hours ? `about ${it.hours} h` : '', ITIN_REAL(it) ? (IP_KIND[it.kind] || '') : ''].filter(Boolean).join(' · ');
   if (meta) card.appendChild(ipNode('p', 'ip-meta', meta));
   if (it.note) card.appendChild(ipNode('p', 'ip-note', it.note));
@@ -136,10 +145,53 @@ function ipItemRow(doc, dayIndex, it, pos, total, number) {
     if (ITIN_TICKET_KINDS.includes(it.kind)) links.appendChild(ipLinkOut('Tickets', itinTicketsLink(it, town), 'A web search. Detour does not sell tickets yet.'));
     card.appendChild(links);
   }
+  if (ipState.editing === it.id) card.appendChild(ipItemEditor(doc, dayIndex, it));
   if (ipState.edit) card.appendChild(ipTools(doc, dayIndex, it, pos, total));
   li.appendChild(card);
   return li;
 }
+
+// The pencil: change what is written about one place by hand, or hand it to the AI
+function ipItemEditor(doc, dayIndex, it) {
+  const form = ipNode('form', 'ip-form ip-itemedit');
+  const field = (label, control) => {
+    const wrap = ipNode('label');
+    wrap.append(ipNode('span', '', label), control);
+    form.appendChild(wrap);
+    return control;
+  };
+  const input = (value, max, attrs = {}) => Object.assign(el('input'), { type: 'text', maxLength: max, value: value || '' }, attrs);
+  const name = field('Name', input(it.name, 80, { name: 'name' }));
+  const when = el('select');
+  when.name = 'when';
+  ITIN_WHENS.forEach((w) => { const o = el('option', w); o.value = w; o.selected = w === it.when; when.appendChild(o); });
+  field('Part of the day', when);
+  const area = field('Area', input(it.area, 60, { name: 'area' }));
+  const hours = field('Hours', Object.assign(el('input'), { type: 'number', min: 0, max: 12, step: 1, value: String(it.hours || 0), name: 'hours' }));
+  const note = field('Note', input(it.note, 240, { name: 'note' }));
+  note.parentNode.classList.add('is-wide');
+  const save = ipNode('button', 'ip-primary is-small', 'Save');
+  save.type = 'submit';
+  const cancel = ipNode('button', 'ip-ghost', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => { ipState.editing = null; ipRenderMain(); });
+  const ask = ipNode('button', 'ip-ghost ip-askai');
+  ask.type = 'button';
+  ask.append(ipIcon('spark'), document.createTextNode('Ask the AI instead'));
+  ask.addEventListener('click', () => { ipState.editing = null; ipRenderMain(); ipAskAi(`About "${it.name}": `); });
+  const row = ipNode('div', 'ip-itemedit-actions');
+  row.append(save, cancel, ask);
+  form.appendChild(row);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const next = itinEditItem(doc, dayIndex, it.id, { name: name.value, when: when.value, area: area.value, hours: hours.value, note: note.value });
+    if (!next) { name.focus(); return; }
+    ipState.editing = null;
+    ipChange(next, `Changed ${itinPlain(name.value, 80)}.`, doc);
+  });
+  return form;
+}
+
 
 function ipTools(doc, dayIndex, it, pos, total) {
   const tools = ipNode('div', 'ip-tools');

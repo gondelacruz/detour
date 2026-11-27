@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=59">
+  <link rel="stylesheet" href="styles.css?v=60">
 </head>
 <body>
 
@@ -244,7 +244,7 @@
                 <div class="ai-reply-actions"></div>
               </div>
               <form class="ai-bar plan-composer" id="plan-composer" autocomplete="off">
-                <input id="plan-text" type="text" placeholder="Type an answer, for example London or 3 people, or ask me anything" aria-label="Type your answer" autocomplete="off">
+                <textarea id="plan-text" placeholder="Type an answer, for example London or 3 people, or ask me anything" aria-label="Type your answer" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -344,7 +344,7 @@
 
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form">
-                <input id="ai-input" type="text" placeholder="Ask anything, e.g. what is the weather like in Hungary in March?" aria-label="Describe what you are looking for" autocomplete="off">
+                <textarea id="ai-input" placeholder="Ask anything, e.g. what is the weather like in Hungary in March?" aria-label="Describe what you are looking for" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -446,7 +446,7 @@
 
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-dest">
-                <input id="ai-input-dest" type="text" placeholder="Ask anything, e.g. which places are warm in March?" aria-label="Describe what you are looking for" autocomplete="off">
+                <textarea id="ai-input-dest" placeholder="Ask anything, e.g. which places are warm in March?" aria-label="Describe what you are looking for" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -529,7 +529,7 @@
 
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-lay">
-                <input id="ai-input-lay" type="text" placeholder="Ask anything, e.g. is a stop in Istanbul worth it on the way to Tokyo?" aria-label="Describe what you are looking for" autocomplete="off">
+                <textarea id="ai-input-lay" placeholder="Ask anything, e.g. is a stop in Istanbul worth it on the way to Tokyo?" aria-label="Describe what you are looking for" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -542,7 +542,7 @@
             <div class="map-float" id="meet-float"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-meet">
-                <input id="ai-input-meet" type="text" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask Detour AI" autocomplete="off">
+                <textarea id="ai-input-meet" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask Detour AI" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -555,7 +555,7 @@
             <div class="map-legend" id="visa-legend"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-visa">
-                <input id="ai-input-visa" type="text" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Detour AI" autocomplete="off">
+                <textarea id="ai-input-visa" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Detour AI" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -630,33 +630,33 @@
 
   </main>
 
-  <script src="countries.js?v=59"></script>
-  <script src="cities.js?v=59"></script>
+  <script src="countries.js?v=60"></script>
+  <script src="cities.js?v=60"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=59"></script>
-  <script src="api.js?v=59"></script>
-  <script src="helper.js?v=59"></script>
-  <script src="costs.js?v=59"></script>
-  <script src="auth.js?v=59"></script>
-  <script src="map.js?v=59"></script>
-  <script src="visa-data.js?v=59"></script>
-  <script src="visa.js?v=59"></script>
-  <script src="plan.js?v=59"></script>
-  <script src="group-maps.js?v=59"></script>
-    <script src="regions.js?v=59"></script>
-    <script src="dashboard.js?v=59"></script>
-  <script src="account.js?v=59"></script>
-  <script src="review.js?v=59"></script>
-  <script src="itinerary.js?v=59"></script>
-  <script src="itinerary-store.js?v=59"></script>
-  <script src="itinerary-ai.js?v=59"></script>
-  <script src="workspace.js?v=59"></script>
-  <script src="workspace-days.js?v=59"></script>
-  <script src="workspace-day.js?v=59"></script>
-  <script src="workspace-trip.js?v=59"></script>
-  <script src="workspace-chat.js?v=59"></script>
-  <script src="stopflights.js?v=59"></script>
-  <script src="deck.js?v=59"></script>
-  <script src="app.js?v=59"></script>
+  <script src="ui.js?v=60"></script>
+  <script src="api.js?v=60"></script>
+  <script src="helper.js?v=60"></script>
+  <script src="costs.js?v=60"></script>
+  <script src="auth.js?v=60"></script>
+  <script src="map.js?v=60"></script>
+  <script src="visa-data.js?v=60"></script>
+  <script src="visa.js?v=60"></script>
+  <script src="plan.js?v=60"></script>
+  <script src="group-maps.js?v=60"></script>
+    <script src="regions.js?v=60"></script>
+    <script src="dashboard.js?v=60"></script>
+  <script src="account.js?v=60"></script>
+  <script src="review.js?v=60"></script>
+  <script src="itinerary.js?v=60"></script>
+  <script src="itinerary-store.js?v=60"></script>
+  <script src="itinerary-ai.js?v=60"></script>
+  <script src="workspace.js?v=60"></script>
+  <script src="workspace-days.js?v=60"></script>
+  <script src="workspace-day.js?v=60"></script>
+  <script src="workspace-trip.js?v=60"></script>
+  <script src="workspace-chat.js?v=60"></script>
+  <script src="stopflights.js?v=60"></script>
+  <script src="deck.js?v=60"></script>
+  <script src="app.js?v=60"></script>
 </body>
 </html>

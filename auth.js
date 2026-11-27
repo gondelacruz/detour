@@ -179,9 +179,9 @@ function authSetSession(user) {
   writeStore(SESSION_KEY, { email: user.email, name: user.name });
 }
 
-// Forget this person on this browser: the session, every synced item, and the airports they picked (ui.js FOUND_KEY), so the next person starts clean
+// Forget this person on this browser: the session, every synced item, the airports they picked (ui.js FOUND_KEY) and what they said to the itinerary AI (workspace-chat.js), so the next person starts clean
 function authForget() {
-  [SESSION_KEY, SYNC_TIMES_KEY, SYNC_DIRTY_KEY, 'detour.found-places', ...Object.keys(SYNC_KEYS)].forEach((key) => {
+  [SESSION_KEY, SYNC_TIMES_KEY, SYNC_DIRTY_KEY, 'detour.found-places', 'detour.itinchat', ...Object.keys(SYNC_KEYS)].forEach((key) => {
     try {
       localStorage.removeItem(key);
     } catch (error) {

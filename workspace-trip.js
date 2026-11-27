@@ -111,47 +111,111 @@ function ipHotels(doc) {
 
 /* ---------- tips and food ---------- */
 
+function ipStopPicker(doc) {
+  const stops = doc.stops.filter((s) => s.nights > 0 || doc.stops.length === 1);
+  const pick = el('select');
+  pick.setAttribute('aria-label', 'Which city');
+  (stops.length ? stops : doc.stops).forEach((s) => { const o = el('option', itinTown(s.name)); o.value = s.name; pick.appendChild(o); });
+  pick.hidden = pick.options.length < 2;
+  return pick;
+}
+
 function ipTips(doc) {
-  if (!doc.tips.length) return null;
   const sec = ipSection('Good to know');
-  const list = ipNode('ul', 'ip-tips');
-  doc.tips.forEach((t) => {
-    const li = el('li');
-    li.append(ipNode('strong', '', itinTown(t.stop)), el('span', t.text));
-    if (t.ai) {
-      const badge = ipNode('span', 'ip-ai', 'AI');
-      badge.title = 'Written by an AI model and not checked by a person.';
-      li.appendChild(badge);
-    }
-    list.appendChild(li);
-  });
-  sec.appendChild(list);
+  if (doc.tips.length) {
+    const list = ipNode('ul', 'ip-tips');
+    doc.tips.forEach((t, k) => {
+      const li = el('li');
+      const side = ipNode('span', 'ip-tip-side');
+      if (t.ai) {
+        const badge = ipNode('span', 'ip-ai', 'AI');
+        badge.title = 'Written by an AI model and not checked by a person.';
+        side.appendChild(badge);
+      }
+      const gone = ipNode('button', 'ip-textbtn is-remove', 'Remove');
+      gone.type = 'button';
+      gone.setAttribute('aria-label', `Remove this tip: ${t.text.slice(0, 40)}`);
+      gone.addEventListener('click', () => ipChange(itinRemoveTip(doc, k)));
+      side.appendChild(gone);
+      li.append(ipNode('strong', '', itinTown(t.stop)), ipNode('span', 'ip-tip-text', t.text), side);
+      list.appendChild(li);
+    });
+    sec.appendChild(list);
+  }
+  if (doc.tips.length < ITIN_MAX_TIPS) {
+    const form = ipNode('form', 'ip-form ip-addform ip-tipform');
+    const pick = ipStopPicker(doc);
+    const text = el('input');
+    text.type = 'text';
+    text.maxLength = 260;
+    text.placeholder = 'Add your own tip';
+    text.setAttribute('aria-label', 'Add your own tip');
+    const add = ipNode('button', 'ip-primary is-small', 'Add');
+    add.type = 'submit';
+    form.append(pick, text, add);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const next = itinAddTip(doc, pick.value, text.value);
+      if (!next) { text.focus(); return; }
+      ipChange(next);
+    });
+    sec.appendChild(form);
+  }
   return sec;
 }
 
-// The guide's food and markets, with the day each one is planned for (if any); each opens in Google Maps
+// The guide's food and markets, with the day each one is planned for (if any); each opens in Google Maps. The person can add their own.
 function ipFood(doc) {
   const rows = [];
   const seen = new Set();
   const planned = new Map();
   doc.days.forEach((d, i) => d.items.forEach((it) => { if (!planned.has(it.name.toLowerCase())) planned.set(it.name.toLowerCase(), i); }));
-  const take = (it, stop) => {
+  const take = (it, stop, inPool) => {
     const key = it.name.toLowerCase();
     if (seen.has(key) || (it.kind !== 'food' && it.kind !== 'market')) return;
     seen.add(key);
-    rows.push({ it, stop, day: planned.has(key) ? planned.get(key) : null });
+    rows.push({ it, stop, day: planned.has(key) ? planned.get(key) : null, inPool });
   };
-  doc.days.forEach((d) => d.items.forEach((it) => take(it, d.stop)));
-  Object.keys(doc.pool).forEach((stop) => doc.pool[stop].forEach((it) => take(it, stop)));
-  if (!rows.length) return null;
-  const sec = ipSection('Food and markets', 'From the city guides. Each opens in Google Maps.');
-  const list = ipNode('ul', 'ip-food');
-  rows.slice(0, 12).forEach(({ it, stop, day }) => {
-    const li = el('li');
-    li.append(ipLinkOut(it.name, itinMapsLink(it, itinTown(stop))), ipNode('small', '', [it.area, day === null ? '' : `Day ${day + 1}`].filter(Boolean).join(' · ')));
-    list.appendChild(li);
+  doc.days.forEach((d) => d.items.forEach((it) => take(it, d.stop, false)));
+  Object.keys(doc.pool).forEach((stop) => doc.pool[stop].forEach((it) => take(it, stop, true)));
+  const sec = ipSection('Food and markets', 'From the city guides and what you add. Each opens in Google Maps.');
+  if (rows.length) {
+    const list = ipNode('ul', 'ip-food');
+    rows.slice(0, 24).forEach(({ it, stop, day, inPool }) => {
+      const li = el('li');
+      li.append(ipLinkOut(it.name, itinMapsLink(it, itinTown(stop))), ipNode('small', '', [it.area, day === null ? '' : `Day ${day + 1}`].filter(Boolean).join(' · ')));
+      if (inPool && day === null) {
+        const gone = ipNode('button', 'ip-x');
+        gone.type = 'button';
+        gone.setAttribute('aria-label', `Take ${it.name} off the list`);
+        gone.appendChild(ipIcon('close'));
+        gone.addEventListener('click', () => ipChange(itinRemoveFood(doc, stop, it.name)));
+        li.appendChild(gone);
+      }
+      list.appendChild(li);
+    });
+    sec.appendChild(list);
+  }
+  const form = ipNode('form', 'ip-form ip-addform ip-foodform');
+  const pick = ipStopPicker(doc);
+  const name = el('input');
+  name.type = 'text';
+  name.maxLength = 80;
+  name.placeholder = 'A place to eat or a market';
+  name.setAttribute('aria-label', 'A place to eat or a market');
+  const kind = el('select');
+  kind.setAttribute('aria-label', 'Food or market');
+  [['food', 'Food'], ['market', 'Market']].forEach(([v, t]) => { const o = el('option', t); o.value = v; kind.appendChild(o); });
+  const add = ipNode('button', 'ip-primary is-small', 'Add');
+  add.type = 'submit';
+  form.append(pick, name, kind, add);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const next = itinAddFood(doc, pick.value, name.value, kind.value);
+    if (!next) { name.focus(); return; }
+    ipChange(next);
   });
-  sec.appendChild(list);
+  sec.appendChild(form);
   return sec;
 }
 
