@@ -19,9 +19,9 @@ import os
 import re
 import time
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 
-from . import ai_content, costs, deck, itinerary as itinerary_doc, optimizer, publicdays, stopovers
+from . import ai_content, codes, costs, deck, gflights, itinerary as itinerary_doc, live, optimizer, places as finder, publicdays, stopovers
 from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
 
 MAX_TEXT = 1500            # one message
@@ -34,6 +34,13 @@ MAX_CARDS = 2             # a message shows at most two cards
 MAX_CHOICES = 5
 MAX_PLACES = 4
 MAX_ITIN_NIGHTS = 14       # an itinerary in the chat
+APP_SCREENS = {
+    "plan_my_trip": ("plan/plan-my-trip", "Open Plan my trip"), "find_destinations": ("plan/destinations", "Open Find destinations"),
+    "meet_halfway": ("plan/meet", "Open Meet half way"), "visa_map": ("plan/visa", "Open the visa map"),
+    "book_flights": ("plan/flights", "Open Book flights"), "find_layover": ("plan/layover", "Open Find me a layover"),
+    "dashboard": ("plan/dashboard", "Open the dashboard"), "my_trips": ("review/trips", "Open My trips"),
+    "itineraries": ("review/itineraries", "Open my itineraries"), "flight_tracker": ("review/tracker", "Open the flight tracker"),
+}
 MAX_SAY = 700              # a message is short
 LONG_SAY = 560             # longer than this is sent back once to be shortened
 STEP_SECONDS = 45          # one request to the model
@@ -59,7 +66,11 @@ DO WHAT THEY ASK
   - What one trip costs: price_trip. Where they could go for their money, or the cheapest places: find_destinations.
   - Pictures, "what does it look like", "show me": show_pictures. You CAN show pictures: never say you cannot.
   - Visas or entry: check_visa. Public holidays or long weekends: public_holidays. Breaking a long flight: find_layover.
+  - Hotels, where to stay, hotel options or prices: find_hotels (real hotels from Google with prices for dates). Restaurants, where to eat, a bar, a café: find_restaurants (real places from Google Maps). Never say you cannot find hotels or restaurants.
+  - Real flights and live prices for a date: live_flights. Friends in different cities meeting somewhere in between: meet_halfway.
+  - Anything else the app does (the visa map, the dashboard, the flight tracker, My trips, the itineraries, Plan my trip): answer, and give a button to that screen with open_in_app.
   - Ideas, advice, what a place is like, when to go, what to pack: answer in words from general knowledge, no card.
+- You can do everything the app can do and more: never tell the person something cannot be done here when a tool or a screen of the app does it.
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
 - Be flexible and use the conversation: the place, the nights, the season and the theme they mentioned (for example Christmas markets) carry over, so do not ask for them again. Ask a question only when you truly cannot act without the answer; otherwise act on a sensible choice and say it in a few words ("I went with 4 nights; say if you want fewer").
 - Vary how you end. Do not end every message with the same question, and often no question is needed. When you offer a next step, offer the one that fits this moment (after an itinerary: a slower pace, a theme, pictures, the price of the trip; after prices: a comparison, an itinerary, a visa check).
@@ -69,10 +80,12 @@ HOW YOU WRITE
 - When a card is shown, do not repeat what is on it; say in one sentence what stands out or why it fits what they asked.
 - General knowledge is welcome: what a place is known for, its season, events, neighbourhoods, food. Never state prices, visa rules, fees or holiday dates from your own knowledge: those come only from the tools. Detour has no weather data: no temperatures or forecasts.
 - Always write something to the person in every message, even when you also call a tool.
-- Answer in the language the person writes in. Never write clock times, hotel names or restaurant names. You do not book anything: the person saves a trip with the button on its card.
+- Answer in the language the person writes in. Never invent hotel names, restaurant names or clock times: name only hotels and restaurants a tool returned. You do not book anything: the person saves a trip with the button on its card.
 
 THE TOOLS
-- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures).
+- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, meet_halfway). open_in_app can go with any of them.
+- NEVER ask for a name. A name is only a label on the card: "my friend from Berlin" is a traveller {"origin": "Berlin"} with no name, and "me" is the person you are talking to. To price someone you need only the city they start from.
+- find_hotels, find_restaurants and live_flights use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
 - Prices (price_trip, find_destinations, compare_trips) need only the city each traveller starts from; passports only for visa answers (offer a visa check after prices). When the person said who is going, quote their exact words in evidence.who and give the travellers. When they have not, leave evidence.who out: the tool prices the person you are talking to alone (when their city is saved) and you say so in a few words, offering to add people. evidence.nights only when they said how long; otherwise choose a length and say it is your suggestion. Detour's prices are typical fares, not tied to exact dates.
 - plan_itinerary: the places and nights from the conversation. Without `days`, Detour's own guide for the place makes the plan. Write `days` yourself when the person asked for a theme, a pace or a kind of day (Christmas markets, relaxed, food, nightlife, museums), or for a place Detour has no guide for: real, well-known sights, areas, markets, walks, viewpoints and kinds of local food, each in the Morning, Afternoon or Evening, one day per night plus the arrival day at most, three to five things a day. Never restaurant or hotel names, clock times or prices. To change a plan you showed, call it again with the changed days.
 - Every question with a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
@@ -84,11 +97,10 @@ THE TOOLS
 _PERSON = {
     "type": "object",
     "properties": {
-        "name": {"type": "string", "description": "A first name, for the card"},
+        "name": {"type": "string", "description": "Optional label for the card (a first name if the person gave one; never ask for it). \"me\" is the person you are talking to"},
         "origin": {"type": "string", "description": "The city or airport they start from"},
         "passports": {"type": "array", "items": {"type": "string"}, "description": "Passport countries, for example Spain"},
     },
-    "required": ["name"],
 }
 _EVIDENCE = {
     "type": "object",
@@ -195,6 +207,40 @@ TOOLS = [
          "nights": {"type": "integer", "minimum": 0, "maximum": 3, "description": "Nights in the stop; 0 for a same-day change"},
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
      }, "required": ["destination", "travellers"]}},
+]
+TOOLS += [
+    {"name": "find_hotels",
+     "description": ("Real hotels in a city for dates, from Google Hotels: pictures, stars, rating, Google's location score and the price a night and for "
+                     "the stay, per room. Shows a card. Use it whenever the person asks about hotels or where to stay with real options."),
+     "input_schema": {"type": "object", "properties": {
+         "city": {"type": "string"}, "check_in": {"type": "string", "description": "YYYY-MM-DD"}, "check_out": {"type": "string", "description": "YYYY-MM-DD"},
+         "adults": {"type": "integer", "minimum": 1, "maximum": 9, "description": "Adults in one room (default 2)"},
+         "near": {"type": "string", "description": "An area or sight to stay near, for example Sultanahmet"},
+         "max_per_night_eur": {"type": "number"}, "sort": {"type": "string", "enum": ["price", "rating"]}},
+         "required": ["city", "check_in", "check_out"]}},
+    {"name": "find_restaurants",
+     "description": "Real restaurants, cafés or bars in a city from Google Maps, with a picture, rating, price level and a Maps link. Shows a card.",
+     "input_schema": {"type": "object", "properties": {
+         "city": {"type": "string"}, "what": {"type": "string", "description": "What they feel like, for example rooftop dinner, kebab, brunch, cocktail bar"},
+         "near": {"type": "string", "description": "An area or sight, for example Galata"}}, "required": ["city"]}},
+    {"name": "live_flights",
+     "description": ("Real flights and live prices for one route and dates, from Google Flights, for one adult in euros: airline, stops, length, times, "
+                     "price and a booking link. Shows a card. Without origin the person's own city is used."),
+     "input_schema": {"type": "object", "properties": {
+         "origin": {"type": "string"}, "destination": {"type": "string"}, "depart": {"type": "string", "description": "YYYY-MM-DD"},
+         "return": {"type": "string", "description": "YYYY-MM-DD, for a round trip"}}, "required": ["destination", "depart"]}},
+    {"name": "meet_halfway",
+     "description": ("Where travellers starting from different cities could meet: Detour's places ranked by fairness (what the person who pays most "
+                     "pays), with what each traveller pays. Shows a card. Like the app's Meet half way screen."),
+     "input_schema": {"type": "object", "properties": {
+         "nights": {"type": "integer", "minimum": 1, "maximum": 30}, "limit": {"type": "integer", "minimum": 2, "maximum": MAX_PLACES},
+         "evidence": _EVIDENCE, "travellers": {"type": "array", "items": _PERSON, "minItems": 2, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE}},
+         "required": ["travellers"]}},
+    {"name": "open_in_app",
+     "description": "Buttons that open screens of the app (with a place filled in where the screen takes one). Use with any answer about something a screen does.",
+     "input_schema": {"type": "object", "properties": {
+         "screens": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(APP_SCREENS)}},
+         "place": {"type": "string", "description": "A destination to fill in (Book flights, Find me a layover)"}}, "required": ["screens"]}},
 ]
 TOOL_NAMES = [t["name"] for t in TOOLS]
 
@@ -331,13 +377,14 @@ def _who(conn, args, people, need="origin"):
         if not found and name.lower() in ME_WORDS:
             found = next((p for p in people if p.get("you")), None)       # "me" is the person using the app
         if not found and (t.get("origin") or t.get("passports")):
-            given, unknown = resolve_people(conn, clean_travellers([{**t, "name": name or "Traveller"}]))
+            label = name or ("Friend" if not any(p.get("label", "").startswith("Friend") for p in picked) else f"Friend {len(picked) + 1}")
+            given, unknown = resolve_people(conn, clean_travellers([{**t, "name": label}]))
             if not given:
                 missing.append(f"{name or 'a traveller'}: Detour does not know that city or passport")
                 continue
             found = given[0]
         if not found:
-            missing.append(f"{name or 'a traveller'}: ask where they start from" + (" and which passport they hold" if need == "passports" else ""))
+            missing.append(f"{name or 'a traveller'}: give their city as origin (ask the person only if they have not said it; never ask for a name)" + (" and which passport they hold" if need == "passports" else ""))
             continue
         if found and (t.get("origin") and not found["origin"] or t.get("passports") and not found["codes"]):
             found = _filled(conn, found, t)                                # the person just told the model what the account lacks
@@ -874,7 +921,159 @@ def _show_pictures(conn, args, people, said=None, today=None):
             {"type": "photos", "items": items})
 
 
-_RUN = {"public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+# ---------------------------------------------------------------- the app's real searches: hotels, restaurants, live flights
+
+MAX_FOUND = 6
+
+
+def _day(value, name):
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a date like 2026-12-18.")
+
+
+def _search_failed(err, what):
+    message = getattr(err, "message", None) or str(err) or "it did not answer"
+    return ValueError(f"The {what} search is not available right now ({message}). Tell the person in a few words and offer what else can be done.")
+
+
+def _city(conn, name):
+    try:
+        return optimizer._place(conn, _plain(name, 80))
+    except ValueError:
+        raise ValueError(f"Detour does not know the city {_plain(name, 80)!r}. Use the city's usual English name.")
+
+
+def _find_hotels(conn, args, people, said=None, today=None):
+    place = _city(conn, args.get("city"))
+    today = today or date.today()
+    check_in, check_out = _day(args.get("check_in"), "check_in"), _day(args.get("check_out"), "check_out")
+    if check_in < today or check_out <= check_in or (check_out - check_in).days > 30:
+        raise ValueError("Pick dates in the future, with at least one night and at most thirty.")
+    adults = _whole(args.get("adults"), 1, 9, "adults", default=2)
+    near = _plain(args.get("near"), 60)
+    try:
+        found = finder.hotels(conn, place["name"], (place["lat"], place["lon"]), check_in, check_out, adults, f"hotels near {near}" if near else "")
+    except (finder.NotConfigured, finder.OverBudget, finder.Upstream) as err:
+        raise _search_failed(err, "hotel")
+    budget = args.get("max_per_night_eur")
+    items = [h for h in found["results"] if not (isinstance(budget, (int, float)) and h["per_night"] and h["per_night"] > budget)] or found["results"]
+    items = sorted(items[:12], key=lambda h: (h["per_night"] is None, -(h["rating"] or 0) if args.get("sort") == "rating" else (h["per_night"] or 0)))[:MAX_FOUND]
+    nights = (check_out - check_in).days
+    card = {"type": "hotels", "city": place["name"], "check_in": check_in.isoformat(), "check_out": check_out.isoformat(), "nights": nights,
+            "adults": adults, "currency": found["currency"], "near": near, "google_url": found.get("google_url"), "fetched_at": found["fetched_at"],
+            "items": [{k: h.get(k) for k in ("name", "type", "stars", "rating", "reviews", "per_night", "total", "location_rating", "maps_url", "website", "lat", "lon")}
+                      | {"images": h["images"][:4], "nearby": h["nearby"][:1], "aspects": h["aspects"][:2], "amenities": h["amenities"][:3]} for h in items]}
+    summary = {"city": place["name"], "dates": f"{check_in.isoformat()} to {check_out.isoformat()}", "nights": nights, "adults": adults,
+               "prices": f"Google's prices in {found['currency']} per room for {adults} adults, a night and for the stay",
+               "hotels": [{"name": h["name"], "stars": h["stars"], "rating": h["rating"], "per_night": h["per_night"], "stay_total": h["total"],
+                           "location_score": h["location_rating"]} for h in items],
+               "note": "The app shows the hotels as a card with pictures, prices and links. Do not list them again: say in one or two sentences which "
+                       "stands out (best value, best rated, best located) and offer the next step (another area, a budget, saving one to the itinerary page)."}
+    if not items:
+        summary["note"] = "Google returned no hotels for this. Say so and suggest other dates or another area."
+    return summary, (card if items else None)
+
+
+def _find_restaurants(conn, args, people, said=None, today=None):
+    place = _city(conn, args.get("city"))
+    what = _plain(args.get("what"), 60)
+    near = _plain(args.get("near"), 60)
+    query = " ".join(x for x in (what, f"near {near}" if near else "") if x)
+    try:
+        found = finder.restaurants(conn, place["name"], (place["lat"], place["lon"]), query)
+    except (finder.NotConfigured, finder.OverBudget, finder.Upstream) as err:
+        raise _search_failed(err, "restaurant")
+    items = found["results"][:MAX_FOUND]
+    card = {"type": "restaurants", "city": place["name"], "what": what, "near": near, "fetched_at": found["fetched_at"],
+            "items": [{k: r.get(k) for k in ("name", "category", "rating", "reviews", "price", "snippet", "address", "photo", "maps_url", "lat", "lon")} for r in items]}
+    summary = {"city": place["name"], "asked": query or "restaurants",
+               "places": [{"name": r["name"], "type": r["category"], "rating": r["rating"], "reviews": r["reviews"], "price_level": r["price"]} for r in items],
+               "note": "The app shows these as a card with pictures, ratings and Google Maps links. Do not list them again: say in one sentence what "
+                       "stands out, and offer to add one to a day of their itinerary or to look for something else."}
+    if not items:
+        summary["note"] = "Google returned nothing for this. Say so and suggest other words or another area."
+    return summary, (card if items else None)
+
+
+def _live_flights(conn, args, people, said=None, today=None):
+    today = today or date.today()
+    origin_name = args.get("origin")
+    if not origin_name:
+        me = next((p for p in people if p.get("you") and p["origin"]), None)
+        if not me:
+            raise ValueError("Which city does the person fly from? Ask (one short question).")
+        origin_name = me["origin"]["name"]
+    a, b = _city(conn, origin_name), _city(conn, args.get("destination"))
+    depart = _day(args.get("depart"), "depart")
+    back = _day(args.get("return"), "return") if args.get("return") else None
+    if depart < today or (back is not None and back <= depart):
+        raise ValueError("Pick a departure in the future, and a return after it.")
+    pair = codes.place_code(a), codes.place_code(b)
+    if not all(pair) or pair[0] == pair[1]:
+        raise ValueError("There is no flight to look up between those two places.")
+    try:
+        found = live.search(conn, codes.airport_ids(pair[0]), codes.airport_ids(pair[1]), depart, back)
+    except live.LiveError as err:
+        raise _search_failed(err, "live flight")
+    options = found["options"][:5]
+    card = {"type": "flights", "origin": a["name"], "destination": b["name"], "depart": depart.isoformat(), "return": back.isoformat() if back else None,
+            "checked_at": found.get("checked_at"), "insights": found.get("insights"), "google_url": found.get("google_url"),
+            "options": [{k: o[k] for k in ("price", "carrier", "stops", "minutes", "depart", "arrive", "hubs", "best")}
+                        | {"google_url": gflights.option_url(o, depart, back, 1) or found.get("google_url")} for o in options]}
+    summary = {"route": f"{a['name']} to {b['name']}", "depart": depart.isoformat(), "return": back.isoformat() if back else None,
+               "per": "one adult, euros, " + ("round trip" if back else "one way"),
+               "options": [{"price_eur": o["price"], "airline": o["carrier"], "stops": o["stops"], "hours": round(o["minutes"] / 60, 1)} for o in options],
+               "note": "Live prices from Google Flights, shown as a card with times and links. Do not list them or write clock times: say in one sentence "
+                       "what stands out (cheapest, fastest, direct)."}
+    if found.get("insights") and found["insights"].get("level"):
+        summary["google_says_prices_are"] = found["insights"]["level"]
+    if not options:
+        summary["note"] = "Google returned no flights for these dates. Say so and suggest other dates."
+    return summary, (card if options else None)
+
+
+def _meet_halfway(conn, args, people, said=None, today=None):
+    nights = _whole(args.get("nights"), 1, 30, "nights", default=3)
+    who, flags = _travellers(conn, args, people, nights, said)
+    if len({p["origin"]["name"] for p in who}) < 2:
+        raise ValueError("Meeting half way needs travellers starting from at least two different cities: give each one's city as origin.")
+    found = optimizer.search(conn, [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who],
+                             nights=nights, sort="fair", limit=_whole(args.get("limit"), 2, MAX_PLACES, "limit", default=3), passports_optional=True)
+    items = []
+    for r in found["results"]:
+        d, g = r["destination"], r["group"]
+        people_cost = [{"name": t["name"], "origin": t["origin"], "flight_eur": t["flight_eur"], "total_eur": t["total_eur"]} for t in r["travellers"]]
+        items.append({"name": d["name"], "country": _country_name(conn, d["country_code"]), "wiki": d["wiki"], "avg_pp_eur": g["avg_total_pp_eur"],
+                      "worst_pp_eur": g["worst_total_pp_eur"], "spread_eur": max(t["total_eur"] for t in people_cost) - min(t["total_eur"] for t in people_cost),
+                      "people": people_cost, "basis": _basis(r["prices"])})
+    if not items:
+        return {"places": [], "note": "No place could be priced for everyone. Try more nights."}, None
+    summary = {"nights": nights, "travellers": [f"{p['label']} from {p['origin']['name']}" for p in who],
+               "places": [{"name": i["name"], "most_anyone_pays_eur": i["worst_pp_eur"], "average_eur": i["avg_pp_eur"],
+                           "each": {t["name"]: t["total_eur"] for t in i["people"]}} for i in items],
+               "note": "Fairest first: the place where the person who pays most pays least. The app shows a card with what each person pays. Do not "
+                       "repeat the numbers: say which works best for the group and why, and offer an itinerary or a full comparison."}
+    card = {"type": "meet", "nights": nights, "travellers": [{"name": p["label"], "origin": p["origin"]["name"]} for p in who], "items": items}
+    _flags(summary, card, flags, who)
+    return summary, card
+
+
+
+
+def _open_in_app(conn, args, people, said=None, today=None):
+    raw = args.get("screens") if isinstance(args.get("screens"), list) else [args.get("screen")]
+    items = []
+    for x in raw[:3]:
+        if x in APP_SCREENS and x not in [i["screen"] for i in items]:
+            items.append({"screen": x, "hash": APP_SCREENS[x][0], "label": APP_SCREENS[x][1], "place": _plain(args.get("place"), 60)})
+    if not items:
+        raise ValueError("Name a screen: " + ", ".join(APP_SCREENS) + ".")
+    return {"shown": [i["label"] for i in items], "note": "Shown as buttons under your message."}, {"type": "actions", "items": items}
+
+
+_RUN = {"find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):
@@ -968,7 +1167,7 @@ def without_unsupported(text, allowed):
 
 # ---------------------------------------------------------------- the conversation
 
-CARD_TOOLS = ("find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "find_layover", "show_pictures")
+CARD_TOOLS = ("find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "find_layover", "show_pictures", "find_hotels", "find_restaurants", "live_flights", "meet_halfway")
 
 
 def _sentences(text):

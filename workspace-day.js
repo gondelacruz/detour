@@ -465,12 +465,31 @@ function ipDragStart(event, li, dayIndex, it) {
   const height = li.getBoundingClientRect().height;
   const startY = event.clientY + scroll0;
   let to = from;
+  // Lunch and dinner (their "+ Add" slots, or the meals already planned) divide the day: a place dropped above lunch goes to the
+  // morning, between lunch and dinner to the afternoon, below dinner to the evening
+  const before = itinGet(ipItem.id);
+  const dayItems = (before && before.days[dayIndex] && before.days[dayIndex].items) || [];
+  const mealOf = (r) => r.dataset.meal || (r.dataset.id ? ((dayItems.find((i) => i.id === r.dataset.id) || {}).meal || '') : '');
+  const marks = it.meal ? [] : [...line.children].filter((r) => r !== li && (mealOf(r) === 'lunch' || mealOf(r) === 'dinner'))
+    .map((r) => { const b = r.getBoundingClientRect(); return { meal: mealOf(r), y: b.top + b.height / 2 + scroll0 }; });
+  const lunch = marks.find((m) => m.meal === 'lunch');
+  const dinner = marks.find((m) => m.meal === 'dinner');
+  const regionAt = (y) => {
+    if (lunch && y < lunch.y) return 'morning';
+    if (dinner && y > dinner.y) return 'evening';
+    if (lunch && y > lunch.y) return 'afternoon';
+    return null;
+  };
+  const BAND_NAME = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+  let region = null;
   li.classList.add('is-dragging');
   line.classList.add('is-sorting');
   const place = (clientY) => {
     const pageY = clientY + (window.scrollY || 0);
     li.style.transform = `translateY(${pageY - startY}px)`;
     to = ipDragTarget(mids, from, mids[from] + (pageY - startY));
+    region = regionAt(mids[from] + (pageY - startY));
+    li.dataset.band = region ? BAND_NAME[region] : '';
     rows.forEach((r, k) => {
       if (r === li) return;
       const shift = from < to && k > from && k <= to ? -height : from > to && k >= to && k < from ? height : 0;
@@ -488,9 +507,10 @@ function ipDragStart(event, li, dayIndex, it) {
     rows.forEach((r) => { r.style.transform = ''; });
     li.classList.remove('is-dragging');
     line.classList.remove('is-sorting');
-    if (!commit || to === from) return;
+    delete li.dataset.band;
+    if (!commit || (to === from && !region)) return;
     const now = itinGet(ipItem.id);
-    const result = now && itinReorder(now, dayIndex, it.id, to);
+    const result = now && itinReorder(now, dayIndex, it.id, to, region);
     if (result) ipChange(result.doc, ipMovedText(it, result), now);
   };
   const up = () => finish(true);

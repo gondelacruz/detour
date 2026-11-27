@@ -3,7 +3,7 @@
    The pictures come from Wikipedia (pictures.js). When no page about the place itself is found, the town's pictures are shown and the card
    says so. Only places a page is likely to know are looked up: sights, museums, walks, viewpoints, markets and day trips. */
 
-const IP_PEEK_KINDS = ['sight', 'museum', 'walk', 'view', 'market', 'trip'];
+const IP_PEEK_KINDS = ['sight', 'museum', 'walk', 'view', 'market', 'trip', 'food'];
 const ipPeek = { id: null, name: '', town: '', pinned: false, shown: 0, data: null, run: 0, timer: 0, box: null };
 
 function ipPeekBuild() {
@@ -94,7 +94,10 @@ function ipPeekShow(it, town, pinned) {
   box.querySelector('.ip-peek-note').textContent = 'Looking for pictures…';
   ipPeekPaint();
   ipPeekMark();
-  loadPlacePictures(it.name, town).then((data) => {
+  const own = typeof itinCleanPhoto === 'function' ? itinCleanPhoto(it.photo) : '';
+  const look = own ? Promise.resolve({ title: it.name, images: [own], exact: true, google: true })
+    : loadPlacePictures(it.name, town).then((data) => (it.kind === 'food' && data && !data.exact ? { title: '', images: [], exact: false, food: true } : data));
+  look.then((data) => {
     if (token !== ipPeek.run) return;                              // another place was pointed at while this loaded
     ipPeek.data = data;
     ipPeek.shown = 0;
@@ -143,7 +146,9 @@ function ipPeekPaint() {
     thumbs.appendChild(b);
   });
   if (!data) return;                                                // still looking: the note says so
-  if (!list.length) note.textContent = 'No pictures could be loaded just now.';
+  if (data.food) note.textContent = 'No picture of this place yet. Places found with Search restaurants nearby come with Google\'s picture.';
+  else if (!list.length) note.textContent = 'No pictures could be loaded just now.';
+  else if (data.google) note.textContent = 'Picture from Google Maps';
   else if (data.exact) note.textContent = `Pictures from Wikipedia: ${data.title}`;
   else note.textContent = `No page about this place was found, so these are pictures of ${data.title || ipPeek.town}. From Wikipedia.`;
 }

@@ -279,6 +279,49 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(requests.length === asked + 1 && /itinerary for Prague, 3 nights/.test(requests[requests.length - 1].messages.slice(-1)[0].text), 'Plan the days asks for an itinerary of that place');
   ok(/comparison table \(3 nights/.test((requests[requests.length - 1].messages.slice(-2)[0].shown || [])[0] || ''), 'and the model is told the comparison was shown');
 
+  // The app's real searches in the chat
+  next = { status: 200, body: { say: 'Four near Sultanahmet.', cards: [SAMPLE.hotels] }, delay: 0 };
+  await type('Can you give me some options for the hotel', 200);
+  const hotels = d.querySelector('.pl-hotels');
+  ok(hotels && hotels.querySelectorAll('.pl-hotel').length === SAMPLE.hotels.items.length && /Hotels in Istanbul, near Sultanahmet/.test(hotels.textContent), 'a hotels card with a tile for each hotel');
+  const first = SAMPLE.hotels.items[0];
+  ok(new RegExp(`€${first.per_night}`).test(hotels.querySelector('.pl-hotel').textContent) && hotels.querySelector('.pl-hotel-pic').style.backgroundImage.includes(first.images[0]), 'each with its price a night and its picture');
+  ok(hotels.querySelector('.pl-hotel a.pl-act').href === first.maps_url, 'and a link to its reviews');
+  hotels.querySelector('.pl-hotel').dispatchEvent(new w.MouseEvent('mouseenter'));
+  await tick(220);
+  ok(!peek.hidden && peek.querySelector('.pl-peek-name').textContent === first.name && /Google Hotels/.test(peek.textContent), 'pointing at a hotel opens its pictures');
+  hotels.querySelector('.pl-hotel').dispatchEvent(new w.MouseEvent('mouseleave'));
+  await tick(260);
+
+  next = { status: 200, body: { say: 'Two classics.', cards: [SAMPLE.restaurants] }, delay: 0 };
+  await type('Where should we have dinner near Galata?', 200);
+  const food = d.querySelector('.pl-food');
+  ok(food && food.querySelectorAll('.pl-food-row').length === SAMPLE.restaurants.items.length && food.querySelector('.pl-it-thumb').style.backgroundImage.includes(SAMPLE.restaurants.items[0].photo), 'a restaurants card with Google\'s picture of each');
+  food.querySelector('.pl-food-row').dispatchEvent(new w.MouseEvent('mouseenter'));
+  await tick(220);
+  ok(!peek.hidden && /Picture from Google Maps/.test(peek.textContent), 'pointing at a restaurant opens its picture');
+  food.querySelector('.pl-food-row').dispatchEvent(new w.MouseEvent('mouseleave'));
+  await tick(260);
+
+  next = { status: 200, body: { say: 'Direct or cheap.', cards: [SAMPLE.flights, SAMPLE.actions] }, delay: 0 };
+  await type('Live flights to Istanbul on the 18th', 200);
+  const flights = d.querySelector('.pl-flights');
+  ok(flights && flights.querySelectorAll('.pl-flight').length === SAMPLE.flights.options.length && /Cheapest/.test(flights.textContent) && /Direct/.test(flights.textContent), 'a live flights card marks the cheapest and the direct ones');
+  ok(flights.querySelector('.pl-flight a.is-primary').href.startsWith('https://www.google.com/'), 'each flight has a Book link to Google Flights');
+  const appButtons = [...d.querySelectorAll('.pl-app-actions .pl-act')];
+  ok(appButtons.map((b) => b.textContent).join('|') === 'Open the visa map|Open the flight tracker', 'buttons to other screens of the app');
+  appButtons[0].click();
+  await tick(60);
+  ok(w.location.hash === '#plan/visa', `a button opens its screen (${w.location.hash})`);
+  w.location.hash = '#plan/ai-planner';
+  await tick(80);
+
+  next = { status: 200, body: { say: 'Yerevan is fairest.', cards: [SAMPLE.meet] }, delay: 0 };
+  await type('Me and my friend from Berlin, where should we meet?', 200);
+  const meet = d.querySelector('.pl-meet');
+  ok(meet && meet.querySelectorAll('.pl-meet-place').length === SAMPLE.meet.items.length && meet.querySelectorAll('.pl-meet-place')[0].querySelectorAll('.pl-meet-people li').length === 2, 'a meet half way card lists what each person pays at each place');
+  ok(/hotels card for Istanbul/.test(JSON.stringify(requests[requests.length - 1].messages)) && /live flights card Dubai to Istanbul/.test(JSON.stringify(requests[requests.length - 1].messages)), 'the model is told the hotels and flights it showed');
+
   // Keeping and starting again
   w.eval('plannerState.ui = null');
   w.eval("showPlanner()");

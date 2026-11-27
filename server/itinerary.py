@@ -155,6 +155,9 @@ def clean_item(raw):
     url = clean_url(raw.get("url"))
     if url:
         item["url"] = url
+    photo = clean_photo(raw.get("photo"))
+    if photo:
+        item["photo"] = photo
     lat, lon = _coordinate(raw.get("lat"), 90), _coordinate(raw.get("lon"), 180)
     if lat is not None and lon is not None:
         item["lat"], item["lon"] = lat, lon

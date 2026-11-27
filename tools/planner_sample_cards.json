@@ -1067,5 +1067,383 @@
     "town": "Prague"
    }
   ]
+ },
+ "hotels": {
+  "type": "hotels",
+  "city": "Istanbul",
+  "check_in": "2026-12-18",
+  "check_out": "2026-12-21",
+  "nights": 3,
+  "adults": 2,
+  "currency": "EUR",
+  "near": "Sultanahmet",
+  "google_url": null,
+  "fetched_at": "2026-11-27T15:16:03+00:00",
+  "items": [
+   {
+    "name": "Blue House Hotel",
+    "type": "hotel",
+    "stars": 3,
+    "rating": 4.3,
+    "reviews": 1200,
+    "per_night": 64,
+    "total": 192,
+    "location_rating": 4.8,
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Blue%20House%20Hotel",
+    "website": null,
+    "lat": 41.015,
+    "lon": 28.97,
+    "images": [
+     "https://lh5.googleusercontent.com/h30.jpg",
+     "https://lh5.googleusercontent.com/h31.jpg",
+     "https://lh5.googleusercontent.com/h32.jpg"
+    ],
+    "nearby": [
+     {
+      "name": "Hagia Sophia",
+      "trip": "6 min walking"
+     }
+    ],
+    "aspects": [
+     {
+      "name": "Location",
+      "mentioned": 100,
+      "good": 90
+     }
+    ],
+    "amenities": [
+     "Free Wi-Fi",
+     "Breakfast",
+     "Air conditioning"
+    ]
+   },
+   {
+    "name": "Agora Life Hotel",
+    "type": "hotel",
+    "stars": 4,
+    "rating": 4.5,
+    "reviews": 900,
+    "per_night": 71,
+    "total": 213,
+    "location_rating": 4.6,
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Agora%20Life%20Hotel",
+    "website": null,
+    "lat": 41.01,
+    "lon": 28.97,
+    "images": [
+     "https://lh5.googleusercontent.com/h20.jpg",
+     "https://lh5.googleusercontent.com/h21.jpg",
+     "https://lh5.googleusercontent.com/h22.jpg"
+    ],
+    "nearby": [
+     {
+      "name": "Hagia Sophia",
+      "trip": "6 min walking"
+     }
+    ],
+    "aspects": [
+     {
+      "name": "Location",
+      "mentioned": 100,
+      "good": 90
+     }
+    ],
+    "amenities": [
+     "Free Wi-Fi",
+     "Breakfast",
+     "Air conditioning"
+    ]
+   },
+   {
+    "name": "Hotel Amira",
+    "type": "hotel",
+    "stars": 3,
+    "rating": 4.8,
+    "reviews": 1500,
+    "per_night": 82,
+    "total": 246,
+    "location_rating": 4.7,
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Hotel%20Amira",
+    "website": null,
+    "lat": 41.005,
+    "lon": 28.97,
+    "images": [
+     "https://lh5.googleusercontent.com/h10.jpg",
+     "https://lh5.googleusercontent.com/h11.jpg",
+     "https://lh5.googleusercontent.com/h12.jpg"
+    ],
+    "nearby": [
+     {
+      "name": "Hagia Sophia",
+      "trip": "6 min walking"
+     }
+    ],
+    "aspects": [
+     {
+      "name": "Location",
+      "mentioned": 100,
+      "good": 90
+     }
+    ],
+    "amenities": [
+     "Free Wi-Fi",
+     "Breakfast",
+     "Air conditioning"
+    ]
+   },
+   {
+    "name": "Sirkeci Mansion",
+    "type": "hotel",
+    "stars": 4,
+    "rating": 4.7,
+    "reviews": 2100,
+    "per_night": 96,
+    "total": 288,
+    "location_rating": 4.9,
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Sirkeci%20Mansion",
+    "website": null,
+    "lat": 41.0,
+    "lon": 28.97,
+    "images": [
+     "https://lh5.googleusercontent.com/h00.jpg",
+     "https://lh5.googleusercontent.com/h01.jpg",
+     "https://lh5.googleusercontent.com/h02.jpg"
+    ],
+    "nearby": [
+     {
+      "name": "Hagia Sophia",
+      "trip": "6 min walking"
+     }
+    ],
+    "aspects": [
+     {
+      "name": "Location",
+      "mentioned": 100,
+      "good": 90
+     }
+    ],
+    "amenities": [
+     "Free Wi-Fi",
+     "Breakfast",
+     "Air conditioning"
+    ]
+   }
+  ]
+ },
+ "restaurants": {
+  "type": "restaurants",
+  "city": "Istanbul",
+  "what": "dinner",
+  "near": "Galata",
+  "fetched_at": "2026-11-27T15:16:03+00:00",
+  "items": [
+   {
+    "name": "Karaköy Lokantası",
+    "category": "Turkish restaurant",
+    "rating": 4.6,
+    "reviews": 5000,
+    "price": "€€",
+    "snippet": "Classic meze in a tiled dining room",
+    "address": "Kemankeş Cd. 37",
+    "photo": "https://lh5.googleusercontent.com/r0.jpg",
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Karak%C3%B6y%20Lokantas%C4%B1%2C%20Kemanke%C5%9F%20Cd.%2037",
+    "lat": 41.02,
+    "lon": 28.98
+   },
+   {
+    "name": "Neolokal",
+    "category": "Modern Turkish",
+    "rating": 4.7,
+    "reviews": 2300,
+    "price": "€€€",
+    "snippet": "Anatolian dishes with a Golden Horn view",
+    "address": "Bankalar Cd. 11",
+    "photo": "https://lh5.googleusercontent.com/r1.jpg",
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Neolokal%2C%20Bankalar%20Cd.%2011",
+    "lat": 41.02,
+    "lon": 28.98
+   },
+   {
+    "name": "Mikla",
+    "category": "Fine dining",
+    "rating": 4.6,
+    "reviews": 3100,
+    "price": "€€€€",
+    "snippet": "Rooftop tasting menus",
+    "address": "Meşrutiyet Cd. 15",
+    "photo": "https://lh5.googleusercontent.com/r2.jpg",
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Mikla%2C%20Me%C5%9Frutiyet%20Cd.%2015",
+    "lat": 41.02,
+    "lon": 28.98
+   },
+   {
+    "name": "Galata Kitchen",
+    "category": "Restaurant",
+    "rating": 4.4,
+    "reviews": 800,
+    "price": "€€",
+    "snippet": "Small place near the tower",
+    "address": "Galata Kulesi Sk. 4",
+    "photo": "https://lh5.googleusercontent.com/r3.jpg",
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=Galata%20Kitchen%2C%20Galata%20Kulesi%20Sk.%204",
+    "lat": 41.02,
+    "lon": 28.98
+   }
+  ]
+ },
+ "flights": {
+  "type": "flights",
+  "origin": "Dubai",
+  "destination": "Istanbul",
+  "depart": "2026-12-18",
+  "return": "2026-12-21",
+  "checked_at": "2026-11-27T15:16:03+00:00",
+  "insights": {
+   "level": "low",
+   "lowest": 145,
+   "typical_low": 160,
+   "typical_high": 260
+  },
+  "google_url": null,
+  "options": [
+   {
+    "price": 170,
+    "carrier": "Turkish Airlines",
+    "stops": 0,
+    "minutes": 240,
+    "depart": 485,
+    "arrive": 725,
+    "hubs": [],
+    "best": true,
+    "google_url": "https://www.google.com/travel/flights/search?tfs=EAAaJBIKMjAyNi0xMi0xOCgAMgJUS2oHCAESA0RYQnIHCAESA0lTVBoeEgoyMDI2LTEyLTIxagcIARIDSVNUcgcIARIDRFhCQAFIAZgBAQ&tfu=EgYIABAAGAA&curr=EUR&hl=en"
+   },
+   {
+    "price": 145,
+    "carrier": "Kuwait Airways",
+    "stops": 1,
+    "minutes": 520,
+    "depart": 150,
+    "arrive": 550,
+    "hubs": [
+     "KWI"
+    ],
+    "best": false,
+    "google_url": "https://www.google.com/travel/flights/search?tfs=EAAaJBIKMjAyNi0xMi0xOCgBMgJLVWoHCAESA0RYQnIHCAESA0lTVBoeEgoyMDI2LTEyLTIxagcIARIDSVNUcgcIARIDRFhCQAFIAZgBAQ&tfu=EgYIABAAGAA&curr=EUR&hl=en"
+   },
+   {
+    "price": 210,
+    "carrier": "Pegasus",
+    "stops": 0,
+    "minutes": 300,
+    "depart": 900,
+    "arrive": 1140,
+    "hubs": [],
+    "best": false,
+    "google_url": "https://www.google.com/travel/flights/search?tfs=EAAaJBIKMjAyNi0xMi0xOCgAMgJQQ2oHCAESA0RXQ3IHCAESA1NBVxoeEgoyMDI2LTEyLTIxagcIARIDU0FXcgcIARIDRFdDQAFIAZgBAQ&tfu=EgYIABAAGAA&curr=EUR&hl=en"
+   }
+  ]
+ },
+ "meet": {
+  "type": "meet",
+  "nights": 3,
+  "travellers": [
+   {
+    "name": "Gonzalo",
+    "origin": "Dubai"
+   },
+   {
+    "name": "Friend",
+    "origin": "Berlin"
+   }
+  ],
+  "items": [
+   {
+    "name": "Yerevan",
+    "country": "Armenia",
+    "wiki": "Yerevan",
+    "avg_pp_eur": 620,
+    "worst_pp_eur": 632,
+    "spread_eur": 25,
+    "people": [
+     {
+      "name": "Gonzalo",
+      "origin": "Dubai",
+      "flight_eur": 493,
+      "total_eur": 607
+     },
+     {
+      "name": "Friend",
+      "origin": "Berlin",
+      "flight_eur": 518,
+      "total_eur": 632
+     }
+    ],
+    "basis": "estimate"
+   },
+   {
+    "name": "Istanbul",
+    "country": "Turkey",
+    "wiki": "Istanbul",
+    "avg_pp_eur": 593,
+    "worst_pp_eur": 635,
+    "spread_eur": 84,
+    "people": [
+     {
+      "name": "Gonzalo",
+      "origin": "Dubai",
+      "flight_eur": 518,
+      "total_eur": 635
+     },
+     {
+      "name": "Friend",
+      "origin": "Berlin",
+      "flight_eur": 434,
+      "total_eur": 551
+     }
+    ],
+    "basis": "estimate"
+   },
+   {
+    "name": "Cairo",
+    "country": "Egypt",
+    "wiki": "Cairo",
+    "avg_pp_eur": 618,
+    "worst_pp_eur": 638,
+    "spread_eur": 40,
+    "people": [
+     {
+      "name": "Gonzalo",
+      "origin": "Dubai",
+      "flight_eur": 468,
+      "total_eur": 598
+     },
+     {
+      "name": "Friend",
+      "origin": "Berlin",
+      "flight_eur": 536,
+      "total_eur": 638
+     }
+    ],
+    "basis": "estimate"
+   }
+  ],
+  "assumed": "3 nights is a suggestion."
+ },
+ "actions": {
+  "type": "actions",
+  "items": [
+   {
+    "screen": "visa_map",
+    "hash": "plan/visa",
+    "label": "Open the visa map",
+    "place": ""
+   },
+   {
+    "screen": "flight_tracker",
+    "hash": "review/tracker",
+    "label": "Open the flight tracker",
+    "place": ""
+   }
+  ]
  }
 }

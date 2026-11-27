@@ -6679,3 +6679,78 @@ body.has-finder .helper-float { z-index: 1700; }
 .pl-trip-people { list-style: none; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; border-radius: 14px; background: #f6f5f1; font-size: 13px; }
 .pl-trip-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pl-trip-people span { color: #55534c; }
+
+/* dragging: where the place will go, read from lunch and dinner */
+.ip-line.is-sorting > li.is-dragging[data-band]:not([data-band=""])::after { content: '→ ' attr(data-band); position: absolute; right: 44px; top: 4px; z-index: 6; padding: 4px 11px; border-radius: 999px; background: var(--board); color: #fff; font: 600 12px var(--body); box-shadow: 0 6px 16px -6px rgba(14, 20, 26, .5); }
+/* a restaurant's picture in the search window */
+.ip-result-photo { float: right; width: 64px; height: 52px; margin: 0 0 6px 10px; border-radius: 10px; background: var(--dim) center / cover no-repeat; }
+
+/* ---------- the AI planner, eighth round: the app's real searches in the chat ---------- */
+.pl-act.is-small { padding: 5px 11px; font-size: 12.5px; text-decoration: none; }
+a.pl-act { text-decoration: none; display: inline-flex; align-items: center; }
+.pl-assumed.is-low { background: #e2f0e7; color: #24503e; }
+.pl-assumed.is-high { background: #fbf0d9; color: #6b4b12; }
+
+/* hotels: two columns of tiles */
+.pl-hotels { width: min(100%, 600px); }
+.pl-hotel-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pl-hotel { display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: rgba(255, 255, 255, .82); outline: none; transition: box-shadow .15s ease, transform .15s ease; }
+.pl-hotel.has-peek { cursor: pointer; }
+.pl-hotel.has-peek:hover, .pl-hotel.is-peeked { box-shadow: 0 0 0 2px #9fd3e8; }
+.pl-hotel-pic { position: relative; height: 128px; background: var(--dim) center / cover no-repeat; }
+.pl-hotel-pic.is-none { background: #f1efe8; }
+.pl-hotel-pic .pl-fig-count { top: 8px; bottom: auto; right: 8px; }
+.pl-hotel-stars { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .94); font: 700 10.5px var(--body); color: var(--ink); }
+.pl-hotel-body { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; flex: 1; }
+.pl-hotel-name { font: 600 14.5px/1.25 var(--body); }
+.pl-hotel-facts, .pl-hotel-near { color: var(--mute); font-size: 12px; }
+.pl-hotel-price { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }
+.pl-hotel-price strong { font: 500 22px/1 var(--display); }
+.pl-hotel-price small { color: var(--mute); font-size: 11.5px; }
+.pl-hotel-links { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; }
+
+/* restaurants: the timeline rows of the itinerary card, without the line */
+.pl-food { width: min(100%, 600px); }
+.pl-food-list { margin: 0 -10px; }
+.pl-food-list::before { display: none; }
+.pl-food-row { grid-template-columns: minmax(0, 1fr) 68px auto; }
+
+/* live flights */
+.pl-flights { width: min(100%, 600px); }
+.pl-flight-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pl-flight { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(31, 31, 29, .07); }
+.pl-flight:first-child { border-top: 0; }
+.pl-flight-times, .pl-flight-route { display: flex; flex-direction: column; min-width: 0; }
+.pl-flight-times strong { font: 600 16px var(--body); }
+.pl-flight-times small, .pl-flight-route small { color: var(--mute); font-size: 12px; }
+.pl-flight-route span { font-size: 14px; }
+.pl-flight-price { display: flex; align-items: center; gap: 10px; }
+.pl-flight-price strong { font: 500 24px/1 var(--display); }
+
+/* meeting half way */
+.pl-meet { width: min(100%, 600px); }
+.pl-meet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pl-meet-place { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: 16px; background: rgba(255, 255, 255, .7); }
+.pl-meet-place.is-best { background: rgba(111, 174, 140, .12); }
+.pl-meet-head { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.pl-meet-head .pl-cmp-name { padding: 0; }
+.pl-meet-pic { width: 56px; height: 44px; border-radius: 10px; background: var(--dim) center / cover no-repeat; }
+.pl-meet-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pl-meet-people li { display: grid; grid-template-columns: 150px minmax(0, 1fr) 60px; align-items: center; gap: 10px; font-size: 13px; }
+.pl-meet-people strong { text-align: right; }
+.pl-meet-who { color: #55534c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* buttons to other screens: no box, just the buttons */
+.pl-card.pl-app-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+@media (max-width: 760px) {
+  .pl-hotel-grid { grid-template-columns: minmax(0, 1fr); }
+  .pl-flight { grid-template-columns: minmax(0, 1fr) auto; }
+  .pl-flight .pl-chips { display: none; }
+  .pl-meet-people li { grid-template-columns: 96px minmax(0, 1fr) 54px; }
+}
+.pl-card-head small { max-width: 62ch; }
+.pl-flight { grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr) 86px 136px; }
+.pl-flight .pl-chips { justify-content: flex-end; }
+.pl-flight-price { justify-content: flex-end; }
+@media (max-width: 760px) { .pl-flight { grid-template-columns: minmax(0, 1fr) auto; } }

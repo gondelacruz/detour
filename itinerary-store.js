@@ -205,6 +205,7 @@ function itinAddItem(doc, dayIndex, fields) {
     ...(ITIN_MEALS.includes(fields.meal) ? { meal: fields.meal } : {}),
     ...(typeof fields.time === 'string' && ITIN_TIME_RE.test(fields.time.trim()) ? { time: fields.time.trim() } : {}),
     ...(itinCleanUrl(fields.url) ? { url: itinCleanUrl(fields.url) } : {}),
+    ...(typeof itinCleanPhoto === 'function' && itinCleanPhoto(fields.photo) ? { photo: itinCleanPhoto(fields.photo) } : {}),
     ...(Number.isFinite(fields.lat) && Number.isFinite(fields.lon) ? { lat: Math.round(fields.lat * 1e5) / 1e5, lon: Math.round(fields.lon * 1e5) / 1e5 } : {}),
   };
   if (item.time) {
@@ -367,16 +368,28 @@ function itinSetTime(doc, dayIndex, itemId, time) {
 /* Drag and drop: the place goes to position `to` (counted in the day as it is now). It takes the part of the day of the place it
    was dropped next to. A place with an exact time that would end up out of time order loses the time (said in `cleared`).
    Returns { doc, cleared } or null when nothing changes. */
-function itinReorder(doc, dayIndex, itemId, to) {
+/* Where a place was dropped among the meals: before lunch is the morning, between lunch and dinner the afternoon (or the late
+   afternoon, if it was dropped among late-afternoon places), after dinner the evening. `region` is 'morning', 'afternoon',
+   'evening' or null (no meal to go by: the place it passed decides). A meal itself keeps its own part of the day. */
+function itinRegionBand(region, passed) {
+  if (region === 'morning') return 'Morning';
+  if (region === 'evening') return 'Evening';
+  if (region === 'afternoon') return passed === 'Late afternoon' ? 'Late afternoon' : 'Afternoon';
+  return passed;
+}
+
+function itinReorder(doc, dayIndex, itemId, to, region = null) {
   const next = itinClone(doc);
   const day = next.days[dayIndex];
   if (!day) return null;
   const at = day.items.findIndex((i) => i.id === itemId);
-  if (at < 0 || !Number.isInteger(to) || to < 0 || to >= day.items.length || to === at) return null;
+  if (at < 0 || !Number.isInteger(to) || to < 0 || to >= day.items.length || (to === at && !region)) return null;
   const item = day.items.splice(at, 1)[0];
   day.items.splice(to, 0, item);
-  const beside = to > at ? day.items[to - 1] : day.items[to + 1];     // the place it passed
-  const band = beside ? itinBand(beside) : item.when;
+  const beside = to > at ? day.items[to - 1] : to < at ? day.items[to + 1] : null;     // the place it passed
+  let band = beside ? itinBand(beside) : itinBand(item);
+  if (region && !item.meal) band = itinRegionBand(region, band);
+  if (to === at && band === itinBand(item)) return null;
   let cleared = '';
   item.when = band;
   if (item.time) {
@@ -783,6 +796,7 @@ function itinFoodFromResult(r, found) {
     note: itinPlain(`${rating ? `${rating} · ` : ''}Google Maps, ${itinWhen(found.fetched_at)}`, 240),
     lat: r.lat,
     lon: r.lon,
+    photo: itinCleanPhoto(r.photo),
   };
 }
 

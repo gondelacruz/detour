@@ -240,10 +240,34 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   w.eval(`ipGo(0)`);
   await tick(80);
   const food = item('Markthalle');
-  ok(!!food && !food.classList.contains('has-peek'), 'food is not looked up (pages rarely exist for it)');
+  ok(!!food && food.classList.contains('has-peek'), 'a restaurant can be pointed at too');
   fire(food, 'mouseenter');
   await tick(280);
-  ok(peek().hidden, 'so nothing appears');
+  ok(!peek().hidden && /No picture of this place yet/.test(text(peek().querySelector('.ip-peek-note'))) && $$('.ip-peek-thumb').length === 0, 'with no picture of its own and no page about it, it says so (never the town\'s pictures for a restaurant)');
+  fire(food, 'mouseleave');
+  await tick(300);
+  // a restaurant found with the search keeps Google's picture, and that is what is shown
+  const docNow = w.eval(`itinGet('${TRIP}')`);
+  const foodItem = docNow.days[0].items.find((i) => /Markthalle/.test(i.name));
+  w.eval(`(() => { const d = itinGet('${TRIP}'); d.days[0].items.find((i) => i.id === '${foodItem.id}').photo = 'https://lh5.googleusercontent.com/market.jpg'; itinPut(d, true); ipRenderMain(); })()`);
+  await tick(80);
+  fire(item('Markthalle'), 'mouseenter');
+  await tick(280);
+  ok(peek().querySelector('.ip-peek-main').style.backgroundImage.includes('lh5.googleusercontent.com/market.jpg') && /Picture from Google Maps/.test(text(peek().querySelector('.ip-peek-note'))), 'a restaurant with Google\'s picture shows it');
+  fire(item('Markthalle'), 'mouseleave');
+  await tick(300);
+  ok(w.eval(`itinAddItem(itinGet('${TRIP}'), 0, { name: 'Test place', kind: 'food', photo: 'https://lh5.googleusercontent.com/x.jpg' }).days[0].items.some((i) => i.photo === 'https://lh5.googleusercontent.com/x.jpg')`)
+    && !w.eval(`itinAddItem(itinGet('${TRIP}'), 0, { name: 'Test place', kind: 'food', photo: 'https://evil.example/x.jpg' }).days[0].items.some((i) => i.name === 'Test place' && i.photo)`), 'a place keeps a picture only from Google\'s image servers');
+
+  // dropping a place among the meals: before lunch is the morning, between lunch and dinner the afternoon, after dinner the evening
+  const d1 = w.eval(`itinGet('${TRIP}').days[1].items.map((i) => ({ id: i.id, name: i.name, when: i.when }))`);
+  const second = d1[1];
+  const at = d1.findIndex((x) => x.id === second.id);
+  const moved = w.eval(`(() => { const r = itinReorder(itinGet('${TRIP}'), 1, ${JSON.stringify('X')}.replace('X', ${JSON.stringify(second.id)}), ${at}, 'morning'); return r && r.doc.days[1].items.find((i) => i.id === ${JSON.stringify(second.id)}).when; })()`);
+  ok(second.when !== 'Morning' ? moved === 'Morning' : moved === null, `a place dropped above lunch without changing places becomes a morning place (${second.name}: ${second.when} → ${moved})`);
+  const evening = w.eval(`(() => { const r = itinReorder(itinGet('${TRIP}'), 1, ${JSON.stringify(d1[0].id)}, ${d1.length - 1}, 'evening'); return r && r.doc.days[1].items.find((i) => i.id === ${JSON.stringify(d1[0].id)}).when; })()`);
+  ok(evening === 'Evening', 'below dinner it is an evening place');
+  ok(w.eval(`itinRegionBand('afternoon', 'Late afternoon')`) === 'Late afternoon' && w.eval(`itinRegionBand('afternoon', 'Morning')`) === 'Afternoon' && w.eval(`itinRegionBand(null, 'Morning')`) === 'Morning', 'between lunch and dinner it is the afternoon (or late afternoon among late-afternoon places)');
 
   // moving to another day lets a pressed place go
   click(item('Brandenburg').querySelector('h3'));

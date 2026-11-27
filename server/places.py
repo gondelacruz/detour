@@ -198,6 +198,7 @@ def parse_restaurants(payload, centre):
             "reviews": int(reviews) if reviews is not None and reviews >= 0 else None,
             "price": _text(raw.get("price"), 20),
             "snippet": _text(raw.get("description"), 160),
+            "photo": clean_photo(raw.get("thumbnail")),      # Google's own thumbnail, in the same answer
             "lat": point[0] if point else None, "lon": point[1] if point else None,
             "maps_url": maps_link(name, address, place_id, point),
         })

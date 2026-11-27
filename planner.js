@@ -139,6 +139,11 @@ function plannerCardWords(card) {
       case 'visa': return `visa card: ${card.country}`;
       case 'layover': return `stopover card: ${card.origin} to ${card.destination}`;
       case 'photos': return `pictures: ${card.items.map((i) => i.name).join(', ')}`;
+      case 'hotels': return `hotels card for ${card.city} ${card.check_in} to ${card.check_out}: ${card.items.map((h) => `${h.name} ${euro(h.per_night)}/night`).join(', ')}`;
+      case 'restaurants': return `restaurants card for ${card.city}${card.what ? ` (${card.what})` : ''}: ${card.items.map((r) => r.name).join(', ')}`;
+      case 'flights': return `live flights card ${card.origin} to ${card.destination} on ${card.depart}: ${card.options.map((o) => `${o.carrier} ${euro(o.price)}`).join(', ')}`;
+      case 'meet': return `meet half way card (${card.nights} nights): ${card.items.map((i) => `${i.name} most anyone pays ${euro(i.worst_pp_eur)}`).join(', ')}`;
+      case 'actions': return `buttons to: ${card.items.map((i) => i.label).join(', ')}`;
       default: return '';
     }
   } catch (error) {

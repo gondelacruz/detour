@@ -283,6 +283,12 @@ function ipFinderRow(doc, st, r, k) {
   if (st.selected === k) li.classList.add('is-on');
   const letter = ipNode('span', 'ip-letter', IP_LETTERS[k] || '');
   const text = ipNode('div', 'ip-result-text');
+  if (itinCleanPhoto(r.photo)) {
+    const pic = ipNode('span', 'ip-result-photo');
+    pic.style.backgroundImage = `url("${itinCleanPhoto(r.photo)}")`;
+    pic.setAttribute('aria-hidden', 'true');
+    text.appendChild(pic);
+  }
   text.appendChild(ipLinkOut(r.name, ipFindLink(r, itinTown(doc.days[st.day].stop))));
   const line = itinFoundLine(r);
   if (line) text.appendChild(ipNode('small', '', line));

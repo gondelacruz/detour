@@ -7,7 +7,7 @@
 
 /* ---------- the pop-up with pictures of a place ---------- */
 
-const PL_PEEK_KINDS = ['sight', 'museum', 'walk', 'view', 'market', 'trip'];
+const PL_PEEK_KINDS = ['sight', 'museum', 'walk', 'view', 'market', 'trip', 'food'];
 const plPeek = { box: null, row: null, pinned: false, timer: 0, run: 0, images: [], at: 0 };
 
 function plPeekBox() {
@@ -112,13 +112,16 @@ function plPeekShow(row, place, pin) {
   box.hidden = false;
   plPeekPlace();
   const run = ++plPeek.run;
-  const look = typeof loadPlacePictures === 'function' ? loadPlacePictures(place.name, place.town) : Promise.resolve(null);
+  const given = Array.isArray(place.images) && place.images.length;
+  const look = given ? Promise.resolve({ images: place.images, exact: true, given: true })
+    : typeof loadPlacePictures === 'function' ? loadPlacePictures(place.name, place.town).then((f) => (place.kind === 'food' && f && !f.exact ? { images: [] } : f)) : Promise.resolve(null);
   look.then((found) => {
     if (run !== plPeek.run) return;
     box.classList.remove('is-loading');
     plPeek.images = (found && found.images) || [];
     plPeekDraw();
-    box.querySelector('.pl-peek-source').textContent = !plPeek.images.length ? 'No pictures could be found for this place.'
+    box.querySelector('.pl-peek-source').textContent = !plPeek.images.length ? 'No picture of this place yet.'
+      : found.given ? (place.source || 'Pictures from Google')
       : found.exact ? `Pictures from Wikipedia: ${found.title}` : `No page about this place, so these are pictures of ${place.town}. From Wikipedia.`;
     plPeekPlace();
   }).catch(() => {
@@ -173,7 +176,11 @@ const PL_KIND_ICON = {
 function plPlaceThumb(place) {
   const thumb = plNode('span', `pl-it-thumb is-${place.kind || 'sight'}`);
   thumb.setAttribute('aria-hidden', 'true');
-  if (!PL_PEEK_KINDS.includes(place.kind)) {
+  if (place.images && place.images.length) {
+    thumb.style.backgroundImage = `url("${place.images[0]}")`;
+    return thumb;
+  }
+  if (!PL_PEEK_KINDS.includes(place.kind) || place.kind === 'food') {
     thumb.innerHTML = PL_KIND_ICON[place.kind] || PL_KIND_ICON.food;
     thumb.classList.add('is-icon');
     return thumb;
@@ -283,7 +290,8 @@ function plItinerary(card) {
       plNode('h4', '', day.title));
     const list = plNode('ol', 'pl-itin-places');
     (day.items || []).forEach((it) => {
-      const place = { key: `${town}|${it.name}`, name: it.name, town, when: it.when, area: it.area, note: it.note, kind: it.kind };
+      const place = { key: `${town}|${it.name}`, name: it.name, town, when: it.when, area: it.area, note: it.note, kind: it.kind,
+        ...(it.photo ? { images: [it.photo], source: 'Picture from Google Maps' } : {}) };
       const row = plNode('li', `pl-it-place ${PL_WHEN_CLASS(it.when)}`);
       const text = plNode('div', 'pl-it-text');
       text.append(plNode('span', 'pl-it-when', it.when), plNode('strong', 'pl-it-name', it.name));
@@ -551,12 +559,177 @@ function plTripCard(card) {
   return box;
 }
 
+/* ---------- the app's real searches in the chat: hotels, restaurants, live flights, meeting half way ---------- */
+
+const plStars = (n) => (n ? `${n}-star` : '');
+const plDay = (iso, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', opts);
+};
+const plRating = (r, n) => (r ? `★ ${r}${n ? ` (${Number(n).toLocaleString('en-GB')})` : ''}` : '');
+function plLink(label, href, kind = '') {
+  const a = plNode('a', `pl-act ${kind}`.trim(), label);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+function plMoney(value, currency) {
+  if (!Number.isFinite(value)) return '—';
+  try { return value.toLocaleString('en-GB', { style: 'currency', currency: currency || 'EUR', maximumFractionDigits: 0 }); } catch (e) { return plEuro(value); }
+}
+
+function plHotels(card) {
+  const box = plNode('section', 'pl-card pl-hotels');
+  box.appendChild(plCardHead(`Hotels in ${card.city}${card.near ? `, near ${card.near}` : ''}`,
+    `${plDay(card.check_in)} – ${plDay(card.check_out)} · ${card.nights} ${card.nights === 1 ? 'night' : 'nights'} · one room, ${card.adults} ${card.adults === 1 ? 'adult' : 'adults'} · Google's prices`));
+  const list = plNode('ul', 'pl-hotel-grid');
+  card.items.forEach((h) => {
+    const li = plNode('li', 'pl-hotel');
+    const pic = plNode('div', 'pl-hotel-pic');
+    if (h.images && h.images[0]) pic.style.backgroundImage = `url("${h.images[0]}")`;
+    else pic.classList.add('is-none');
+    if (h.images && h.images.length > 1) pic.appendChild(plNode('span', 'pl-fig-count', `${h.images.length} photos`));
+    if (h.stars) pic.appendChild(plNode('span', 'pl-hotel-stars', plStars(h.stars)));
+    const body = plNode('div', 'pl-hotel-body');
+    body.appendChild(plNode('strong', 'pl-hotel-name', h.name));
+    const facts = [plRating(h.rating, h.reviews), h.location_rating ? `Location ${h.location_rating}/5` : ''].filter(Boolean).join(' · ');
+    if (facts) body.appendChild(plNode('small', 'pl-hotel-facts', facts));
+    const near = h.nearby && h.nearby[0];
+    if (near) body.appendChild(plNode('small', 'pl-hotel-near', typeof near === 'string' ? near : [near.name, near.trip].filter(Boolean).join(', ')));
+    const price = plNode('div', 'pl-hotel-price');
+    price.append(plNode('strong', '', h.per_night ? plMoney(h.per_night, card.currency) : 'No price'), plNode('small', '', h.per_night ? `a night${h.total ? ` · ${plMoney(h.total, card.currency)} in all` : ''}` : 'for these dates'));
+    body.appendChild(price);
+    const links = plNode('div', 'pl-hotel-links');
+    if (h.maps_url) links.appendChild(plLink('Reviews', h.maps_url, 'is-small'));
+    if (h.website) links.appendChild(plLink('Website', h.website, 'is-small'));
+    body.appendChild(links);
+    li.append(pic, body);
+    if (h.images && h.images.length) plPeekWire(li, { key: `hotel|${h.name}`, name: h.name, town: card.city, when: [plStars(h.stars), plRating(h.rating, h.reviews)].filter(Boolean).join(' · '), area: '', note: near ? (typeof near === 'string' ? near : near.name || '') : '', images: h.images, source: 'Pictures from Google Hotels' });
+    list.appendChild(li);
+  });
+  box.appendChild(list);
+  const foot = plNode('div', 'pl-actions');
+  if (card.google_url) foot.appendChild(plLink('All hotels on Google', card.google_url));
+  box.append(foot, plNode('p', 'pl-note', `Google's prices when looked up (${plDay((card.fetched_at || '').slice(0, 10), { day: 'numeric', month: 'short' })}); check them where you book. Point at a hotel to see its pictures.`));
+  return box;
+}
+
+function plRestaurants(card) {
+  const box = plNode('section', 'pl-card pl-food');
+  box.appendChild(plCardHead(`${card.what ? card.what.charAt(0).toUpperCase() + card.what.slice(1) : 'Places to eat'} in ${card.city}${card.near ? `, near ${card.near}` : ''}`, 'From Google Maps'));
+  const list = plNode('ul', 'pl-itin-places pl-food-list');
+  card.items.forEach((r) => {
+    const row = plNode('li', 'pl-it-place pl-food-row');
+    const text = plNode('div', 'pl-it-text');
+    text.append(plNode('span', 'pl-it-when', [r.category, r.price].filter(Boolean).join(' · ')), plNode('strong', 'pl-it-name', r.name));
+    const sub = [plRating(r.rating, r.reviews), r.snippet || r.address].filter(Boolean).join(' · ');
+    if (sub) text.appendChild(plNode('small', 'pl-it-sub', sub));
+    const thumb = plNode('span', `pl-it-thumb${r.photo ? '' : ' is-icon'}`);
+    if (r.photo) thumb.style.backgroundImage = `url("${r.photo}")`;
+    else thumb.innerHTML = PL_KIND_ICON.food;
+    const go = r.maps_url ? plLink('Maps', r.maps_url, 'is-small') : plNode('span');
+    row.append(text, thumb, go);
+    if (r.photo) plPeekWire(row, { key: `food|${r.name}`, name: r.name, town: card.city, when: [r.category, r.price].filter(Boolean).join(' · '), area: r.address, note: r.snippet, images: [r.photo], source: 'Picture from Google Maps' });
+    list.appendChild(row);
+  });
+  box.append(list, plNode('p', 'pl-note', 'Names, ratings and prices exactly as Google gave them. To put one in a day, use Search restaurants nearby on the itinerary page.'));
+  return box;
+}
+
+const plClock = (minutes) => {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+const plLength = (minutes) => `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
+
+function plFlights(card) {
+  const box = plNode('section', 'pl-card pl-flights');
+  box.appendChild(plCardHead(`${card.origin} → ${card.destination}`,
+    `${plDay(card.depart)}${card['return'] ? ` – ${plDay(card['return'])} · round trip` : ' · one way'} · one adult · live from Google Flights`));
+  const ins = card.insights;
+  if (ins && ins.level) box.appendChild(plNode('p', `pl-assumed is-${ins.level}`, `Google says prices are ${ins.level} for these dates${ins.typical_low && ins.typical_high ? ` (usually €${ins.typical_low}–€${ins.typical_high})` : ''}.`));
+  const cheapest = Math.min(...card.options.map((o) => o.price));
+  const fastest = Math.min(...card.options.map((o) => o.minutes));
+  const list = plNode('ul', 'pl-flight-list');
+  card.options.forEach((o) => {
+    const li = plNode('li', 'pl-flight');
+    const times = plNode('div', 'pl-flight-times');
+    const extra = Math.floor(o.arrive / 1440) - Math.floor(o.depart / 1440);
+    times.append(plNode('strong', '', `${plClock(o.depart)} → ${plClock(o.arrive)}${extra > 0 ? ` +${extra}` : ''}`), plNode('small', '', o.carrier));
+    const route = plNode('div', 'pl-flight-route');
+    route.append(plNode('span', '', plLength(o.minutes)), plNode('small', '', o.stops ? `${o.stops} ${o.stops === 1 ? 'stop' : 'stops'}${o.hubs && o.hubs.length ? ` · ${o.hubs.join(', ')}` : ''}` : 'Direct'));
+    const tags = plNode('div', 'pl-chips');
+    if (o.price === cheapest) tags.appendChild(plChip('Cheapest', 'free'));
+    if (o.minutes === fastest) tags.appendChild(plChip('Fastest', 'electronic'));
+    const price = plNode('div', 'pl-flight-price');
+    price.append(plNode('strong', '', plEuro(o.price)), o.google_url ? plLink('Book', o.google_url, 'is-small is-primary') : plNode('span'));
+    li.append(times, route, tags, price);
+    list.appendChild(li);
+  });
+  box.append(list, plNode('p', 'pl-note', 'Live prices for one adult when looked up; they change quickly. Book opens the flight on Google Flights.'));
+  return box;
+}
+
+function plMeet(card) {
+  const box = plNode('section', 'pl-card pl-meet');
+  box.appendChild(plCardHead('Where you could meet', `${card.nights} nights · ${card.travellers.map((t) => `${t.name} from ${t.origin}`).join(', ')} · fairest first, per person, everything included`));
+  if (card.assumed) box.appendChild(plNode('p', 'pl-assumed', card.assumed));
+  const top = Math.max(...card.items.flatMap((i) => i.people.map((p) => p.total_eur)));
+  const list = plNode('ul', 'pl-meet-list');
+  card.items.forEach((item, k) => {
+    const li = plNode('li', `pl-meet-place${k === 0 ? ' is-best' : ''}`);
+    const head = plNode('div', 'pl-meet-head');
+    const pic = plNode('div', 'pl-meet-pic');
+    if (typeof loadPhoto === 'function') loadPhoto(item.wiki).then((url) => { if (url) pic.style.backgroundImage = `url("${url}")`; });
+    const name = plNode('div', 'pl-cmp-name');
+    name.append(plNode('strong', '', item.name), plNode('small', '', `${item.country}${k === 0 ? ' · fairest' : ''} · ${item.spread_eur ? `${plEuro(item.spread_eur)} apart` : 'same for everyone'}`));
+    head.append(pic, name, plAction('Plan the days', () => plannerSend(`Make me an itinerary for ${item.name}, ${card.nights} nights.`), 'is-small'));
+    const people = plNode('ul', 'pl-meet-people');
+    item.people.forEach((p) => {
+      const row = plNode('li');
+      const bar = plNode('span', 'pl-cmp-bar');
+      const fill = plNode('i');
+      fill.style.width = `${Math.max(4, Math.round((p.total_eur / top) * 100))}%`;
+      bar.appendChild(fill);
+      row.append(plNode('span', 'pl-meet-who', `${p.name} · ${p.origin}`), bar, plNode('strong', '', plEuro(p.total_eur)));
+      people.appendChild(row);
+    });
+    li.append(head, people);
+    list.appendChild(li);
+  });
+  box.append(list, plNode('p', 'pl-note', 'Each person: flights from their own city plus stay, food and transport. Cached fares and estimates, not live.'));
+  return box;
+}
+
+function plActionsCard(card) {
+  const box = plNode('div', 'pl-card pl-app-actions');
+  card.items.forEach((a) => {
+    const spec = typeof HELPER_ACTIONS !== 'undefined' && Object.values(HELPER_ACTIONS).find((x) => x.hash === a.hash);
+    box.appendChild(plAction(a.place && spec && spec.to ? `${spec.to} ${a.place}` : a.label, () => {
+      if (spec && a.place && typeof runAction === 'function') runAction({ spec, place: { name: a.place } });
+      else go(a.hash);
+    }));
+  });
+  return box;
+}
+
 /* ---------- registering the cards ---------- */
 
-PLANNER_CARDS.push('itinerary', 'compare');
+PLANNER_CARDS.push('itinerary', 'compare', 'hotels', 'restaurants', 'flights', 'meet', 'actions');
 PLANNER_NEEDS.itinerary = (c) => c.doc && Array.isArray(c.doc.days) && c.doc.days.length > 0 && Array.isArray(c.stops) && c.stops.length > 0;
 PLANNER_NEEDS.compare = (c) => Array.isArray(c.items) && c.items.length >= 2 && c.items.every((t) => t && Array.isArray(t.stops) && t.stops.length && t.cost && Array.isArray(t.cost.lines));
 PLANNER_DRAW.itinerary = plItinerary;
 PLANNER_DRAW.compare = plCompare;
 PLANNER_DRAW.photos = plPhotosCard;
 PLANNER_DRAW.trip = plTripCard;
+PLANNER_NEEDS.hotels = (c) => Array.isArray(c.items) && c.items.length > 0;
+PLANNER_NEEDS.restaurants = (c) => Array.isArray(c.items) && c.items.length > 0;
+PLANNER_NEEDS.flights = (c) => Array.isArray(c.options) && c.options.length > 0;
+PLANNER_NEEDS.meet = (c) => Array.isArray(c.items) && c.items.length > 0 && Array.isArray(c.travellers);
+PLANNER_NEEDS.actions = (c) => Array.isArray(c.items) && c.items.length > 0;
+PLANNER_DRAW.hotels = plHotels;
+PLANNER_DRAW.restaurants = plRestaurants;
+PLANNER_DRAW.flights = plFlights;
+PLANNER_DRAW.meet = plMeet;
+PLANNER_DRAW.actions = plActionsCard;

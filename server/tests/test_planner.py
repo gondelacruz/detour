@@ -1,5 +1,6 @@
 """The AI planner chat: the tools, the cards, the checks on what the model writes, and the endpoint. The model is a stand-in."""
 import json
+from datetime import date
 import os
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from server import ai_content, db, planner, seed
+from server import live, ai_content, db, planner, seed
 
 ANA = {"name": "Ana", "origin": "Madrid", "passports": ["Spain"]}
 SAM = {"name": "Sam", "origin": "Dubai", "passports": ["Algeria"]}
@@ -180,7 +181,8 @@ class Tools(WithDb):
             with self.assertRaises(ValueError) as caught:
                 planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": who}, saved)
             self.assertIn("Cannot plan yet", str(caught.exception))
-            self.assertIn("where they start from", str(caught.exception))
+            self.assertIn("give their city as origin", str(caught.exception))
+            self.assertIn("never ask for a name", str(caught.exception))
         with self.assertRaises(ValueError):
             planner.run_tool(self.conn, "find_destinations", {"nights": 3, "travellers": [{"name": "Ana"}] * 9}, saved)
 
@@ -230,7 +232,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "open_in_app"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -685,6 +687,95 @@ class SixthRound(WithDb):
                          answer(block_text("Here is a plan: easy first day, the castle on the second.")))
         got = planner.reply(self.conn, [{"role": "user", "text": "An itinerary for Prague please"}], [ME], call=model)
         self.assertEqual([c["type"] for c in got["cards"]], ["itinerary"])
+
+
+class EighthRound(WithDb):
+    """Everything the app does, from the chat: hotels, restaurants, live flights, meeting half way, buttons to any screen; no name needed."""
+
+    HOTELS = {"properties": [{"name": "Hotel Amira", "rate_per_night": {"extracted_lowest": 82}, "total_rate": {"extracted_lowest": 246}, "overall_rating": 4.8,
+                              "reviews": 1500, "extracted_hotel_class": 3, "gps_coordinates": {"latitude": 41.005, "longitude": 28.975},
+                              "images": [{"thumbnail": "https://lh5.googleusercontent.com/a.jpg"}, {"thumbnail": "https://evil.example/b.jpg"}]},
+                             {"name": "Far Away Inn", "rate_per_night": {"extracted_lowest": 20}, "gps_coordinates": {"latitude": 45.0, "longitude": 35.0}}]}
+    FOOD = {"local_results": [{"title": "Karaköy Lokantası", "rating": 4.6, "reviews": 5000, "price": "€€", "type": "Turkish restaurant",
+                               "gps_coordinates": {"latitude": 41.02, "longitude": 28.98}, "thumbnail": "https://lh5.googleusercontent.com/r.jpg"}]}
+    FLIGHTS = {"best_flights": [{"price": 170, "total_duration": 300, "flights": [{"departure_airport": {"id": "DXB", "name": "Dubai", "time": "2026-12-18 08:05"},
+               "arrival_airport": {"id": "IST", "name": "Istanbul", "time": "2026-12-18 12:05"}, "airline": "Turkish Airlines", "flight_number": "TK 761", "duration": 300}]}]}
+
+    def setUp(self):
+        self.asked = []
+        def fetch(params):
+            self.asked.append(params)
+            return {"google_hotels": self.HOTELS, "google_maps": self.FOOD, "google_flights": self.FLIGHTS}[params["engine"]]
+        self.patches = [mock.patch.object(live, "fetch", fetch), mock.patch.object(live, "configured", lambda: True)]
+        for p in self.patches:
+            p.start()
+        self.conn.execute("DELETE FROM place_cache")
+        live._cache.clear()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_a_friend_needs_only_a_city_never_a_name(self):
+        me = {"name": "Gon", "origin": "Dubai", "passports": [], "you": True}
+        said = ["Me and my friend from Berlin, Istanbul for 3 nights"]
+        _, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Istanbul", "nights": 3}], "travellers": [{"name": "me"}, {"origin": "Berlin"}],
+                                                             "evidence": {"who": "Me and my friend from Berlin"}}, self.people(me), said=said)
+        self.assertEqual([(t["name"], t["origin"]) for t in card["travellers"]], [("Gon", "Dubai"), ("Friend", "Berlin")])
+        self.assertTrue(all(t["flight_eur"] for t in card["travellers"]))
+
+    def test_hotels_are_googles_with_their_pictures(self):
+        summary, card = planner.run_tool(self.conn, "find_hotels", {"city": "Istanbul", "check_in": "2026-12-18", "check_out": "2026-12-21", "near": "Sultanahmet"},
+                                         self.people(ANA), said=["x"], today=date(2026, 11, 27))
+        self.assertEqual(card["type"], "hotels")
+        self.assertEqual([h["name"] for h in card["items"]], ["Hotel Amira"])                 # the one far from the city is left out
+        self.assertEqual(card["items"][0]["images"], ["https://lh5.googleusercontent.com/a.jpg"])   # only Google's image servers
+        self.assertEqual((card["nights"], card["adults"]), (3, 2))
+        self.assertEqual(summary["hotels"][0]["per_night"], 82)
+        self.assertEqual(self.asked[0]["check_in_date"], "2026-12-18")
+        self.assertIn("near Sultanahmet", self.asked[0]["q"])
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "find_hotels", {"city": "Istanbul", "check_in": "2026-11-01", "check_out": "2026-11-03"}, [], today=date(2026, 11, 27))
+
+    def test_restaurants_come_with_googles_picture(self):
+        _, card = planner.run_tool(self.conn, "find_restaurants", {"city": "Istanbul", "what": "dinner", "near": "Galata"}, [], said=["x"])
+        self.assertEqual((card["type"], card["items"][0]["name"], card["items"][0]["photo"]), ("restaurants", "Karaköy Lokantası", "https://lh5.googleusercontent.com/r.jpg"))
+        self.assertIn("dinner near Galata", self.asked[0]["q"])
+
+    def test_live_flights_from_the_persons_own_city(self):
+        me = {"name": "Gon", "origin": "Dubai", "passports": [], "you": True}
+        summary, card = planner.run_tool(self.conn, "live_flights", {"destination": "Istanbul", "depart": "2026-12-18"}, self.people(me), said=["x"], today=date(2026, 11, 27))
+        self.assertEqual((card["type"], card["origin"], card["options"][0]["price"], card["options"][0]["carrier"]), ("flights", "Dubai", 170, "Turkish Airlines"))
+        self.assertTrue(card["options"][0]["google_url"].startswith("https://www.google.com/"))
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "live_flights", {"destination": "Istanbul", "depart": "2026-12-18"}, [], said=["x"], today=date(2026, 11, 27))
+
+    def test_a_search_that_is_not_set_up_says_so_in_words(self):
+        with mock.patch.object(live, "configured", lambda: False):
+            with self.assertRaises(ValueError) as err:
+                planner.run_tool(self.conn, "find_restaurants", {"city": "Istanbul"}, [], said=["x"])
+        self.assertIn("not available right now", str(err.exception))
+
+    def test_meet_halfway_puts_the_fairest_place_first(self):
+        me = {"name": "Gon", "origin": "Dubai", "passports": [], "you": True}
+        said = ["me and my friend from Madrid, where do we meet"]
+        summary, card = planner.run_tool(self.conn, "meet_halfway", {"nights": 3, "travellers": [{"name": "me"}, {"origin": "Madrid"}],
+                                                                     "evidence": {"who": "me and my friend from Madrid"}}, self.people(me), said=said)
+        worst = [i["worst_pp_eur"] for i in card["items"]]
+        self.assertEqual(worst, sorted(worst))
+        self.assertEqual({p["name"] for p in card["items"][0]["people"]}, {"Gon", "Friend"})
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "meet_halfway", {"nights": 3, "travellers": [{"name": "me"}], "evidence": {"who": "me and my friend from Madrid"}}, self.people(me), said=said)
+
+    def test_buttons_to_any_screen(self):
+        _, card = planner.run_tool(self.conn, "open_in_app", {"screens": ["visa_map", "flight_tracker", "nonsense"]}, [])
+        self.assertEqual([(i["hash"], i["label"]) for i in card["items"]], [("plan/visa", "Open the visa map"), ("review/tracker", "Open the flight tracker")])
+
+    def test_the_prompt_says_it_can_do_everything(self):
+        model = Scripted(answer(block_text("Sure.")))
+        planner.reply(self.conn, [{"role": "user", "text": "hotels?"}], [], call=model)
+        for needle in ("find_hotels", "Never say you cannot find hotels or restaurants", "NEVER ask for a name", "everything the app can do"):
+            self.assertIn(needle, model.requests[0]["system"])
 
 
 if __name__ == "__main__":

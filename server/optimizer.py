@@ -290,6 +290,8 @@ def search(conn, travellers, nights=0, budget_per_person=None, max_friction="vis
 
     if sort == "friction":
         results.sort(key=lambda r: (friction_rank(r), r["group"]["avg_total_pp_eur"]))
+    elif sort == "fair":
+        results.sort(key=lambda r: (r["group"]["worst_total_pp_eur"], r["group"]["avg_total_pp_eur"], friction_rank(r)))
     else:
         results.sort(key=lambda r: (r["group"]["avg_total_pp_eur"], friction_rank(r)))
     if limit:
