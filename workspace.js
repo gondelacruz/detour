@@ -232,7 +232,7 @@ function ipPaintMedia() {
   }
 
   ipUi.cap.replaceChildren();
-  ipUi.cap.append(ipNode('small', '', `Itinerary · ${TRIP_STAGE_NAME[ipItem.stage] || 'Idea'}`), ipNode('h2', 'ip-title', ipItem.title), ipNode('p', 'ip-facts', ipFacts(doc)));
+  ipUi.cap.append(ipNode('small', '', ipState.day === 'overview' ? `Itinerary · ${TRIP_STAGE_NAME[ipItem.stage] || 'Idea'}` : 'Itinerary'), ipNode('h2', 'ip-title', ipItem.title), ipNode('p', 'ip-facts', ipFacts(doc)));
   if (stops.length > 1) {
     const chips = ipNode('div', 'ip-cities');
     stops.forEach((s, i) => {

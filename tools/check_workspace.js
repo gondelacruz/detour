@@ -259,6 +259,7 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   ok(!!d.querySelector('.ip-dayview') && text(d.querySelector('.ip-bignum')) === '01' && /Arrive in Berlin/.test(text(d.querySelector('.ip-dayhead h2'))), 'a day opens on its own timeline');
   ok(items().length === dayOne && !d.querySelector('.ip-tools') && !d.querySelector('.ip-add'), 'with its places, and no editing tools until Edit day is pressed');
   ok(/EK 924/.test(text(d.querySelector('.ip-flightday'))), 'the flight of that day is on top');
+  ok(!d.querySelector('.ip-stagebar') && !/·/.test(text(d.querySelector('.ip-cap small'))), 'inside a day there is no stage line, and the card does not name a stage');
   ok(d.querySelector('[aria-label="Previous day"]').disabled && !d.querySelector('[aria-label="Next day"]').disabled, 'no day before the first');
   const night = d.querySelector('.ip-night');
   ok(!!night && /Tonight in Berlin/.test(text(night)) && /Hotel Sol/.test(text(night)), 'the night at the end shows the hotel typed in');
@@ -727,27 +728,24 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   await open('sample-Lisbon-Porto-81');
   ok(text(d.querySelector('.ip-title')) === 'Lisbon & Porto' || /Lisbon/.test(text(d.querySelector('.ip-title'))), 'another trip opens on its own state');
   ok(!!button('Create the itinerary') && !d.querySelector('.ip-days'), 'with nothing carried over from the first');
-  // ---- the stage of a trip: idea, planned, booked (this example trip starts as booked)
+  // ---- the stage of a trip: a line with a dot for idea, planned and booked (this example trip starts as booked)
   {
     const stageOf = () => w.eval('ipItem.stage');
-    const stageBtn = (label) => $$('.ip-stageactions button').find((b) => text(b).startsWith(label));
+    const dot = (label) => $$('.ip-stagedot').find((b) => text(b) === label);
     const where = () => w.eval(`JSON.stringify({ saved: savedStore.list.filter((t) => t.id === ipItem.id).map((t) => t.stage || null), booked: bookedTrips.filter((t) => t.id === ipItem.id).length })`);
-    ok(stageOf() === 'booked' && !!d.querySelector('.ip-stagebar.is-booked') && $$('.ip-steps li').map(text).join('|') === '✓Idea|✓Planned|3Booked' && /Itinerary · Booked/.test(text(d.querySelector('.ip-cap'))) && where() === '{"saved":[],"booked":1}', 'a booked trip shows its three stages, the last one reached, even before it has an itinerary');
-    ok($$('.ip-stageactions button').map(text).join('|') === 'Back to planned', 'and only offers to go back one step');
-    click(stageBtn('Back to planned'));
-    ok(stageOf() === 'planned' && !!d.querySelector('.ip-stagebar.is-planned') && /Itinerary · Planned/.test(text(d.querySelector('.ip-cap'))) && !!stageBtn('Mark as booked') && !!stageBtn('Back to idea') && where() === '{"saved":["planned"],"booked":0}', 'going back makes it planned and takes it out of the booked trips');
+    const pressed = () => $$('.ip-stagedot').filter((b) => b.getAttribute('aria-pressed') === 'true').map(text).join();
+    ok($$('.ip-track li').length === 3 && $$('.ip-stagedot').map(text).join('|') === 'Idea|Planned|Booked' && !d.querySelector('.ip-stageactions, .ip-stagenote'), 'the stage is a line with three dots and their names, nothing more');
+    ok(stageOf() === 'booked' && pressed() === 'Booked' && $$('.ip-track li.is-done').length === 2 && /Itinerary · Booked/.test(text(d.querySelector('.ip-cap'))) && where() === '{"saved":[],"booked":1}', 'a booked trip has the last dot on, the others filled, even before it has an itinerary');
+    click(dot('Planned'));
+    ok(stageOf() === 'planned' && pressed() === 'Planned' && $$('.ip-track li.is-done').length === 1 && /Itinerary · Planned/.test(text(d.querySelector('.ip-cap'))) && where() === '{"saved":["planned"],"booked":0}', 'pressing Planned moves the trip there and takes it out of the booked trips');
     ok(w.eval(`(() => { tripsView.status = 'planned'; const found = filteredTrips().some((t) => t.id === ipItem.id); tripsView.status = 'booked'; const also = filteredTrips().some((t) => t.id === ipItem.id); tripsView.status = 'all'; return found && !also; })()`), 'My trips can filter for planned trips');
     ok(w.eval('(() => { const b = statusBadge(allTrips().find((t) => t.id === ipItem.id)); return b.textContent + "|" + b.className; })()') === 'Planned|rvt-badge is-planned', 'a planned trip has its own badge');
-    click(stageBtn('Back to idea'));
-    ok(stageOf() === 'idea' && !!d.querySelector('.ip-stagebar.is-idea') && where() === '{"saved":["idea"],"booked":0}' && !!stageBtn('Confirm plan') && !!stageBtn('Already booked'), 'an idea offers to confirm the plan, or to say it is already booked');
-    click(stageBtn('Already booked'));
-    ok(stageOf() === 'booked' && where() === '{"saved":[],"booked":1}' && w.eval('bookedTrips.find((t) => t.id === ipItem.id).stage') === 'booked' && w.eval('allTrips().find((t) => t.id === ipItem.id).booked') === true, 'an idea can be marked as booked at once');
-    click(stageBtn('Back to planned'));
-    click(stageBtn('Back to idea'));
-    click(stageBtn('Confirm plan'));
-    ok(stageOf() === 'planned' && where() === '{"saved":["planned"],"booked":0}', 'Confirm plan moves an idea to planned');
-    click(stageBtn('Mark as booked'));
-    ok(stageOf() === 'booked' && !!d.querySelector('.ip-stagebar.is-booked') && where() === '{"saved":[],"booked":1}', 'and Mark as booked moves it to the booked trips');
+    click(dot('Idea'));
+    ok(stageOf() === 'idea' && pressed() === 'Idea' && $$('.ip-track li.is-done').length === 0 && where() === '{"saved":["idea"],"booked":0}', 'pressing Idea goes back to an idea');
+    click(dot('Booked'));
+    ok(stageOf() === 'booked' && where() === '{"saved":[],"booked":1}' && w.eval('bookedTrips.find((t) => t.id === ipItem.id).stage') === 'booked' && w.eval('allTrips().find((t) => t.id === ipItem.id).booked') === true, 'any dot can be pressed: an idea goes straight to booked');
+    click(dot('Booked'));
+    ok(stageOf() === 'booked' && where() === '{"saved":[],"booked":1}', 'pressing the dot the trip is on changes nothing');
     ok(!!button('Create the itinerary'), 'moving between stages does not touch the itinerary');
   }
   const chips = $$('.ip-cities button');

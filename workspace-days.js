@@ -185,14 +185,10 @@ function ipMyMapsPanel(doc) {
   return box;
 }
 
-/* Where the trip is: an idea, a plan that is confirmed, or booked. The button moves it one step on (or back); the same stage shows in My trips. */
-const IP_STAGE_TEXT = {
-  idea: 'This trip is still an idea. Confirm the plan when the days and places are settled.',
-  planned: 'The plan is confirmed. Mark the trip as booked when your transport and stays are booked.',
-  booked: 'This trip is booked.',
-};
-
+/* Where the trip is: a line with a dot for each stage (idea, planned, booked). Pressing a dot moves the trip to that stage; the same stage
+   shows in My trips. Only on the main page, not inside a day. */
 function ipSetStage(stage) {
+  if ((ipItem.stage || 'idea') === stage) return;
   setTripStage(ipItem, stage);
   ipItem = allTrips().find((t) => t.id === ipItem.id) || ipItem;
   ipPaintMedia();
@@ -201,31 +197,23 @@ function ipSetStage(stage) {
 
 function ipStageBar() {
   const stage = ipItem.stage || 'idea';
+  const at = TRIP_STAGES.findIndex((x) => x[0] === stage);
   const bar = ipNode('section', `ip-stagebar is-${stage}`);
   bar.setAttribute('aria-label', 'Stage of the trip');
-  const steps = ipNode('ol', 'ip-steps');
-  const at = TRIP_STAGES.findIndex((x) => x[0] === stage);
+  const track = ipNode('ol', 'ip-track');
   TRIP_STAGES.forEach(([key, label], i) => {
-    const step = ipNode('li', i < at ? 'is-done' : i === at ? 'is-now' : '');
-    if (i === at) step.setAttribute('aria-current', 'step');
-    step.append(ipNode('b', '', i < at ? '✓' : String(i + 1)), ipNode('span', '', label));
-    steps.appendChild(step);
+    const li = ipNode('li', i < at ? 'is-done' : i === at ? 'is-now' : '');
+    const dot = ipNode('button', 'ip-stagedot');
+    dot.type = 'button';
+    dot.dataset.stage = key;
+    dot.setAttribute('aria-pressed', String(i === at));
+    dot.title = i === at ? `This trip is ${label.toLowerCase()}` : `Mark this trip as ${label.toLowerCase()}`;
+    dot.append(ipNode('i'), ipNode('span', '', label));
+    dot.addEventListener('click', () => ipSetStage(key));
+    li.appendChild(dot);
+    track.appendChild(li);
   });
-  const note = ipNode('p', 'ip-stagenote', IP_STAGE_TEXT[stage]);
-  const actions = ipNode('div', 'ip-stageactions');
-  const button = (label, kind, to) => {
-    const b = ipNode('button', kind, label);
-    b.type = 'button';
-    b.dataset.stage = to;
-    b.addEventListener('click', () => ipSetStage(to));
-    return b;
-  };
-  if (stage === 'idea') actions.append(button('Confirm plan', 'ip-primary is-small', 'planned'), button('Already booked? Mark as booked', 'ip-textbtn', 'booked'));
-  else if (stage === 'planned') actions.append(button('Mark as booked', 'ip-primary is-small', 'booked'), button('Back to idea', 'ip-textbtn', 'idea'));
-  else actions.append(button('Back to planned', 'ip-textbtn', 'planned'));
-  const text = el('div');
-  text.append(steps, note);
-  bar.append(text, actions);
+  bar.appendChild(track);
   return bar;
 }
 
