@@ -123,6 +123,7 @@ document.querySelectorAll('[data-review]').forEach((button) => {
 function showNote(node, text) {
   node.textContent = text;
   node.hidden = false;
+  node.dataset.kind = '';
 }
 
 // A row in a trip summary: a stop with an undo icon, or the start (no undo).
@@ -1533,6 +1534,7 @@ function layShow(data) {
     LAY.legs = new Map(Object.entries(data.hubs));
     LAY.source = { isEstimate: data.prices.is_estimate, snapshotAt: data.prices.snapshot_at, realFares: data.prices.real_fares || 0, viaHubFares: data.prices.via_hub_fares || 0, totalFares: data.prices.total_fares || 0, source: 'api' };
     showNote(layNote, layNoteText(data));
+    layNote.dataset.kind = 'info';      // the long explanation is for laptops; phones show only the problems
   }
   renderLay();
 }

@@ -562,8 +562,33 @@ function calendarView(trips) {
   const now = today();
   const grid = el('div');
   grid.className = 'rvc-grid';
-  for (let i = 0; i < MONTHS_SHOWN; i += 1) {
-    grid.appendChild(monthGrid(new Date(now.getFullYear(), now.getMonth() + i, 1), groupOverlaps(trips)));
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    // Phones: one month at a time, with arrows for the others
+    let offset = 0;
+    const nav = el('div');
+    nav.className = 'rvc-nav';
+    const prev = el('button');
+    prev.type = 'button';
+    prev.setAttribute('aria-label', 'Previous month');
+    prev.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+    const next = el('button');
+    next.type = 'button';
+    next.setAttribute('aria-label', 'Next month');
+    next.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+    const draw = () => {
+      prev.disabled = offset <= 0;
+      next.disabled = offset >= MONTHS_SHOWN - 1;
+      grid.replaceChildren(monthGrid(new Date(now.getFullYear(), now.getMonth() + offset, 1), groupOverlaps(trips)));
+    };
+    prev.addEventListener('click', () => { offset = Math.max(0, offset - 1); draw(); });
+    next.addEventListener('click', () => { offset = Math.min(MONTHS_SHOWN - 1, offset + 1); draw(); });
+    nav.append(prev, next);
+    wrap.appendChild(nav);
+    draw();
+  } else {
+    for (let i = 0; i < MONTHS_SHOWN; i += 1) {
+      grid.appendChild(monthGrid(new Date(now.getFullYear(), now.getMonth() + i, 1), groupOverlaps(trips)));
+    }
   }
   wrap.appendChild(grid);
 

@@ -6878,96 +6878,191 @@ body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { 
   .mnav .mnav-head { font: 500 24px var(--display); padding: 6px 0; }
 }
 
-/* Phones, map tools: the form sits on top, the map comes below it once something is added */
+/* ---------- map tools: list or map, on every screen size ---------- */
+.mv-toggle { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .92); border: 1px solid var(--rule); box-shadow: 0 4px 12px rgba(31, 31, 29, .1); }
+.mv-toggle button { display: grid; place-items: center; width: 36px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); cursor: pointer; }
+.mv-toggle button[aria-pressed="true"] { background: var(--board); color: #fff; }
+.mv-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tool.has-map > .mv-toggle { position: absolute; top: 12px; right: 12px; z-index: 620; }
+.tool[data-tool-panel="destinations"] > .mv-toggle, .tool[data-tool-panel="layover"] > .mv-toggle { right: 62px; }
+.tool.has-map .map-full { z-index: 640; }
+/* the soft fade under the title stops short of the top-right corner, so the full-screen button and the list/map switch stay clear */
+.tool.has-map .map-head { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 220px), transparent calc(100% - 120px)); mask-image: linear-gradient(to right, #000 calc(100% - 220px), transparent calc(100% - 120px)); }   /* beside the full-screen button */
+.mv-title { display: none; }
+
+/* the list (laptop: under the search, over the hidden map) */
+.tool.has-map .mv-list { display: none; }
+.tool.has-map[data-mv="list"] .mv-list {
+  display: block; position: relative; z-index: 3; flex: 1 1 auto; min-height: 0;
+  margin: 18px clamp(24px, 5vw, 64px) 0; padding-bottom: 110px; max-width: 880px; width: calc(100% - 2 * clamp(24px, 5vw, 64px));
+}
+.tool.has-map[data-mv="list"] .dest-stage { visibility: hidden; pointer-events: none; }
+.tool.has-map[data-mv="list"] .map-legend { display: none; }
+.tool.has-map[data-mv="list"] .map-float { position: relative; top: auto !important; left: auto !important; margin: 24px clamp(24px, 5vw, 64px) 0; width: auto; max-width: 640px; }
+.tool.has-map[data-mv="list"] .dest-summary { display: none; }
+.tool.has-map[data-mv="list"] .mv-title { display: block; margin: 40px clamp(24px, 5vw, 64px) 0; }
+
+.mv-empty { margin: 8px 0; padding: 22px 16px; border: 1px dashed var(--rule); border-radius: 18px; text-align: center; font: 400 14.5px/1.4 var(--body); color: var(--mute); }
+.mv-h { margin: 4px 2px 8px; font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.mv-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.mv-row { border: 1px solid var(--rule); border-radius: 16px; background: var(--card); overflow: hidden; }
+.mv-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--body); color: var(--ink); }
+.mv-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mv-main strong { font: 600 16px/1.25 var(--body); }
+.mv-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/1.35 var(--body); color: var(--mute); }
+.mv-right { font: 600 15px var(--body); white-space: nowrap; }
+.mv-right[data-tone="cheaper"] { color: #1f7a5e; } .mv-right[data-tone="dearer"] { color: #a35a1f; }
+.mv-chev { width: 8px; height: 8px; margin: 0 4px 0 2px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); transform: rotate(45deg) translateY(-2px); transition: transform .15s ease; flex: none; }
+[aria-expanded="true"] > .mv-chev { transform: rotate(-135deg) translateY(-2px); }
+.mv-detail { display: grid; gap: 12px; padding: 0 14px 14px; }
+.mv-detail .dest-pop { position: static; width: auto; max-width: none; box-shadow: none; border-radius: 0; background: none; padding: 0; display: block; }
+.mv-detail .pop-photo, .mv-detail .pop-credit, .mv-detail .pop-close { display: none; }
+.mv-detail .pop-body { padding: 0; }
+.mv-detail .pop-body h3 { display: none; }
+.mv-detail .pop-body > p:first-of-type { display: none; }
+.mv-trip { margin-bottom: 14px; padding: 12px 14px; border-radius: 16px; background: var(--board); color: #fff; }
+.mv-trip-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.mv-trip-top strong { font: 600 15px var(--body); }
+.mv-trip-top span { font: 500 13px var(--body); opacity: .8; white-space: nowrap; }
+.mv-trip-acts { display: flex; gap: 8px; margin-top: 10px; }
+.mv-trip .ip-ghost { color: #fff; border-color: rgba(255, 255, 255, .4); }
+.mv-trip .ip-primary { background: #fff; color: var(--board); }
+.mv-group { margin-bottom: 8px; border: 1px solid var(--rule); border-radius: 16px; background: var(--card); overflow: hidden; }
+.mv-gh { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 14px; border: 0; background: none; cursor: pointer; font: 500 15px var(--body); color: var(--ink); text-align: left; }
+.mv-gh i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.mv-gh strong { flex: 1; font-weight: 600; }
+.mv-gh span:not(.mv-chev) { color: var(--mute); font-size: 13px; }
+.mv-names { margin: 0; padding: 0 14px 10px; list-style: none; columns: 2 170px; column-gap: 18px; }
+.mv-names li { break-inside: avoid; padding: 6px 0; border-top: 1px solid var(--dim); font: 400 14.5px/1.3 var(--body); }
+.mv-names small { display: block; color: var(--mute); font-size: 11.5px; margin-top: 1px; }
+
+/* ---------- phones: every page is one screen, the AI bar sits at the bottom of it ---------- */
 .map-hint, .map-fold { display: none; }
 
 @media (max-width: 760px) {
+  .content { padding-bottom: 76px; min-height: 0; display: block; }
   .tool.has-map {
-    min-height: calc(100dvh - 116px);
-    padding-top: 54px;
+    min-height: calc(100dvh - 130px);
+    padding: 0 0 8px;
     box-sizing: border-box;
   }
-
-  .tool.has-map .map-head { order: 0; padding: 0 16px 12px; background: none; pointer-events: auto; }
-  .tool.has-map .map-head .title { font-size: 30px; margin: 0; }
+  .tool.has-map > .mv-toggle, .tool.has-map > .mv-toggle { top: 6px; right: 16px; }
+  .tool[data-tool-panel="destinations"] > .mv-toggle, .tool[data-tool-panel="layover"] > .mv-toggle { right: 16px; }
+  .tool.has-map .mv-title { display: block; margin: 10px 16px 8px; font-size: 28px; }
+  .tool.has-map .map-head { order: 0; padding: 8px 16px 10px; background: none; pointer-events: auto; -webkit-mask-image: none; mask-image: none; }
+  .tool.has-map .map-head .title { font-size: 28px; margin: 0; }
   .tool.has-map .map-controls { order: 1; margin: 0; padding: 0 16px; }
   .tool.has-map .map-controls .sbar { box-shadow: 0 8px 22px rgba(31, 31, 29, .08); background: var(--card); }
   .tool.has-map .map-float {
-    order: 1;
-    position: static;
-    width: auto;
-    margin: 0 16px;
-    padding: 14px;
-    box-sizing: border-box;
-    box-shadow: 0 8px 22px rgba(31, 31, 29, .08);
+    order: 1; position: static; width: auto; max-width: none; margin: 0 16px; padding: 12px;
+    box-sizing: border-box; box-shadow: 0 8px 22px rgba(31, 31, 29, .08);
   }
+  .tool.has-map[data-mv="list"] .map-float { margin: 0 16px; }
 
-  /* the map: out of the flow (but laid out at its real size) until something is added, then under the form */
+  /* the map: in the page under the form once something is there; kept off-screen (but at its real size) otherwise */
   .tool.has-map .dest-stage {
-    order: 2;
-    position: relative;
-    inset: auto;
-    width: auto;
-    height: 46vh;
-    min-height: 280px;
-    margin: 14px 16px 0;
-    border: 1px solid var(--rule);
-    border-radius: 20px;
-    overflow: hidden;
+    order: 2; position: relative; inset: auto; width: auto; height: 52vh; min-height: 300px;
+    margin: 12px 16px 0; border: 1px solid var(--rule); border-radius: 20px; overflow: hidden;
   }
+  .tool.has-map[data-map-ready="0"] .dest-stage,
+  .tool.has-map[data-mv="list"] .dest-stage {
+    position: absolute; left: -9999px; top: 0; width: calc(100vw - 32px); visibility: hidden; pointer-events: none;
+  }
+  .tool.has-map[data-map-ready="0"] .map-legend, .tool.has-map[data-mv="list"] .map-legend { display: none; }
+  .tool.has-map .map-legend { order: 3; position: static; margin: 10px 16px 0; border-radius: 16px; box-shadow: none; }
+  .tool.has-map .dest-summary { display: none; }
+  .tool.has-map .mv-list { order: 4; }
+  .tool.has-map[data-mv="list"] .mv-list { margin: 12px 16px 0; width: auto; max-width: none; padding-bottom: 8px; }
+  .tool.has-map .dest-note { order: 3; margin: 10px 16px 0; font-size: 13px; }
+  .tool.has-map #lay-note[data-kind="info"] { display: none; }
 
-  .tool.has-map[data-map-ready="0"] .dest-stage {
-    position: absolute;
-    left: -9999px;
-    top: 0;
-    width: calc(100vw - 32px);
-    visibility: hidden;
+  /* Plan my trip: one screen, the question in the middle, the bar at the bottom */
+  .content:has(.plan-tool:not([hidden])) { padding-bottom: 0; }
+  .layout:has(.plan-tool:not([hidden])) { height: calc(100dvh - 66px); grid-template-rows: minmax(0, 1fr); }
+  .layout:has(.plan-tool:not([hidden])) .panel { padding: 12px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .plan-tool .plan-facts { display: none !important; }
+  .plan-tool .plan-top { margin-bottom: 4px; flex-wrap: nowrap; align-items: center; }
+  .plan-tool .plan-top .title { font-size: 28px; line-height: 40px; }
+  .plan-tool .plan-intro { flex: 1 1 auto; min-height: 0; justify-content: center; gap: 16px; }
+  .plan-tool .plan-stage { flex: 1 1 auto; min-height: 0; justify-content: center; padding-top: 0; }
+  .plan-tool .plan-bar { margin-top: auto; padding-top: 10px; }
+  .plan-tool .plan-composer { min-height: 46px; padding-top: 5px; padding-bottom: 5px; }
+  .plan-tool .plan-composer textarea { font-size: 15px; }
+  .plan-tool .intro-start { align-self: center; }
+
+  /* calendar: one month, arrows in the corner of its title */
+  .cal { position: relative; }
+  .rvc-nav { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; gap: 6px; }
+  .rvc-nav button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--rule); border-radius: 50%; background: #fff; color: var(--ink); cursor: pointer; }
+  .rvc-nav button:disabled { opacity: .35; }
+  .rvc-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* the forms are small: two columns, short rows */
+  .tool.has-map .sbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 16px; }
+  .tool.has-map .sbar > .sbar-seg { padding: 8px 14px; gap: 3px; border-left: 0; border-top: 1px solid var(--dim); border-radius: 0; min-height: 0; }
+  .tool.has-map .sbar > .sbar-seg:nth-child(-n+2) { border-top: 0; }
+  .tool.has-map .sbar > .sbar-seg:nth-child(even) { border-left: 1px solid var(--dim); }
+  .tool.has-map .sbar > .sbar-seg:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
+  .tool.has-map .sbar .sbar-label { font-size: 11px; }
+  .tool.has-map .sbar .sbar-seg input, .tool.has-map .sbar .sbar-seg select, .tool.has-map .sbar .sbar-value { font-size: 15px; }
+  .tool.has-map .sbar .search-btn { grid-column: 1 / -1; max-width: none; width: auto; margin: 6px 10px 10px; height: 42px; padding: 0; }
+  .tool.has-map .sbar.is-compact .sbar-seg > .sbar-label { max-height: none; opacity: 1; }
+  .tool.has-map .sbar.is-compact .search-btn { max-width: none; margin: 6px 10px 10px; opacity: 1; pointer-events: auto; }
+  .tool.has-map .map-float .sbar-pax > .sbar-seg { min-height: 0; }
+  .mv-title, .tool.has-map .map-head .title { line-height: 40px; }
+  .tool.has-map .mv-title { margin-bottom: 12px; }
+  .tool.has-map .pax-strip span { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool.has-map .pax-strip span:first-child { flex: 0 1 auto; }
+
+  /* the AI bar: fixed at the bottom of the screen on every page */
+  .tool.has-map .ai-dock,
+  .tool[data-tool-panel="flights"] > .ai-dock,
+  .content > .helper-float {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; margin: 0;
+    padding: 18px 12px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 65%, rgba(244, 243, 239, 0));
     pointer-events: none;
   }
+  .tool.has-map .ai-dock > *, .tool[data-tool-panel="flights"] > .ai-dock > *, .content > .helper-float > * { pointer-events: auto; }
+  .content > .helper-float { left: 0 !important; right: 0 !important; order: 0; }
+  .content > .helper-float[hidden] { display: none; }
+  body.has-helper-float .view { padding-bottom: 0; }
+  .tool.has-map .ai-bar, .tool[data-tool-panel="flights"] .ai-bar, .helper-float .ai-bar { --box-h: 34px; min-height: 46px; padding-top: 5px; padding-bottom: 5px; background: #fff; box-shadow: 0 6px 18px rgba(31, 31, 29, .1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tool.has-map .ai-bar input, .tool.has-map .ai-bar textarea, .tool[data-tool-panel="flights"] .ai-bar textarea, .helper-float .ai-bar textarea { font-size: 15px; }
+  .tool.has-map .ai-send, .tool[data-tool-panel="flights"] .ai-send, .helper-float .ai-send { width: 34px; height: 34px; flex-basis: 34px; }
 
-  .tool.has-map[data-map-ready="0"] .map-legend { display: none; }
+  /* Book flights: a short two-column form, no decoration */
+  .tool[data-tool-panel="flights"] .flight-art { display: none; }
+  .tool[data-tool-panel="flights"] .sbar-flight { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 16px; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg { padding: 8px 14px; gap: 3px; border-left: 0; border-top: 1px solid var(--dim); border-radius: 0; min-height: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(1), .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(4) { grid-column: 1 / -1; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(1) { border-top: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(3), .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(6) { border-left: 1px solid var(--dim); }
+  .tool[data-tool-panel="flights"] .sbar .sbar-label { font-size: 11px; }
+  .tool[data-tool-panel="flights"] .sbar .sbar-seg input, .tool[data-tool-panel="flights"] .sbar .sbar-seg select, .tool[data-tool-panel="flights"] .sbar .sbar-value { font-size: 15px; }
+  .tool[data-tool-panel="flights"] .sbar .search-btn { grid-column: 1 / -1; max-width: none; width: auto; margin: 6px 10px 10px; height: 42px; padding: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight.is-compact .sbar-seg > .sbar-label { max-height: none; opacity: 1; }
+  .tool[data-tool-panel="flights"] .sbar-flight.is-compact .search-btn { max-width: none; margin: 6px 10px 10px; opacity: 1; pointer-events: auto; }
 
-  .tool.has-map[data-map-ready="0"] .map-hint {
-    display: block;
-    order: 2;
-    margin: 18px 16px 0;
-    padding: 28px 20px;
-    border: 1px dashed var(--rule);
-    border-radius: 20px;
-    text-align: center;
-    font: 400 15px/1.45 var(--body);
-    color: var(--mute);
-  }
-
-  .tool.has-map .map-legend {
-    order: 3;
-    position: static;
-    margin: 10px 16px 0;
-    border-radius: 16px;
-    box-shadow: none;
-  }
-
-  .tool.has-map .dest-note { order: 3; margin: 10px 16px 0; }
-  .tool.has-map .ai-dock { order: 9; position: sticky; bottom: 0; padding: 12px 12px 14px; margin-top: auto; }
-
-  /* the search form folds into one line once the map is showing; tap it to change the search */
+  /* the search form folds into one line once there is a result; tap it to change the search */
   .tool.has-map[data-form-folded="1"] .map-controls .sbar { display: none; }
   .tool.has-map[data-form-folded="1"] .map-fold {
-    display: block;
-    width: 100%;
-    padding: 14px 18px;
-    border: 1px solid var(--rule);
-    border-radius: 999px;
-    background: var(--card);
-    box-shadow: 0 8px 22px rgba(31, 31, 29, .08);
-    font: 500 15px/1.2 var(--body);
-    color: var(--ink);
-    text-align: left;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
+    display: block; width: 100%; padding: 13px 18px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card);
+    box-shadow: 0 8px 22px rgba(31, 31, 29, .08); font: 500 15px/1.2 var(--body); color: var(--ink); text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
   }
+
+  /* full screen: the map fills the screen, nothing else but the buttons and the bar */
+  .tool.has-map.is-fullscreen { position: fixed; inset: 0; z-index: 300; display: block; min-height: 0; padding: 0; background: var(--bg); overflow: hidden; }
+  .tool.has-map.is-fullscreen .dest-stage {
+    position: absolute !important; inset: 0; left: 0 !important; top: 0; width: auto !important; height: auto; min-height: 0;
+    margin: 0; border: 0; border-radius: 0; visibility: visible !important; pointer-events: auto !important;
+  }
+  .tool.has-map.is-fullscreen .map-head, .tool.has-map.is-fullscreen .map-controls, .tool.has-map.is-fullscreen .mv-list,
+  .tool.has-map.is-fullscreen .mv-toggle, .tool.has-map.is-fullscreen .dest-note, .tool.has-map.is-fullscreen .map-hint { display: none !important; }
+  .tool.has-map.is-fullscreen .map-full { top: 14px; right: 14px; }
+  .tool.has-map.is-fullscreen .ai-dock { z-index: 310; }
+  html:has(.tool.is-fullscreen) .topbar { display: none; }
 
   /* Plan my trip: the four steps as a list, not four squeezed columns */
   .intro-route { display: none; }
@@ -7097,18 +7192,4 @@ body.wl-open { overflow: hidden; }
 /* ---------- round 32: pop-ups own the scroll ---------- */
 html.popup-open, html.popup-open body { overflow: hidden; }
 .rvt-drawer-body, .itin-overlay *, .sh-sheet, .account-pop { overscroll-behavior: contain; }
-
-/* Phones: the bar on every page sits where Find destinations has it: after the page, stuck to the bottom of the screen */
-@media (max-width: 760px) {
-  .content { display: flex; flex-direction: column; min-height: calc(100dvh - 66px); }
-  .content > .view { width: 100%; box-sizing: border-box; }
-  .content > .helper-float {
-    position: sticky; left: auto !important; right: auto !important; bottom: 0; z-index: 30;
-    order: 99; margin-top: auto; padding: 12px 12px 14px;
-  }
-  .content > .helper-float[hidden] { display: none; }
-  body.has-helper-float .view { padding-bottom: 0; }
-  .helper-float .ai-bar { --box-h: 34px; min-height: 46px; padding-top: 5px; padding-bottom: 5px; }
-  .helper-float .ai-send { width: 34px; height: 34px; flex-basis: 34px; }
-}
 @media (max-width: 760px) { .mnav ul + .mnav-head { margin-top: 22px; } }
