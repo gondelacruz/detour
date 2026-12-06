@@ -238,25 +238,26 @@ function reviewButton(text, kind = 'solid') {
   return b;
 }
 
-function tripActions(item, after, withItinerary = true) {
+function tripActions(item, after) {
   const row = el('div');
   row.className = 'rvt-actions';
-  if (!item.booked) {
-    const book = reviewButton('Book');
-    book.title = 'Mark this trip as booked';
-    book.addEventListener('click', (e) => {
-      e.stopPropagation();
-      bookTrip(item.trip);
-      after();
-    });
-    row.appendChild(book);
-  }
-  const plan = reviewButton('Itinerary', 'outline');
-  plan.addEventListener('click', (e) => {
+  const view = reviewButton('View itinerary', 'outline');
+  view.addEventListener('click', (e) => {
     e.stopPropagation();
     closeTripDrawer();
     go(`itinerary/${encodeURIComponent(item.id)}`);
   });
+  row.appendChild(view);
+  if (!item.booked) {
+    const book = reviewButton('Book flights');
+    book.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeTripDrawer();
+      pendingBooking = item.trip;
+      go('book');
+    });
+    row.appendChild(book);
+  }
   const remove = el('button');
   remove.type = 'button';
   remove.className = 'acc-icon-btn';
@@ -268,7 +269,6 @@ function tripActions(item, after, withItinerary = true) {
     forgetTrip(item);
     after();
   });
-  if (withItinerary) row.appendChild(plan);
   row.appendChild(remove);
   return row;
 }
@@ -358,8 +358,7 @@ function openTripDrawer(item) {
   });
   const itineraryHead = el('h4', 'Itinerary');
   itineraryHead.className = 'rvt-drawer-h';
-  const explore = itineraryButton(() => ({ tripId: item.id, stops: item.trip.stops, nights: item.nights, stopNights: itinStopNights(item.trip), from: item.trip.dates && item.trip.dates.from }));
-  body.append(title, sub, facts, price, people, itineraryHead, stops, explore, tripActions(item, () => { closeTripDrawer(); renderTrips(); }));
+  body.append(title, sub, facts, price, people, itineraryHead, stops, tripActions(item, () => { closeTripDrawer(); renderTrips(); }));
   drawer.replaceChildren(photo, body);
   drawer.hidden = false;
 }

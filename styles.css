@@ -6834,85 +6834,48 @@ a.pl-act { text-decoration: none; display: inline-flex; align-items: center; }
 .pl-privacy:hover { color: var(--ink); }
 body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { display: none; }      /* the full-screen pages have their own links */
 
-/* ---------- round 30: phones ---------- */
-/* The side menu is a drawer on the left edge (like the laptop's menu, but tucked away until asked for).
-   Nothing in this block applies above 760px, so the laptop layout is unchanged. */
+/* ---------- round 30/32: phones ---------- */
+/* On a phone the tabs and every page's side menu live in one drawer, opened by the three-line button left of the logo
+   (mobile.js builds it). Nothing in this block applies above 760px, so the laptop layout is unchanged. */
+.mnav-btn, .mnav { display: none; }
+
 @media (max-width: 760px) {
+  .topbar { gap: 10px; padding-top: 12px; padding-bottom: 12px; flex-wrap: nowrap; }
+  .topbar .tabs { display: none; }
+  .topbar .account { margin-left: auto; }
+  .mnav-btn {
+    display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin-left: -8px;
+    border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer;
+  }
+  .mnav-btn:active { background: var(--dim); }
+  .mnav-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
   .layout,
-  .layout.is-collapsed {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* the menu column takes no room: its list is the drawer, its round button sits on the page's corner */
+  .layout.is-collapsed { position: relative; grid-template-columns: minmax(0, 1fr); }
   .layout > .sidebar,
-  .layout:has(.plan-tool:not([hidden])) > .sidebar {
-    position: static;
-    height: 0;
-    max-height: none;
-    padding: 0;
-    border: 0;
-    overflow: visible;
-    z-index: auto;
-  }
-
-  .layout > .sidebar .sidebar-toggle {
-    position: absolute;
-    top: 12px;
-    left: 14px;
-    right: auto;
-    z-index: 70;
-    width: 36px;
-    height: 36px;
-  }
-
-  .layout > .sidebar .side-list,
-  .layout.is-collapsed > .sidebar .side-list {
-    display: grid;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    position: fixed;
-    z-index: 60;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(78vw, 300px);
-    margin: 0;
-    padding: 72px 26px 28px;
-    box-sizing: border-box;
-    overflow-y: auto;
-    background: var(--bg);
-    box-shadow: 0 0 44px rgba(28, 38, 48, .22);
-    transform: translateX(-108%);
-    visibility: hidden;
-    transition: transform .26s ease, visibility 0s linear .26s;
-  }
-
-  .layout:not(.is-collapsed) > .sidebar .side-list {
-    transform: none;
-    visibility: visible;
-    transition: transform .26s ease;
-  }
-
-  /* the page behind the open drawer dims; a tap on it closes the drawer */
-  .layout:not(.is-collapsed) > .sidebar::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 55;
-    background: rgba(28, 38, 48, .38);
-  }
-
-  .layout .side-item { padding: 13px 0; font-size: 17px; }
-
-  /* room above each page for the round menu button */
+  .layout:has(.plan-tool:not([hidden])) > .sidebar { display: none; }
   .layout > .panel,
-  .layout:has(.plan-tool:not([hidden])) .panel { padding-top: 60px; }
-}
+  .layout:has(.plan-tool:not([hidden])) .panel { padding-top: 16px; }
 
-@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-  .layout > .sidebar .side-list { transition: none; }
+  .mnav { display: block; position: fixed; inset: 0; z-index: 9300; visibility: hidden; pointer-events: none; }
+  .mnav.is-open { visibility: visible; pointer-events: auto; }
+  .mnav-back { position: absolute; inset: 0; background: rgba(28, 38, 48, .4); opacity: 0; transition: opacity .22s ease; }
+  .mnav.is-open .mnav-back { opacity: 1; }
+  .mnav-panel {
+    position: absolute; top: 0; bottom: 0; left: 0; width: min(82vw, 320px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+    padding: 18px 24px calc(28px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 0 44px rgba(28, 38, 48, .25);
+    transform: translateX(-104%); transition: transform .26s ease;
+  }
+  .mnav.is-open .mnav-panel { transform: none; }
+  .mnav-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .mnav-top .logo { font-size: 28px; }
+  .mnav-close { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--dim); cursor: pointer; }
+  .mnav-close svg { width: 16px; height: 16px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+  .mnav h3 { margin: 22px 0 4px; font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  .mnav ul { margin: 0; padding: 0; list-style: none; }
+  .mnav a, .mnav button.mnav-item { display: block; width: 100%; padding: 11px 0; border: 0; background: none; text-align: left; text-decoration: none; cursor: pointer; font: 500 17px var(--body); color: var(--ink); }
+  .mnav a[aria-current="true"], .mnav button.mnav-item[aria-current="true"] { font-weight: 700; color: #1f5f80; }
+  .mnav .mnav-head { font: 500 24px var(--display); padding: 6px 0; }
 }
 
 /* Phones, map tools: the form sits on top, the map comes below it once something is added */
@@ -7130,65 +7093,22 @@ body.wl-open { overflow: hidden; }
   .ip-sharestatus { display: none; }
 }
 
-/* ---------- round 31: the home-page demo (demo.js) ---------- */
-.home-demo { margin-top: clamp(14px, 2.4vh, 24px); }
-.hd-rows { display: flex; flex-direction: column; gap: 8px; }
-.hd-row { display: flex; align-items: center; gap: 8px; }
-.hd-dot { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font: 600 13px var(--body); }
-.hd-dot.is-small { width: 22px; height: 22px; font-size: 11px; }
-.hd-city { position: relative; flex: 1 1 0; min-width: 0; }
-.hd-city input, .hd-passport { width: 100%; height: 42px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 999px; background: #fff; font: 400 14.5px var(--body); color: var(--ink); }
-.hd-passport { flex: 0 0 38%; width: 38%; min-width: 0; }
-.hd-city input:focus, .hd-passport:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-.hd-x { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-.hd-x svg { width: 14px; height: 14px; fill: none; stroke: var(--mute); stroke-width: 2; stroke-linecap: round; }
-.hd-x:hover { background: var(--dim); }
-.hd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
-.hd-go { flex: 1 1 auto; max-width: 280px; }
-.hd-add:disabled { opacity: .45; cursor: default; }
-.hd-note { margin: 10px 0 0; font: 500 13px var(--body); color: #9c3a3a; }
 
-.hd-stage { margin-top: 18px; padding: 14px; border-radius: 22px; background: #fff; box-shadow: 0 10px 34px rgba(28, 38, 48, .1); }
-.hd-loading { margin: 24px 8px; text-align: center; color: var(--mute); font: 400 14px var(--body); }
-.hd-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
-.hd-map { width: 100%; height: auto; border-radius: 14px; display: block; }
-.hd-land { fill: #fbfaf6; stroke: #cdd8dc; stroke-width: .7; stroke-linejoin: round; }
-.hd-arc { fill: none; stroke-width: 2.4; stroke-linecap: round; opacity: .9; }
-.hd-plane path { fill: #1c2630; stroke: #fff; stroke-width: 1.4; paint-order: stroke; }
-.hd-friend circle { stroke: #fff; stroke-width: 2.5; }
-.hd-friend-letter { fill: #fff; font: 600 12px var(--body); text-anchor: middle; }
-.hd-friend-city { fill: #1c2630; font: 600 11px var(--body); text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
-.hd-pulse { fill: #f2c46d; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.hd-pin.is-landed .hd-pulse { animation: hd-pulse 1.4s ease-out 2; }
-@keyframes hd-pulse { 0% { opacity: .65; transform: scale(.5); } 100% { opacity: 0; transform: scale(2.2); } }
-.hd-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.hd-winner { display: flex; flex-direction: column; gap: 2px; }
-.hd-winner small { font: 500 11px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
-.hd-winner strong { font: 500 clamp(26px, 2.6vw, 34px)/1.1 var(--display); }
-.hd-price { font: 600 20px var(--body); color: #3f7d62; }
-.hd-who { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font: 400 13.5px var(--body); }
-.hd-who li { display: flex; align-items: center; gap: 8px; }
-.hd-who small { margin-left: auto; color: var(--mute); font-size: 12px; }
-.hd-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
-.hd-list button { display: flex; flex-direction: column; align-items: flex-start; padding: 8px 14px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; cursor: pointer; font: 600 13.5px var(--body); color: var(--ink); text-align: left; }
-.hd-list button small { font-weight: 400; color: var(--mute); font-size: 12px; }
-.hd-list button[aria-pressed="true"] { background: var(--board); border-color: var(--board); color: #fff; }
-.hd-list button[aria-pressed="true"] small { color: #c9d4dc; }
-.hd-cta { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
-.hd-cta small { color: var(--mute); font-size: 12px; line-height: 1.4; }
-.hd-fine { margin: 10px 0 0; font: 400 11.5px/1.4 var(--body); color: var(--mute); }
+/* ---------- round 32: pop-ups own the scroll ---------- */
+html.popup-open, html.popup-open body { overflow: hidden; }
+.rvt-drawer-body, .itin-overlay *, .sh-sheet, .account-pop { overscroll-behavior: contain; }
 
-/* once there is a result the home page is as tall as it needs to be */
-.home-intro.is-demo { height: auto; overflow: visible; min-height: calc(100vh - var(--topbar-h, 89px)); }
-.home-intro.is-demo .home-art { display: none; }
-.home-intro .home-art { max-height: 36vh; }
-
-@media (max-width: 900px), (max-height: 560px) {
-  .home-intro .home-art { max-height: 300px; }
+/* Phones: the bar on every page sits where Find destinations has it: after the page, stuck to the bottom of the screen */
+@media (max-width: 760px) {
+  .content { display: flex; flex-direction: column; min-height: calc(100dvh - 66px); }
+  .content > .view { width: 100%; box-sizing: border-box; }
+  .content > .helper-float {
+    position: sticky; left: auto !important; right: auto !important; bottom: 0; z-index: 30;
+    order: 99; margin-top: auto; padding: 12px 12px 14px;
+  }
+  .content > .helper-float[hidden] { display: none; }
+  body.has-helper-float .view { padding-bottom: 0; }
+  .helper-float .ai-bar { --box-h: 34px; min-height: 46px; padding-top: 5px; padding-bottom: 5px; }
+  .helper-float .ai-send { width: 34px; height: 34px; flex-basis: 34px; }
 }
-@media (max-width: 640px) {
-  .hd-top { grid-template-columns: minmax(0, 1fr); }
-  .hd-stage { padding: 10px; }
-  .hd-passport { flex-basis: 40%; width: 40%; }
-  .hd-go { max-width: none; }
-}
+@media (max-width: 760px) { .mnav ul + .mnav-head { margin-top: 22px; } }

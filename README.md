@@ -333,7 +333,7 @@ Check pages without a browser: `tools/check_live_flights.js` (the card logic) an
 
 ### Home demo, sharing and documents (round 31)
 
-- `demo.js`: the home page asks for friends (city and passport), calls `/api/search`, and draws an animated Mercator map from `data/countries.geo.json`; small airports are filtered out of the list unless fewer than three real cities remain. "Plan this trip with them" fills `plan.travellers` and opens Plan my trip.
+- Home page: the interactive intro was tried and removed; the illustration stays. **Planned:** a short video on the home page, in the spot where that intro was, to replace the illustration/intro once it is made.
 - `collab.js`: `doc.shared = {id, role, version, dirty}` marks a shared itinerary in the browser. `itinPut` marks it dirty and calls `collabQueue`; the change is sent after 0.7 s and the server's merged copy replaces the local one when nothing newer was typed. Join links are `#join/<code>`.
 - `wallet.js`: the Documents section of the itinerary page and the full-screen viewer (bright screen, copy code).
 - `mobile.js` plus the "round 30/31" blocks of `styles.css`: the phone layout (drawer menu, map tools with the form on top and the map shown once something is added). Laptop is unchanged.
