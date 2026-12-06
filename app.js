@@ -904,6 +904,7 @@ const DEST = {
   nights: 5,
   dated: false,
   chosen: [],      // stops picked so far, in order
+  sort: 'best',    // best | price | deals (destrank.js)
   fares: new Map(),
   fareInfo: null,   // where the fares came from: { source: 'api' | 'mock', isEstimate, snapshotAt }
   loading: false,
@@ -936,12 +937,32 @@ function tripCost(city) {
   return fare.flight + DEST.nights * nightlyAllIn(fare);
 }
 
+// Where the trip may go: far enough from where it starts (and from the stops already chosen), and within the price limit
 function candidates() {
   if (!DEST.origin) return [];
   const limit = DEST.price.max === null ? Infinity : DEST.price.max;
-  return destinationPool().filter(
-    (c) => c.name !== DEST.origin.name && !DEST.chosen.includes(c) && priceOf(c) <= limit
-  );
+  return destinationPool().filter((c) => {
+    if (c.name === DEST.origin.name || DEST.chosen.includes(c) || priceOf(c) > limit) return false;
+    if (kmBetween(DEST.origin, c) < DEST_MIN_KM) return false;
+    return DEST.chosen.every((stop) => kmBetween(stop, c) >= DEST_STOP_KM);
+  });
+}
+
+// The candidates, best first for the sort the person picked (kept until something that changes them does)
+let rankedKey = '';
+let rankedList = [];
+function rankedCandidates() {
+  const key = [DEST.origin && DEST.origin.name, DEST.sort, DEST.price.mode, DEST.price.max, DEST.nights, DEST.fares.size, DEST.chosen.map((c) => c.name).join('>'), POOL_EXTRA.length].join('|');
+  if (key !== rankedKey) {
+    rankedKey = key;
+    rankedList = destRank(candidates().map((city) => ({ city, price: priceOf(city) })), DEST.origin, DEST.sort);
+  }
+  return rankedList;
+}
+
+// The dots on the map: the best candidates for the part of the world in view
+function destMapRows() {
+  return destOnMap(rankedCandidates(), DEST.map ? DEST.map.view() : null);
 }
 
 function ensureDestMap() {
@@ -964,7 +985,18 @@ function ensureDestMap() {
   }
 
   renderDest();
-  loadPool();      // the airports of the pool join the map when they have arrived (the next search uses them)
+  // The airports of the pool join when they have arrived; what is shown is worked out again then
+  loadPool().then(() => { if (DEST.searched) renderDest(); });
+  // Zooming or moving brings the best places of that part of the world on the map
+  let shown = '';
+  DEST.map.onView(() => {
+    if (!DEST.searched || DEST.chosen.length >= DEST.count) return;
+    const rows = destMapRows();
+    const key = rows.map((r) => r.city.name).join('|');
+    if (key === shown) return;
+    shown = key;
+    DEST.map.setDots(destItems(rows));
+  });
   return true;
 }
 
@@ -983,15 +1015,18 @@ function renderDest() {
     return;
   }
 
+  DEST.map.setDots(destItems(DEST.chosen.length < DEST.count ? destMapRows() : []));
+  renderDestRoute();
+}
+
+// The dots: where the trip starts, the stops so far, and the places offered next
+function destItems(rows) {
   const items = [{ city: DEST.origin, kind: 'origin' }];
   DEST.chosen.forEach((city) => items.push({ city, kind: 'stop' }));
-  if (DEST.chosen.length < DEST.count) {
-    candidates().forEach((city) => {
-      items.push({ city, kind: 'option', onHover: showDestCard, onOut: hideDestCard, onClick: chooseDest, nameZoom: city.pool ? 6 : 4 });
-    });
-  }
-  DEST.map.setDots(items);
-  renderDestRoute();
+  rows.forEach(({ city }) => {
+    items.push({ city, kind: 'option', onHover: showDestCard, onOut: hideDestCard, onClick: chooseDest, nameZoom: city.pool ? 6 : 4 });
+  });
+  return items;
 }
 
 // Hovering a dot previews the whole trip with that stop added.
@@ -1043,7 +1078,7 @@ function mixSection(city) {
   const title = el('p', 'Mix this trip with');
   title.className = 'pop-mix-title';
   mix.appendChild(title);
-  nearbyCities(city, 3, candidates()).forEach((other) => {
+  nearbyCities(city, 3, candidates().filter((c) => kmBetween(c, city) >= DEST_STOP_KM)).forEach((other) => {
     const row = el('div');
     row.className = 'pop-mix-row';
     const add = el('span');

@@ -93,6 +93,17 @@ def load_international():
         return {}
 
 
+_REACH = None
+
+
+def reach_by_iata():
+    """{iata: how many other countries the airport flies to}, read once (the seed file does not change while the server runs)."""
+    global _REACH
+    if _REACH is None:
+        _REACH = {str(code): int(n) for code, n in load_international().items()}
+    return _REACH
+
+
 def international_codes(routes=None):
     routes = load_international() if routes is None else routes
     return {code for code, n in routes.items() if n >= MIN_COUNTRIES}

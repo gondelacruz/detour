@@ -82,7 +82,8 @@ function dashHoliday(today, place) {
 // The cheapest cities to fly to from an origin
 function dashCheapest(origin, n) {
   const fares = dashFares(origin);
-  return CITIES.filter((c) => c.name !== origin.name && fares.has(c.name))
+  const far = typeof DEST_MIN_KM === 'number' ? DEST_MIN_KM : 0;
+  return CITIES.filter((c) => c.name !== origin.name && fares.has(c.name) && dashKm(origin, c) >= far)
     .map((city) => ({ city, flight: fares.get(city.name).flight }))
     .sort((a, b) => a.flight - b.flight)
     .slice(0, n);
@@ -183,7 +184,7 @@ function dashBoardCard(origin) {
   card.append(
     dashTag(`Next weekend · ${shortDate(weekend.from)} – ${shortDate(weekend.to)}`),
     el('h3', 'Cheapest flights'),
-    dashRows(origin, dashCheapest(origin, 3)),
+    dashRows(origin, dashCheapest(origin, 5)),
     dashButton('Search flights', () => {
       $('from-input').value = origin.name;
       const best = dashCheapest(origin, 1)[0];
@@ -256,9 +257,9 @@ function dashHolidayCard(origin) {
 function dashRoutesCard(origin) {
   const near = CITIES.filter((c) => c.name !== origin.name && dashFares(origin).has(c.name))
     .map((city) => ({ city, km: dashKm(origin, city) }))
-    .filter((x) => x.km <= 4000)
+    .filter((x) => x.km <= 4000 && x.km >= (typeof DEST_MIN_KM === 'number' ? DEST_MIN_KM : 0))
     .sort((a, b) => a.km - b.km)
-    .slice(0, 4);
+    .slice(0, 6);
 
   const list = el('ol');
   list.className = 'dash-route-list';
@@ -289,7 +290,7 @@ function dashRoutesCard(origin) {
   card.append(
     dashTag('Short trips'),
     el('h3', 'Within 4,000 km'),
-    dashSub(`From ${origin.name}`),
+    dashSub(`From ${origin.name}, at least 500 km away`),
     list,
     dashButton('Find destinations', () => {
       location.hash = '#plan/destinations';

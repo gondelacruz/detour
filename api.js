@@ -60,10 +60,17 @@ function loadPool() {
       const at = (key) => fields.indexOf(key);
       const taken = new Set(CITIES.map((c) => c.name.toLowerCase()));
       (Array.isArray(data.places) ? data.places : []).forEach((row) => {
-        if (row[at('curated')] || taken.has(String(row[at('name')]).toLowerCase())) return;
+        const reach = at('reach') >= 0 ? Number(row[at('reach')]) || 0 : 0;
+        if (row[at('curated')]) {
+          const own = CITIES.find((c) => c.name.toLowerCase() === String(row[at('name')]).toLowerCase());
+          if (own) own.reach = reach;       // how well connected the hand-written city is: part of how Find destinations ranks it
+          return;
+        }
+        if (taken.has(String(row[at('name')]).toLowerCase())) return;
         const place = foundPlace({ name: row[at('name')], country: row[at('country')], lat: row[at('lat')], lon: row[at('lon')], iata: row[at('iata')] });
         if (!place || POOL_BY_NAME.has(place.name.toLowerCase())) return;
         place.pool = true;
+        place.reach = reach;
         POOL_EXTRA.push(place);
         POOL_BY_NAME.set(place.name.toLowerCase(), place);
       });

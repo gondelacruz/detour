@@ -335,14 +335,17 @@ def places(destinations_only: bool = False, with_airports: bool = False, conn=De
 @app.get("/api/destinations")
 def destinations(response: Response, conn=Depends(get_conn)):
     """Every place Find destinations and the AI planner choose between: the curated cities and every airport with scheduled flights to
-    another country. Compact on purpose (about 1,300 rows): each place is [name, country, lat, lon, iata, curated], and curated is 1
-    for the hand-picked cities (which have photos and guides) and 0 for an airport place. See server/airports.py (POOL)."""
+    another country. Compact on purpose (about 1,300 rows): each place is [name, country, lat, lon, iata, curated, reach], curated is 1
+    for the hand-picked cities (which have photos and guides) and 0 for an airport place, and reach is how many other countries the airport
+    flies to (how well connected, and so how much there is to choose from; 0 when unknown). See server/airports.py (POOL)."""
     rows = conn.execute(
         "SELECT p.name, c.name AS country, p.lat, p.lon, p.iata, p.is_destination FROM places p JOIN countries c ON c.code = p.country_code "
         f"WHERE {airports.pool_where('p')} ORDER BY p.is_destination DESC, p.name").fetchall()
     response.headers["Cache-Control"] = "public, max-age=3600"
-    return {"count": len(rows), "fields": ["name", "country", "lat", "lon", "iata", "curated"],
-            "places": [[r["name"], r["country"], r["lat"], r["lon"], r["iata"], 1 if r["is_destination"] else 0] for r in rows]}
+    reach = airports.reach_by_iata()
+    return {"count": len(rows), "fields": ["name", "country", "lat", "lon", "iata", "curated", "reach"],
+            "places": [[r["name"], r["country"], r["lat"], r["lon"], r["iata"], 1 if r["is_destination"] else 0,
+                        reach.get(r["iata"] or "", 0)] for r in rows]}
 
 
 @app.get("/api/places/search")

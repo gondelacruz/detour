@@ -340,7 +340,7 @@ function drawItinerary({ overlay, box, subtitle, waiting, days, start, note, pro
     return wrap;
   }
 
-  function show(i) {
+  let show = function show(i) {
     current = Math.max(0, Math.min(days.length - 1, i));
     const day = days[current];
     dots.forEach((d, k) => {
@@ -397,10 +397,39 @@ function drawItinerary({ overlay, box, subtitle, waiting, days, start, note, pro
     parts.push(source());
     text.replaceChildren(...parts);
     text.scrollTop = 0;
-  }
+  };
 
-  prev.addEventListener('click', () => show(current - 1));
-  next.addEventListener('click', () => show(current + 1));
+  // On a phone the day circles are six at a time; the arrows bring the next or the earlier six (the picked day is always in view)
+  const PAGE = 6;
+  const phone = () => window.matchMedia('(max-width: 760px)').matches;
+  let first = 0;
+  function showPage() {
+    const paged = phone() && days.length > PAGE;
+    track.classList.toggle('is-paged', paged);
+    if (!paged) {
+      dots.forEach((d) => { d.hidden = false; });
+      return;
+    }
+    first = Math.max(0, Math.min(days.length - PAGE, first));
+    dots.forEach((d, k) => { d.hidden = k < first || k >= first + PAGE; });
+    prev.disabled = first === 0;
+    next.disabled = first + PAGE >= days.length;
+  }
+  const showOne = show;
+  show = (i) => {
+    showOne(i);
+    if (phone() && days.length > PAGE) {
+      if (current < first) first = current;
+      if (current >= first + PAGE) first = current - PAGE + 1;
+    }
+    showPage();
+  };
+  prev.addEventListener('click', () => {
+    if (phone() && days.length > PAGE) { first -= PAGE; showPage(); } else show(current - 1);
+  });
+  next.addEventListener('click', () => {
+    if (phone() && days.length > PAGE) { first += PAGE; showPage(); } else show(current + 1);
+  });
   waiting.replaceWith(...(item && !problem ? [track, body, itinAcceptBar(item)] : [track, body]));
   box.classList.toggle('has-accept', !!(item && !problem));
   overlay.go = (step) => show(current + step);

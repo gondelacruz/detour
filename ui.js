@@ -921,6 +921,11 @@ function makeAlbum(items) {
     }
     caption.textContent = `${index + 1} of ${items.length} · ${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}`;
     dotEls.forEach((dot, k) => dot.classList.toggle('is-on', k === index));
+    // No more than six circles at a time: the window follows the picture shown
+    if (dotEls.length > 6) {
+      const from = Math.max(0, Math.min(dotEls.length - 6, index - 2));
+      dotEls.forEach((dot, k) => { dot.hidden = k < from || k >= from + 6; });
+    }
   }
 
   prev.addEventListener('click', () => show(index - 1));

@@ -371,6 +371,24 @@ function createTripMap(container, stage) {
       placeCard();
     },
 
+    // The part of the world in view, a little padded: { zoom, south, north, west, east }
+    view() {
+      const b = map.getBounds().pad(0.2);
+      const zoom = Math.round(map.getZoom());
+      // A world-wide view wraps around: then every longitude is in view
+      const wide = b.getEast() - b.getWest() >= 360;
+      return { zoom, south: b.getSouth(), north: b.getNorth(), west: wide ? -180 : ((b.getWest() + 540) % 360) - 180, east: wide ? 180 : ((b.getEast() + 540) % 360) - 180 };
+    },
+
+    // Runs fn when the person has zoomed or moved the map (once things settle)
+    onView(fn) {
+      let timer = null;
+      map.on('zoomend moveend', () => {
+        clearTimeout(timer);
+        timer = setTimeout(fn, 150);
+      });
+    },
+
     fit(points, options) {
       map.fitBounds(points, options);
     },

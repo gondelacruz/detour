@@ -6894,13 +6894,37 @@ body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { 
 .tool.has-map .mv-list { display: none; }
 .tool.has-map[data-mv="list"] .mv-list {
   display: block; position: relative; z-index: 3; flex: 1 1 auto; min-height: 0;
-  margin: 18px clamp(24px, 5vw, 64px) 0; padding-bottom: 110px; max-width: 880px; width: calc(100% - 2 * clamp(24px, 5vw, 64px));
+  margin: 18px clamp(24px, 5vw, 64px) 0; padding-bottom: 110px; max-width: none; width: calc(100% - 2 * clamp(24px, 5vw, 64px));
 }
 .tool.has-map[data-mv="list"] .dest-stage { visibility: hidden; pointer-events: none; }
 .tool.has-map[data-mv="list"] .map-legend { display: none; }
 .tool.has-map[data-mv="list"] .map-float { position: relative; top: auto !important; left: auto !important; margin: 24px clamp(24px, 5vw, 64px) 0; width: auto; max-width: 640px; }
 .tool.has-map[data-mv="list"] .dest-summary { display: none; }
 .tool.has-map[data-mv="list"] .mv-title { display: block; margin: 40px clamp(24px, 5vw, 64px) 0; }
+
+/* a picture, the place, what it costs */
+.mv-thumb { flex: none; width: 52px; height: 52px; border-radius: 12px; background: #e6e4dc center / cover no-repeat; }
+.mv-chips { display: none; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mv-chips span { padding: 3px 10px; border-radius: 999px; background: var(--dim); font: 500 12px var(--body); color: #55534c; }
+.mv-more { width: 100%; justify-content: center; }
+.mv-morerow { list-style: none; }
+.mv-sort { display: inline-flex; gap: 2px; margin-top: 10px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .92); border: 1px solid var(--rule); box-shadow: 0 4px 12px rgba(31, 31, 29, .08); }
+.mv-sort[hidden] { display: none; }
+.mv-sort button { padding: 6px 13px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: 500 13px var(--body); cursor: pointer; white-space: nowrap; }
+.mv-sort button[aria-pressed="true"] { background: var(--board); color: #fff; }
+@media (min-width: 761px) {
+  .tool.has-map[data-mv="list"] .mv-rows { gap: 12px; }
+  .mv-head { gap: 20px; padding: 12px 20px 12px 12px; }
+  .mv-thumb { width: 168px; height: 108px; border-radius: 14px; }
+  .mv-main strong { font: 500 24px/1.15 var(--display); }
+  .mv-main small { font-size: 14px; margin-top: 2px; }
+  .mv-chips { display: flex; }
+  .mv-right { font: 600 20px var(--body); }
+  .mv-row { border-radius: 20px; }
+  .mv-row:hover { border-color: var(--rule); box-shadow: 0 10px 26px rgba(31, 31, 29, .07); }
+  .mv-detail { grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 0 20px 18px; }
+  .mv-trip { margin-bottom: 18px; }
+}
 
 .mv-empty { margin: 8px 0; padding: 22px 16px; border: 1px dashed var(--rule); border-radius: 18px; text-align: center; font: 400 14.5px/1.4 var(--body); color: var(--mute); }
 .mv-h { margin: 4px 2px 8px; font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
@@ -6941,8 +6965,10 @@ body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { 
 
 @media (max-width: 760px) {
   .content { padding-bottom: 76px; min-height: 0; display: block; }
+  /* a screen that is a tool fills the phone exactly: no footer strip and no scrolling past the end */
+  body:not([data-screen="home"]):not([data-screen="review"]) .site-foot { display: none; }
   .tool.has-map {
-    min-height: calc(100dvh - 130px);
+    min-height: calc(100dvh - 141px);
     padding: 0 0 8px;
     box-sizing: border-box;
   }
@@ -6996,6 +7022,104 @@ body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { 
   .rvc-nav button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--rule); border-radius: 50%; background: #fff; color: var(--ink); cursor: pointer; }
   .rvc-nav button:disabled { opacity: .35; }
   .rvc-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* date pickers: one month, not two */
+  .cal-months { grid-template-columns: minmax(0, 1fr) !important; }
+  .cal-months .cal-col:nth-child(2) { display: none; }
+
+  /* flip prices are smaller everywhere on a phone */
+  .dash-flaps { gap: 2px; }
+  .dash-tile { width: 15px; height: 24px; font-size: 14px; border-radius: 3px; }
+  .dash-small .dash-tile { width: 12px; height: 19px; font-size: 11.5px; border-radius: 2px; }
+  .liked-price span:not(.dash-flaps) { font-size: 12px; }
+
+  /* Book flights: the cards are vertical, nothing runs off the side */
+  .fl-card { border-radius: 18px; }
+  .fl-main, .fl-main { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; align-items: stretch; }
+  .fl-airline { padding-right: 36px; }
+  .fl-airline strong { font-size: 14px; }
+  .fl-legs { gap: 10px; }
+  .fl-leg { grid-template-columns: 50px minmax(0, 1fr) 50px; gap: 8px; }
+  .fl-end strong { font-size: 17px; }
+  .fl-end span { font-size: 11px; }
+  .fl-mid small { font-size: 11px; }
+  .fl-price { justify-items: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0 0; border-top: 1px solid var(--dim); }
+  .fl-price .fl-tags { grid-column: 1 / -1; justify-content: flex-start; margin: 0; }
+  .fl-price-line { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; }
+  .fl-price-line > .fl-price-label { justify-items: start; font-size: 11px; }
+  .fl-price > small { grid-column: 1 / -1; }
+  .fl-chevron { top: auto; bottom: 18px; right: 4px; }
+  .fl-detail { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 0 14px 14px; }
+  .fl-city { grid-template-columns: 56px minmax(0, 1fr); gap: 10px 12px; padding: 12px; }
+  .fl-city-photo { width: 56px; height: 56px; border-radius: 12px; }
+  .fl-city-text h4 { font-size: 20px; }
+  .fl-city-text p { font-size: 12.5px; }
+  .fl-city-price, .fl-city .itin-btn { grid-column: 1 / -1; justify-items: start; }
+  .fl-head h3, .fl-head h2 { font-size: 26px; }
+
+  /* what it costs: smaller, no chips on their own rows */
+  .cost-card { padding: 14px; margin: 10px 0; }
+  .cost-card h3 { font-size: 15px; }
+  .cost-line { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px 0; }
+  .cost-line .cost-chip { grid-column: 1; grid-row: 2; justify-self: start; font-size: 10.5px; padding: 2px 7px; }
+  .cost-line .cost-what { grid-column: 1; }
+  .cost-line .cost-amount { grid-column: 2; grid-row: 1 / span 2; font-size: 14px; align-self: center; }
+  .cost-what small { font-size: 11.5px; }
+  .cost-total { font-size: 14px; }
+  .cost-total strong { font-size: 18px; }
+  .cost-note { font-size: 11.5px; }
+
+  /* Explore itinerary: the whole screen, six day circles at a time, pictures to swipe */
+  .itin-overlay { padding: 0; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; place-items: stretch; }
+  .itin { width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; animation: none; }
+  .itin-head { padding: 14px 16px 4px; gap: 10px; }
+  .itin-head h3 { font-size: 22px; line-height: 1.15; }
+  .itin-head p { margin-top: 3px; font-size: 12.5px; }
+  .itin-close { width: 34px; height: 34px; flex: none; }
+  .itin-track { grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 8px; padding: 10px 16px 12px; }
+  .itin-arrow { width: 34px; height: 34px; }
+  .itin-line { display: flex; justify-content: space-between; align-items: center; height: auto; margin: 0; background: none; }
+  .itin-fill { display: none; }
+  .itin-dot { position: static; transform: none; flex: 1; }
+  .itin-dot[hidden] { display: none; }
+  .itin-dot b { width: 30px; height: 30px; }
+  .itin-dot.is-on b { transform: none; }
+  .itin-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 0 0 8px; }
+  .itin-photos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .itin-photos::-webkit-scrollbar { display: none; }
+  .itin-photo, .itin-photo.is-big { flex: 0 0 78%; height: 180px; border-radius: 16px; scroll-snap-align: center; }
+  .itin-text { padding: 0 16px; }
+  .itin-text h4 { margin: 4px 0 12px; font-size: 24px; }
+  .itin-parts li { padding-bottom: 14px; }
+  .itin-source { font-size: 12px; }
+  .itin-accept { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
+
+  /* picture albums: a swipe moves the picture; the page still scrolls up and down */
+  .album-frame { touch-action: pan-y; }
+  .album-dot[hidden] { display: none; }
+
+  /* Plan my trip: the two buttons beside the title never wrap over it */
+  .plan-tool .plan-top { gap: 8px; }
+  .plan-tool .plan-top .plan-actions:not([hidden]) { display: flex; flex-wrap: nowrap; gap: 6px; flex: none; margin-left: auto; }
+  .plan-tool .plan-top .plan-actions .pill { padding: 7px 12px; font-size: 13px; white-space: nowrap; }
+  .plan-tool .plan-top .title { font-size: 24px; white-space: nowrap; }
+  .hinge-card .hinge-grab h3 { font-size: 24px; }
+  .hinge-photos .album-frame { --album-h: 190px; }
+
+  .mv-thumb { width: 46px; height: 46px; border-radius: 10px; }
+  .mv-head { gap: 10px; padding: 10px 12px; }
+
+  /* Plan my trip, who is travelling: the passenger card in two short columns */
+  .plan-stage .sbar-pax { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 18px; }
+  .plan-stage .sbar-pax > .sbar-seg { min-height: 0; padding: 9px 14px; gap: 2px; border-left: 0; border-top: 1px solid var(--dim); }
+  .plan-stage .sbar-pax > .sbar-seg:nth-child(-n+2) { border-top: 0; }
+  .plan-stage .sbar-pax > .sbar-seg:nth-child(2) { border-left: 1px solid var(--dim); }
+  .plan-stage .sbar-pax > .sbar-seg:nth-child(3) { grid-column: 1 / -1; }
+  .plan-stage .sbar-pax .sbar-label { font-size: 11px; }
+  .plan-stage .sbar-pax .sbar-seg input, .plan-stage .sbar-pax .sbar-value { font-size: 15px; }
+  /* the choice cards (dates? how long?) are one width */
+  .plan-stage .opt-tiles { width: min(300px, 100%); margin-inline: auto; }
+  .plan-stage .opt-tiles .opt-tile { width: 100%; }
 
   /* the forms are small: two columns, short rows */
   .tool.has-map .sbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 16px; }
@@ -7193,3 +7317,42 @@ body.wl-open { overflow: hidden; }
 html.popup-open, html.popup-open body { overflow: hidden; }
 .rvt-drawer-body, .itin-overlay *, .sh-sheet, .account-pop { overscroll-behavior: contain; }
 @media (max-width: 760px) { .mnav ul + .mnav-head { margin-top: 22px; } }
+
+/* ---------- settings: where I've been ---------- */
+.vis-card { padding: 20px; }
+.vis-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.vis-top strong { font: 600 15px var(--body); }
+.vis-top select { height: 38px; max-width: 240px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; font: 500 14px var(--body); color: var(--ink); }
+.vis-map { height: 440px; border-radius: 18px; overflow: hidden; background: #e8e7e1; }
+.vis-map .leaflet-container { background: #e8e7e1; font-family: var(--body); }
+.vis-tip { font: 500 12px var(--body); }
+.vis-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 2px 0; font: 500 13px var(--body); color: var(--mute); }
+.vis-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--dot); }
+.vis-panel { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--dim); }
+.vis-hint { margin: 0; color: var(--mute); font: 400 14px var(--body); }
+.vis-name { margin: 0 0 12px; font: 500 24px var(--display); }
+.vis-toggles { display: grid; gap: 4px; }
+.vis-toggle { display: flex; align-items: center; gap: 12px; padding: 10px 2px; cursor: pointer; font: 500 15px var(--body); }
+.vis-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.vis-knob { position: relative; flex: none; width: 40px; height: 24px; border-radius: 999px; background: #d6d4cb; transition: background .15s; }
+.vis-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+.vis-toggle input:checked + .vis-knob { background: var(--board); }
+.vis-toggle input:checked + .vis-knob::after { transform: translateX(16px); }
+.vis-toggle input:focus-visible + .vis-knob { outline: 2px solid var(--ink); outline-offset: 2px; }
+.vis-areas { margin-top: 12px; }
+.vis-areas-title { margin: 0 0 10px; font: 600 13px var(--body); color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
+.vis-chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 260px; overflow-y: auto; padding: 2px; }
+.vis-chips button { padding: 7px 13px; border: 1px solid var(--rule); border-radius: 999px; background: #fff; font: 500 13.5px var(--body); color: var(--ink); cursor: pointer; }
+.vis-chips button[aria-pressed="true"] { background: var(--board); border-color: var(--board); color: #fff; }
+@media (max-width: 760px) {
+  .vis-card { padding: 14px; }
+  .vis-map { height: 300px; }
+  .vis-top select { flex: 1; max-width: none; }
+}
+
+/* a trip's page on a phone: the picture is a banner, not the whole screen */
+@media (max-width: 760px) {
+  .ip-media { height: 34dvh; min-height: 240px; border-radius: 24px; }
+  .ip-title { font-size: 34px; }
+  .ip-media.is-map { height: 52dvh; }
+}

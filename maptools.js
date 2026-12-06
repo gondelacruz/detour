@@ -9,7 +9,7 @@
 
 (function () {
   const phone = () => window.matchMedia('(max-width: 760px)').matches;
-  const mv = { mode: phone() ? 'list' : 'map', open: {} };     // open: the row that is expanded, per tool
+  const mv = { mode: phone() ? 'list' : 'map', open: {}, more: 40 };     // open: the row that is expanded, per tool
 
   const ICON_LIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>';
   const ICON_MAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 6.5 5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/></svg>';
@@ -23,16 +23,46 @@
 
   /* ---------- the rows ---------- */
 
+  // A picture of a place, fetched when its row comes into view (a thousand rows would be a thousand requests)
+  const watcher = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      watcher.unobserve(entry.target);
+      entry.target.load();
+    });
+  }, { rootMargin: '200px' }) : null;
+
+  function thumb(city) {
+    const box = node('span', 'mv-thumb');
+    let done = false;
+    box.load = () => {
+      if (done || typeof loadPhoto !== 'function') return;
+      done = true;
+      const town = String(city.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
+      loadPhoto(city.wiki || town).then((url) => (url ? url : loadPhoto(city.country))).then((url) => {
+        if (url) box.style.backgroundImage = `url("${url}")`;
+      });
+    };
+    if (watcher) watcher.observe(box); else box.load();
+    return box;
+  }
+
   // One tappable row. `detail` (a function that makes a node) is drawn under the row while it is open.
-  function row(list, key, tool, { title, sub, right, tone, detail, onPick, pickText }) {
+  function row(list, key, tool, { title, sub, right, tone, detail, onPick, pickText, photo, chips }) {
     const li = node('li', 'mv-row');
     const open = mv.open[tool] === key;
     const head = node('button', 'mv-head');
     head.type = 'button';
     head.setAttribute('aria-expanded', String(open));
+    if (photo) head.appendChild(thumb(photo));
     const left = node('span', 'mv-main');
     left.appendChild(node('strong', '', title));
     if (sub) left.appendChild(node('small', '', sub));
+    if (chips && chips.length) {
+      const row = node('span', 'mv-chips');
+      chips.slice(0, 3).forEach((c) => row.appendChild(node('span', '', c)));
+      left.appendChild(row);
+    }
     head.appendChild(left);
     if (right) {
       const r = node('span', 'mv-right', right);
@@ -90,18 +120,29 @@
         box.appendChild(trip);
       }
       if (DEST.chosen.length >= DEST.count) return;
-      const rows = candidates().sort((a, b) => priceOf(a) - priceOf(b)).slice(0, 60);
-      if (!rows.length) { empty(box, 'No place fits. Try a higher price.'); return; }
-      heading(box, DEST.chosen.length ? `Next stop · ${rows.length} places` : `${rows.length} places, cheapest first`);
+      const ranked = typeof rankedCandidates === 'function' ? rankedCandidates() : [];
+      const spread = destSpread(ranked, DEST.sort === 'price' ? 4 : 3);
+      if (!spread.length) { empty(box, 'No place fits. Try a higher price.'); return; }
+      const shownCount = Math.min(spread.length, mv.more);
+      const sortLabel = { best: 'best first', price: 'cheapest first', deals: 'best deals first' }[DEST.sort];
+      heading(box, `${DEST.chosen.length ? 'Next stop' : 'Where to'} · ${ranked.length} places, ${sortLabel}`);
       const list = node('ul', 'mv-rows');
-      rows.forEach((city) => row(list, city.name, 'destinations', {
+      spread.slice(0, shownCount).forEach(({ city, price }) => row(list, city.name, 'destinations', {
         title: city.name,
         sub: city.country,
-        right: euro(priceOf(city)),
+        right: euro(price),
+        photo: city,
+        chips: city.highlights,
         detail: () => destCard(city),
         onPick: () => chooseDest(city),
         pickText: DEST.count > 1 ? 'Add to my trip' : 'Choose this',
       }));
+      if (shownCount < spread.length) {
+        const more = node('button', 'ip-ghost mv-more', `Show ${Math.min(40, spread.length - shownCount)} more`);
+        more.type = 'button';
+        more.addEventListener('click', () => { mv.more += 40; draw('destinations'); });
+        list.appendChild(node('li', 'mv-morerow')).appendChild(more);
+      }
       box.appendChild(list);
     },
 
@@ -233,6 +274,10 @@
     const box = boxes[name];
     if (!box) return;
     const keep = box.scrollTop;
+    if (name === 'destinations') {
+      const sort = document.querySelector('.mv-sort');
+      if (sort) sort.hidden = typeof DEST === 'undefined' || !DEST.searched;
+    }
     box.replaceChildren();
     LISTS[name](box);
     box.scrollTop = keep;
@@ -300,6 +345,29 @@
     tool.insertBefore(toggle, tool.firstChild);
     if (spec.title && !tool.querySelector('.map-head')) {
       tool.insertBefore(node('h2', 'title mv-title', spec.title), toggle.nextSibling);
+    }
+
+    // Find destinations: how the places are put in order (the map and the list both follow it)
+    if (name === 'destinations') {
+      const sort = node('div', 'mv-sort');
+      sort.setAttribute('role', 'group');
+      sort.setAttribute('aria-label', 'Sort places by');
+      DEST_SORTS.forEach(({ key, label }) => {
+        const b = node('button', '', label);
+        b.type = 'button';
+        b.dataset.sort = key;
+        b.setAttribute('aria-pressed', String(DEST.sort === key));
+        b.addEventListener('click', () => {
+          if (DEST.sort === key) return;
+          DEST.sort = key;
+          mv.more = 40;
+          sort.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.sort === key)));
+          renderDest();
+        });
+        sort.appendChild(b);
+      });
+      const controls = tool.querySelector('.map-controls');
+      if (controls) controls.appendChild(sort);
     }
 
     // the list

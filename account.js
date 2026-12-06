@@ -4,7 +4,7 @@
 const ACCOUNT_KEY = 'detour.account';
 const ANY_AIRLINE = 'Any airline';
 const ANYWHERE = 'Anywhere';
-const ACCOUNT_ITEMS = ['profile', 'travellers', 'loyalty'];
+const ACCOUNT_ITEMS = ['profile', 'travellers', 'loyalty', 'visited'];
 
 const AIRLINES = [
   'Emirates', 'Qatar Airways', 'Etihad Airways', 'flydubai', 'Turkish Airlines', 'Saudia', 'Air India',
@@ -28,6 +28,7 @@ function newAccount(name, email) {
     loyalty: [],
     discounts: [],
     places: {},
+    visited: {},
   };
 }
 
@@ -732,6 +733,7 @@ function showAccount(sub) {
   if (view === 'profile') renderProfile();
   if (view === 'travellers') renderTravellers();
   if (view === 'loyalty') renderLoyalty();
+  if (view === 'visited' && typeof renderVisited === 'function') renderVisited();
 }
 
 /* ---------- profile ---------- */
