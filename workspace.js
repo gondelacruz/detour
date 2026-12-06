@@ -99,10 +99,34 @@ function showItinerary(sub) {
   ipItem = item;
   ipBuild(host);
   ipChatEnter();
+  if (typeof collabWatch === 'function') collabWatch(item.id);          // someone else's change shows up while the page is open
+  if (typeof walletEnter === 'function') walletEnter(item.id);
 }
+
+/* A change made by someone else arrived (collab.js), or this trip became shared or stopped being. Draw it, unless the person is
+   typing in a form: that would wipe what they typed, so the redraw waits until they have finished. */
+function ipSynced(id) {
+  if (!ipItem || ipItem.id !== id || document.body.dataset.screen !== 'itinerary' || !ipUi.main || !ipUi.main.isConnected) return;
+  const active = document.activeElement;
+  const typing = active && ipUi.main.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+  if (typing || ipState.adding || ipState.editing || ipState.hotelEdit || ipState.addMeal || ipState.transportForm) {
+    collab.late = true;
+    return;
+  }
+  collab.late = false;
+  ipRenderMain();
+  ipPaintMedia();
+  if (ipState.map) ipDrawPins(false);
+}
+
+document.addEventListener('detour:itinerary-synced', (event) => ipSynced(event.detail.id));
+document.addEventListener('focusout', () => {
+  if (collab.late) setTimeout(() => { if (collab.late && ipItem) ipSynced(ipItem.id); }, 600);
+});
 
 // Leaving the page: stop looking places up and let go of the map
 function ipLeave() {
+  if (typeof collabUnwatch === 'function') collabUnwatch();
   itinStopPlacing();
   if (typeof ipPeekHide === 'function') ipPeekHide();
   if (typeof ipChatLeave === 'function') ipChatLeave();

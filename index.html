@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=81">
+  <link rel="stylesheet" href="styles.css?v=85">
 </head>
 <body>
 
@@ -36,6 +36,11 @@
       <div class="home-left">
         <h2 class="home-title" id="home-title">Where can all of us go, <em>cheaply?</em></h2>
         <p class="home-lede">Everyone flies from somewhere different. Detour finds the place you can all reach for the least, checks every passport, and keeps the plan in one place.</p>
+
+        <div class="home-demo" id="home-demo">
+          <div class="hd-form"></div>
+          <div class="hd-stage" aria-live="polite" hidden></div>
+        </div>
 
         <svg class="home-art" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Three friends flying from different cities to meet in one place">
           <defs>
@@ -623,6 +628,11 @@
       <div id="itinerary-page"></div>
     </section>
 
+    <!-- AN INVITATION TO A SHARED TRIP (#join/<code>) -->
+    <section class="view page jn-view" data-view="join" aria-label="Join a trip" hidden>
+      <div id="join-page"></div>
+    </section>
+
     <!-- BOOK YOUR TRIP (reached from the Book this trip button) -->
     <section class="view page" data-view="book" aria-labelledby="book-title" hidden>
       <h2 class="title" id="book-title">Book your trip</h2>
@@ -633,7 +643,7 @@
     <!-- PRIVACY: what is stored and what is sent where -->
     <section class="view page privacy-view" data-view="privacy" aria-labelledby="privacy-title" hidden>
       <h2 class="title" id="privacy-title">Privacy</h2>
-      <p class="lede">What Detour keeps, what it sends to other services, and why. Written for people, not lawyers. Last updated 27 November 2026.</p>
+      <p class="lede">What Detour keeps, what it sends to other services, and why. Written for people, not lawyers. Last updated 6 December 2026.</p>
       <div class="privacy-body">
         <section>
           <h3>What stays on your device</h3>
@@ -642,6 +652,10 @@
         <section>
           <h3>If you make an account</h3>
           <p>We keep your email address and a scrambled version of your password (never the password itself). A cookie keeps you signed in for 30 days on that device. We also keep what you save, so it follows you between devices: saved, starred and booked trips, your itineraries, common travellers (their names, home cities and passports), loyalty programmes and discounts, your currency, and the flight routes you track. Delete account removes all of it for good.</p>
+        </section>
+        <section>
+          <h3>Shared trips and documents</h3>
+          <p>If you share an itinerary, a copy of it (days, places, notes, hotels and transport you entered) is kept on our server so the people you invite can edit it. Anyone with the invitation link who is signed in can join, so send it only to people on the trip. They see the names of the people in the trip and a short list of recent changes. Stopping the share, or making a new link, ends access; everyone keeps the copy already on their device. Documents you add to a trip (boarding passes, tickets, booking codes) are stored on our server and shown only to you, or, for a shared trip, to the people in it. They are never sent to the AI service. Removing a document, leaving a trip, or deleting your account deletes what you added.</p>
         </section>
         <section>
           <h3>Email</h3>
@@ -686,38 +700,42 @@
   </main>
   <footer class="site-foot"><a href="#privacy">Privacy: what is stored and what is sent where</a></footer>
 
-  <script src="countries.js?v=81"></script>
-  <script src="cities.js?v=81"></script>
+  <script src="countries.js?v=85"></script>
+  <script src="cities.js?v=85"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=81"></script>
-  <script src="api.js?v=81"></script>
-  <script src="helper.js?v=81"></script>
-  <script src="costs.js?v=81"></script>
-  <script src="auth.js?v=81"></script>
-  <script src="map.js?v=81"></script>
-  <script src="visa-data.js?v=81"></script>
-  <script src="visa.js?v=81"></script>
-  <script src="plan.js?v=81"></script>
-  <script src="group-maps.js?v=81"></script>
-    <script src="regions.js?v=81"></script>
-    <script src="dashboard.js?v=81"></script>
-  <script src="account.js?v=81"></script>
-  <script src="planner.js?v=81"></script>
-  <script src="planner-cards.js?v=81"></script>
-  <script src="review.js?v=81"></script>
-  <script src="itinerary.js?v=81"></script>
-  <script src="pictures.js?v=81"></script>
-  <script src="itinerary-store.js?v=81"></script>
-  <script src="itinerary-ai.js?v=81"></script>
-  <script src="workspace.js?v=81"></script>
-  <script src="workspace-days.js?v=81"></script>
-  <script src="workspace-day.js?v=81"></script>
-  <script src="workspace-peek.js?v=81"></script>
-  <script src="workspace-trip.js?v=81"></script>
-  <script src="workspace-find.js?v=81"></script>
-  <script src="workspace-chat.js?v=81"></script>
-  <script src="stopflights.js?v=81"></script>
-  <script src="deck.js?v=81"></script>
-  <script src="app.js?v=81"></script>
+  <script src="ui.js?v=85"></script>
+  <script src="api.js?v=85"></script>
+  <script src="helper.js?v=85"></script>
+  <script src="costs.js?v=85"></script>
+  <script src="auth.js?v=85"></script>
+  <script src="map.js?v=85"></script>
+  <script src="visa-data.js?v=85"></script>
+  <script src="visa.js?v=85"></script>
+  <script src="plan.js?v=85"></script>
+  <script src="group-maps.js?v=85"></script>
+    <script src="regions.js?v=85"></script>
+    <script src="dashboard.js?v=85"></script>
+  <script src="account.js?v=85"></script>
+  <script src="planner.js?v=85"></script>
+  <script src="planner-cards.js?v=85"></script>
+  <script src="review.js?v=85"></script>
+  <script src="itinerary.js?v=85"></script>
+  <script src="pictures.js?v=85"></script>
+  <script src="itinerary-store.js?v=85"></script>
+  <script src="itinerary-ai.js?v=85"></script>
+  <script src="workspace.js?v=85"></script>
+  <script src="workspace-days.js?v=85"></script>
+  <script src="workspace-day.js?v=85"></script>
+  <script src="workspace-peek.js?v=85"></script>
+  <script src="workspace-trip.js?v=85"></script>
+  <script src="workspace-find.js?v=85"></script>
+  <script src="workspace-chat.js?v=85"></script>
+  <script src="collab.js?v=85"></script>
+  <script src="wallet.js?v=85"></script>
+  <script src="stopflights.js?v=85"></script>
+  <script src="deck.js?v=85"></script>
+  <script src="app.js?v=85"></script>
+  <script src="demo.js?v=85"></script>
+  <script src="mobile.js?v=85"></script>
 </body>
 </html>

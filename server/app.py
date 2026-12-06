@@ -928,6 +928,12 @@ def search(req: SearchRequest, conn=Depends(get_conn)):
         raise HTTPException(400, str(err))
 
 
+# Shared itineraries and travel documents (routes in sharing_routes.py, rules in shared.py)
+from . import sharing_routes  # noqa: E402
+
+sharing_routes.register(app, get_conn, current_user)
+
+
 # The site itself. Only html, js and css files directly in the repo root are served, so server code,
 # the database and .git are never exposed.
 @app.get("/")

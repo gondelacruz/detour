@@ -65,6 +65,8 @@ function ipChange(next, undoText, before) {
 }
 
 function ipSavedText() {
+  const shared = typeof collabKeptText === 'function' ? collabKeptText(itinGet(ipItem.id)) : '';
+  if (shared) return shared;
   if (ipItem.sample) return 'This is an example trip, so its itinerary is only kept until you leave the page.';
   return authUser() ? 'Saved to your account as you change it.' : 'Saved in this browser. Sign in to keep it on all your devices.';
 }
@@ -144,6 +146,23 @@ function ipToolbar(doc) {
     no.addEventListener('click', () => { ipState.confirm = false; ipRenderMain(); });
     actions.append(yes, no);
   } else {
+    const shareDoc = itinGet(ipItem.id);
+    if (!ipItem.sample && typeof collabOpenSheet === 'function') {
+      const share = ipNode('button', 'ip-ghost ip-share');
+      share.type = 'button';
+      share.append(ipIcon('people'));
+      if (shareDoc && shareDoc.shared) {
+        share.appendChild(collabFaces(ipItem.id));
+        const status = ipNode('span', 'ip-sharestatus', collabStatusText(ipItem.id));
+        status.dataset.collabStatus = ipItem.id;
+        status.dataset.state = collab.state.get(ipItem.id) || 'synced';
+        share.append(ipNode('span', '', 'Shared'), status);
+      } else {
+        share.appendChild(document.createTextNode('Share'));
+      }
+      share.addEventListener('click', collabOpenSheet);
+      actions.appendChild(share);
+    }
     const ask = ipNode('button', 'ip-ghost ip-askai');
     ask.type = 'button';
     ask.append(ipIcon('spark'), document.createTextNode('Change it with AI'));
@@ -229,6 +248,7 @@ function ipOverview(main, doc) {
   const food = ipFood(doc);
   if (food) main.appendChild(food);
   main.appendChild(ipTransport(doc));
+  if (typeof ipWallet === 'function') main.appendChild(ipWallet(doc));
   const foot = ipFootnote(doc);
   if (foot) main.appendChild(foot);
 }

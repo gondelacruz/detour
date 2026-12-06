@@ -191,3 +191,61 @@ CREATE TABLE IF NOT EXISTS climate_cache (
   payload TEXT NOT NULL,
   fetched_at TEXT NOT NULL
 );
+
+-- Shared itineraries: one JSON document everyone with the link can edit, who is in it, what changed, and the travel documents
+-- (boarding passes, tickets, codes) attached to a trip. A shared trip is merged field by field when two people save at once;
+-- the last versions are kept so a save can be merged against the version the person started from.
+CREATE TABLE IF NOT EXISTS shared_trips (
+  id TEXT PRIMARY KEY,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invite TEXT NOT NULL UNIQUE,
+  doc TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shared_trips_owner ON shared_trips (owner_id);
+
+CREATE TABLE IF NOT EXISTS shared_members (
+  trip_id TEXT NOT NULL REFERENCES shared_trips(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (trip_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS shared_members_user ON shared_members (user_id);
+
+CREATE TABLE IF NOT EXISTS shared_versions (
+  trip_id TEXT NOT NULL REFERENCES shared_trips(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  doc TEXT NOT NULL,
+  PRIMARY KEY (trip_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS shared_activity (
+  id TEXT PRIMARY KEY,
+  trip_id TEXT NOT NULL REFERENCES shared_trips(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  text TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shared_activity_trip ON shared_activity (trip_id, at);
+
+CREATE TABLE IF NOT EXISTS trip_files (
+  id TEXT PRIMARY KEY,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trip_key TEXT NOT NULL,
+  shared_id TEXT REFERENCES shared_trips(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  code TEXT NOT NULL,
+  note TEXT NOT NULL,
+  day_id TEXT NOT NULL,
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  data BYTEA NOT NULL
+);
+CREATE INDEX IF NOT EXISTS trip_files_shared ON trip_files (shared_id);
+CREATE INDEX IF NOT EXISTS trip_files_owner ON trip_files (owner_id, trip_key);

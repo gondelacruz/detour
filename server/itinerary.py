@@ -20,6 +20,7 @@ A document is plain JSON:
                                                                   train number or the boat's name (optional) and from/to are place names as typed.
                                                                   Nothing is looked up, so the route and times are what they typed
    guide {ai, curated, none, model, generated_at}   where the places came from, so the page can say so
+   shared? {id, role, version, dirty}  only in the browser: this itinerary is shared with other people (see shared.py)
    note}
 
   stop: {name, nights, lat?, lon?}   the position (both or neither) is the place's own, from Detour's places, so the page can tell
@@ -309,7 +310,20 @@ def clean_document(raw, key=None):
             "depart": _iso_day(raw.get("depart")), "people": _whole(raw.get("people"), 1, 30, 1), "stops": stops,
             "created": plain(raw.get("created"), 40) or stamp, "updated": plain(raw.get("updated"), 40) or stamp,
             "rev": _whole(raw.get("rev"), 0, 10_000_000, 0), "days": days, "pool": pool, "stay": stay, "tips": tips,
-            "hotels": hotels, "flights": flights, "guide": guide, "note": plain(raw.get("note"), 700)}
+            "hotels": hotels, "flights": flights, "guide": guide, "note": plain(raw.get("note"), 700), **_shared_marker(raw.get("shared"))}
+
+
+SHARED_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,40}$")
+
+
+def _shared_marker(value):
+    """The browser's note on an itinerary that is shared with other people: which shared trip it is, whether this person started
+    it, and the version of the shared copy this one last matched. Kept so another device knows the trip is shared. The server's own
+    copy never has it."""
+    if not isinstance(value, dict) or not isinstance(value.get("id"), str) or not SHARED_ID_RE.match(value["id"]):
+        return {}
+    return {"shared": {"id": value["id"], "role": "owner" if value.get("role") == "owner" else "editor",
+                       "version": _whole(value.get("version"), 0, 10_000_000, 0), "dirty": value.get("dirty") is True}}
 
 
 def clean_store(value):

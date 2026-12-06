@@ -41,17 +41,29 @@ function itinGet(tripId) {
   return doc;
 }
 
+// Keeps a document as it is (no new revision). Sharing uses this to take the server's copy.
+function itinStore(doc) {
+  const all = itinAll();
+  all[doc.id] = doc;
+  itinPrune(all, doc.id);
+  writeStore(ITINERARY_KEY, all);
+  return doc;
+}
+
 // Saves a changed itinerary (a new revision, stamped now). `inMemory` is for an example trip. Returns the saved copy.
+// A shared itinerary is also marked as having changes the server has not seen, and collab.js sends them a moment later.
 function itinPut(doc, inMemory = false) {
   const saved = { ...doc, rev: (doc.rev || 0) + 1, updated: new Date().toISOString() };
   if (inMemory) {
     itinMemory.set(saved.id, saved);
     return saved;
   }
-  const all = itinAll();
-  all[saved.id] = saved;
-  itinPrune(all, saved.id);
-  writeStore(ITINERARY_KEY, all);
+  // sharing is a fact about the stored copy: a document made elsewhere (written again, an undo) does not undo it
+  const before = itinAll()[saved.id];
+  if (before && before.shared) saved.shared = { ...before.shared, dirty: true };
+  else delete saved.shared;
+  itinStore(saved);
+  if (saved.shared && typeof collabQueue === 'function') collabQueue(saved.id);
   return saved;
 }
 

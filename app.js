@@ -10,12 +10,18 @@ const VIEWS = {
   privacy: 'Privacy',
   account: 'Account',
   itinerary: 'Itinerary',
+  join: 'Join a trip',
 };
 
 const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner'];
 const REVIEW_ITEMS = ['trips', 'itineraries', 'tracker'];
 const lastTool = { plan: 'plan-my-trip', review: 'trips' };
 const MAPS = [];   // every map on the page, so each can be resized when its page shows
+
+// Phones get their own layout (the side menu becomes a drawer, forms sit on top); 760px matches styles.css.
+function isPhone() {
+  return window.matchMedia('(max-width: 760px)').matches;
+}
 
 function go(path) {
   window.location.hash = path;
@@ -41,11 +47,12 @@ function showView() {
 
   if (view !== 'itinerary' && typeof ipLeave === 'function') ipLeave();    // stop looking places up for a map nobody sees
   if (view === 'itinerary') showItinerary(sub);
+  if (view === 'join') showJoin(sub);
   if (view === 'book') renderBook();
   if (view === 'account') showAccount(sub);
 
   // The tabs open the place you were last in.
-  const tab = view === 'book' ? 'plan' : view === 'itinerary' ? 'review' : view;
+  const tab = view === 'book' ? 'plan' : view === 'itinerary' || view === 'join' ? 'review' : view;
   document.querySelectorAll('[data-tab]').forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -81,7 +88,8 @@ function showTool(name) {
   // The menu tucks away once a tool is chosen; only the dashboard keeps it open.
   const layout = document.querySelector('[data-view="plan"] .layout');
   if (layout) {
-    const compact = name !== 'dashboard';
+    // On a phone the menu is a drawer, so it starts shut on every page.
+    const compact = name !== 'dashboard' || isPhone();
     layout.classList.toggle('is-collapsed', compact);
     const toggle = layout.querySelector('.sidebar-toggle');
     const label = compact ? 'Show menu' : 'Hide menu';
@@ -1658,15 +1666,36 @@ function renderBook() {
 
 /* ---------- start ---------- */
 
+function setMenuOpen(layout, open) {
+  layout.classList.toggle('is-collapsed', !open);
+  const button = layout.querySelector('.sidebar-toggle');
+  if (!button) return;
+  const label = open ? 'Hide menu' : 'Show menu';
+  button.setAttribute('aria-expanded', String(open));
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+
 document.querySelectorAll('.sidebar-toggle').forEach((button) => {
   button.addEventListener('click', () => {
     const layout = button.closest('.layout');
-    const collapsed = layout.classList.toggle('is-collapsed');
-    const label = collapsed ? 'Show menu' : 'Hide menu';
-    button.setAttribute('aria-expanded', String(!collapsed));
-    button.setAttribute('aria-label', label);
-    button.title = label;
+    setMenuOpen(layout, layout.classList.contains('is-collapsed'));
   });
+});
+
+// Phones: the side menu is a drawer on the left edge. It starts shut, closes when an item is
+// picked, when the dimmed page beside it is tapped, and on Escape. The laptop keeps its fixed menu.
+document.querySelectorAll('.layout > .sidebar').forEach((sidebar) => {
+  const layout = sidebar.closest('.layout');
+  if (isPhone()) setMenuOpen(layout, false);
+  sidebar.addEventListener('click', (event) => {
+    if (!isPhone()) return;
+    if (event.target === sidebar || event.target.closest('.side-item')) setMenuOpen(layout, false);
+  });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !isPhone()) return;
+  document.querySelectorAll('.layout:not(.is-collapsed) > .sidebar').forEach((s) => setMenuOpen(s.closest('.layout'), false));
 });
 
 window.addEventListener('hashchange', () => {
