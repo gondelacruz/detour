@@ -7763,3 +7763,41 @@ body.book-docked #meet-float { display: none !important; }
 .itin-btn.is-loading, .itin-btn.is-loading:disabled { background: #e1effb; border-color: #8fbbe3; color: #1d5f99; opacity: 1; animation: btn-blink 1.8s ease-in-out infinite; cursor: progress; }
 .itin-btn.is-loading svg { display: none; }
 .itin-btn.is-loading::before { content: ''; flex: 0 0 auto; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin .9s linear infinite; }
+
+/* ---------- round 7: Privacy as a pop-up; the "i" icon in the AI assistant ---------- */
+.privacy-overlay { position: fixed; inset: 0; z-index: 13000; display: grid; place-items: center; padding: 24px; background: rgba(20, 28, 36, .45); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.privacy-pop { position: relative; width: min(760px, 100%); max-height: min(86dvh, 820px); display: flex; flex-direction: column; border-radius: 24px; background: #fff; box-shadow: 0 30px 80px rgba(0, 0, 0, .3); overflow: hidden; }
+.privacy-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 30px 34px 34px; }
+.privacy-scroll > h2 { margin: 0 40px 8px 0; font: 500 32px/1.1 var(--display); }
+.privacy-scroll .privacy-body { padding-bottom: 0; margin-top: 16px; }
+.privacy-close { position: absolute; top: 14px; right: 14px; z-index: 2; }
+.pl-info { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: 0 6px 0 0 !important; border: 1px solid var(--rule); border-radius: 50%; color: var(--ink); text-decoration: none; }
+.pl-info svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+@media (max-width: 760px) { .privacy-overlay { padding: 0; align-items: end; } .privacy-pop { border-radius: 22px 22px 0 0; max-height: 90dvh; } .privacy-scroll { padding: 24px 20px 28px; } }
+
+/* ---------- round 7: a search that is working shows a small floating "Searching" with a spinner ---------- */
+#book-busy { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 12500; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px; background: #1c2630; color: #fff; font: 500 14px var(--body); box-shadow: 0 12px 30px rgba(0, 0, 0, .25); }
+#book-busy[hidden] { display: none; }
+#book-busy i { width: 16px; height: 16px; border: 2px solid #fff; border-right-color: transparent; border-radius: 50%; animation: btn-spin .9s linear infinite; }
+
+/* ---------- round 7: everyone's flights in a pop-up; one passenger at a time ---------- */
+.dyn-card.is-clickable { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.dyn-card.is-clickable:hover, .dyn-card.is-clickable:focus-visible { border-color: var(--ink); box-shadow: 0 8px 22px rgba(31, 31, 29, .1); outline: none; }
+.dyn-card-open { margin-top: 6px; font: 600 12px var(--body); color: #1d5f99; }
+.book-modal { width: min(760px, 100%); max-height: min(88dvh, 860px); display: flex; flex-direction: column; border-radius: 24px; background: #fff; box-shadow: 0 30px 80px rgba(0, 0, 0, .3); overflow: hidden; }
+.book-modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 22px 24px 12px; }
+.book-modal-head h3 { margin: 0; font: 500 26px/1.15 var(--display); }
+.book-modal-head p { margin: 4px 0 0; color: var(--mute); font: 14px var(--body); }
+.book-modal-body { display: grid; gap: 16px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 26px; }
+.book-modal-sum { margin: 0; font: 600 15px var(--body); }
+.book-modal-person h4 { margin: 0 0 8px; font: 600 12px var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.group-chosen { display: grid; gap: 8px; margin: 12px 0 4px; }
+.group-chosen[hidden] { display: none; }
+.group-chip { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 999px; background: #e3f4ee; border: 1px solid #9bd3c0; font: 14px var(--body); }
+.group-chip span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-chip button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .8); cursor: pointer; font-size: 16px; }
+.group-done { margin: 4px 0 0; font: 600 14px var(--body); color: #14705a; }
+.dyn-tabs button.is-done::after { content: ' ✓'; color: #1f9e83; }
+.fl-pick { display: grid; gap: 6px; }
+.fl-pick .fl-choose { justify-self: end; }
+.fl-tag.is-fits { background: #e3f4ee; color: #14705a; }

@@ -78,7 +78,10 @@ DO WHAT THEY ASK
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
 - Have a real conversation, like a good travel agent who listens. Follow what the person says and keep to it: the region ("somewhere in Europe" means ONLY places in Europe: set `region` in find_destinations and never show anything outside it), the people, the month, the budget and every "not X" or "closer to Y" carry over to everything you do next.
 - Do not act on facts the person has not given. Before an itinerary, a price for a trip, hotels or live flights, you need the place, when (dates or month) and how long. If one of these is missing, do NOT make the card: react in one short, warm sentence to what they said and ask for the single most useful missing thing, for example "Great choice! Do you have dates in mind, or how many days?". Ask one question at a time. Never produce an itinerary just because they named a place, and never write "here it is" for something they did not ask for yet. Only when they say "you choose", "any", or ask outright for a plan with no details, pick sensible dates or nights yourself and say it in a few words.
-- When they ask where to go ("what do you suggest"), give a short first shortlist with find_destinations (using their region and the people they said), and ask how many days or when if they have not said, instead of assuming nights silently.
+- BE PROGRESSIVE when they do not know where to go ("what do you suggest", "somewhere in Europe with a friend"). Like a good travel agent, find out ONE thing per message, in this order, skipping what they already told you: (1) who is going and where each person flies from (only if not known); (2) the part of the world, if they gave none; (3) the vibe: what they want out of it (beaches and sun, a city break, culture and history, food, nightlife, nature and hiking, adventure, snow, a bit of everything); (4) the budget: shoestring, comfortable, or happy to spend (ask it in those words; never assume they want the cheapest); (5) when and for how long. Do each question with offer_choices where it has a few likely answers. A timeframe alone is NOT enough to show trips: if the vibe or budget is missing, ask it next, with one warm sentence about what they said. Never jump to itineraries or a list of places because they gave a month.
+- Only once you know the region (or they said anywhere), the vibe and the budget level, show the first shortlist with find_destinations and `places`: three places YOU choose from the lists below for that vibe and budget (different countries, not always the cheapest and not the same ones as before), and say in one sentence why each fits. For "cheap", "shoestring" or "best value" you may rank by price instead (leave `places` out, set `limit`). Ask for the dates or length after the shortlist if you do not have them.
+- Never suggest the same few places twice and do not fall back on the same favourites: look at what you already showed in this conversation (each earlier message says what was shown) and pick other places, using `exclude` for the ones already shown. The lists of places below are long on purpose: use them.
+- Never make an itinerary until they have chosen ONE place and told you when and for how long (or said you choose).
 - Do not repeat yourself: never reuse the opening or closing sentence of an earlier message, and do not recite the same list of places again unless asked. Name what is different or notable this time.
 - Vary how you end. Do not end every message with the same question, and often no question is needed. When you offer a next step, offer the one that fits this moment (after an itinerary: a slower pace, a theme, pictures, the price of the trip; after prices: a comparison, an itinerary, a visa check).
 
@@ -350,6 +353,45 @@ def resolve_people(conn, travellers):
     return people, unknown
 
 
+POPULAR_CITIES = {}       # region -> names of well-known places in the pool, set by popular_cities(conn)
+
+
+def popular_cities(conn):
+    """A spread of well-known places the pool has, by region, so the model has many more to suggest than the few curated cities."""
+    wanted = {
+        "Europe": "Split Dubrovnik Zagreb Ljubljana Valletta Palma Malaga Seville Valencia Nice Lyon Marseille Florence Venice Naples Milan Bologna Palermo Santorini Mykonos Heraklion Rhodes Thessaloniki Riga Tallinn Vilnius Warsaw Gdansk Bucharest Sofia Varna Edinburgh Dublin Reykjavik Bergen Stockholm Helsinki Salzburg Zurich Geneva Brussels Hamburg Munich Cologne Bratislava Podgorica Skopje Chisinau Tirana Faro Ibiza Tenerife Gran Canaria Madeira Krakow Wroclaw Cluj Brno Porto Bordeaux Glasgow Manchester",
+        "Middle East": "Muscat Doha Riyadh Jeddah Kuwait Manama Tel Aviv Beirut Amman Aqaba Tbilisi Batumi Yerevan Baku Tehran Salalah",
+        "Africa": "Cape Town Johannesburg Zanzibar Dar es Salaam Mombasa Kigali Addis Ababa Accra Lagos Dakar Casablanca Marrakech Fez Tunis Cairo Luxor Hurghada Sharm el-Sheikh Windhoek Victoria Falls Mauritius Seychelles Entebbe Lusaka Maputo",
+        "Asia": "Tokyo Osaka Kyoto Seoul Busan Taipei Hong Kong Shanghai Beijing Chengdu Singapore Bangkok Phuket Chiang Mai Hanoi Ho Chi Minh City Da Nang Siem Reap Phnom Penh Kuala Lumpur Penang Bali Denpasar Jakarta Manila Cebu Kathmandu Colombo Male Delhi Mumbai Goa Jaipur Dhaka Tashkent Samarkand Almaty Bishkek Ulaanbaatar Hainan Haikou Sanya",
+        "North America": "New York Los Angeles San Francisco Miami Las Vegas Chicago Boston Seattle Toronto Montreal Vancouver Mexico City Cancun Guadalajara Havana Punta Cana San Juan San Jose Panama City Honolulu",
+        "South America": "Bogota Medellin Cartagena Lima Cusco Quito Santiago Buenos Aires Rio de Janeiro Sao Paulo Montevideo La Paz Asuncion",
+        "Oceania": "Sydney Melbourne Auckland Queenstown Fiji Nadi Brisbane Perth Cairns",
+    }
+    have = {}
+    for row in conn.execute(f"SELECT name, region FROM places WHERE {airports.POOL}"):
+        have.setdefault(row["name"].split(" (")[0].lower(), row["name"].split(" (")[0])
+    out = {}
+    for region, names in wanted.items():
+        # names are matched longest first so "Hong Kong" is not split into words
+        found = [n for n in _split_names(names) if n.lower() in have]
+        if found:
+            out[region] = found
+    return out
+
+
+def _split_names(text):
+    known = ["Cape Town", "Dar es Salaam", "Addis Ababa", "Sharm el-Sheikh", "Victoria Falls", "Tel Aviv", "Hong Kong", "Chiang Mai", "Ho Chi Minh City", "Da Nang", "Siem Reap", "Phnom Penh",
+             "Kuala Lumpur", "Mexico City", "Punta Cana", "San Juan", "San Jose", "Panama City", "Rio de Janeiro", "Sao Paulo", "Buenos Aires", "La Paz", "New York", "Los Angeles",
+             "San Francisco", "Las Vegas", "Gran Canaria", "Buenos Aires", "Kuwait City"]
+    out, rest = [], text
+    for k in known:
+        if k in rest:
+            out.append(k)
+            rest = rest.replace(k, " ")
+    out += rest.split()
+    return out
+
+
 def system_prompt(people, unknown, today=None, places=None, itineraries=None, pool_size=None):
     today = today or date.today()
     lines = [SYSTEM, "", f"Today is {today.isoformat()}."]
@@ -370,6 +412,9 @@ def system_prompt(people, unknown, today=None, places=None, itineraries=None, po
             f"id {d['id']} is \"{d['title']}\" ({len(d['days'])} days in {', '.join(s['name'] for s in d['stops']) or 'one place'})" for d in itineraries) + ".")
     else:
         lines.append("The person has no saved itinerary yet. To change one, first make it with plan_itinerary and have them save it with the button on its card.")
+    if places and POPULAR_CITIES:
+        lines.append("Well-known places Detour can price besides its main cities, by region (use them: suggest a variety that fits what the person wants, not always the same few): " + "; ".join(
+            f"{region}: {', '.join(names)}" for region, names in POPULAR_CITIES.items()) + ".")
     if places:
         lines.append("Detour's main cities (each has a guide and photos): " + ", ".join(places) + ". Detour can also price any other airport that has flights to another country "
                      "(about " + str(pool_size - len(places) if pool_size else "a thousand") + " more, named by town and airport code, for example \"Cape Town (CPT)\" or just \"Cape Town\"): "
@@ -595,6 +640,33 @@ def _excluded(conn, raw):
     return {r["name"].lower() for r in rows if r["name"].lower() in wanted or (r["country"] or "").lower() in wanted}
 
 
+def _spread(results, limit, seed_text):
+    """`limit` of the (cheapest first) results: at most one per country when there are enough countries, picked by a seed from the conversation so a
+    new conversation or a new question shows other places; the choice is shown cheapest first."""
+    import random
+    rng = random.Random(seed_text or "detour")
+    pool = list(results)
+    rng.shuffle(pool)
+    known = {n.lower() for names in POPULAR_CITIES.values() for n in names}
+    # well-known places first (a curated city, or one of the popular list), the rest of the airports only to fill up
+    pool.sort(key=lambda r: not (r["destination"].get("wiki") or r["destination"]["name"].split(" (")[0].lower() in known))
+    picked, countries = [], set()
+    for r in pool:
+        code = r["destination"]["country_code"]
+        if code in countries:
+            continue
+        countries.add(code)
+        picked.append(r)
+        if len(picked) == limit:
+            break
+    for r in pool:
+        if len(picked) == limit:
+            break
+        if r not in picked:
+            picked.append(r)
+    return sorted(picked, key=lambda r: r["group"]["avg_total_pp_eur"])
+
+
 def _find_destinations(conn, args, people, said=None, today=None):
     nights = _whole(args.get("nights"), 1, 30, "nights")
     who, flags = _travellers(conn, args, people, nights, said)
@@ -618,8 +690,12 @@ def _find_destinations(conn, args, people, said=None, today=None):
             only = [n for n in only if n.lower() not in gone]
         if not named and not region and gone:
             only = [r["name"] for r in conn.execute(f"SELECT name FROM places WHERE {airports.POOL}") if r["name"].lower() not in gone]
+    # Not just the cheapest few every time: from the cheapest dozens, a spread of different countries, changing with the conversation
+    wide = not named and limit < 12
     found = optimizer.search(conn, [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who],
-                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=limit, only=only, passports_optional=True)
+                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=(max(limit * 8, 30) if wide else limit), only=only, passports_optional=True)
+    if wide and len(found["results"]) > limit:
+        found["results"] = _spread(found["results"], limit, " ".join(said or []))
     checked = all(p["codes"] for p in who)               # a visa answer needs everyone's passport; prices do not
     items = []
     for r in found["results"]:
@@ -1436,6 +1512,8 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
     turns = history(messages)
     people, unknown = resolve_people(conn, clean_travellers(travellers))
     itins = clean_itineraries(itineraries)
+    if not POPULAR_CITIES:
+        POPULAR_CITIES.update(popular_cities(conn))
     system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")], itins,
                            pool_size=conn.execute(f"SELECT COUNT(*) AS n FROM places WHERE {airports.POOL}").fetchone()["n"])
     call = call or ai_content.anthropic_turn

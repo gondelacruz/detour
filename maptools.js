@@ -179,6 +179,7 @@
         row(list, city.name, 'layover', {
           title: city.name,
           sub: city.country,
+          photo: city,
           right: changeText(change),
           tone: change < 0 ? 'cheaper' : 'dearer',
           detail: () => layCard(city),
@@ -209,6 +210,7 @@
       const list = node('ul', 'mv-rows');
       ranked.slice(0, 10).forEach((item) => row(list, item.city.name, 'meet', {
         title: item.city.name,
+        photo: item.city,
         sub: item.parts.map((p) => `${p.traveller.name.replace(/^Passenger /, 'P')} ${p.flight ? euro(p.flight) : '–'}`).join(' · '),
         right: euro(item.total),
         detail: () => meetCityCard(item, false),
@@ -334,10 +336,23 @@
       if (mode === 'list') draw(name);
     });
     // a map that was hidden needs to be told how big it is now
-    setTimeout(() => {
-      if (typeof MAPS !== 'undefined') MAPS.forEach((m) => { if (m && typeof m.invalidate === 'function') m.invalidate(); });
-    }, 80);
+    refreshMaps();
   }
+
+  // Every map of the tools (the ones with their own wrapper and the plain Leaflet ones) is measured again, now and a moment later
+  function refreshMaps() {
+    const run = () => {
+      if (typeof MAPS !== 'undefined') MAPS.forEach((m) => { if (m && typeof m.invalidate === 'function') m.invalidate(); });
+      Object.keys(TOOLS).forEach((name) => {
+        const map = TOOLS[name].map && TOOLS[name].map();
+        if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
+        else if (map && typeof map.invalidate === 'function') map.invalidate();
+      });
+    };
+    setTimeout(run, 80);
+    setTimeout(run, 400);
+  }
+  window.mvRefreshMaps = refreshMaps;
 
   // The state the tools keep changes without any event: follow it by watching the functions that change it
   function follow(fn, tool) {

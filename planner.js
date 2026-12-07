@@ -616,8 +616,11 @@ function plannerBuild(root) {
   history.addEventListener('click', () => plannerHistoryMenu(history));
   const startOver = plAction('Start over', plannerStartOver);
   startOver.className = 'pill';
-  const privacy = plNode('a', 'pl-privacy', 'How your messages are used');
+  const privacy = plNode('a', 'pl-privacy pl-info');
   privacy.href = '#privacy';
+  privacy.setAttribute('aria-label', 'How your messages are used');
+  privacy.title = 'How your messages are used';
+  privacy.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></svg>';
   actions.append(privacy, startOver, history);
   top.append(actions);
   const thread = plNode('div', 'pl-thread');

@@ -552,8 +552,8 @@ function ensureVisaMap() {
       maxBounds: [[-85, -200], [85, 200]],
     }).setView([25, 10], 2);
     visaState.pins = L.layerGroup().addTo(visaState.map);
+    // The pinned card stays while the map is zoomed or moved; a click elsewhere or its cross closes it
     visaState.map.on('movestart', () => {
-      closeCountryCard();
       hideHoverCard();
     });
     buildVisaPanel();
@@ -679,7 +679,6 @@ function ensureMeetMap() {
     });
     meetState.results = L.layerGroup().addTo(meetState.map);
     meetState.map.on('movestart', () => {
-      closeCountryCard();
       hideHoverCard();
     });
     meetState.pins = L.layerGroup().addTo(meetState.map);

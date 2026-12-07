@@ -83,6 +83,7 @@ function showTool(name) {
   if (name === 'layover') ensureLayMap();
   if (name === 'meet') ensureMeetMap();
   if (name === 'visa') ensureVisaMap();
+  if (typeof mvRefreshMaps === 'function') mvRefreshMaps();
   if (name === 'ai-planner') showPlanner();
   if (name === 'dashboard') renderDashboard();
 
@@ -1874,3 +1875,48 @@ function foldingBar(form) {
   const form = document.getElementById(id);
   if (form) foldingBar(form);
 });
+
+
+/* ---------- Privacy: a pop-up over whatever page the person is on, with a cross in its corner ---------- */
+function openPrivacy() {
+  if (document.querySelector('.privacy-overlay')) return;
+  const source = document.querySelector('.privacy-view');
+  if (!source) return;
+  const overlay = el('div');
+  overlay.className = 'privacy-overlay';
+  const box = el('section');
+  box.className = 'privacy-pop';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'Privacy');
+  const close = el('button', '×');
+  close.type = 'button';
+  close.className = 'itin-close privacy-close';
+  close.setAttribute('aria-label', 'Close');
+  const body = el('div');
+  body.className = 'privacy-scroll';
+  body.append(el('h2', 'Privacy'));
+  Array.from(source.children).forEach((child) => { if (child.tagName !== 'H2') body.appendChild(child.cloneNode(true)); });
+  box.append(close, body);
+  overlay.appendChild(box);
+  const shut = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (event) => { if (event.key === 'Escape') shut(); };
+  close.addEventListener('click', shut);
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) shut(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  close.focus();
+}
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest && event.target.closest('a[href="#privacy"]');
+  if (!link) return;
+  event.preventDefault();
+  openPrivacy();
+});
+
+// A link straight to #privacy opens the page the person was on (or the start) with the pop-up over it
+if (window.location.hash === '#privacy') {
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  window.addEventListener('load', openPrivacy);
+}

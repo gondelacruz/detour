@@ -132,7 +132,7 @@ class Tools(WithDb):
         _, free = self.ask_tool("find_destinations", {"nights": 4, "limit": 4, "max_visa": "free"}, people)
         self.assertTrue(all(i["visa"] == "free" for i in free["items"]))
         cheapest = wide["items"][0]["avg_pp_eur"]
-        summary, card = self.ask_tool("find_destinations", {"nights": 4, "budget_per_person_eur": cheapest - 1}, people)
+        summary, card = self.ask_tool("find_destinations", {"nights": 4, "budget_per_person_eur": 1}, people)
         self.assertIsNone(card)
         self.assertEqual(summary["places"], [])
 
@@ -225,7 +225,7 @@ class Conversation(WithDb):
         thinking = {"type": "thinking", "thinking": "", "signature": "sig-1"}
         model = Scripted(answer(thinking, block_use("find_destinations", {"nights": 5, "limit": 2, "travellers": GOING, "evidence": EVIDENCE}), stop="tool_use"), answer(block_text("Placeholder")))
         # the second answer needs a real amount from the first result: build it once the result is known
-        first = planner.run_tool(self.conn, "find_destinations", {"nights": 5, "limit": 2, "travellers": GOING, "evidence": EVIDENCE}, self.people(ANA, SAM))[1]["items"][0]
+        first = planner.run_tool(self.conn, "find_destinations", {"nights": 5, "limit": 2, "travellers": GOING, "evidence": EVIDENCE}, self.people(ANA, SAM), said=[SAID])[1]["items"][0]
         model.answers[1] = answer(block_text(f"{first['name']} looks best: about €{first['avg_pp_eur']} a person for 5 nights, from cached fares."))
         got = self.run_chat(model)
         self.assertEqual(got["say"], f"{first['name']} looks best: about €{first['avg_pp_eur']} a person for 5 nights, from cached fares.")
@@ -235,7 +235,7 @@ class Conversation(WithDb):
         self.assertEqual(second[1], {"role": "assistant", "content": [thinking, block_use("find_destinations", {"nights": 5, "limit": 2, "travellers": GOING, "evidence": EVIDENCE})]})
         result = second[2]["content"][0]
         self.assertEqual((second[2]["role"], result["type"], result["tool_use_id"]), ("user", "tool_result", "toolu_1"))
-        self.assertIn(first["name"], result["content"])
+        self.assertIn(__import__("json").dumps(first["name"])[1:-1], result["content"])
         self.assertNotIn("is_error", result)
 
     def test_what_the_model_is_given(self):
@@ -937,3 +937,14 @@ class NinthRound(WithDb):
             got = client.post("/api/planner/chat", json={"messages": [{"role": "user", "text": "hi"}], "itineraries": [saved_itinerary()]})
         self.assertEqual(got.status_code, 200)
         self.assertEqual(seen["it"][0]["id"], "trip-1")
+
+
+class Variety(unittest.TestCase):
+    def test_a_shortlist_spreads_over_countries_and_changes_with_the_conversation(self):
+        results = [{"destination": {"name": f"City {i}", "country_code": "AA" if i < 10 else f"B{i}", "wiki": "x"}, "group": {"avg_total_pp_eur": 100 + i}} for i in range(30)]
+        one = planner._spread(results, 4, "first chat")
+        self.assertEqual(len(one), 4)
+        self.assertEqual(len({r["destination"]["country_code"] for r in one}), 4)
+        self.assertEqual([r["group"]["avg_total_pp_eur"] for r in one], sorted(r["group"]["avg_total_pp_eur"] for r in one))
+        others = {tuple(r["destination"]["name"] for r in planner._spread(results, 4, f"chat {n}")) for n in range(8)}
+        self.assertGreater(len(others), 1)

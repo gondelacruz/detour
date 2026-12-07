@@ -374,3 +374,10 @@ Check pages without a browser: `tools/check_live_flights.js` (the card logic) an
 - Trip cards: the route map keeps the dots and lines above the land. Trip deck shows a blue blinking button with a spinner while it builds.
 - The AI bar on the Plan my trip start screen always starts a new conversation; earlier ones are in the clock history.
 - Maps: the country with an open card is filled in blue; the card ends above the AI bar.
+
+## Feedback round 7
+
+- AI assistant: it finds out one thing at a time when the person does not know where to go (who and from where, region, vibe, budget, then dates), and shows a first shortlist only after that. The prompt now lists about 140 well-known places by region besides the curated cities, and `find_destinations` (without named places) picks a spread of countries from the cheapest 30 with a seed from the conversation, so it no longer always returns the same four.
+- Privacy is a pop-up over the current page (cross in the corner); in the AI assistant it is an "i" icon.
+- Book flights: a floating "Searching…" while a bar search works; for several people flying to one place, the Best and Cheapest cards open a pop-up with everyone's flights; the passengers' tabs pick one flight each (the chosen ones show above the tabs; the next list starts with flights that land near the first choice).
+- Maps: a pinned card stays when the map is zoomed or moved; list rows of the layover and meet tools have pictures; the maps are measured again after switching list/map or tool (fixes a blank map).

@@ -170,6 +170,25 @@ function bookToLayover(from, to, range, count) {
 }
 
 // Called by the Book flights form before it searches flights. true: the search went somewhere else.
+// A small floating "Searching" with a spinner for as long as a search of the bar is working (it shows on whichever screen the search is on)
+let bookBusyCount = 0;
+function bookBusy(job) {
+  if (!job || typeof job.then !== 'function') return job;
+  let box = document.getElementById('book-busy');
+  if (!box) {
+    box = el('div');
+    box.id = 'book-busy';
+    box.setAttribute('role', 'status');
+    box.append(el('i'), el('span', 'Searching…'));
+    document.body.appendChild(box);
+  }
+  bookBusyCount += 1;
+  box.hidden = false;
+  const done = () => { bookBusyCount -= 1; if (bookBusyCount <= 0) { bookBusyCount = 0; box.hidden = true; } };
+  job.then(done, done);
+  return job;
+}
+
 function routeBookSearch({ from, to, depart, back }) {
   document.body.classList.add('book-searched');
   flightTravellers.seedYou();
@@ -184,12 +203,12 @@ function routeBookSearch({ from, to, depart, back }) {
 
   if (anywhere) {
     if (BOOK_FILTERS.layover) bookToast('Flexible layover looks at a route, so it needs a destination. Choose one in the bar and search again.');
-    if (origins.length > 1) { bookToMeet(origins, range); return true; }
+    if (origins.length > 1) { bookBusy(bookToMeet(origins, range)); return true; }
     if (!from) {
       bookNote('Add where you fly from (in Passengers) to see where you can go.');
       return true;
     }
-    bookToDestinations(from, range);
+    bookBusy(bookToDestinations(from, range));
     return true;
   }
   if (BOOK_FILTERS.layover && origins.length > 1) {
@@ -210,10 +229,10 @@ function routeBookSearch({ from, to, depart, back }) {
   if (destination && origins.length && (BOOK_DYN.on || !depart || origins.length > 1)) {
     const dynamic = BOOK_DYN.on || !depart;
     if (origins.length > 1) {
-      if (dynamic) bookDynamicGroup(origins, destination);
-      else bookGroupFixed(origins, destination, depart, back);
+      if (dynamic) bookBusy(bookDynamicGroup(origins, destination));
+      else bookBusy(bookGroupFixed(origins, destination, depart, back));
     } else if (dynamic) {
-      bookDynamicSingle(origins[0].origin, destination, 1);
+      bookBusy(bookDynamicSingle(origins[0].origin, destination, 1));
     } else {
       return false;
     }
@@ -424,6 +443,73 @@ function groupCard(title, hint, plan, people, results) {
   return card;
 }
 
+
+/* ---------- the group's flights: a pop-up with everyone's flight side by side, and a pick one passenger at a time ---------- */
+
+function bookModal(title, subtitle, nodes) {
+  const overlay = el('div');
+  overlay.className = 'itin-overlay book-modal-overlay';
+  const box = el('section');
+  box.className = 'book-modal';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', title);
+  const head = el('div');
+  head.className = 'book-modal-head';
+  const titles = el('div');
+  titles.append(el('h3', title), ...(subtitle ? [el('p', subtitle)] : []));
+  const close = el('button', '×');
+  close.type = 'button';
+  close.className = 'itin-close';
+  close.setAttribute('aria-label', 'Close');
+  head.append(titles, close);
+  const body = el('div');
+  body.className = 'book-modal-body';
+  body.append(...nodes);
+  box.append(head, body);
+  overlay.appendChild(box);
+  const shut = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (event) => { if (event.key === 'Escape') shut(); };
+  close.addEventListener('click', shut);
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) shut(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  return shut;
+}
+
+// Everyone's flight of one plan (the cheapest or the best), one under the other, with the total and how far apart they land
+function groupPlanModal(title, plan, people, datas, depart, back, destination) {
+  const nights = back ? nightsBetween(depart, back) || 0 : 0;
+  const nodes = [];
+  const sum = el('p', `Total ${money(plan.total)} · landing ${plan.spreadHours < 1 ? 'within an hour' : `${Math.round(plan.spreadHours)} h apart`}`);
+  sum.className = 'book-modal-sum';
+  nodes.push(sum);
+  people.forEach((p, i) => {
+    const search = { from: p.origin.name, to: destination.name, depart, back, count: 1, live: datas[i], serverFare: null };
+    const rows = liveFlightRows(datas[i], search, nights);
+    const row = rows[plan.picks[i]];
+    const block = el('div');
+    block.className = 'book-modal-person';
+    block.appendChild(el('h4', `${p.name} · from ${p.origin.name}`));
+    if (row) block.appendChild(flightCard(priceFlightRow(row, p.origin.name, destination.name), search, []));
+    nodes.push(block);
+  });
+  bookModal(title, `${people.map((p) => p.name).join(', ')} → ${destination.name} · ${dateLine(depart, back || depart)}`, nodes);
+}
+
+function makeClickable(card, label, run) {
+  card.classList.add('is-clickable');
+  card.tabIndex = 0;
+  card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', label);
+  card.addEventListener('click', run);
+  card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); run(); } });
+  const hint = el('small', 'See everyone’s flights ›');
+  hint.className = 'dyn-card-open';
+  card.appendChild(hint);
+  return card;
+}
+
 async function bookGroupFixed(people, destination, depart, back) {
   const token = (dynRun.token += 1);
   const box = resultBoxFresh();
@@ -439,28 +525,85 @@ async function bookGroupFixed(people, destination, depart, back) {
   const plan = groupPlan(groupLists(results, depart));
   const cards = el('div');
   cards.className = 'dyn-cards';
+  const datas = results.map((r) => r.data);
+  const openable = (title, hint, p) => {
+    const c = groupCard(title, hint, p, people, results);
+    return p ? makeClickable(c, `${title}: see everyone’s flights`, () => groupPlanModal(title, p, people, datas, depart, back, destination)) : c;
+  };
   cards.append(
-    groupCard('Best', 'Balances price and landing close together', plan.best, people, results),
-    groupCard('Cheapest', 'Lowest total, everyone within 24 hours', plan.cheapest, people, results)
+    openable('Best', 'Balances price and landing close together', plan.best),
+    openable('Cheapest', 'Lowest total, everyone within 24 hours', plan.cheapest)
   );
   box.appendChild(cards);
   box.appendChild(el('p', `Same dates for everyone: ${dateLine(depart, back || depart)}. Everyone lands within 24 hours of each other.`)).className = 'dyn-note';
 
+  // One passenger at a time: a flight picked is shown above the tabs, and the next passenger's list starts with the flights that land near it
+  const chosen = people.map(() => null);
+  const chosenBox = el('div');
+  chosenBox.className = 'group-chosen';
   const tabs = el('div');
   tabs.className = 'dyn-tabs';
   const panel = el('div');
   panel.className = 'fl-list';
+  const arrivalOf = (i, index) => groupArrival(depart, results[i].data.options[index].arrive);
+  const anchorArrival = () => {
+    const picked = chosen.map((c, i) => (c === null ? null : arrivalOf(i, c))).filter((v) => v !== null);
+    return picked.length ? picked[0] : null;
+  };
+  const drawChosen = () => {
+    chosenBox.replaceChildren();
+    const picked = chosen.map((c, i) => ({ c, i })).filter((x) => x.c !== null);
+    if (!picked.length) { chosenBox.hidden = true; return; }
+    chosenBox.hidden = false;
+    picked.forEach(({ c, i }) => {
+      const o = results[i].data.options[c];
+      const chip = el('div');
+      chip.className = 'group-chip';
+      chip.append(el('strong', people[i].name), el('span', `${o.carrier} · ${money(o.price)} · lands ${clockText(o.arrive)}${dayMark(o.arrive)}`));
+      const undo = el('button', '×');
+      undo.type = 'button';
+      undo.setAttribute('aria-label', `Change ${people[i].name}’s flight`);
+      undo.addEventListener('click', () => { chosen[i] = null; drawChosen(); show(i); });
+      chip.appendChild(undo);
+      chosenBox.appendChild(chip);
+    });
+    if (picked.length === people.length) {
+      const total = picked.reduce((s, { c, i }) => s + results[i].data.options[c].price, 0);
+      const times = picked.map(({ c, i }) => arrivalOf(i, c));
+      const spread = (Math.max(...times) - Math.min(...times)) / 60;
+      chosenBox.appendChild(el('p', `Everyone has a flight: ${money(total)} in all, landing ${spread < 1 ? 'within an hour' : `${Math.round(spread)} h apart`}. Open each one to book it.`)).className = 'group-done';
+    }
+  };
+  let active = 0;
   const show = (i) => {
-    tabs.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+    active = i;
+    tabs.querySelectorAll('button').forEach((b, k) => { b.setAttribute('aria-pressed', String(k === i)); b.classList.toggle('is-done', chosen[k] !== null); });
     const search = { from: people[i].origin.name, to: destination.name, depart, back, count: 1, live: results[i].data, serverFare: null };
     const nights = back ? nightsBetween(depart, back) || 0 : 0;
+    const anchor = anchorArrival();
+    const near = (index) => anchor !== null && chosen[i] === null && Math.abs(arrivalOf(i, index) - anchor) <= GROUP_WINDOW_HOURS * 60;
     const rows = liveFlightRows(results[i].data, search, nights).map((row, index) => ({ row, index }))
-      .sort((a, b) => a.row.ticket - b.row.ticket);
+      .sort((a, b) => (anchor === null ? 0 : near(b.index) - near(a.index)) || a.row.ticket - b.row.ticket);
     panel.replaceChildren(...rows.map(({ row, index }) => {
       const tags = [];
       if (plan.best && plan.best.picks[i] === index) tags.push('Best');
       if (plan.cheapest && plan.cheapest.picks[i] === index) tags.push('Cheapest');
-      return flightCard(priceFlightRow(row, people[i].origin.name, destination.name), search, tags);
+      if (near(index)) tags.push('Fits');
+      const wrap = el('div');
+      wrap.className = 'fl-pick';
+      wrap.appendChild(flightCard(priceFlightRow(row, people[i].origin.name, destination.name), search, tags));
+      const pick = el('button', chosen[i] === index ? 'Chosen' : 'Choose this flight');
+      pick.type = 'button';
+      pick.className = 'pill solid fl-choose';
+      pick.addEventListener('click', () => {
+        chosen[i] = index;
+        drawChosen();
+        const next = people.findIndex((_, k) => chosen[k] === null);
+        show(next === -1 ? i : next);
+        chosenBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+      wrap.appendChild(pick);
+      return wrap;
     }));
     if (!rows.length) panel.replaceChildren(el('p', `No flights from ${people[i].origin.name} for these dates.`));
   };
@@ -470,7 +613,8 @@ async function bookGroupFixed(people, destination, depart, back) {
     b.addEventListener('click', () => show(i));
     tabs.appendChild(b);
   });
-  box.append(tabs, panel);
+  chosenBox.hidden = true;
+  box.append(chosenBox, tabs, panel);
   show(0);
 }
 
@@ -534,7 +678,7 @@ async function bookDynamicGroup(people, destination) {
         const o = pair.filtered[i].data.options[index];
         c.insertBefore(el('small', `${people[i].name}: ${money(o.price)}`), c.lastChild);
       });
-      return c;
+      return makeClickable(c, `${title}: see everyone’s flights`, () => groupPlanModal(title, pair.plan.cheapest, people, pair.filtered.map((f) => f.data), pair.depart, pair.ret, destination));
     };
     cards.replaceChildren(cardFor('Cheapest', 'Lowest total for the group', cheapest), cardFor('Best', `Cheapest for ${minNights}–${minNights + 2} nights`, best));
     table.replaceChildren();
