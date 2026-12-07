@@ -271,7 +271,24 @@ function refreshVisaChecks() {
   VISA_ORDER.forEach((code) => visaState.checks.set(code, groupCheck(visaState.travellers, code)));
 }
 
+// The country whose card is open is filled in blue
+let pickedCountry = null;
+function pickCountry(name) {
+  const before = pickedCountry;
+  pickedCountry = name || null;
+  if (!visaState.layer) return;
+  visaState.layer.eachLayer((l) => {
+    const n = l.feature.properties.name;
+    if (n === before || n === pickedCountry) visaState.layer.resetStyle(l);
+  });
+}
+
 function visaStyle(feature) {
+  const style = visaBaseStyle(feature);
+  return feature.properties.name === pickedCountry ? { ...style, fillColor: '#8cbbe8', fillOpacity: 1, color: '#1f1f1d', weight: 1.6 } : style;
+}
+
+function visaBaseStyle(feature) {
   if (typeof exploreStyle === 'function') return exploreStyle(feature);
   const code = outlineCode(feature.properties.name);
   const check = code ? visaState.checks.get(code) : null;
@@ -388,6 +405,15 @@ function closeCountryCard() {
   if (countryCard.node) countryCard.node.remove();
   countryCard.node = null;
   countryCard.event = null;
+  pickCountry(null);
+}
+
+// A pinned card ends above the AI bar, never over it
+function cornerCardMax(top) {
+  const bar = document.querySelector('.helper-float');
+  const r = bar ? bar.getBoundingClientRect() : null;
+  const limit = r && r.height > 0 && r.top > top ? r.top : window.innerHeight - 24;
+  return Math.max(160, limit - 14 - top);
 }
 
 function openCountryCard(feature, domEvent) {
@@ -408,10 +434,11 @@ function openCountryCard(feature, domEvent) {
     top: `${top}px`,
     left: 'auto',
     bottom: 'auto',
-    maxHeight: `${window.innerHeight - top - 24}px`,
+    maxHeight: `${cornerCardMax(top)}px`,
   });
   countryCard.node = card;
   countryCard.event = domEvent;
+  pickCountry(feature.properties.name);
 }
 
 // A click anywhere else closes the card. The click that opened it is ignored.
@@ -479,7 +506,7 @@ function openCornerCard(node, mapId, domEvent) {
     top: `${top}px`,
     left: 'auto',
     bottom: 'auto',
-    maxHeight: `${window.innerHeight - top - 24}px`,
+    maxHeight: `${cornerCardMax(top)}px`,
   });
   countryCard.node = card;
   countryCard.event = domEvent;

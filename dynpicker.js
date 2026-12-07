@@ -30,7 +30,7 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
     // The wider pop (calendar and panel side by side) is placed again with its new width, inside the window
     fit() {
       if (inline || pop.hidden) return;
-      lift(pop, wrap, { align: 'left', width: state.on ? 880 : 470 });
+      lift(pop, wrap, { align: 'left', width: 470 });
     },
     setDynamic(on) {
       state.on = on;
@@ -100,20 +100,26 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
           name.setAttribute('role', 'button');
           name.tabIndex = 0;
           name.title = 'Hours';
+          // Until the hours are opened, a small "Any time" next to the day says where they are
+          const any = el('button', 'Any time');
+          any.type = 'button';
+          any.className = 'dyn-any';
           const show = () => {
             dot.setAttribute('aria-pressed', String(!!leg.days[day]));
             times.hidden = !leg.days[day] || !open;
+            any.hidden = key === 'back' || !leg.days[day] || open;
             name.classList.toggle('has-hours', open && !!leg.days[day]);
           };
-          const toggleHours = () => { if (!leg.days[day]) return; open = !open; show(); api.fit(); };
+          const toggleHours = () => { if (key === 'back' || !leg.days[day]) return; open = !open; show(); api.fit(); };
           name.addEventListener('click', toggleHours);
+          any.addEventListener('click', toggleHours);
           name.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleHours(); } });
           dot.addEventListener('click', () => {
             leg.days[day] = !leg.days[day];
             show();
           });
           show();
-          row.append(dot, name, times);
+          row.append(dot, name, any, times);
           list.appendChild(row);
         });
         box.appendChild(list);
@@ -121,7 +127,7 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
       });
       panel.appendChild(legs);
 
-      const note = el('p', 'Press a day name to set its hours (flight out only).');
+      const note = el('p', 'Press Any time, or a day name, to set its hours (flight out only).');
       note.className = 'dyn-note';
       panel.appendChild(note);
     },

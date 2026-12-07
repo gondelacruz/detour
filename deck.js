@@ -728,12 +728,15 @@ function deckButton(options, label = 'Trip deck') {
   note.hidden = true;
   button.addEventListener('click', async (event) => {
     event.stopPropagation();
+    // No text while it builds: the button goes slowly blue and blinks, with a small spinner (a city's first guide can take up to a minute)
     button.disabled = true;
-    note.textContent = 'Building the deck. A city for the first time can take up to a minute while its guide is written.';
-    note.hidden = false;
+    button.classList.add('is-loading');
+    button.setAttribute('aria-busy', 'true');
+    note.hidden = true;
     const result = await openDeck(typeof options === 'function' ? options() : options);
     button.disabled = false;
-    note.hidden = true;
+    button.classList.remove('is-loading');
+    button.removeAttribute('aria-busy');
     if (!result.ok) {
       note.textContent = `Could not build the deck: ${result.message}`;
       note.hidden = false;

@@ -366,3 +366,11 @@ Check pages without a browser: `tools/check_live_flights.js` (the card logic) an
 - Phone Plan my trip cards (Hinge style): a card opens on the picture with the place names over it; scroll the card up for the text; a tap on the picture shows the next one, the last is the route map with the dots. Like and cross stay bottom right.
 - Book flights results: the destination card now has a bigger picture, what to see and the best months (typical weather, not a forecast).
 - Plan my trip, dynamic dates on a phone: the pane grows with its content, so Back and Done no longer sit over the days.
+
+## Feedback round 6
+
+- Plan my trip intro: the AI invitation sits down by the AI bar; Dynamic dates (Plan my trip) is centred, with a line between the calendar and the days.
+- Dynamic dates: Book flights and the maps show it in one column that scrolls; each Leave-on day has an "Any time" chip that opens its hours.
+- Trip cards: the route map keeps the dots and lines above the land. Trip deck shows a blue blinking button with a spinner while it builds.
+- The AI bar on the Plan my trip start screen always starts a new conversation; earlier ones are in the clock history.
+- Maps: the country with an open card is filled in blue; the card ends above the AI bar.

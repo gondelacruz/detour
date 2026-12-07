@@ -236,6 +236,18 @@ function plannerNew() {
   plannerRender('open');
 }
 
+// A new conversation from the start screen's bar, whatever was said before (it stays in the history)
+function plannerFresh() {
+  if (plannerState.busy) return;
+  if (!plannerState.ui) plannerLoad();
+  plannerArchive();
+  plannerState.messages = [];
+  plannerState.saved = {};
+  plannerState.startedAt = 0;
+  plannerKeep();
+  if (plannerState.ui) plannerRender('open');
+}
+
 // Start over: the conversation is kept in the history and the person is back at the start of Plan my trip
 function plannerStartOver() {
   if (plannerState.busy) return;

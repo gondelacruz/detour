@@ -7731,3 +7731,35 @@ body.book-docked #meet-float { display: none !important; }
   .dated-box { padding-bottom: 24px; }
 }
 @media (max-width: 760px) { .dated-box, .dated-box .pop-cal.is-dynamic:not([hidden]), .dated-actions { width: 100%; max-width: 100%; box-sizing: border-box; } .dated-actions { justify-content: space-between; } }
+
+/* ---------- round 5: dynamic dates. Pop-ups (Book flights, Explore): one column, scrolls. Plan my trip: centred, two columns with a line between ---------- */
+#flight-dates-pop.is-dynamic:not([hidden]), .pop-cal.is-dynamic:not([hidden]) { width: min(470px, 94vw); grid-template-columns: minmax(0, 1fr); max-height: min(78vh, 680px); overflow-y: auto; overflow-x: hidden; }
+.pop-cal.is-dynamic > :not(.dates-mode), .pop-cal.is-dynamic .dyn-panel { grid-column: 1; grid-row: auto; }
+.pop-cal.is-dynamic .dyn-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.dyn-any { flex: 0 0 auto; padding: 1px 8px; border: 1px solid var(--rule); border-radius: 999px; background: transparent; font: 500 11.5px var(--body); color: var(--mute); cursor: pointer; }
+.dyn-any[hidden] { display: none; }
+.dyn-any:hover { color: var(--ink); border-color: var(--ink); }
+@media (min-width: 761px) {
+  .dated-box .inline-cal.pop-cal.is-dynamic:not([hidden]) { display: grid; grid-template-columns: 434px minmax(0, 1fr); column-gap: 0; max-height: none !important; overflow: visible !important; width: min(900px, 94vw); max-width: min(900px, 94vw); margin: 0 auto; justify-self: center; }
+  .dated-box .pop-cal.is-dynamic > :not(.dates-mode):not(.dyn-panel) { grid-column: 1; grid-row: 2; padding-right: 22px; }
+  .dated-box .pop-cal.is-dynamic .dyn-panel { grid-column: 2; grid-row: 2; margin: 0; padding: 0 0 0 22px; border-top: 0; border-left: 1px solid var(--rule); }
+  .dated-box:has(.is-dynamic) { justify-items: center; width: 100%; }
+  .dated-box:has(.is-dynamic) .dated-actions { width: min(900px, 94vw); }
+}
+
+/* ---------- round 5: Plan my trip intro: a little lower at the top, the AI invitation down by the AI bar ---------- */
+.plan-intro .intro-body { display: flex; flex-direction: column; align-items: center; min-height: calc(100dvh - 330px); }
+.plan-intro .intro-body > .intro-heading:first-child { margin-top: 22px; }
+.plan-intro .intro-divider { align-self: stretch; margin-top: 30px; }
+.plan-intro .intro-ai-heading { margin-top: auto; }
+.plan-intro .intro-arrow { margin-bottom: 4px; }
+@media (max-width: 760px) { .plan-intro .intro-body { min-height: calc(100dvh - 300px); } }
+.plan-intro .intro-body { min-height: calc(100dvh - 285px); }
+.plan-intro .intro-divider { width: min(860px, 100%); align-self: center; }
+
+/* ---------- round 5: a button that is working goes slowly blue and blinks, with a spinner in place of its icon ---------- */
+@keyframes btn-blink { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+.itin-btn.is-loading, .itin-btn.is-loading:disabled { background: #e1effb; border-color: #8fbbe3; color: #1d5f99; opacity: 1; animation: btn-blink 1.8s ease-in-out infinite; cursor: progress; }
+.itin-btn.is-loading svg { display: none; }
+.itin-btn.is-loading::before { content: ''; flex: 0 0 auto; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin .9s linear infinite; }

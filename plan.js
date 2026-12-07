@@ -1026,6 +1026,7 @@ function launchPlanAi(text = '') {
     planLaunching = false;
     planIntro.classList.remove('is-leaving');
     planText.value = '';
+    if (typeof plannerFresh === 'function') plannerFresh();
     location.hash = '#plan/ai-planner';
     setTimeout(() => {
       if (text && typeof plannerTake === 'function') plannerTake(text);

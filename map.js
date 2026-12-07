@@ -85,10 +85,13 @@ function makeRouteView(host, stops) {
           keyboard: false,
           touchZoom: false,
         });
+        // The land goes in a pane under the route, however late the outlines arrive
+        map.createPane('land').style.zIndex = 250;
         loadOutlines()
           .then((data) => {
             L.geoJSON(data, {
               interactive: false,
+              pane: 'land',
               style: { color: '#f7f6f2', weight: 0.8, fillColor: '#cfcec8', fillOpacity: 1 },
             }).addTo(map);
           })
@@ -98,9 +101,9 @@ function makeRouteView(host, stops) {
           stops.reduce((sum, s) => sum + s.lon, 0) / stops.length,
         ];
         routeLegs(stops.length, false).forEach(([i, j]) => {
-          L.polyline(arcFor(stops[i], stops[j], centre), ROUTE_STYLE).addTo(map);
+          L.polyline(arcFor(stops[i], stops[j], centre), { ...ROUTE_STYLE, pane: 'overlayPane' }).addTo(map);
         });
-        stops.forEach((s) => L.circleMarker([s.lat, s.lon], DOT_STYLE.stop).addTo(map));
+        stops.forEach((s) => L.circleMarker([s.lat, s.lon], { ...DOT_STYLE.stop, pane: 'overlayPane' }).addTo(map));
       }
       setTimeout(() => {
         map.invalidateSize();
