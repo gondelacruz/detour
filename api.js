@@ -85,7 +85,7 @@ function loadPool() {
 
 /* The helper on every screen: asks the server's model to answer a short travel question, to offer one button (action:
    { type, place } or null) and, on Plan my trip, to turn a typed sentence into an answer the current question
-   understands. `stage` is a Plan my trip question or a screen's id. Never throws: { ok: true, answer, say, action } or
+   understands. `stage` is a Plan my trip question or a screen's id. Never throws: { ok: true, answer, say, action, tune } or
    { ok: false, code, message } (code is the server's: not_configured, rate, budget, upstream, or 'offline'). */
 async function askAssistant(stage, text, facts = '', region = '') {
   const controller = new AbortController();
@@ -104,7 +104,7 @@ async function askAssistant(stage, text, facts = '', region = '') {
     }
     const offered = body && body.action;
     const action = offered && typeof offered.type === 'string' ? { type: offered.type, place: String(offered.place || '') } : null;
-    return { ok: true, answer: String(body.answer || ''), say: String(body.say || ''), action };
+    return { ok: true, answer: String(body.answer || ''), say: String(body.say || ''), action, tune: body.tune && typeof body.tune === 'object' ? body.tune : null };
   } catch (error) {
     return { ok: false, code: 'offline', message: '' };
   } finally {

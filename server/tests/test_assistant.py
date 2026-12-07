@@ -18,7 +18,19 @@ def reply_json(answer="", say="Got it."):
 
 class Reading(unittest.TestCase):
     def test_a_good_reply_is_kept(self):
-        self.assertEqual(assistant.read(reply_json("two weeks", "Two weeks it is.")), {"answer": "two weeks", "say": "Two weeks it is.", "action": None})
+        self.assertEqual(assistant.read(reply_json("two weeks", "Two weeks it is.")), {"answer": "two weeks", "say": "Two weeks it is.", "action": None, "tune": None})
+
+    def test_a_change_to_the_trip_cards_is_cleaned(self):
+        raw = json.dumps({"answer": "", "say": "Dropping Egypt.", "tune": {
+            "avoid_countries": ["Egypt", 4, "x<b>"], "region": "Asia", "cheaper_for": "Natalie", "countries": 1, "surprise": True, "other": 1}})
+        self.assertEqual(assistant.read(raw)["tune"], {"avoid_countries": ["Egypt"], "region": "Asia", "cheaper_for": "Natalie", "countries": 1, "surprise": True})
+        bad = json.dumps({"answer": "", "say": "ok", "tune": {"region": "Mars", "countries": 9, "cheaper_for": 3}})
+        self.assertIsNone(assistant.read(bad)["tune"])
+
+    def test_only_the_trip_cards_can_be_tuned(self):
+        raw = json.dumps({"answer": "", "say": "ok", "tune": {"countries": 1}})
+        self.assertIsNone(assistant.reply("dest", "x", call=lambda m: raw)["tune"])
+        self.assertEqual(assistant.reply("results", "just one country", call=lambda m: raw)["tune"], {"countries": 1})
 
     def test_a_reply_in_a_fence_is_read(self):
         self.assertEqual(assistant.read('```json\n{"answer": "3", "say": "Three."}\n```')["answer"], "3")
@@ -265,7 +277,7 @@ class Endpoint(unittest.TestCase):
         with self.stub():
             res = self.post()
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json(), {"answer": "two weeks", "say": "Closest is two weeks.", "action": None})
+        self.assertEqual(res.json(), {"answer": "two weeks", "say": "Closest is two weeks.", "action": None, "tune": None})
         self.assertEqual(self.used(), 1)
         self.assertEqual(self.used(""), 0)         # the guides' count is separate
 

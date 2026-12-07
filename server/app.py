@@ -369,6 +369,15 @@ def fares(origin: str, nights: int = Query(default=0, ge=0, le=60),
         raise HTTPException(400, str(err))
 
 
+def _json_list(value):
+    """A JSON list kept in a text column, or []."""
+    try:
+        got = json.loads(value) if value else []
+    except (TypeError, ValueError):
+        return []
+    return [str(x) for x in got][:6] if isinstance(got, list) else []
+
+
 @app.get("/api/explore/country")
 def explore_country(name: str = Query(max_length=80), month: Optional[int] = Query(default=None, ge=1, le=12), conn=Depends(get_conn)):
     """What Explore the map shows when a country is hovered: the curated cities to start with, and the typical weather there (the weather
@@ -378,9 +387,12 @@ def explore_country(name: str = Query(max_length=80), month: Optional[int] = Que
     if not row:
         raise HTTPException(404, "No such country.")
     cities = conn.execute(
-        "SELECT name, lat, lon FROM places WHERE country_code = ? AND is_destination = 1 AND airport_type IS NULL AND kind = 'city' ORDER BY name LIMIT 4",
+        "SELECT name, lat, lon, wiki, highlights FROM places WHERE country_code = ? AND is_destination = 1 AND airport_type IS NULL AND kind = 'city' "
+        "ORDER BY (highlights IS NULL), name LIMIT 4",
         (row["code"],)).fetchall()
     out = {"country": row["name"], "cities": [c["name"] for c in cities], "climate": None}
+    # The hand-written cities (with a picture and things to do) come first: the first is the one the card recommends
+    out["places"] = [{"name": c["name"], "wiki": c["wiki"] or c["name"], "highlights": _json_list(c["highlights"])} for c in cities]
     if cities:
         try:
             got = climate.monthly(conn, cities[0]["lat"], cities[0]["lon"])

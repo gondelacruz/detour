@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=120">
+  <link rel="stylesheet" href="styles.css?v=130">
 </head>
 <body>
 
@@ -181,6 +181,11 @@
               <div class="plan-actions" id="plan-actions" hidden>
                 <button class="pill" type="button" id="plan-see-liked" hidden>See liked trips (0)</button>
                 <button class="pill" type="button" id="plan-start-over">Start over</button>
+                <button class="plan-menu-btn" type="button" id="plan-menu-btn" aria-label="Options" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/></svg></button>
+                <div class="plan-menu" id="plan-menu" hidden>
+                  <button type="button" id="plan-menu-liked">See liked trips</button>
+                  <button type="button" id="plan-menu-over">Start over</button>
+                </div>
               </div>
             </div>
             
@@ -764,17 +769,19 @@
   <script src="countries.js?v=119"></script>
   <script src="cities.js?v=119"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=119"></script>
-  <script src="api.js?v=119"></script>
+  <script src="ui.js?v=130"></script>
+  <script src="dyndates.js?v=130"></script>
+  <script src="dynpicker.js?v=2"></script>
+  <script src="api.js?v=130"></script>
   <script src="helper.js?v=120"></script>
   <script src="costs.js?v=119"></script>
   <script src="auth.js?v=119"></script>
   <script src="map.js?v=119"></script>
   <script src="visa-data.js?v=119"></script>
   <script src="visa.js?v=119"></script>
-  <script src="plan.js?v=120"></script>
-  <script src="group-maps.js?v=120"></script>
-  <script src="explore.js?v=123"></script>
+  <script src="plan.js?v=130"></script>
+  <script src="group-maps.js?v=130"></script>
+  <script src="explore.js?v=130"></script>
     <script src="regions.js?v=119"></script>
     <script src="dashboard.js?v=119"></script>
   <script src="account.js?v=119"></script>
@@ -799,9 +806,8 @@
   <script src="deck.js?v=119"></script>
   <script src="destrank.js?v=119"></script>
   <script src="app.js?v=120"></script>
-  <script src="dyndates.js?v=122"></script>
-  <script src="bookflights.js?v=123"></script>
-  <script src="maptools.js?v=120"></script>
+  <script src="bookflights.js?v=130"></script>
+  <script src="maptools.js?v=130"></script>
   <script src="mobile.js?v=119"></script>
 </body>
 </html>

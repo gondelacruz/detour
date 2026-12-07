@@ -195,10 +195,10 @@
     },
 
     visa(box) {
-      // the two layers, as buttons, for the list (the squares belong to the map)
+      // the layers, as buttons, for the list (the squares belong to the map)
       if (typeof exploreState !== 'undefined' && exploreState.travs) {
         const chips = node('div', 'explore-chips');
-        [['visa', 'Visa'], ['price', 'Price']].forEach(([key, label]) => {
+        [['none', 'Nothing'], ['visa', 'Visa requirements'], ['price', 'Prices']].forEach(([key, label]) => {
           const b = node('button', '', label);
           b.type = 'button';
           b.setAttribute('aria-pressed', String(exploreState.layer === key));
@@ -206,56 +206,57 @@
           chips.appendChild(b);
         });
         box.appendChild(chips);
-        if (exploreState.layer === 'price') {
-          const table = explorePrices();
-          if (!table.price.size) { empty(box, 'Add where you fly from (in Passengers) to see prices.'); return; }
-          heading(box, 'Cheapest countries to fly to, per person');
-          const list = node('ul', 'mv-rows');
-          [...table.price.entries()].sort((a, b) => a[1] - b[1]).slice(0, 25).forEach(([name, price]) => row(list, name, 'visa', { title: name, sub: '', right: euro(price) }));
-          box.appendChild(list);
-          return;
-        }
       }
-      if (typeof visaState === 'undefined' || !visaState.travellers.length || ![...visaState.checks.values()].some((c) => c && c.group)) {
-        empty(box, 'Add passengers with passports to see the rules.');
-        return;
+      if (typeof visaState === 'undefined' || !visaState.layer) { empty(box, 'The map is loading.'); return; }
+      const people = visaState.travellers;
+      const layer = typeof exploreState !== 'undefined' ? exploreState.layer : 'visa';
+      const table = typeof explorePrices === 'function' ? explorePrices() : null;
+      const order = { free: 0, electronic: 1, visa: 2, banned: 3 };
+      const dest = typeof exploreState !== 'undefined' ? exploreState.dest : null;
+      // every country of the map, with what is known about it
+      let items = visaState.layer.getLayers().map((l) => {
+        const feature = l.feature;
+        const name = feature.properties.name;
+        const country = outlineName(name);
+        const code = outlineCode(name);
+        const check = code ? visaState.checks.get(code) : null;
+        const price = people.some((t) => t.origin) ? countryPrice(country, people) : null;
+        return { feature, name, country, group: check && check.group ? check.group : null, price };
+      });
+      if (dest && dest.countries.size) items = items.filter((i) => dest.countries.has(i.name));
+      else items = items.filter((i) => i.group || i.price);
+      if (!items.length) { empty(box, people.length ? 'Nothing to show for these passengers yet.' : 'Add passengers to see the rules and the prices.'); return; }
+      const byName = (a, b) => a.name.localeCompare(b.name);
+      if (layer === 'visa') items.sort((a, b) => ((order[a.group] ?? 9) - (order[b.group] ?? 9)) || byName(a, b));
+      else items.sort((a, b) => ((a.price ? a.price.cheapestPerPerson : 1e9) - (b.price ? b.price.cheapestPerPerson : 1e9)) || byName(a, b));
+      heading(box, layer === 'visa' ? 'Countries by visa, easiest first' : layer === 'price' || people.some((t) => t.origin) ? 'Countries by the cheapest flight, per person' : 'Countries');
+      const list = node('ul', 'mv-rows');
+      const shown = Math.min(items.length, mv.moreVisa || 30);
+      items.slice(0, shown).forEach((item) => {
+        const where = typeof exploreWhere === 'function' ? exploreWhere(item.country, item.price) : null;
+        const sell = where && typeof explorePunchline === 'function' ? explorePunchline(where) : '';
+        const facts = typeof exploreState !== 'undefined' ? exploreState.facts.get(item.country) : null;
+        const months = facts && facts.climate && typeof exploreMonths === 'function' ? exploreMonths(facts.climate) : '';
+        const chips = [];
+        if (item.group) chips.push(GROUP_TEXT[item.group]);
+        if (item.price && people.length > 1) chips.push(`Group ${euro(item.price.cheapestTotal)}`);
+        if (months) chips.push(`Best: ${months}`);
+        row(list, item.name, 'visa', {
+          title: item.name,
+          sub: sell || (where ? `Start with ${where.name}` : ''),
+          right: item.price ? euro(item.price.cheapestPerPerson) : '',
+          chips,
+          photo: where || { name: item.country, country: item.country },
+          detail: () => visaMapCard(item.feature, true, true),
+        });
+      });
+      box.appendChild(list);
+      if (items.length > shown) {
+        const more = node('button', 'ip-ghost is-small', `Show more (${items.length - shown} left)`);
+        more.type = 'button';
+        more.addEventListener('click', () => { mv.moreVisa = shown + 30; draw('visa'); });
+        box.appendChild(more);
       }
-      const names = new Map(COUNTRIES.map((c) => [c.code.toUpperCase(), c.name]));
-      const groups = { free: [], electronic: [], visa: [], banned: [] };
-      visaState.checks.forEach((check, code) => {
-        if (check && check.group && names.has(code)) groups[check.group].push({ code, name: names.get(code), check });
-      });
-      const info = [['free', 'Visa free for everyone'], ['electronic', 'e-Visa or ETA'], ['visa', 'Visa needed'], ['banned', 'Not allowed for someone']];
-      info.forEach(([group, label], i) => {
-        const items = groups[group].sort((a, b) => a.name.localeCompare(b.name));
-        if (!items.length) return;
-        const key = `g:${group}`;
-        const open = mv.open.visa === undefined ? i === 0 : mv.open.visa === key;
-        const section = node('section', 'mv-group');
-        const head = node('button', 'mv-gh');
-        head.type = 'button';
-        head.setAttribute('aria-expanded', String(open));
-        const dot = node('i');
-        dot.style.background = VISA_COLOURS[group];
-        head.append(dot, node('strong', '', label), node('span', '', String(items.length)), node('span', 'mv-chev'));
-        head.addEventListener('click', () => { mv.open.visa = open ? null : key; draw('visa'); });
-        section.appendChild(head);
-        if (open) {
-          const list = node('ul', 'mv-names');
-          items.forEach(({ name, check }) => {
-            const li = node('li');
-            const line = node('span', '', name);
-            li.appendChild(line);
-            if (group !== 'free') {
-              const who = check.results.map(({ traveller, check: answer }) => `${traveller.name.replace(/^Passenger /, 'P')}: ${checkText(answer, traveller)}`).join(' · ');
-              li.appendChild(node('small', '', who));
-            }
-            list.appendChild(li);
-          });
-          section.appendChild(list);
-        }
-        box.appendChild(section);
-      });
     },
   };
 

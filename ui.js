@@ -567,6 +567,8 @@ function setupTravellers(wrap, opts = {}) {
   let names = [''];
   // The place each traveller flies from, when the picker asks for it
   let origins = [null];
+  // The last traveller was taken off on purpose (allowEmpty): the bar stays empty and "you" is not put back
+  let cleared = false;
 
   // The nationality lists are pop-ups of their own; they are tracked here because they leave the traveller list
   const flagMenus = new Set();
@@ -648,8 +650,11 @@ function setupTravellers(wrap, opts = {}) {
   function summarise() {
     const n = travellers.length;
     count.textContent = String(n);
-    if (withOrigin && n === 1) {
-      summary.textContent = [names[0], origins[0] && origins[0].name].filter(Boolean).join(', ') || 'Where from?';
+    if (n === 0) {
+      summary.textContent = 'Add passengers';
+    } else if (withOrigin && n === 1) {
+      // the name when there is one, otherwise the city they fly from
+      summary.textContent = names[0] || (origins[0] && origins[0].name) || 'Where from?';
     } else if (withOrigin) {
       summary.textContent = `${n} passengers`;
     } else {
@@ -688,11 +693,12 @@ function setupTravellers(wrap, opts = {}) {
       remove.type = 'button';
       remove.className = 'pass-remove';
       remove.setAttribute('aria-label', `Remove traveller ${index + 1}`);
-      remove.disabled = travellers.length === 1;
+      remove.disabled = travellers.length === 1 && !opts.allowEmpty;
       remove.addEventListener('click', () => {
         travellers.splice(index, 1);
         names.splice(index, 1);
         origins.splice(index, 1);
+        if (!travellers.length) cleared = true;
         render();
       });
 
@@ -794,6 +800,7 @@ function setupTravellers(wrap, opts = {}) {
         event.stopPropagation();
         const country = t.nationalities[0] || null;
         // The first, still empty traveller is taken by the pick; otherwise a row is added
+        cleared = false;
         const empty = names.findIndex((n, i) => !n && travellers[i] === null && !origins[i]);
         if (empty >= 0) {
           names[empty] = t.name;
@@ -816,6 +823,7 @@ function setupTravellers(wrap, opts = {}) {
 
   add.addEventListener('click', () => {
     if (travellers.length >= MAX) return;
+    cleared = false;
     travellers.push(null);
     names.push('');
     origins.push(null);
@@ -831,7 +839,7 @@ function setupTravellers(wrap, opts = {}) {
 
   // The first traveller is always you, as long as nothing else was typed there
   function seedYou() {
-    if (!withOrigin || typeof commonTravellers !== 'function') return;
+    if (!withOrigin || typeof commonTravellers !== 'function' || cleared) return;
     if (names.some(Boolean) || travellers.some(Boolean) || origins.some(Boolean)) return;
     const you = commonTravellers().find((t) => t.you);
     if (!you) return;
@@ -853,6 +861,7 @@ function setupTravellers(wrap, opts = {}) {
     seedYou,
     // Put a whole group in at once (a search handed over from another bar)
     set(group) {
+      cleared = group.names.length === 0;
       names = group.names.slice();
       travellers = group.countries.slice();
       origins = group.origins.slice();

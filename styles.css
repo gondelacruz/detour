@@ -7412,16 +7412,32 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
 }
 
 /* ---------- Explore the map (explore.js) ---------- */
-.explore-float { width: min(760px, calc(100% - 48px)); padding: 10px; }
+.explore-float { width: max-content; max-width: calc(100% - 48px); padding: 6px; }
 .explore-float .sbar { margin: 0; box-shadow: none; border: 0; background: transparent; }
-.map-layers { position: absolute; right: 20px; bottom: 92px; z-index: 4; display: flex; gap: 8px; }
-.map-layers button { position: relative; width: 68px; height: 68px; padding: 0; border: 2px solid var(--card); border-radius: 12px; overflow: hidden; background: var(--card); box-shadow: 0 6px 18px rgba(31, 31, 29, .22); cursor: pointer; font: 600 11px var(--body); color: var(--ink); }
-.map-layers button[aria-pressed="true"] { border-color: #1f1f1d; }
-.map-layers .layer-thumb { position: absolute; inset: 0; }
-.map-layers .layer-thumb.is-visa { background: linear-gradient(135deg, #1f9e83 0 30%, #8cc98a 30% 55%, #c62839 55% 80%, #6d6c66 80%); }
-.map-layers .layer-thumb.is-price { background: linear-gradient(135deg, #0f7a45, rgba(15, 122, 69, .15)); }
-.map-layers button span { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 0; background: rgba(255, 255, 255, .88); text-align: center; }
-.map-legend .legend-scale { width: 120px; height: 10px; border-radius: 5px; display: inline-block; }
+.map-layers { position: absolute; right: 20px; bottom: 92px; z-index: 4; width: 62px; height: 62px; }
+.map-layers .layer-back { position: absolute; right: 8px; bottom: 8px; width: 48px; height: 48px; border-radius: 10px; background: var(--card); box-shadow: 0 4px 12px rgba(31, 31, 29, .18); }
+.map-layers .layer-front { position: absolute; right: 0; bottom: 0; width: 48px; height: 48px; padding: 0; border: 2px solid var(--card); border-radius: 10px; overflow: hidden; background: var(--card); box-shadow: 0 6px 16px rgba(31, 31, 29, .24); cursor: pointer; }
+.map-layers .layer-front:hover { border-color: #1f1f1d; }
+.map-layers .layer-thumb { display: block; }
+.map-layers .layer-front .layer-thumb { position: absolute; inset: 0; }
+.layer-thumb.is-none { background: linear-gradient(135deg, #1f9e83 0 22%, #8cc98a 22% 40%, #c62839 40% 58%, #0f7a45 58% 78%, rgba(15, 122, 69, .25) 78%); }
+.layer-thumb.is-visa { background: linear-gradient(135deg, #1f9e83 0 30%, #8cc98a 30% 55%, #c62839 55% 80%, #6d6c66 80%); }
+.layer-thumb.is-price { background: linear-gradient(135deg, #0f7a45, rgba(15, 122, 69, .15)); }
+.layer-menu { position: absolute; right: 0; bottom: calc(100% + 8px); display: grid; gap: 2px; min-width: 210px; padding: 6px; border-radius: 14px; background: var(--card); box-shadow: 0 14px 34px rgba(31, 31, 29, .22); }
+.layer-menu[hidden] { display: none; }
+.layer-menu button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; font: 500 14px var(--body); color: var(--ink); text-align: left; cursor: pointer; }
+.layer-menu button:hover { background: var(--bg); }
+.layer-menu button[aria-checked="true"] { font-weight: 600; background: var(--bg); }
+.layer-menu .layer-thumb { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 6px; }
+.layer-menu small { margin-left: auto; color: var(--mute); font-size: 12px; }
+/* the legend: small, above the squares, aligned to the right; faded beige over the map so it still reads */
+#visa-legend.map-legend { left: auto; right: 20px; bottom: 162px; display: flex; flex-direction: column; align-items: flex-end; flex-wrap: nowrap; gap: 3px; padding: 6px 9px; background: rgba(244, 243, 239, .72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border: 0; border-radius: 10px; box-shadow: none; font: 500 11px/1.2 var(--body); }
+#visa-legend.map-legend:empty { display: none; }
+#visa-legend.map-legend > span { flex-direction: row-reverse; gap: 6px; }
+#visa-legend.map-legend i { width: 9px; height: 9px; }
+#visa-legend[data-layer="price"].map-legend { flex-direction: row; align-items: center; gap: 6px; }
+#visa-legend[data-layer="price"].map-legend > span { flex-direction: row; }
+.map-legend .legend-scale { flex: none; width: 80px; height: 7px; border-radius: 4px; display: inline-block; }
 .explore-facts { display: grid; gap: 4px; margin: 8px 0; font: 500 13px/1.4 var(--body); }
 .explore-facts p { margin: 0; }
 .explore-facts small { color: var(--mute); }
@@ -7429,13 +7445,14 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
 .explore-actions .pill:disabled { opacity: .45; cursor: default; }
 @media (max-width: 760px) {
   .map-layers { bottom: 150px; right: 12px; }
-  .map-layers button { width: 56px; height: 56px; }
+  #visa-legend.map-legend { right: 12px; bottom: 218px; }
   .explore-float { width: auto; }
 }
 
-.explore-float #explore-pax { min-width: 150px; }
-.explore-float #explore-to-wrap { min-width: 150px; }
-.explore-float #explore-dates-wrap { min-width: 150px; }
+.explore-float .sbar { display: flex; }
+.explore-float #explore-pax { flex: 0 0 auto; min-width: 180px; }
+.explore-float #explore-to-wrap { flex: 0 0 auto; width: 210px; }
+.explore-float #explore-dates-wrap { flex: 0 0 auto; min-width: 150px; }
 .explore-float .sbar-value { white-space: nowrap; }
 
 .explore-chips { display: flex; gap: 8px; margin-bottom: 12px; }
@@ -7485,10 +7502,10 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
 }
 
 /* Dynamic dates: the pop keeps the height of the set-dates one: the calendar on the left, the days on the right */
-#flight-dates-pop.is-dynamic:not([hidden]) { width: min(880px, 94vw); display: grid; grid-template-columns: 434px minmax(0, 1fr); column-gap: 20px; align-items: start; max-height: none; overflow: visible; }
-#flight-dates-pop.is-dynamic .dates-mode { grid-column: 1 / -1; }
-#flight-dates-pop.is-dynamic #flight-cal { grid-column: 1; grid-row: 2; }
-#flight-dates-pop.is-dynamic .dyn-panel { grid-column: 2; grid-row: 2; margin: 0; padding: 0; border: 0; gap: 8px; }
+#flight-dates-pop.is-dynamic:not([hidden]), .pop-cal.is-dynamic:not([hidden]) { width: min(880px, 94vw); display: grid; grid-template-columns: 434px minmax(0, 1fr); column-gap: 20px; align-items: start; max-height: none; overflow: visible; }
+.pop-cal.is-dynamic .dates-mode { grid-column: 1 / -1; }
+.pop-cal.is-dynamic > :not(.dates-mode):not(.dyn-panel) { grid-column: 1; grid-row: 2; }
+.pop-cal.is-dynamic .dyn-panel { grid-column: 2; grid-row: 2; margin: 0; padding: 0; border: 0; gap: 8px; }
 .dyn-legs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .dyn-days { display: grid; gap: 0; }
 .dyn-hours { display: flex; align-items: center; gap: 6px; min-height: 24px; font: 500 14px var(--body); }
@@ -7499,15 +7516,15 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
 .dyn-times[hidden] { display: none; }
 .dyn-hour { padding: 2px 0; width: 54px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); font: 12px var(--body); text-align: center; text-align-last: center; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .dyn-note { grid-column: 1 / -1; }
-#flight-dates-pop.is-dynamic .dyn-nights { gap: 8px; }
+.pop-cal.is-dynamic .dyn-nights { gap: 8px; }
 .dyn-done { padding: 7px 18px; }
-#flight-dates-pop.is-dynamic .dyn-note { margin: 0; font-size: 12px; }
-#flight-dates-pop.is-dynamic .dates-mode { margin-bottom: 8px; }
-#flight-dates-pop.is-dynamic .dyn-leg h4 { margin-bottom: 2px; }
+.pop-cal.is-dynamic .dyn-note { margin: 0; font-size: 12px; }
+.pop-cal.is-dynamic .dates-mode { margin-bottom: 8px; }
+.pop-cal.is-dynamic .dyn-leg h4 { margin-bottom: 2px; }
 @media (max-width: 760px) {
-  #flight-dates-pop.is-dynamic:not([hidden]) { width: min(470px, 94vw); grid-template-columns: minmax(0, 1fr); max-height: min(78vh, 680px); overflow-y: auto; }
-  #flight-dates-pop.is-dynamic #flight-cal, #flight-dates-pop.is-dynamic .dyn-panel { grid-column: 1; grid-row: auto; }
-  #flight-dates-pop.is-dynamic .dyn-panel { margin-top: 12px; }
+  #flight-dates-pop.is-dynamic:not([hidden]), .pop-cal.is-dynamic:not([hidden]) { width: min(470px, 94vw); grid-template-columns: minmax(0, 1fr); max-height: min(78vh, 680px); overflow-y: auto; }
+  .pop-cal.is-dynamic > :not(.dates-mode), .pop-cal.is-dynamic .dyn-panel { grid-column: 1; grid-row: auto; }
+  .pop-cal.is-dynamic .dyn-panel { margin-top: 12px; }
 }
 
 /* ---------- the AI bar is the same on every screen: the same size, the same see-through look, the same place ---------- */
@@ -7545,3 +7562,68 @@ body.book-docked .tool[data-tool-panel="layover"] #lay-form,
 body.book-docked #meet-float { display: none !important; }
 .tool[data-tool-panel="meet"] .map-head .title { margin-bottom: 0; }
 .plan-tool .plan-intro { justify-content: flex-start; }
+
+.explore-punch { font: 500 14px/1.4 var(--display) !important; font-style: italic; }
+.explore-facts .pop-stats { margin: 4px 0; }
+.layer-menu .layer-thumb.is-none { background: var(--bg); box-shadow: inset 0 0 0 1px var(--rule); }
+/* Plan my trip: the dynamic dates picker sits in the card, wide enough for the weekday columns */
+.dated-box .inline-cal.pop-cal.is-dynamic:not([hidden]) { max-width: min(880px, 94vw); width: min(880px, 94vw); position: static; }
+.dated-box:has(.is-dynamic) { justify-items: center; }
+.dated-box:has(.is-dynamic) .dated-actions { width: min(880px, 94vw); }
+@media (max-width: 760px) {
+  .dated-box .inline-cal.pop-cal.is-dynamic:not([hidden]) { max-width: 100%; width: 100%; max-height: none; overflow: visible; }
+}
+@media (max-width: 760px) {
+  .dyn-legs { gap: 10px; }
+  .dyn-hours { gap: 4px; font-size: 13px; }
+  .dyn-day { flex: 0 0 26px; }
+  .dyn-hour { width: 40px; font-size: 11px; }
+  .dyn-times { gap: 2px; }
+  .pop-cal.is-dynamic .dyn-nights { flex-wrap: wrap; justify-content: flex-start; gap: 8px; font-size: 13px; }
+  .pop-cal.is-dynamic .dyn-nights > span:first-child { flex: 1 1 100%; }
+  .pop-cal.is-dynamic .dyn-panel { min-width: 0; }
+}
+
+/* Plan my trip cards: taller, the shadow is not cut off, and the cross and like buttons sit in the card's bottom-right corner */
+.plan-results { overflow: visible; padding: 4px 0 8px; gap: 8px; }
+.plan-results .hinge-stack { margin: 0 auto; width: min(1100px, calc(100% - 48px)); }
+.plan-results .hinge-card { box-shadow: 0 18px 48px rgba(31, 31, 29, .14); }
+.hinge-stack > .swipe-actions { position: absolute; right: 18px; bottom: 18px; z-index: 3; gap: 12px; pointer-events: none; }
+.hinge-stack > .swipe-actions .swipe-btn { width: 54px; height: 54px; pointer-events: auto; box-shadow: 0 8px 20px rgba(31, 31, 29, .18); }
+.hinge-body { scrollbar-width: thin; scrollbar-color: transparent transparent; padding-bottom: 92px; }
+.hinge-body:hover { scrollbar-color: var(--rule) transparent; }
+.opt-surprise { width: auto; padding: 0 16px; border-radius: 999px; font-size: 14px; }
+@media (max-width: 760px) {
+  .plan-results .hinge-stack { width: 100%; }
+  .hinge-stack > .swipe-actions { right: 12px; bottom: 12px; gap: 8px; }
+  .hinge-stack > .swipe-actions .swipe-btn { width: 42px; height: 42px; }
+  .hinge-stack > .swipe-actions .swipe-btn svg { width: 20px; height: 20px; }
+}
+
+/* ---------- Plan my trip on a phone: saved travellers, the cross beside "Flies from", pictures in a pop-up, one options icon ---------- */
+.pax-known, .hinge-pics, .plan-menu-btn, .plan-menu { display: none; }
+.pax-known-list { position: fixed; z-index: 90; width: 300px; }
+.pics-pop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 16px; background: rgba(31, 31, 29, .45); }
+.pics-sheet { position: relative; width: min(520px, 100%); max-height: 86dvh; overflow: hidden; border-radius: 22px; background: var(--card); box-shadow: 0 24px 60px rgba(0, 0, 0, .3); }
+.pics-sheet .album-frame { --album-h: min(60dvh, 420px); border-radius: 22px 22px 0 0; }
+.pics-close { all: unset; position: absolute; top: 10px; right: 10px; z-index: 5; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--card); box-shadow: 0 4px 12px rgba(0, 0, 0, .2); font: 400 22px/1 var(--body); cursor: pointer; }
+@media (max-width: 760px) {
+  .plan-stage .sbar-pax { position: relative; }
+  .plan-stage .sbar-pax .sbar-remove { position: absolute; right: 12px; bottom: 9px; margin: 0; width: 34px; height: 34px; font-size: 20px; z-index: 2; }
+  .plan-stage .sbar-pax > .sbar-seg:nth-child(3) { padding-right: 56px; }
+  .plan-stage .sbar-pax > .sbar-seg:first-child { position: relative; padding-right: 44px; }
+  .pax-known { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: 50%; background: var(--card); cursor: pointer; }
+  .pax-known svg, .hinge-pics svg, .plan-menu-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  /* the trip card: no pictures, just the text; the pictures icon sits by the name */
+  .hinge-card { grid-template-rows: minmax(0, 1fr); }
+  .hinge-photos { display: none; }
+  .hinge-grab { position: relative; padding-right: 48px; }
+  .hinge-pics { position: absolute; top: 20px; right: 0; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: 50%; background: var(--card); color: var(--ink); cursor: pointer; }
+  /* See liked trips and Start over go under one icon */
+  .plan-tool .plan-top .plan-actions .pill { display: none; }
+  .plan-tool .plan-top .plan-actions { position: relative; }
+  .plan-menu-btn { all: unset; box-sizing: border-box; width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); cursor: pointer; }
+  .plan-menu:not([hidden]) { position: absolute; top: 44px; right: 0; z-index: 60; min-width: 170px; display: grid; gap: 2px; padding: 6px; border-radius: 16px; background: var(--card); box-shadow: 0 14px 34px rgba(31, 31, 29, .18); border: 1px solid var(--dim); }
+  .plan-menu button { all: unset; box-sizing: border-box; padding: 11px 14px; border-radius: 10px; font: 500 14px var(--body); cursor: pointer; }
+  .plan-menu button:active { background: #f4f3ef; }
+}

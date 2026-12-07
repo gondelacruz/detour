@@ -186,156 +186,22 @@ const DYN_GROUP_SAMPLE = 3;    // for a group: each pair costs one live search p
 const datesPop = document.getElementById('flight-dates-pop');
 const datesCalendarBox = document.getElementById('flight-cal');
 
-const modeBar = el('div');
-modeBar.className = 'dates-mode';
-modeBar.setAttribute('role', 'group');
-modeBar.setAttribute('aria-label', 'How to choose dates');
-[['set', 'Set dates'], ['dynamic', 'Dynamic dates']].forEach(([key, label]) => {
-  const b = el('button', label);
-  b.type = 'button';
-  b.dataset.mode = key;
-  b.setAttribute('aria-pressed', String((key === 'dynamic') === BOOK_DYN.on));
-  b.addEventListener('click', () => setDynamic(key === 'dynamic'));
-  modeBar.appendChild(b);
+const bookPicker = dynPicker({
+  pop: datesPop,
+  calBox: datesCalendarBox,
+  range: FLIGHT.range,
+  state: BOOK_DYN,
+  wrap: document.getElementById('flight-dates-wrap'),
+  onChange: () => updateFlightDates(),
+  close: () => setFlightDatesOpen(false),
 });
-datesPop.insertBefore(modeBar, datesCalendarBox);
-
-const dynPanel = el('div');
-dynPanel.className = 'dyn-panel';
-dynPanel.hidden = true;
-datesPop.appendChild(dynPanel);
-
-function dynWindow() {
-  return FLIGHT.range.from && FLIGHT.range.to ? { from: FLIGHT.range.from, to: FLIGHT.range.to } : null;
-}
-
-// With no window, the next two months starting in two weeks
-function dynEffectiveWindow() {
-  if (dynWindow()) return dynWindow();
-  const today = new Date().toISOString().slice(0, 10);
-  return { from: dynAddDays(today, 14), to: dynAddDays(today, 75) };
-}
-
-function dynMinNights() {
-  return BOOK_DYN.minNightsSet ? BOOK_DYN.minNights : dynDefaultNights(dynEffectiveWindow());
-}
-
-// With no window of the person's own, stays are no longer than a week over the least asked for
-function dynMaxNights(minNights) {
-  return dynWindow() ? Infinity : minNights + 7;
-}
-
-function setDynamic(on) {
-  BOOK_DYN.on = on;
-  modeBar.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.mode === 'dynamic') === on)));
-  dynPanel.hidden = !on;
-  datesPop.classList.toggle('is-dynamic', on);
-  updateFlightDates();
-  if (on) drawDynPanel();
-  fitDatesPop();
-}
-
-// The wider pop (calendar and panel side by side) is placed again with its new width, inside the window
-function fitDatesPop() {
-  if (datesPop.hidden) return;
-  lift(datesPop, document.getElementById('flight-dates-wrap'), { align: 'left', width: BOOK_DYN.on ? 880 : 470 });
-}
-
-function drawDynPanel() {
-  dynPanel.replaceChildren();
-
-  const nights = el('div');
-  nights.className = 'dyn-nights';
-  nights.appendChild(el('span', 'Minimum number of nights'));
-  const stepper = el('div');
-  stepper.className = 'dyn-stepper';
-  const minus = el('button', '−');
-  const plus = el('button', '+');
-  [minus, plus].forEach((b) => { b.type = 'button'; });
-  const value = el('strong', String(dynMinNights()));
-  const change = (delta) => {
-    BOOK_DYN.minNights = Math.max(1, Math.min(60, dynMinNights() + delta));
-    BOOK_DYN.minNightsSet = true;
-    value.textContent = String(BOOK_DYN.minNights);
-  };
-  minus.addEventListener('click', () => change(-1));
-  plus.addEventListener('click', () => change(1));
-  minus.setAttribute('aria-label', 'Fewer nights');
-  plus.setAttribute('aria-label', 'More nights');
-  stepper.append(minus, value, plus);
-  nights.appendChild(stepper);
-  const doneTop = el('button', 'Done');
-  doneTop.type = 'button';
-  doneTop.className = 'pill solid dyn-done';
-  doneTop.addEventListener('click', () => setFlightDatesOpen(false));
-  nights.appendChild(doneTop);
-  dynPanel.appendChild(nights);
-
-  const legs = el('div');
-  legs.className = 'dyn-legs';
-  [['out', 'Leave on'], ['back', 'Come back on']].forEach(([key, title]) => {
-    const leg = BOOK_DYN[key];
-    const box = el('div');
-    box.className = 'dyn-leg';
-    box.appendChild(el('h4', title));
-    const list = el('div');
-    list.className = 'dyn-days';
-    // one row per day of the week: a circle to press, the day, and the hours it can leave between once it is on
-    DYN_DAYS.forEach((initial, day) => {
-      const row = el('div');
-      row.className = 'dyn-hours';
-      const dot = el('button');
-      dot.type = 'button';
-      dot.className = 'dyn-dot';
-      dot.setAttribute('aria-label', DYN_DAY_NAMES[day]);
-      const name = el('span', DYN_DAY_NAMES[day].slice(0, 3));
-      name.className = 'dyn-day';
-      const times = el('span');
-      times.className = 'dyn-times';
-      const from = hourSelect(0, 23, leg.from[day], (v) => { leg.from[day] = v; clampHours(leg, day, from, to); });
-      const to = hourSelect(1, 24, leg.to[day], (v) => { leg.to[day] = v; clampHours(leg, day, from, to); });
-      times.append(from, el('i', '–'), to);
-      const show = () => {
-        dot.setAttribute('aria-pressed', String(!!leg.days[day]));
-        times.hidden = !leg.days[day];
-      };
-      dot.addEventListener('click', () => {
-        leg.days[day] = !leg.days[day];
-        show();
-      });
-      show();
-      row.append(dot, name, times);
-      list.appendChild(row);
-    });
-    box.appendChild(list);
-    legs.appendChild(box);
-  });
-  dynPanel.appendChild(legs);
-
-  const note = el('p', 'Hours apply to the flight out only.');
-  note.className = 'dyn-note';
-  dynPanel.appendChild(note);
-}
-
-function hourSelect(low, high, current, onChange) {
-  const select = el('select');
-  select.className = 'dyn-hour';
-  for (let h = low; h <= high; h += 1) {
-    const option = new Option(`${String(h).padStart(2, '0')}:00`, String(h));
-    if (h === current) option.selected = true;
-    select.appendChild(option);
-  }
-  select.addEventListener('change', () => onChange(Number(select.value)));
-  return select;
-}
-
-// the "from" hour stays before the "to" hour
-function clampHours(leg, day, fromSelect, toSelect) {
-  if (leg.from[day] >= leg.to[day]) {
-    if (fromSelect.contains(document.activeElement)) { leg.to[day] = Math.min(24, leg.from[day] + 1); toSelect.value = String(leg.to[day]); }
-    else { leg.from[day] = Math.max(0, leg.to[day] - 1); fromSelect.value = String(leg.from[day]); }
-  }
-}
+const dynWindow = bookPicker.window;
+const dynEffectiveWindow = bookPicker.effectiveWindow;
+const dynMinNights = bookPicker.minNights;
+const dynMaxNights = bookPicker.maxNights;
+const setDynamic = bookPicker.setDynamic;
+const fitDatesPop = bookPicker.fit;
+document.getElementById('flight-dates-btn').addEventListener('click', () => setTimeout(fitDatesPop, 0));
 
 // the dates line on the bar says "Any day" while dynamic
 {

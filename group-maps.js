@@ -68,7 +68,7 @@ function countryPrice(countryName, travellers) {
   if (!totals.length) return null;
   const cheapest = totals.reduce((best, item) => (item.total < best.total ? item : best), totals[0]);
   const average = totals.reduce((sum, item) => sum + item.total, 0) / totals.length;
-  return { cheapest: cheapest.city, total: average, perPerson: average / people.length, count: people.length };
+  return { cheapest: cheapest.city, total: average, perPerson: average / people.length, count: people.length, cheapestTotal: cheapest.total, cheapestPerPerson: cheapest.total / people.length };
 }
 
 function priceText(price, travellers) {
@@ -307,7 +307,7 @@ function visaBody(feature) {
 }
 
 // A country as a map card, like the ones on Find destinations: picture, then the visa answer, then prices
-function visaMapCard(feature, withBook) {
+function visaMapCard(feature, withBook, inList = false) {
   const name = feature.properties.name;
   const code = outlineCode(name);
   const check = code ? visaState.checks.get(code) : null;
@@ -331,23 +331,23 @@ function visaMapCard(feature, withBook) {
   }
 
   const price = countryPrice(outlineName(name), visaState.travellers);
+  const explore = typeof exploreFactsBox === 'function';
   const prices = el('div');
   prices.className = 'visa-card-prices';
-  if (price) {
+  if (price && !explore) {
     const stats = el('div');
     stats.className = 'pop-stats';
     stats.append(statBox('Flights, per person', euro(price.perPerson)), statBox(`Group of ${price.count}`, euro(price.total)));
     prices.appendChild(stats);
-  } else {
+  } else if (!price) {
     const note = el('p', priceText(null, visaState.travellers));
     note.className = 'pop-note';
     prices.appendChild(note);
   }
 
-  const extra = [visa, prices];
-  if (typeof exploreFactsBox === 'function') extra.splice(1, 0, exploreFactsBox(feature));
+  const extra = explore ? [exploreFactsBox(feature, price), visa, prices] : [visa, prices];
   if (withBook && typeof exploreButtons === 'function') extra.push(exploreButtons(feature, price));
-  const where = price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name));
+  const where = explore ? exploreWhere(outlineName(name), price) : (price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name)));
   if (withBook && where) extra.push(itineraryButton({ stops: [where], nights: 4 }));
   if (withBook) {
     const book = el('button', 'Book');
@@ -360,13 +360,14 @@ function visaMapCard(feature, withBook) {
     });
     extra.push(book);
   }
-  const city = price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name));
+  // the picture is the city's (the country's own page would show its flag)
+  const picture = where ? (where.wiki || String(where.name).replace(/\s*\(.*?\)\s*/g, ' ').trim()) : outlineName(name);
   return makeCard({
-    wiki: outlineName(name),
+    wiki: picture,
     title: name,
-    subtitle: city ? `Cheapest city: ${city.name}` : null,
+    subtitle: where ? `${where.name}${price ? ` · from ${euro(price.cheapestPerPerson)}` : ''}` : null,
     extra,
-    onClose: withBook ? closeCountryCard : null,
+    onClose: withBook && !inList ? closeCountryCard : null,
   });
 }
 
@@ -502,7 +503,7 @@ function refreshVisa() {
 
 function buildVisaPanel() {
   buildExplore();
-  $('visa-legend').replaceChildren(...legendRow());
+  if (typeof exploreLegend === 'function') exploreLegend();
 }
 
 function ensureVisaMap() {

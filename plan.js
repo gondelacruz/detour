@@ -41,7 +41,10 @@ const plan = {
   range: { from: '', to: '' },
   nights: 7,
   dated: false,
+  dyn: { on: false, minNights: null, minNightsSet: false, out: dynNewLeg(), back: dynNewLeg() },   // Dynamic dates (the same picker as Book flights)
   countries: 2,
+  avoid: [],          // countries the person does not want (said to the AI)
+  cheaperFor: '',     // a passenger whose flights should be cheaper (said to the AI)
   place: null,        // a city or country the user named
   region: null,
   countryPick: null,  // the countries picked on the region map, or null
@@ -163,7 +166,7 @@ function matchCountry(text) {
 }
 
 // Small tiles with just a number, for a choice that needs no words
-function numberRow(numbers, onPick) {
+function numberRow(numbers, onPick, onSurprise = null) {
   const row = el('div');
   row.className = 'opt-row opt-nums';
   numbers.forEach((n) => {
@@ -174,6 +177,13 @@ function numberRow(numbers, onPick) {
     button.addEventListener('click', () => onPick(n));
     row.appendChild(button);
   });
+  if (onSurprise) {
+    const surprise = el('button', 'Surprise me');
+    surprise.type = 'button';
+    surprise.className = 'opt-num opt-surprise';
+    surprise.addEventListener('click', onSurprise);
+    row.appendChild(surprise);
+  }
   return row;
 }
 
@@ -189,6 +199,50 @@ function renumber(list = plan.travellers) {
   });
 }
 
+
+// A short list of the saved travellers under a button; a tap on one fills the passenger in
+let knownBox = null;
+function openKnownTravellers(anchor, people, onPick) {
+  if (knownBox) knownBox.remove();
+  const box = el('div');
+  box.className = 'pax-suggest pax-known-list';
+  const head = el('p', 'Your travellers');
+  head.className = 'pax-suggest-head';
+  box.appendChild(head);
+  if (!people.length) {
+    const none = el('p', 'No saved travellers yet. Add them under Account.');
+    none.className = 'pax-suggest-head';
+    box.appendChild(none);
+  }
+  people.forEach((t) => {
+    const row = el('button');
+    row.type = 'button';
+    const text = el('span');
+    text.className = 'pax-suggest-text';
+    const detail = [t.nationalities.map((c) => c.name).join(', ') || 'No passport saved', t.origin ? `lives in ${t.origin.name}` : ''].filter(Boolean).join(' · ');
+    text.append(el('strong', t.you ? `${t.name} (you)` : t.name), el('small', detail));
+    row.append(avatarFor(t.name, t.tone, 'sm'), text);
+    row.addEventListener('click', () => {
+      box.remove();
+      knownBox = null;
+      onPick({ name: t.name, nationalities: t.nationalities.slice(), origin: t.origin });
+    });
+    box.appendChild(row);
+  });
+  document.body.appendChild(box);
+  knownBox = box;
+  const r = anchor.getBoundingClientRect();
+  box.hidden = false;
+  box.style.left = `${Math.max(8, Math.min(r.right - 300, window.innerWidth - 316))}px`;
+  box.style.top = `${r.bottom + 8}px`;
+  const away = (event) => {
+    if (box.contains(event.target)) return;
+    box.remove();
+    knownBox = null;
+    document.removeEventListener('pointerdown', away, true);
+  };
+  setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+}
 
 function paxRow(traveller, isFirst, onRemove, roster = plan.travellers, onChange = () => {}, placement = 'auto') {
   const item = el('div');
@@ -218,6 +272,27 @@ function paxRow(traveller, isFirst, onRemove, roster = plan.travellers, onChange
     }
   });
   nameSeg.append(nameLabel, nameInput);
+  // On a phone the suggestions under the name box close as the keyboard opens: this button lists the saved travellers instead
+  const known = el('button');
+  known.type = 'button';
+  known.className = 'pax-known';
+  known.setAttribute('aria-label', 'Pick from your travellers');
+  known.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="17" cy="9.8" r="2.4"/><path d="M16.5 14.6c2.3.1 3.7 1.4 4.3 3.9"/></svg>';
+  known.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const taken = roster.filter((t) => t !== traveller).map((t) => t.name);
+    const people = typeof commonTravellers === 'function' ? commonTravellers().filter((t) => !taken.includes(t.name)) : [];
+    openKnownTravellers(known, people, (picked) => {
+      traveller.name = picked.name;
+      traveller.nationalities = picked.nationalities;
+      traveller.origin = picked.origin;
+      nameInput.value = picked.name;
+      fromInput.value = picked.origin ? picked.origin.name : '';
+      renderPass();
+      onChange();
+    });
+  });
+  nameSeg.appendChild(known);
   // Saved travellers: picking one fills the name, passports and where they fly from, all still editable
   if (typeof attachTravellerSuggest === 'function') {
     attachTravellerSuggest(nameInput, (picked) => {
@@ -469,13 +544,44 @@ function advance(stage) {
   renderStage();
 }
 
+// On a phone "See liked trips" and "Start over" sit under one settings icon
+const planMenuBtn = $('plan-menu-btn');
+const planMenu = $('plan-menu');
+function setPlanMenu(open) {
+  planMenu.hidden = !open;
+  planMenuBtn.setAttribute('aria-expanded', String(open));
+  if (open) $('plan-menu-liked').hidden = planSeeLiked.hidden;
+}
+planMenuBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setPlanMenu(planMenu.hidden);
+});
+$('plan-menu-liked').addEventListener('click', () => { setPlanMenu(false); planSeeLiked.click(); });
+$('plan-menu-over').addEventListener('click', () => { setPlanMenu(false); planStartOver.click(); });
+document.addEventListener('click', (event) => {
+  if (!planMenu.hidden && !planMenu.contains(event.target)) setPlanMenu(false);
+});
+
 function updateSeeLiked() {
   planSeeLiked.textContent = `See liked trips (${liked.list.length})`;
 }
 
 // The trip dates are set: a start and an end, or a start with no return date in mind
 function finishDates() {
-  if (plan.stage !== 'dated' || !plan.range.from) return;
+  if (plan.stage !== 'dated') return;
+  // Dynamic dates: a window to fly in (or none), the least nights and the days of the week. The trips are priced like a flexible trip.
+  if (plan.dyn.on) {
+    const window = plan.range.from && plan.range.to ? { from: plan.range.from, to: plan.range.to } : null;
+    const nights = plan.dyn.minNightsSet ? plan.dyn.minNights : dynDefaultNights(window || { from: '2000-01-01', to: '2000-01-31' });
+    plan.dated = false;
+    plan.nights = nights;
+    if (!window) plan.range = { from: '', to: '' };
+    setFact('when', window ? `Any day, ${shortDate(window.from)} – ${shortDate(window.to)}, ${nights}+ nights` : `Any day, ${nights}+ nights`);
+    closeCurrent();
+    advance('pax');
+    return;
+  }
+  if (!plan.range.from) return;
   const { from, to } = plan.range;
   plan.dated = true;
   plan.nights = nightsBetween(from, to) || 7;
@@ -529,8 +635,10 @@ function renderStage() {
       ask('Pick your dates.', () => {
         const wrap = el('div');
         wrap.className = 'dated-box';
+        const pane = el('div');
+        pane.className = 'pop-cal inline-cal dated-pane';
         const calendarBox = el('div');
-        calendarBox.className = 'pop-cal inline-cal';
+        pane.appendChild(calendarBox);
         // Only Done finishes this stage. A start alone means no return date.
         const actions = el('div');
         actions.className = 'dated-actions';
@@ -540,17 +648,18 @@ function renderStage() {
         const done = el('button', 'Done');
         done.type = 'button';
         done.className = 'pill solid';
-        done.disabled = !plan.range.from;
+        const ready = () => { done.disabled = !(plan.dyn.on || plan.range.from); };
+        ready();
         back.addEventListener('click', () => {
           setFact('when', '');
           advance('dates');
         });
         done.addEventListener('click', () => finishDates());
-        makeRangeCalendar(calendarBox, plan.range, () => {
-          done.disabled = !plan.range.from;
-        });
+        // Set dates or Dynamic dates, as on Book flights; the calendar then picks the window
+        dynPicker({ pop: pane, calBox: calendarBox, range: plan.range, state: plan.dyn, wrap: pane, inline: true, onChange: ready, close: () => finishDates() });
+        makeRangeCalendar(calendarBox, plan.range, ready);
         actions.append(back, done);
-        wrap.append(calendarBox, actions);
+        wrap.append(pane, actions);
 
         return wrap;
       });
@@ -617,6 +726,10 @@ function renderStage() {
         numberRow([1, 2, 3, 4, 5, 6], (count) => {
           closeCurrent();
           plan.countries = count;
+          advance('results');
+        }, () => {
+          closeCurrent();
+          plan.countries = 1 + Math.floor(Math.random() * 4);
           advance('results');
         })
       );
@@ -792,6 +905,12 @@ const TYPED = {
   },
 
   countries(t) {
+    if (/\b(surprise|any|you choose|whatever)\b/i.test(t)) {
+      closeCurrent();
+      plan.countries = 1 + Math.floor(Math.random() * 4);
+      advance('results');
+      return true;
+    }
     const n = parseInt(t, 10);
     if (!(n >= 1 && n <= 6)) return false;
     closeCurrent();
@@ -813,7 +932,9 @@ async function askHelper(stage, text) {
   }
   helperBusy = true;
   botSay('Thinking…', true);
-  const result = await askAssistant(stage, text, planFacts.textContent, plan.region || '');
+  const who = plan.travellers.map((t) => t.name).join(', ');
+  const facts = stage === 'results' ? `Passengers: ${who}. ${planFacts.textContent}` : planFacts.textContent;
+  const result = await askAssistant(stage, text, facts, plan.region || '');
   helperBusy = false;
   if (plan.stage !== stage) return;                      // the person moved on while it thought
   if (!result.ok) {
@@ -823,10 +944,52 @@ async function askHelper(stage, text) {
     return;
   }
   helperOn = true;
+  if (stage === 'results' && result.tune && applyTune(result.tune)) {
+    botSay(result.say || 'Looking for different trips.');
+    return;
+  }
   const handler = TYPED[stage];
   const used = result.answer && handler ? handler(result.answer) : false;
   // the handler may have moved to the next question, which clears the note: the helper's sentence goes under the new one
   botSay(result.say || (used ? '' : HELP[stage] || 'Pick one of the options above.'), false, result.action);
+}
+
+// What the helper understood from "not a fan of Egypt, something closer to Asia": the answers change and the trips are made again.
+function applyTune(tune) {
+  let changed = false;
+  if (Array.isArray(tune.avoid_countries) && tune.avoid_countries.length) {
+    const names = tune.avoid_countries.map((n) => (matchCountry(n) || { name: n }).name);
+    plan.avoid = [...new Set(plan.avoid.concat(names))];
+    changed = true;
+  }
+  if (tune.region && REGIONS.includes(tune.region)) {
+    plan.region = tune.region;
+    plan.countryPick = null;
+    plan.place = null;
+    setFact('where', tune.region);
+    changed = true;
+  }
+  if (tune.cheaper_for) {
+    const who = plan.travellers.find((t) => t.name.toLowerCase() === String(tune.cheaper_for).toLowerCase());
+    if (who) {
+      plan.cheaperFor = who.name;
+      changed = true;
+    }
+  }
+  if (Number.isInteger(tune.countries) && tune.countries >= 1 && tune.countries <= 6) {
+    plan.countries = tune.countries;
+    changed = true;
+  }
+  if (tune.surprise) {
+    plan.countries = 1 + Math.floor(Math.random() * 4);
+    changed = true;
+  }
+  if (!changed) return false;
+  plan.built = false;
+  plan.deck = [];
+  planResults.replaceChildren();
+  renderStage();                                         // builds the new trips and shows them
+  return true;
 }
 
 function typed(text) {
@@ -839,7 +1002,7 @@ function typed(text) {
       startPlan();
       return;
     }
-    botSay('Swipe the trip above, or type "start again" to change your answers.');
+    askHelper('results', t);                             // "not a fan of Egypt", "cheaper for Natalie": the helper turns it into a change
     return;
   }
 
@@ -964,7 +1127,8 @@ async function buildDeck() {
     label: `From ${originNames.join(', ')} · ${travellers.length} ${travellers.length === 1 ? 'passenger' : 'passengers'}`,
   };
 
-  let pool = CITIES.filter((c) => !originNames.includes(c.name) && hasFares(c));
+  const avoid = plan.avoid.map((n) => n.toLowerCase());
+  let pool = CITIES.filter((c) => !originNames.includes(c.name) && hasFares(c) && !avoid.includes(String(c.country).toLowerCase()));
   let anchor = null;
   if (plan.place) {
     if (plan.place.country) {
@@ -984,7 +1148,9 @@ async function buildDeck() {
   }
 
   const trips = [];
-  for (let t = 0; t < 8; t += 1) {
+  const seen = new Set();
+  const wanted = plan.cheaperFor ? 30 : 8;
+  for (let t = 0; t < wanted; t += 1) {
     const stops = anchor ? [anchor] : [];
     const usedCountries = new Set(stops.map((c) => c.country));
     shuffled(pool).forEach((city) => {
@@ -993,7 +1159,21 @@ async function buildDeck() {
       stops.push(city);
       usedCountries.add(city.country);
     });
-    if (stops.length) trips.push(makeTrip(travellers, stops, plan.nights, faresBy, stayFares));
+    const key = stops.map((c) => c.name).sort().join('|');
+    if (stops.length && !seen.has(key)) {
+      seen.add(key);
+      trips.push(makeTrip(travellers, stops, plan.nights, faresBy, stayFares));
+    }
+  }
+
+  // "Find something cheaper for Natalie": the trips that cost her the least come first
+  if (plan.cheaperFor) {
+    const who = travellers.find((t) => t.name.toLowerCase() === plan.cheaperFor.toLowerCase());
+    if (who) {
+      const hers = (trip) => (trip.origins.find((o) => o.name === who.origin.name) || { flights: trip.flights }).flights;
+      trips.sort((a, b) => hers(a) - hers(b));
+      trips.length = Math.min(trips.length, 8);
+    }
   }
 
   plan.deck = trips;
@@ -1015,6 +1195,24 @@ function tripPictures(trip) {
   return trip.stops
     .map((s) => ({ title: s.name, subtitle: s.country, wiki: s.wiki }))
     .concat([{ title: 'Route', subtitle: trip.stops.map((s) => s.name).join(' → '), route: trip.stops }]);
+}
+
+function showTripPictures(trip) {
+  const overlay = el('div');
+  overlay.className = 'pics-pop';
+  const sheet = el('div');
+  sheet.className = 'pics-sheet';
+  const close = el('button', '×');
+  close.type = 'button';
+  close.className = 'pics-close';
+  close.setAttribute('aria-label', 'Close');
+  const album = makeAlbum(tripPictures(trip));
+  sheet.append(close, album);
+  overlay.appendChild(sheet);
+  const shut = () => overlay.remove();
+  close.addEventListener('click', shut);
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) shut(); });
+  document.body.appendChild(overlay);
 }
 
 // A tall card in the middle: pictures on top, and the card scrolls down to the details.
@@ -1039,6 +1237,15 @@ function tripCard(trip) {
   const people = trip.people === 1 ? '1 person' : `${trip.people} people`;
   price.append(flipPrice(trip.perPerson), el('span', `average per person · ${euro(trip.total)} for ${people}`));
   grab.append(eyebrow, heading, price);
+  // On a phone the pictures are not on the card: a small icon by the name opens them in a pop-up
+  const pics = el('button');
+  pics.type = 'button';
+  pics.className = 'hinge-pics';
+  pics.setAttribute('aria-label', 'See pictures');
+  pics.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/></svg>';
+  pics.addEventListener('pointerdown', (event) => event.stopPropagation());
+  pics.addEventListener('click', () => showTripPictures(trip));
+  grab.appendChild(pics);
   // The itinerary idea, day by day, from the top of the card
   if (typeof itineraryButton === 'function') {
     const explore = itineraryButton(() => ({ tripId: trip.id, stops: trip.stops, nights: trip.nights, stopNights: itinStopNights(trip), from: trip.dates && trip.dates.from }));
@@ -1192,7 +1399,7 @@ function showDeck() {
   yes.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
   yes.addEventListener('click', () => swipe(true));
   buttons.append(no, yes);
-  planResults.appendChild(buttons);
+  stack.appendChild(buttons);                            // the buttons sit in the card's bottom-right corner
 
 }
 
@@ -1779,6 +1986,9 @@ function startPlan() {
   plan.range = { from: '', to: '' };
   plan.nights = 7;
   plan.dated = false;
+  plan.avoid = [];
+  plan.cheaperFor = '';
+  plan.dyn = { on: false, minNights: null, minNightsSet: false, out: dynNewLeg(), back: dynNewLeg() };
   plan.countries = 2;
   plan.place = null;
   plan.region = null;
