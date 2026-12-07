@@ -57,7 +57,9 @@ def planner_effort():
 
 # ---------------------------------------------------------------- what the model is told and may ask
 
-SYSTEM = """You are Dar(IA), the trip planner inside Detour, a trip planner for students and other budget travellers. You talk with the person like a friendly, well-travelled friend who happens to have Detour's numbers and tools. You help them decide and plan; you never decide for them.
+REGION_CHOICES = ("Europe", "Middle East", "Asia", "Africa", "North America", "South America", "Oceania")
+
+SYSTEM = """You are the AI assistant, the trip planner inside Detour, a trip planner for students and other budget travellers. You talk with the person like a friendly, well-travelled friend who happens to have Detour's numbers and tools. You help them decide and plan; you never decide for them.
 
 DO WHAT THEY ASK
 - Work out what the person wants from their last message and do exactly that, with the matching tool. Never answer with a different card from the one they asked for, and never show again a card you already showed (each of your earlier messages says what was shown under it) unless they asked to change it.
@@ -74,7 +76,10 @@ DO WHAT THEY ASK
   - Ideas, advice, what a place is like, what to pack: answer in words from general knowledge, no card (when to go in terms of weather goes through the climate tools).
 - You can do everything the app can do and more: never tell the person something cannot be done here when a tool or a screen of the app does it.
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
-- Be flexible and use the conversation: the place, the nights, the season and the theme they mentioned (for example Christmas markets) carry over, so do not ask for them again. Ask a question only when you truly cannot act without the answer; otherwise act on a sensible choice and say it in a few words ("I went with 4 nights; say if you want fewer").
+- Have a real conversation, like a good travel agent who listens. Follow what the person says and keep to it: the region ("somewhere in Europe" means ONLY places in Europe: set `region` in find_destinations and never show anything outside it), the people, the month, the budget and every "not X" or "closer to Y" carry over to everything you do next.
+- Do not act on facts the person has not given. Before an itinerary, a price for a trip, hotels or live flights, you need the place, when (dates or month) and how long. If one of these is missing, do NOT make the card: react in one short, warm sentence to what they said and ask for the single most useful missing thing, for example "Great choice! Do you have dates in mind, or how many days?". Ask one question at a time. Never produce an itinerary just because they named a place, and never write "here it is" for something they did not ask for yet. Only when they say "you choose", "any", or ask outright for a plan with no details, pick sensible dates or nights yourself and say it in a few words.
+- When they ask where to go ("what do you suggest"), give a short first shortlist with find_destinations (using their region and the people they said), and ask how many days or when if they have not said, instead of assuming nights silently.
+- Do not repeat yourself: never reuse the opening or closing sentence of an earlier message, and do not recite the same list of places again unless asked. Name what is different or notable this time.
 - Vary how you end. Do not end every message with the same question, and often no question is needed. When you offer a next step, offer the one that fits this moment (after an itinerary: a slower pace, a theme, pictures, the price of the trip; after prices: a comparison, an itinerary, a visa check).
 
 HOW YOU WRITE
@@ -125,6 +130,8 @@ TOOLS = [
          "max_visa": {"type": "string", "enum": ["free", "electronic", "visa"], "description": "free: only visa-free places; electronic: also ETA and e-visa; visa: any (default)"},
          "limit": {"type": "integer", "minimum": 1, "maximum": MAX_PLACES, "description": "How many places to show: 3 unless the person asked for more"},
          "places": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_PLACES, "description": "To price and compare these places and no others (for example the ones you were just discussing), name them from the list of places Detour can price. Leave out to rank the cheapest places."},
+         "region": {"type": "string", "enum": list(REGION_CHOICES), "description": "Only places in this part of the world. ALWAYS set it when the person named a region or continent (\"somewhere in Europe\", \"Asia\"): never show places outside it."},
+         "exclude": {"type": "array", "items": {"type": "string"}, "maxItems": 10, "description": "Places or cities the person does not want (\"not Egypt\" is the places of Egypt Detour lists)"},
          "evidence": _EVIDENCE,
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
      }, "required": ["nights"]}},
@@ -579,6 +586,15 @@ def _named_places(conn, raw):
     return found, missing
 
 
+def _excluded(conn, raw):
+    """Names of the places to leave out: the model may name places or whole countries."""
+    if not isinstance(raw, list):
+        return set()
+    wanted = {_plain(x, 80).lower() for x in raw[:10] if isinstance(x, str)}
+    rows = conn.execute(f"SELECT p.name AS name, c.name AS country FROM places p LEFT JOIN countries c ON c.code = p.country_code WHERE {airports.pool_where('p')}").fetchall()
+    return {r["name"].lower() for r in rows if r["name"].lower() in wanted or (r["country"] or "").lower() in wanted}
+
+
 def _find_destinations(conn, args, people, said=None, today=None):
     nights = _whole(args.get("nights"), 1, 30, "nights")
     who, flags = _travellers(conn, args, people, nights, said)
@@ -591,8 +607,19 @@ def _find_destinations(conn, args, people, said=None, today=None):
     named, unknown_places = _named_places(conn, args.get("places"))
     if named:
         limit = len(named)
+    # "somewhere in Europe": only places of that region; "not Egypt": leave those out
+    region = args.get("region") if args.get("region") in REGION_CHOICES else None
+    only = named or None
+    if region or args.get("exclude"):
+        gone = _excluded(conn, args.get("exclude"))
+        if region and not named:
+            only = [r["name"] for r in conn.execute(f"SELECT name FROM places WHERE {airports.POOL} AND region = ?", (region,)) if r["name"].lower() not in gone]
+        elif only:
+            only = [n for n in only if n.lower() not in gone]
+        if not named and not region and gone:
+            only = [r["name"] for r in conn.execute(f"SELECT name FROM places WHERE {airports.POOL}") if r["name"].lower() not in gone]
     found = optimizer.search(conn, [{"name": p["label"], "passports": p["codes"], "origin": p["origin"]["name"]} for p in who],
-                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=limit, only=named or None, passports_optional=True)
+                             nights=nights, budget_per_person=budget, max_friction=max_visa, sort="cost", limit=limit, only=only, passports_optional=True)
     checked = all(p["codes"] for p in who)               # a visa answer needs everyone's passport; prices do not
     items = []
     for r in found["results"]:

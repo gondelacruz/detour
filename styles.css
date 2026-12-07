@@ -7131,7 +7131,7 @@ body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { 
   .tool.has-map .sbar .sbar-seg input, .tool.has-map .sbar .sbar-seg select, .tool.has-map .sbar .sbar-value { font-size: 15px; }
   .tool.has-map .sbar .search-btn { grid-column: 1 / -1; max-width: none; width: auto; margin: 6px 10px 10px; height: 42px; padding: 0; }
   .tool.has-map .sbar.is-compact .sbar-seg > .sbar-label { max-height: none; opacity: 1; }
-  .tool.has-map .sbar.is-compact .search-btn { max-width: none; margin: 6px 10px 10px; opacity: 1; pointer-events: auto; }
+  .tool.has-map .sbar.is-compact .search-btn, .sbar-flight.is-compact .search-btn { max-width: none; margin: 6px 10px 10px; opacity: 1; pointer-events: auto; }
   .tool.has-map .map-float .sbar-pax > .sbar-seg { min-height: 0; }
   .mv-title, .tool.has-map .map-head .title { line-height: 40px; }
   .tool.has-map .mv-title { margin-bottom: 12px; }
@@ -7627,3 +7627,69 @@ body.book-docked #meet-float { display: none !important; }
   .plan-menu button { all: unset; box-sizing: border-box; padding: 11px 14px; border-radius: 10px; font: 500 14px var(--body); cursor: pointer; }
   .plan-menu button:active { background: #f4f3ef; }
 }
+
+/* ---------- Round 4: the Plan my trip start screen is a little smaller, the OR line thinner and softer ---------- */
+.plan-intro .intro-heading { font-size: clamp(21px, 2.3vw, 28px); }
+.plan-intro .intro-body { gap: 12px; }
+.plan-intro .intro-route { max-height: 52px; }
+.plan-intro .intro-steps { width: min(860px, 100%); gap: 12px; }
+.plan-intro .intro-steps li { padding: 12px 12px; gap: 4px; border-radius: 18px; }
+.plan-intro .intro-steps svg { width: 26px; height: 26px; }
+.plan-intro .intro-steps strong { font-size: 11px; }
+.plan-intro .intro-steps span { font-size: 13px; line-height: 1.35; }
+.plan-intro .intro-start { padding: 10px 34px; font-size: 15px; }
+.intro-divider { width: min(860px, 100%); margin: 2px 0 0; }
+.intro-divider::before { border-top: 1px solid rgba(31, 31, 29, .28); }
+.intro-divider span { font-size: 13px; padding: 0 14px; color: rgba(31, 31, 29, .6); }
+.intro-arrow { width: 18px; height: 30px; }
+@media (max-width: 760px) { .plan-intro .intro-heading, .plan-intro .intro-ai-heading { font-size: 21px; } }
+/* Dynamic dates: a circle is green and full (allowed) or empty; hours open from the day's name; the pop scrolls up and down */
+.dyn-dot { border-color: #1f9e83; }
+.dyn-dot[aria-pressed="true"] { background: #1f9e83; box-shadow: none; }
+.dyn-day { cursor: pointer; }
+.dyn-day.has-hours { text-decoration: underline; text-underline-offset: 3px; }
+.pop-cal.is-dynamic, #flight-dates-pop.is-dynamic, .dated-box .inline-cal.is-dynamic { overflow-y: auto; overscroll-behavior: contain; }
+.dated-box .inline-cal.pop-cal.is-dynamic:not([hidden]) { max-height: min(56vh, 460px); }
+/* Round 4: a bar never grows taller; what does not fit ends in … */
+.sbar .sbar-value, .sbar .sbar-seg button, .sbar .sbar-seg input { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbar .sbar-seg > * { min-width: 0; }
+/* Round 4: list cards are taller, with a picture on the left and the facts in the middle */
+.mv-facts { display: none; }
+@media (min-width: 761px) {
+  .mv-head { min-height: 156px; padding: 14px 24px 14px 14px; }
+  .mv-thumb { width: 220px; height: 128px; border-radius: 16px; }
+  .mv-main strong { font-size: 26px; }
+  .mv-facts { display: flex; gap: 28px; margin-right: 20px; }
+  .mv-fact { display: grid; gap: 3px; min-width: 112px; text-align: left; }
+  .mv-fact small { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .mv-fact b { font: 600 18px var(--body); }
+  .mv-right { font-size: 24px; }
+}
+
+/* ---------- Round 4: a smaller title, the search bar stays at the top while scrolling, and after the first search the title folds away ---------- */
+.tool .title, .tool.has-map .map-head .title { font-size: clamp(30px, 3.4vw, 44px); }
+.tool.has-map .map-head .title { transition: max-height .35s ease, opacity .25s ease, margin .35s ease; max-height: 80px; overflow: hidden; }
+.tool.has-map .map-head { transition: padding .35s ease; }
+.tool[data-tool-panel="flights"] > .sbar, .tool.has-map .map-controls { position: sticky; top: 0; z-index: 30; }
+.tool[data-tool-panel="flights"] > .sbar { margin-top: 0; }
+@media (min-width: 761px) {
+  /* after a search the title goes up and away; the list/map switch lines up with the bar and the bar is shorter by its width */
+  body.book-searched .tool.has-map .map-head { padding-top: 0; padding-bottom: 0; background: none; min-height: 0; }
+  body.book-searched .tool.has-map .map-head .title { max-height: 0; opacity: 0; margin: 0; }
+  body.book-searched .tool.has-map .map-controls { margin-top: 12px; padding-top: 4px; }
+  body.book-searched .tool.has-map .map-controls .sbar { margin-right: 96px; }
+  body.book-searched .tool[data-tool-panel="destinations"] .map-controls .sbar,
+  body.book-searched .tool[data-tool-panel="layover"] .map-controls .sbar { margin-right: 148px; }
+  body.book-searched .tool.has-map > .mv-toggle { top: 16px; }
+  body.book-searched .tool.has-map .map-full { top: 16px; }
+}
+.tool.has-map[data-mv="list"] .map-controls { background: var(--bg); padding-bottom: 8px; }
+.tool[data-tool-panel="flights"] > .sbar { background: #fff; }
+#book-toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); z-index: 300; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: min(640px, calc(100vw - 32px)); padding: 12px 44px 12px 18px; border-radius: 18px; background: #1f1f1d; color: #fff; font: 500 14px/1.4 var(--body); box-shadow: 0 16px 40px rgba(0, 0, 0, .25); }
+#book-toast[hidden] { display: none; }
+#book-toast button:not(.book-toast-close) { padding: 6px 12px; border: 1px solid rgba(255, 255, 255, .5); border-radius: 999px; background: transparent; color: #fff; font: 600 13px var(--body); cursor: pointer; }
+.book-toast-close { position: absolute; top: 8px; right: 10px; border: 0; background: none; color: #fff; font-size: 20px; cursor: pointer; }
+/* in the folded bar of a map tool the Search button stays, so changed filters can be searched */
+.tool.has-map .sbar.is-compact .search-btn, .sbar-flight.is-compact .search-btn { max-width: 160px; padding: 0 16px; font-size: 14px; opacity: 1; pointer-events: auto; margin: 6px; }
+.tool.has-map .sbar.is-compact .search-btn, .sbar-flight.is-compact .search-btn { min-width: 84px; width: 84px; flex: none; }
+.tool.has-map .sbar-dest.is-compact { grid-template-columns: 1.2fr 1.35fr 1fr 1.05fr 1.25fr 92px; }

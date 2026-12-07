@@ -95,10 +95,19 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
           const from = hourSelect(0, 23, leg.from[day], (v) => { leg.from[day] = v; clampHours(leg, day, from, to); });
           const to = hourSelect(1, 24, leg.to[day], (v) => { leg.to[day] = v; clampHours(leg, day, from, to); });
           times.append(from, el('i', '–'), to);
+          // The hours stay out of sight until the day's name is pressed (or the hours were changed): a circle is just green (allowed) or empty
+          let open = leg.from[day] !== 0 || leg.to[day] !== 24;
+          name.setAttribute('role', 'button');
+          name.tabIndex = 0;
+          name.title = 'Hours';
           const show = () => {
             dot.setAttribute('aria-pressed', String(!!leg.days[day]));
-            times.hidden = !leg.days[day];
+            times.hidden = !leg.days[day] || !open;
+            name.classList.toggle('has-hours', open && !!leg.days[day]);
           };
+          const toggleHours = () => { if (!leg.days[day]) return; open = !open; show(); api.fit(); };
+          name.addEventListener('click', toggleHours);
+          name.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleHours(); } });
           dot.addEventListener('click', () => {
             leg.days[day] = !leg.days[day];
             show();
@@ -112,7 +121,7 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
       });
       panel.appendChild(legs);
 
-      const note = el('p', 'Hours apply to the flight out only.');
+      const note = el('p', 'Press a day name to set its hours (flight out only).');
       note.className = 'dyn-note';
       panel.appendChild(note);
     },

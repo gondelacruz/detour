@@ -80,6 +80,39 @@ function bookNote(text) {
   if (art) art.hidden = true;
 }
 
+// A short message that floats at the top of the screen: it shows on whichever screen the search ended up on
+let bookToastTimer = null;
+function bookToast(text, actions = []) {
+  let box = document.getElementById('book-toast');
+  if (!box) {
+    box = el('div');
+    box.id = 'book-toast';
+    box.setAttribute('role', 'status');
+    document.body.appendChild(box);
+  }
+  box.replaceChildren(el('span', text));
+  actions.forEach(({ label, run }) => {
+    const button = el('button', label);
+    button.type = 'button';
+    button.addEventListener('click', () => { box.hidden = true; run(); });
+    box.appendChild(button);
+  });
+  const close = el('button', '×');
+  close.type = 'button';
+  close.className = 'book-toast-close';
+  close.setAttribute('aria-label', 'Close');
+  close.addEventListener('click', () => { box.hidden = true; });
+  box.appendChild(close);
+  box.hidden = false;
+  clearTimeout(bookToastTimer);
+  bookToastTimer = setTimeout(() => { box.hidden = true; }, 12000);
+}
+
+// The flight list and the date cards are drawn on Book flights: if the bar was docked in a map tool, go back there first
+function showFlightsScreen() {
+  if (!/^#plan\/flights\b/.test(window.location.hash)) window.location.hash = '#plan/flights';
+}
+
 function fillRange(target, range) {
   target.from = range.from || '';
   target.to = range.to || '';
@@ -138,6 +171,7 @@ function bookToLayover(from, to, range, count) {
 
 // Called by the Book flights form before it searches flights. true: the search went somewhere else.
 function routeBookSearch({ from, to, depart, back }) {
+  document.body.classList.add('book-searched');
   flightTravellers.seedYou();
   const range = { from: depart || '', to: back || '' };
   const people = flightTravellers.names().map((name, i) => ({
@@ -149,6 +183,7 @@ function routeBookSearch({ from, to, depart, back }) {
   const origins = people.filter((p) => p.origin);
 
   if (anywhere) {
+    if (BOOK_FILTERS.layover) bookToast('Flexible layover looks at a route, so it needs a destination. Choose one in the bar and search again.');
     if (origins.length > 1) { bookToMeet(origins, range); return true; }
     if (!from) {
       bookNote('Add where you fly from (in Passengers) to see where you can go.');
@@ -157,7 +192,17 @@ function routeBookSearch({ from, to, depart, back }) {
     bookToDestinations(from, range);
     return true;
   }
-  if (BOOK_FILTERS.layover && bookToLayover(from, to, range)) return true;
+  if (BOOK_FILTERS.layover && origins.length > 1) {
+    // Flexible layover is one person's route: the group search runs, and each person can look for a layover from the message
+    bookToast('Flexible layover works one person at a time. Showing the group flights; pick a person to look for a layover:', origins.slice(0, 4).map((p) => ({
+      label: `${p.name} from ${p.origin.name}`,
+      run: () => bookToLayover(p.origin.name, to, range),
+    })));
+  } else if (BOOK_FILTERS.layover) {
+    if (bookToLayover(from, to, range)) return true;
+    bookToast('I could not find a layover route for that pair. Showing the flights instead.');
+  }
+  showFlightsScreen();
 
   // Dynamic dates, or several people flying to one place, are searched here (live prices for each)
   const destination = cityNamed(to);
@@ -532,6 +577,7 @@ function dockBookBar() {
   }
   if (bookBarForm.parentNode !== wasIn) bookBarForm.classList.remove('is-compact');
   document.body.classList.toggle('book-docked', !!host);
+  if (!host) document.body.classList.remove('book-searched');
   if (typeof placeDestSummary === 'function') requestAnimationFrame(placeDestSummary);
 }
 window.addEventListener('hashchange', dockBookBar);

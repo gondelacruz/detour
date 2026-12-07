@@ -47,8 +47,20 @@
     return box;
   }
 
+  // "Kuwait City (KWI)" is shown as the city, with the airport code beside the country
+  function cityLabel(city) { return String(city.name).replace(/\s*\([A-Z]{3}\)\s*$/, '').trim(); }
+  function airportCode(city) { const m = String(city.name).match(/\(([A-Z]{3})\)\s*$/); return m ? m[1] : ''; }
+  function destFacts(city) {
+    const fare = typeof DEST !== 'undefined' && DEST.fares ? DEST.fares.get(city.name) : null;
+    if (!fare) return [];
+    const out = [['Flight', euro(fare.flight)]];
+    if (typeof tripCost === 'function') out.push(['Trip, per person', euro(tripCost(city))]);
+    if (DEST.nights) out.push(['Nights', String(DEST.nights)]);
+    return out;
+  }
+
   // One tappable row. `detail` (a function that makes a node) is drawn under the row while it is open.
-  function row(list, key, tool, { title, sub, right, tone, detail, onPick, pickText, photo, chips }) {
+  function row(list, key, tool, { title, sub, right, tone, detail, onPick, pickText, photo, chips, facts }) {
     const li = node('li', 'mv-row');
     const open = mv.open[tool] === key;
     const head = node('button', 'mv-head');
@@ -64,6 +76,15 @@
       left.appendChild(row);
     }
     head.appendChild(left);
+    if (facts && facts.length) {
+      const grid = node('span', 'mv-facts');
+      facts.forEach(([label, value]) => {
+        const f = node('span', 'mv-fact');
+        f.append(node('small', '', label), node('b', '', value));
+        grid.appendChild(f);
+      });
+      head.appendChild(grid);
+    }
     if (right) {
       const r = node('span', 'mv-right', right);
       if (tone) r.dataset.tone = tone;
@@ -128,11 +149,12 @@
       heading(box, `${DEST.chosen.length ? 'Next stop' : 'Where to'} · ${ranked.length} places, ${sortLabel}`);
       const list = node('ul', 'mv-rows');
       spread.slice(0, shownCount).forEach(({ city, price }) => row(list, city.name, 'destinations', {
-        title: city.name,
-        sub: city.country,
+        title: cityLabel(city),
+        sub: [city.country, airportCode(city)].filter(Boolean).join(' · '),
         right: euro(price),
         photo: city,
         chips: city.highlights,
+        facts: destFacts(city),
         detail: () => destCard(city),
         onPick: () => chooseDest(city),
         pickText: DEST.count > 1 ? 'Add to my trip' : 'Choose this',
@@ -274,7 +296,7 @@
       fold: 'form',
     },
     meet: {
-      title: 'Meet half way',
+      title: 'Book flights',
       ready: () => typeof meetState !== 'undefined' && meetState.travellers.length > 0,
       map: () => (typeof meetState !== 'undefined' ? meetState.map : null),
       fold: 'builder',

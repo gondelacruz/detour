@@ -374,6 +374,16 @@ function visaMapCard(feature, withBook, inList = false) {
 // The country card opens in the top right of the map. It is lifted above the page, so no panel covers it.
 const countryCard = { node: null, event: null };
 
+// The bubble opens under the search bar (and the list/map toggle), never over them
+function cornerCardTop(mapBox) {
+  let top = Math.max(mapBox.top, 90) + 66;
+  document.querySelectorAll('.map-controls .sbar, .explore-float .sbar, .explore-float, .mv-toggle').forEach((node) => {
+    const r = node.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.bottom > mapBox.top && r.top < mapBox.top + 260) top = Math.max(top, r.bottom + 12);
+  });
+  return top;
+}
+
 function closeCountryCard() {
   if (countryCard.node) countryCard.node.remove();
   countryCard.node = null;
@@ -390,7 +400,7 @@ function openCountryCard(feature, domEvent) {
   document.body.appendChild(card);
   // Top right of the map, below the page heading and clear of the zoom buttons
   const mapBox = $('visa-map').getBoundingClientRect();
-  const top = Math.max(mapBox.top, 90) + 66;   // below the map and list toggle in the corner
+  const top = cornerCardTop(mapBox);   // below the map and list toggle and below the search bar
   Object.assign(card.style, {
     position: 'fixed',
     width: '320px',
@@ -461,7 +471,7 @@ function openCornerCard(node, mapId, domEvent) {
   card.appendChild(node);
   document.body.appendChild(card);
   const mapBox = $(mapId).getBoundingClientRect();
-  const top = Math.max(mapBox.top, 90) + 66;   // below the map and list toggle in the corner
+  const top = cornerCardTop(mapBox);   // below the map and list toggle and below the search bar
   Object.assign(card.style, {
     position: 'fixed',
     width: '320px',

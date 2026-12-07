@@ -847,6 +847,7 @@ flightForm.addEventListener('submit', async (event) => {
 
   // Anywhere, several origins and a layover are other tools (bookflights.js)
   if (typeof routeBookSearch === 'function' && routeBookSearch({ from, to, depart, back })) return;
+  if (typeof showFlightsScreen === 'function') showFlightsScreen();
 
   if (!depart) {
     setFlightDatesOpen(true);

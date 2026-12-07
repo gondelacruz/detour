@@ -116,6 +116,16 @@ class Tools(WithDb):
         self.assertTrue(first["country"] and first["visa_label"])
         self.assertEqual([i["avg_pp_eur"] for i in card["items"]], sorted(i["avg_pp_eur"] for i in card["items"]))
 
+    def test_a_region_and_excluded_places_are_kept_to(self):
+        people = self.people(ANA)
+        _, card = self.ask_tool("find_destinations", {"nights": 4, "limit": 4, "region": "Europe"}, people)
+        regions = {r["name"]: r["region"] for r in self.conn.execute("SELECT name, region FROM places")}
+        self.assertTrue(card["items"])
+        self.assertTrue(all(regions[i["name"]] == "Europe" for i in card["items"]))
+        first = card["items"][0]
+        _, again = self.ask_tool("find_destinations", {"nights": 4, "limit": 4, "region": "Europe", "exclude": [first["country"]]}, people)
+        self.assertTrue(all(i["country"] != first["country"] for i in again["items"]))
+
     def test_a_budget_and_the_visa_limit_leave_places_out(self):
         people = self.people(ANA)
         _, wide = self.ask_tool("find_destinations", {"nights": 4, "limit": 4}, people)
