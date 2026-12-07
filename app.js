@@ -910,6 +910,9 @@ const destFull = $('dest-full');
 const destTravellers = setupTravellers(destForm.querySelector('[data-picker="travellers"]'));
 const destOriginCombo = setupPlaceCombo($('dest-origin-wrap'), $('dest-origin'), $('origin-list'));
 
+// A first stop to start from (Explore the map: Find a second destination)
+let DEST_FIRST_STOP = null;
+
 const DEST = {
   searched: false,
   origin: null,
@@ -1266,6 +1269,12 @@ destForm.addEventListener('submit', async (event) => {
   DEST.chosen = [];
   DEST.searched = true;
   DEST.fares = loaded.fares;
+  if (DEST_FIRST_STOP) {
+    DEST.count = Math.max(DEST.count, 2);
+    destCount.value = String(DEST.count);
+    DEST.chosen = [DEST_FIRST_STOP];
+    DEST_FIRST_STOP = null;
+  }
   DEST.fareInfo = loaded.info;
 
   const shown = candidates();

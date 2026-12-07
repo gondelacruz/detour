@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
+from . import ai_content, airports, assistant, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -367,6 +367,36 @@ def fares(origin: str, nights: int = Query(default=0, ge=0, le=60),
         return optimizer.fares_from(conn, origin, nights, depart.isoformat() if depart else None, flex, pool=scope == "all")
     except ValueError as err:
         raise HTTPException(400, str(err))
+
+
+@app.get("/api/explore/country")
+def explore_country(name: str = Query(max_length=80), month: Optional[int] = Query(default=None, ge=1, le=12), conn=Depends(get_conn)):
+    """What Explore the map shows when a country is hovered: the curated cities to start with, and the typical weather there (the weather
+    of the first of them, from NASA POWER averages, never a forecast): the months that are usually the most pleasant, and the chosen month.
+    The weather is left out (climate: null) when the source cannot be reached."""
+    row = conn.execute("SELECT code, name FROM countries WHERE LOWER(name) = LOWER(?)", (name.strip(),)).fetchone()
+    if not row:
+        raise HTTPException(404, "No such country.")
+    cities = conn.execute(
+        "SELECT name, lat, lon FROM places WHERE country_code = ? AND is_destination = 1 AND airport_type IS NULL AND kind = 'city' ORDER BY name LIMIT 4",
+        (row["code"],)).fetchall()
+    out = {"country": row["name"], "cities": [c["name"] for c in cities], "climate": None}
+    if cities:
+        try:
+            got = climate.monthly(conn, cities[0]["lat"], cities[0]["lon"])
+        except climate.ClimateError:
+            got = None
+        if got:
+            months = got["months"]
+            # A pleasant month: a daytime high near 24 degrees and little rain
+            ranked = sorted(range(12), key=lambda i: abs(months[i]["high"] - 24) + months[i]["rain_mm"] / 30)
+            best = sorted(ranked[:3])
+            out["climate"] = {
+                "place": cities[0]["name"], "source": climate.SOURCE,
+                "best_months": [climate.MONTH_NAMES[i] for i in best],
+                "month": ({"name": climate.MONTH_NAMES[month - 1], **months[month - 1]} if month else None),
+            }
+    return out
 
 
 @app.get("/api/layover")

@@ -213,7 +213,6 @@ function makeCard({ wiki, title, subtitle, stats = [], note, chips = [], extra =
 // container is the div Leaflet draws into; stage is the positioned box around it.
 function createTripMap(container, stage) {
   const map = L.map(container, { zoomControl: false, minZoom: 2 }).setView(MAP_START, 3);
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
   map.attributionControl.setPrefix(false);
   map.attributionControl.addAttribution('Country outlines: Natural Earth');
 

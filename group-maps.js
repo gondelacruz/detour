@@ -53,7 +53,7 @@ function faresFrom(origin) {
 
 // The average cost of flying the whole group to the cities of one country, and its cheapest city.
 function countryPrice(countryName, travellers) {
-  const cities = CITIES.filter((c) => c.country === countryName);
+  const cities = destinationPool().filter((c) => c.country === countryName);
   const people = travellers.filter((t) => t.origin);
   if (!cities.length || !people.length) return null;
   const totals = cities.map((city) => {
@@ -272,6 +272,7 @@ function refreshVisaChecks() {
 }
 
 function visaStyle(feature) {
+  if (typeof exploreStyle === 'function') return exploreStyle(feature);
   const code = outlineCode(feature.properties.name);
   const check = code ? visaState.checks.get(code) : null;
   const group = check ? check.group : null;
@@ -344,6 +345,8 @@ function visaMapCard(feature, withBook) {
   }
 
   const extra = [visa, prices];
+  if (typeof exploreFactsBox === 'function') extra.splice(1, 0, exploreFactsBox(feature));
+  if (withBook && typeof exploreButtons === 'function') extra.push(exploreButtons(feature, price));
   const where = price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name));
   if (withBook && where) extra.push(itineraryButton({ stops: [where], nights: 4 }));
   if (withBook) {
@@ -484,6 +487,7 @@ function moveHoverCard(event) {
 }
 
 function removeVisa(traveller) {
+  if (typeof exploreRemove === 'function' && exploreState.travs) { exploreRemove(traveller); return; }
   removePassenger(visaState.travellers, traveller);
   refreshVisa();
 }
@@ -493,17 +497,11 @@ function refreshVisa() {
   refreshVisaChecks();
   if (visaState.layer) visaState.layer.setStyle(visaStyle);
   drawPassengerPins(visaState.pins, removeVisa, visaState.travellers, false);
+  if (typeof exploreLegend === 'function' && exploreState.travs) exploreLegend();
 }
 
 function buildVisaPanel() {
-  visaState.builder = passengerBuilder({
-    travellers: visaState.travellers,
-    max: 6,
-    onChange: refreshVisa,
-    compactLabel: '+ Add passenger',
-    autoCollapse: true,
-  });
-  $('visa-float').replaceChildren(visaState.builder.node);
+  buildExplore();
   $('visa-legend').replaceChildren(...legendRow());
 }
 
@@ -538,6 +536,7 @@ function ensureVisaMap() {
         },
       }).addTo(visaState.map);
       refreshVisa();
+      if (typeof exploreOutlinesReady === 'function') exploreOutlinesReady();
     });
   }
   setTimeout(() => visaState.map.invalidateSize(), 0);

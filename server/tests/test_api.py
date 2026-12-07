@@ -32,6 +32,27 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.counts["places"], 44)
         self.assertTrue(self.client.get("/api/health").json()["seeded"])
 
+    def test_explore_country_lists_cities_and_weather(self):
+        from server import climate
+        month = lambda v: {"high": v, "low": v - 8, "rain_mm": 40}
+        months = [month(10 + i * 2 if i < 6 else 32 - (i - 5) * 2) for i in range(12)]
+        with mock.patch.object(climate, "monthly", return_value={"months": months, "fetched_at": "2026-12-01T00:00:00+00:00"}):
+            res = self.client.get("/api/explore/country", params={"name": "spain", "month": 7})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["country"], "Spain")
+        self.assertTrue(body["cities"])
+        self.assertEqual(len(body["climate"]["best_months"]), 3)
+        self.assertEqual(body["climate"]["month"]["name"], "July")
+
+    def test_explore_country_without_weather_still_answers(self):
+        from server import climate
+        with mock.patch.object(climate, "monthly", side_effect=climate.ClimateError("down")):
+            body = self.client.get("/api/explore/country", params={"name": "Spain"}).json()
+        self.assertIsNone(body["climate"])
+        self.assertTrue(body["cities"])
+        self.assertEqual(self.client.get("/api/explore/country", params={"name": "Atlantis"}).status_code, 404)
+
     def test_search_real_data(self):
         body = {"travellers": [{"name": "Gon", "passports": ["ES"], "origin": "Dubai"},
                                {"name": "Jose", "passports": ["EC"], "origin": "Madrid"}], "nights": 4}

@@ -195,6 +195,27 @@
     },
 
     visa(box) {
+      // the two layers, as buttons, for the list (the squares belong to the map)
+      if (typeof exploreState !== 'undefined' && exploreState.travs) {
+        const chips = node('div', 'explore-chips');
+        [['visa', 'Visa'], ['price', 'Price']].forEach(([key, label]) => {
+          const b = node('button', '', label);
+          b.type = 'button';
+          b.setAttribute('aria-pressed', String(exploreState.layer === key));
+          b.addEventListener('click', () => { setExploreLayer(key); draw('visa'); });
+          chips.appendChild(b);
+        });
+        box.appendChild(chips);
+        if (exploreState.layer === 'price') {
+          const table = explorePrices();
+          if (!table.price.size) { empty(box, 'Add where you fly from (in Passengers) to see prices.'); return; }
+          heading(box, 'Cheapest countries to fly to, per person');
+          const list = node('ul', 'mv-rows');
+          [...table.price.entries()].sort((a, b) => a[1] - b[1]).slice(0, 25).forEach(([name, price]) => row(list, name, 'visa', { title: name, sub: '', right: euro(price) }));
+          box.appendChild(list);
+          return;
+        }
+      }
       if (typeof visaState === 'undefined' || !visaState.travellers.length || ![...visaState.checks.values()].some((c) => c && c.group)) {
         empty(box, 'Add passengers with passports to see the rules.');
         return;
@@ -260,12 +281,9 @@
       builder: () => (typeof meetState !== 'undefined' ? meetState.builder : null),
     },
     visa: {
-      title: 'Visa map',
-      ready: () => typeof visaState !== 'undefined' && visaState.travellers.length > 0,
+      title: 'Explore the map',
+      ready: () => true,
       map: () => (typeof visaState !== 'undefined' ? visaState.map : null),
-      fold: 'builder',
-      count: () => (typeof visaState !== 'undefined' ? visaState.travellers.length : 0),
-      builder: () => (typeof visaState !== 'undefined' ? visaState.builder : null),
     },
   };
   const boxes = {};
@@ -403,7 +421,7 @@
         sync();
       }
       const builder = spec.builder && spec.builder();
-      if (builder && !builder.node.classList.contains('is-collapsed') && !builder.node.contains(target) && !target.closest('.pop') && spec.count() > 0) {
+      if (builder && spec.count && !builder.node.classList.contains('is-collapsed') && !builder.node.contains(target) && !target.closest('.pop') && spec.count() > 0) {
         if (builder.node.contains(document.activeElement)) document.activeElement.blur();
         builder.collapse();
       }
@@ -431,7 +449,7 @@
         setTimeout(() => { if (holder && typeof holder.invalidate === 'function') holder.invalidate(); }, 60);
       }
       if (!ready) shown = false;
-      if (spec.count) {
+      if (spec.count && spec.builder) {
         const now = spec.count();
         if (now !== seen) {
           seen = now;

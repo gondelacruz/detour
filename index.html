@@ -134,7 +134,7 @@
         <li><a href="#plan/destinations" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10.5a6 6 0 0 1 12 0C18 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></i><b class="home-tile-text"><strong>Find destinations</strong><span>Pick cities, see the trip cost</span></b></a></li>
         <li><a href="#plan/layover" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 16.5C12 13 12 11 15.5 7.5" stroke-dasharray="2 2.5"/></svg></i><b class="home-tile-text"><strong>Find me a layover</strong><span>A stop worth making on the way</span></b></a></li>
         <li><a href="#plan/meet" class="tile-green"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="7" r="2.5"/><circle cx="18.5" cy="7" r="2.5"/><path d="M7.5 8.5L12 15l4.5-6.5"/><circle cx="12" cy="17" r="2.5"/></svg></i><b class="home-tile-text"><strong>Meet half way</strong><span>The fair middle for everyone</span></b></a></li>
-        <li><a href="#plan/visa" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/></svg></i><b class="home-tile-text"><strong>Visa map</strong><span>Where every passport can go</span></b></a></li>
+        <li><a href="#plan/visa" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/></svg></i><b class="home-tile-text"><strong>Explore the map</strong><span>Prices and visas on one map</span></b></a></li>
         <li><a href="#review/trips" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg></i><b class="home-tile-text"><strong>Review my plans</strong><span>Your trips, itineraries and fares</span></b></a></li>
       </ul>
     </section>
@@ -570,8 +570,45 @@
           <div class="tool plan-tool planner-tool" data-tool-panel="ai-planner" id="planner-root" hidden></div>
           <div class="tool has-map" data-tool-panel="visa" hidden>
             <div class="dest-stage"><div class="dest-map" id="visa-map"></div></div>
-            <div class="map-float" id="visa-float"></div>
+            <div class="map-float explore-float" id="visa-float">
+              <div class="sbar sbar-flight sbar-explore" id="explore-bar">
+                <div class="sbar-seg sbar-pax-seg" data-picker="travellers" data-origins="true" id="explore-pax">
+                  <span class="sbar-label">Passengers</span>
+                  <button class="sbar-trigger" type="button" data-role="trigger" aria-haspopup="dialog" aria-expanded="false">
+                    <span class="sbar-value" data-role="summary">1 passenger</span>
+                  </button>
+                  <div class="pop align-left" data-role="pop" role="dialog" aria-label="Passengers" hidden>
+                    <div class="pop-head">
+                      <span class="pop-title">Passengers</span>
+                      <span class="pop-count" data-role="count">1</span>
+                    </div>
+                    <ol class="pass-list" data-role="list"></ol>
+                    <div class="pop-foot">
+                      <button class="pill" type="button" data-role="add">+ Add passenger</button>
+                      <button class="pill solid" type="button" data-role="done">Done</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sbar-seg" id="explore-to-wrap">
+                  <span class="sbar-label">Destination</span>
+                  <input id="explore-to" type="text" placeholder="Anywhere" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="explore-to-list" aria-autocomplete="list">
+                  <div class="pop pop-menu align-left" id="explore-to-list" role="listbox" aria-label="Regions, countries and cities" hidden></div>
+                </div>
+
+                <div class="sbar-seg" id="explore-dates-wrap">
+                  <span class="sbar-label">Dates</span>
+                  <button class="sbar-trigger" id="explore-dates-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+                    <span class="sbar-value" id="explore-dates-summary">Any dates</span>
+                  </button>
+                  <div class="pop pop-cal align-left" id="explore-dates-pop" role="dialog" aria-label="Choose dates" hidden>
+                    <div id="explore-cal"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="map-legend" id="visa-legend"></div>
+            <div class="map-layers" id="explore-layers" role="group" aria-label="Map layers"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-visa">
                 <textarea id="ai-input-visa" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Dar(IA)" autocomplete="off" rows="1"></textarea>
@@ -727,6 +764,7 @@
   <script src="visa.js?v=119"></script>
   <script src="plan.js?v=119"></script>
   <script src="group-maps.js?v=119"></script>
+  <script src="explore.js?v=122"></script>
     <script src="regions.js?v=119"></script>
     <script src="dashboard.js?v=119"></script>
   <script src="account.js?v=119"></script>
@@ -751,8 +789,8 @@
   <script src="deck.js?v=119"></script>
   <script src="destrank.js?v=119"></script>
   <script src="app.js?v=119"></script>
-  <script src="dyndates.js?v=121"></script>
-  <script src="bookflights.js?v=121"></script>
+  <script src="dyndates.js?v=122"></script>
+  <script src="bookflights.js?v=122"></script>
   <script src="maptools.js?v=119"></script>
   <script src="mobile.js?v=119"></script>
 </body>

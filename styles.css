@@ -7417,3 +7417,35 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
   .dyn-row small:nth-of-type(2) { grid-column: 1 / -1; }
   .dyn-cards { grid-template-columns: 1fr; }
 }
+
+/* ---------- Explore the map (explore.js) ---------- */
+.explore-float { width: min(760px, calc(100% - 48px)); padding: 10px; }
+.explore-float .sbar { margin: 0; box-shadow: none; border: 0; background: transparent; }
+.map-layers { position: absolute; right: 20px; bottom: 92px; z-index: 4; display: flex; gap: 8px; }
+.map-layers button { position: relative; width: 68px; height: 68px; padding: 0; border: 2px solid var(--card); border-radius: 12px; overflow: hidden; background: var(--card); box-shadow: 0 6px 18px rgba(31, 31, 29, .22); cursor: pointer; font: 600 11px var(--body); color: var(--ink); }
+.map-layers button[aria-pressed="true"] { border-color: #1f1f1d; }
+.map-layers .layer-thumb { position: absolute; inset: 0; }
+.map-layers .layer-thumb.is-visa { background: linear-gradient(135deg, #1f9e83 0 30%, #8cc98a 30% 55%, #c62839 55% 80%, #6d6c66 80%); }
+.map-layers .layer-thumb.is-price { background: linear-gradient(135deg, #0f7a45, rgba(15, 122, 69, .15)); }
+.map-layers button span { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 0; background: rgba(255, 255, 255, .88); text-align: center; }
+.map-legend .legend-scale { width: 120px; height: 10px; border-radius: 5px; display: inline-block; }
+.explore-facts { display: grid; gap: 4px; margin: 8px 0; font: 500 13px/1.4 var(--body); }
+.explore-facts p { margin: 0; }
+.explore-facts small { color: var(--mute); }
+.explore-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.explore-actions .pill:disabled { opacity: .45; cursor: default; }
+@media (max-width: 760px) {
+  .map-layers { bottom: 150px; right: 12px; }
+  .map-layers button { width: 56px; height: 56px; }
+  .explore-float { width: auto; }
+}
+
+.explore-float #explore-pax { min-width: 150px; }
+.explore-float #explore-to-wrap { min-width: 150px; }
+.explore-float #explore-dates-wrap { min-width: 150px; }
+.explore-float .sbar-value { white-space: nowrap; }
+
+.explore-chips { display: flex; gap: 8px; margin-bottom: 12px; }
+.explore-chips button { padding: 8px 16px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); font: 600 13px var(--body); cursor: pointer; }
+.explore-chips button[aria-pressed="true"] { background: #1f1f1d; border-color: #1f1f1d; color: #fff; }
+.tool.has-map[data-mv="list"] .map-layers { display: none; }
