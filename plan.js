@@ -30,6 +30,7 @@ const planResults = $('plan-results');
 const planBar = $('plan-bar');
 const planComposer = $('plan-composer');
 const planText = $('plan-text');
+const PLAN_PLACEHOLDER = planText.getAttribute('placeholder') || '';
 helperTextBox(planComposer, planText);
 const planLiked = $('plan-liked');
 const planCompare = $('plan-compare');
@@ -503,7 +504,9 @@ function renderStage() {
   planResults.hidden = !results;
   planLiked.hidden = !inLiked;
   planCompare.hidden = !inCompare;
-  planBar.hidden = intro || inLiked || inCompare;
+  planBar.hidden = inLiked || inCompare;
+  // on the start screen the bar is the AI assistant's door, like the AI bar on every other screen
+  planText.placeholder = intro ? 'Ask anything about your trip' : PLAN_PLACEHOLDER;
 
   plan.paxRender = null;
 
@@ -849,9 +852,39 @@ planText.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') hideReply();
 });
 
+// The start screen's bar opens the AI assistant: the two options slide up and away, and the assistant greets the person
+let planLaunching = false;
+function launchPlanAi(text = '') {
+  if (planLaunching) return;
+  planLaunching = true;
+  planText.blur();
+  planIntro.classList.add('is-leaving');
+  setTimeout(() => {
+    planLaunching = false;
+    planIntro.classList.remove('is-leaving');
+    planText.value = '';
+    location.hash = '#plan/ai-planner';
+    setTimeout(() => {
+      if (text && typeof plannerTake === 'function') plannerTake(text);
+      else {
+        const box = document.querySelector('.helper-float textarea');
+        if (box) box.focus();
+      }
+    }, 150);
+  }, 450);
+}
+
+planText.addEventListener('focus', () => {
+  if (plan.stage === 'intro') launchPlanAi();
+});
+
 planComposer.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = planText.value;
+  if (plan.stage === 'intro') {
+    if (text.trim()) launchPlanAi(text.trim());
+    return;
+  }
   planText.value = '';
   typed(text);
 });

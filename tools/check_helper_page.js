@@ -180,7 +180,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   const bubble = replyBox();
   ok(bubble.parentElement === bar && bar.lastElementChild === d.getElementById('plan-composer') && bubble.nextElementSibling === d.getElementById('plan-composer'),
     'the bubble sits in the bar\'s wrapper, right above the text box');
-  ok(!!bubble.textContent.match(/Dar\(IA\)/) && bubble.getAttribute('role') === 'status', 'it is labelled Dar(IA) and announced politely');
+  ok(!!bubble.textContent.match(/\bAI\b/) && bubble.getAttribute('role') === 'status', 'it is labelled AI and announced politely');
   goTo('dest');
   ok(bubble.hidden, 'it is hidden until the helper says something');
   next = { status: 200, body: { answer: '', say: 'Prague is cold in January, so pack a warm coat.' }, delay: 100 };
@@ -215,7 +215,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   ok(d.getElementById('evil') === null && d.querySelector('#plan-reply b') === null && note() === '<img src="x" id="evil"> <b>bold</b> **hi**',
     'the helper\'s words are shown as plain text, never as markup');
   w.eval("plan.stage = 'intro'; renderStage();");
-  ok(bar.hidden && bubble.hidden, 'on the introduction neither the bar nor the bubble shows');
+  ok(!bar.hidden && bubble.hidden, 'on the introduction the bar shows (it opens the AI assistant) and the bubble does not');
 
   const late = errors.filter((e) => !e.includes('Could not load'));
   ok(late.length === 0, `no script errors at any point ${late.length ? JSON.stringify(late.slice(0, 2)) : ''}`);

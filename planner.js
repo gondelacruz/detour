@@ -181,6 +181,7 @@ async function plannerSend(text) {
   if (state.busy || !said) return;
   state.messages = state.messages.filter((m) => !m.error);
   state.messages.push({ role: 'user', text: said });
+  if (!state.startedAt) state.startedAt = Date.now();
   state.busy = true;
   plannerKeep();
   plannerRender('send');
@@ -197,12 +198,84 @@ async function plannerSend(text) {
   plannerRender('keep');
 }
 
+/* ---------- past conversations (the clock icon): kept on this device, the newest first ---------- */
+
+const PLANNER_HISTORY_KEY = 'detour.planner.history';
+const PLANNER_HISTORY_KEEP = 20;
+
+function plannerHistory() {
+  const list = readStore(PLANNER_HISTORY_KEY, []);
+  return Array.isArray(list) ? list.filter((h) => h && typeof h.at === 'number' && Array.isArray(h.messages)) : [];
+}
+
+function plannerHistoryWrite(list) {
+  try {
+    localStorage.setItem(PLANNER_HISTORY_KEY, JSON.stringify(list.slice(0, PLANNER_HISTORY_KEEP)));
+  } catch (error) {
+    // Nothing to do: the list lasts until the page is closed
+  }
+}
+
+// The conversation on screen goes into the list (when it has something in it)
+function plannerArchive() {
+  const messages = plannerState.messages.filter((m) => !m.error);
+  if (!messages.some((m) => m.role === 'user')) return;
+  const first = messages.find((m) => m.role === 'user');
+  const list = plannerHistory().filter((h) => h.at !== plannerState.startedAt);
+  list.unshift({ at: plannerState.startedAt || Date.now(), title: first.text.slice(0, 80), messages: messages.slice(-PLANNER_KEEP) });
+  plannerHistoryWrite(list);
+}
+
 function plannerNew() {
   if (plannerState.busy) return;
+  plannerArchive();
   plannerState.messages = [];
   plannerState.saved = {};
+  plannerState.startedAt = 0;
   plannerKeep();
   plannerRender('open');
+}
+
+// Start over: the conversation is kept in the history and the person is back at the start of Plan my trip
+function plannerStartOver() {
+  if (plannerState.busy) return;
+  plannerNew();
+  location.hash = '#plan/plan-my-trip';
+  if (typeof startPlan === 'function') startPlan();
+}
+
+// Open an earlier conversation, so it can be carried on
+function plannerOpenHistory(entry) {
+  if (plannerState.busy) return;
+  plannerArchive();
+  plannerState.messages = plannerClean(entry.messages);
+  plannerState.saved = {};
+  plannerState.startedAt = entry.at;
+  plannerKeep();
+  plannerRender('open');
+}
+
+function plannerHistoryMenu(button) {
+  const ui = plannerState.ui;
+  const old = ui.root.querySelector('.pl-history');
+  if (old) { old.remove(); return; }
+  const menu = plNode('div', 'pl-history');
+  const list = plannerHistory();
+  if (!list.length) menu.appendChild(plNode('p', 'pl-history-empty', 'Your earlier conversations will be here.'));
+  list.forEach((entry) => {
+    const item = plNode('button', 'pl-history-item');
+    item.type = 'button';
+    item.append(plNode('strong', '', entry.title || 'Conversation'), plNode('small', '', new Date(entry.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })));
+    item.addEventListener('click', () => { menu.remove(); plannerOpenHistory(entry); });
+    menu.appendChild(item);
+  });
+  button.parentNode.appendChild(menu);
+  const close = (event) => {
+    if (menu.contains(event.target) || button.contains(event.target)) return;
+    menu.remove();
+    document.removeEventListener('click', close, true);
+  };
+  setTimeout(() => document.addEventListener('click', close, true), 0);
 }
 
 /* ---------- saving a trip from its card ---------- */
@@ -425,7 +498,7 @@ function plAiBox(textNode) {
   const box = plNode('div', 'pl-ai');
   const head = plNode('div', 'ai-reply-head');
   head.innerHTML = PL_SPARKLE;
-  head.appendChild(plNode('span', '', 'Dar(IA)'));
+  head.appendChild(plNode('span', '', 'AI'));
   box.append(head, textNode);
   return box;
 }
@@ -484,7 +557,11 @@ function plannerRender(mode = 'keep') {
   ui.thread.replaceChildren();
   if (!plannerState.messages.length) {
     const intro = plNode('div', 'pl-intro');
-    intro.append(plNode('h3', '', 'What would you like to plan?'), plNode('p', '', 'Ask me where to go, when, or what it might cost. We will build the trip step by step, and I will only ask for what I need.'));
+    const user = typeof authUser === 'function' ? authUser() : null;
+    const first = user && user.name ? String(user.name).trim().split(/\s+/)[0] : '';
+    const hello = plNode('article', 'pl-msg is-ai pl-hello');
+    hello.appendChild(plAiBox(plNode('p', 'ai-reply-text pl-text', `Hi${first ? ` ${first}` : ''}, let me know how I can help`)));
+    intro.appendChild(hello);
     const starters = plNode('div', 'pl-starters');
     PLANNER_STARTERS.forEach((text) => starters.appendChild(plAction(text, () => plannerSend(text), 'is-starter')));
     intro.appendChild(starters);
@@ -509,7 +586,6 @@ function plannerRender(mode = 'keep') {
   ui.spacer = plNode('div', 'pl-spacer');
   ui.spacer.setAttribute('aria-hidden', 'true');
   ui.thread.appendChild(ui.spacer);
-  ui.newChat.hidden = !plannerState.messages.length;
   plannerFit();
   if (mode === 'keep') ui.thread.scrollTop = before;
   else plannerToLastQuestion();
@@ -518,17 +594,25 @@ function plannerRender(mode = 'keep') {
 function plannerBuild(root) {
   root.replaceChildren();
   const top = plNode('div', 'pl-top');
-  top.append(plNode('h2', 'pl-title', 'Plan with Dar(IA)'));
-  const newChat = plAction('New chat', plannerNew);
-  newChat.className = 'pill';
+  top.append(plNode('h2', 'pl-title', 'Plan my trip'));
+  const actions = plNode('div', 'pl-top-actions');
+  const history = plNode('button', 'pl-clock');
+  history.type = 'button';
+  history.setAttribute('aria-label', 'Earlier conversations');
+  history.title = 'Earlier conversations';
+  history.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  history.addEventListener('click', () => plannerHistoryMenu(history));
+  const startOver = plAction('Start over', plannerStartOver);
+  startOver.className = 'pill';
   const privacy = plNode('a', 'pl-privacy', 'How your messages are used');
   privacy.href = '#privacy';
-  top.append(privacy, newChat);
+  actions.append(privacy, startOver, history);
+  top.append(actions);
   const thread = plNode('div', 'pl-thread');
   thread.setAttribute('role', 'log');
   thread.setAttribute('aria-live', 'polite');
   root.append(top, thread);
-  plannerState.ui = { root, thread, newChat, spacer: null };
+  plannerState.ui = { root, thread, spacer: null };
   window.addEventListener('resize', plannerFit);
 }
 

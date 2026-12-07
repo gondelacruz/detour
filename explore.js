@@ -298,12 +298,16 @@ function exploreButtons(feature, price) {
     row.appendChild(b);
   };
   make('Find me a layover', () => {
+    bookBarFill({ travellers: visaState.travellers, to: where.name, range: exploreState.range });
+    bookLayoverBox.checked = true;
+    bookLayoverBox.dispatchEvent(new Event('change'));
     if (!bookToLayover(first.origin.name, where.name, exploreState.range)) {
       location.hash = '#plan/layover';
     }
   });
   make('Find a second destination', () => {
     DEST_FIRST_STOP = where;
+    bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
     bookToDestinations(first.origin.name, exploreState.range);
   });
   return row;

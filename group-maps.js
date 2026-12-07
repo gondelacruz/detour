@@ -389,7 +389,7 @@ function openCountryCard(feature, domEvent) {
   document.body.appendChild(card);
   // Top right of the map, below the page heading and clear of the zoom buttons
   const mapBox = $('visa-map').getBoundingClientRect();
-  const top = Math.max(mapBox.top, 90) + 24;
+  const top = Math.max(mapBox.top, 90) + 66;   // below the map and list toggle in the corner
   Object.assign(card.style, {
     position: 'fixed',
     width: '320px',
@@ -460,7 +460,7 @@ function openCornerCard(node, mapId, domEvent) {
   card.appendChild(node);
   document.body.appendChild(card);
   const mapBox = $(mapId).getBoundingClientRect();
-  const top = Math.max(mapBox.top, 90) + 24;
+  const top = Math.max(mapBox.top, 90) + 66;   // below the map and list toggle in the corner
   Object.assign(card.style, {
     position: 'fixed',
     width: '320px',

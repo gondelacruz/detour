@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=119">
+  <link rel="stylesheet" href="styles.css?v=120">
 </head>
 <body>
 
@@ -186,35 +186,41 @@
             
 
             <section class="plan-intro" id="plan-intro" aria-label="How Plan my trip works">
-              <h3 class="intro-heading">Four quick steps to a trip for the whole group</h3>
-              <svg class="intro-route" viewBox="0 0 800 110" aria-hidden="true">
-                <path d="M40 80 C 180 0, 300 0, 400 55 S 620 110, 760 30"/>
-                <circle cx="40" cy="80" r="7"/><circle cx="400" cy="55" r="7"/><circle cx="760" cy="30" r="7"/>
-              </svg>
-              <ol class="intro-steps">
-                <li>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></svg>
-                  <strong>1 · When</strong>
-                  <span>Pick your dates, or stay flexible.</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.7-3 2.8-4.5 5.5-4.5s4.8 1.5 5.5 4.5M16 5.5a2.5 2.5 0 0 1 0 5M18 14.8c1.4.7 2.2 2.2 2.5 4.2"/></svg>
-                  <strong>2 · Who</strong>
-                  <span>Add each traveller, their passports and the city they fly from.</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/></svg>
-                  <strong>3 · Where</strong>
-                  <span>Name a region or a country, or let Detour surprise you.</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="12" height="16" rx="2.5"/><path d="M9 8h10v12H9"/></svg>
-                  <strong>4 · Choose</strong>
-                  <span>Swipe through whole trips, like the ones you want, then compare them.</span>
-                </li>
-              </ol>
-              <button class="pill solid intro-start" type="button" id="plan-start">Start planning</button>
-              <p class="intro-or">or <a href="#plan/ai-planner">talk to our AI assistant to plan your trip</a></p>
+              <div class="intro-body" id="plan-intro-body">
+                <h3 class="intro-heading">Answer some questions and choose between different trips</h3>
+                <svg class="intro-route" viewBox="0 0 800 110" aria-hidden="true">
+                  <path d="M40 80 C 180 0, 300 0, 400 55 S 620 110, 760 30"/>
+                  <circle cx="40" cy="80" r="7"/><circle cx="400" cy="55" r="7"/><circle cx="760" cy="30" r="7"/>
+                </svg>
+                <ol class="intro-steps">
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></svg>
+                    <strong>1 · When</strong>
+                    <span>Pick your dates, or stay flexible.</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.7-3 2.8-4.5 5.5-4.5s4.8 1.5 5.5 4.5M16 5.5a2.5 2.5 0 0 1 0 5M18 14.8c1.4.7 2.2 2.2 2.5 4.2"/></svg>
+                    <strong>2 · Who</strong>
+                    <span>Add each traveller, their passports and the city they fly from.</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/></svg>
+                    <strong>3 · Where</strong>
+                    <span>Name a region or a country, or let Detour surprise you.</span>
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="12" height="16" rx="2.5"/><path d="M9 8h10v12H9"/></svg>
+                    <strong>4 · Choose</strong>
+                    <span>Swipe through whole trips, like the ones you want, then compare them.</span>
+                  </li>
+                </ol>
+                <button class="pill solid intro-start" type="button" id="plan-start">Start planning</button>
+
+                <div class="intro-divider" role="separator" aria-label="or"><span>OR</span></div>
+
+                <h3 class="intro-heading intro-ai-heading">Start talking to our AI assistant to plan your trip</h3>
+                <svg class="intro-arrow" viewBox="0 0 24 40" aria-hidden="true"><path d="M12 2v32M4 26l8 9 8-9"/></svg>
+              </div>
             </section>
 
             <div class="plan-stage" id="plan-log" hidden>
@@ -233,7 +239,7 @@
               <div class="ai-reply" id="plan-reply" role="status" aria-live="polite" hidden>
                 <div class="ai-reply-head">
                   <svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>
-                  <span>Dar(IA)</span>
+                  <span>AI</span>
                   <button class="ai-reply-close" type="button" id="plan-reply-close" aria-label="Close the answer">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
                   </button>
@@ -556,11 +562,15 @@
           </div>
 
           <div class="tool has-map" data-tool-panel="meet" hidden>
+            <div class="map-head">
+              <h2 class="title">Meet half way</h2>
+            </div>
+            <div class="map-controls"></div>
             <div class="dest-stage"><div class="dest-map" id="meet-map"></div></div>
             <div class="map-float" id="meet-float"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-meet">
-                <textarea id="ai-input-meet" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask Dar(IA)" autocomplete="off" rows="1"></textarea>
+                <textarea id="ai-input-meet" placeholder="Ask anything, e.g. where is a good place for us to meet in the middle?" aria-label="Ask the AI" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -611,7 +621,7 @@
             <div class="map-layers" id="explore-layers" role="group" aria-label="Map layers"></div>
             <div class="ai-dock">
               <form class="ai-bar" id="ai-form-visa">
-                <textarea id="ai-input-visa" placeholder="Ask anything about travelling together with different passports" aria-label="Ask Dar(IA)" autocomplete="off" rows="1"></textarea>
+                <textarea id="ai-input-visa" placeholder="Ask anything about travelling together with different passports" aria-label="Ask the AI" autocomplete="off" rows="1"></textarea>
                 <button class="ai-send" type="submit" aria-label="Send">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                 </button>
@@ -698,7 +708,7 @@
       <div class="privacy-body">
         <section>
           <h3>What stays on your device</h3>
-          <p>Without an account, everything you do stays in your browser: your trips, itineraries, travellers and settings. Your conversations with Dar(IA) and the chat on an itinerary page are kept on this device only; they are not saved to your account or on our server.</p>
+          <p>Without an account, everything you do stays in your browser: your trips, itineraries, travellers and settings. Your conversations with the AI assistant and the chat on an itinerary page are kept on this device only; they are not saved to your account or on our server.</p>
         </section>
         <section>
           <h3>If you make an account</h3>
@@ -714,10 +724,10 @@
         </section>
         <section>
           <h3>What is sent to the AI service (Anthropic)</h3>
-          <p>When you ask Dar(IA) or any helper bar something, your words go to Anthropic's Claude models, which write the answer. So does:</p>
+          <p>When you ask the AI assistant or any helper bar something, your words go to Anthropic's Claude models, which write the answer. So does:</p>
           <ul>
-            <li>for Dar(IA): the conversation, the first names and home cities of your saved travellers, and the results of Detour's tools (prices, visa answers, weather) that it used to answer you. Passports are used on our server to check visas and are not sent as such, but a visa answer for your group does reflect them;</li>
-            <li>for the chat on an itinerary page, and when Dar(IA) changes a saved itinerary: that itinerary (days, places, notes and flights you entered; hotel names you typed are left out);</li>
+            <li>for the AI assistant: the conversation, the first names and home cities of your saved travellers, and the results of Detour's tools (prices, visa answers, weather) that it used to answer you. Passports are used on our server to check visas and are not sent as such, but a visa answer for your group does reflect them;</li>
+            <li>for the chat on an itinerary page, and when the AI assistant changes a saved itinerary: that itinerary (days, places, notes and flights you entered; hotel names you typed are left out);</li>
             <li>for city guides: only the name of the city.</li>
           </ul>
           <p>Please do not type anything you would not want sent there. What happens to it at Anthropic is covered by Anthropic's own terms and privacy policy. Detour never lets the AI write a price, a visa rule or a fee: those come from Detour's own data and are labelled.</p>
@@ -743,7 +753,7 @@
         </section>
         <section>
           <h3>Your choices</h3>
-          <p>You can clear this device's copy by clearing the site's data in your browser, start a new chat in Dar(IA) at any time, and delete your account in Account, Profile. Visa and travel information in Detour is a guide, not legal advice: check the official source before you travel.</p>
+          <p>You can clear this device's copy by clearing the site's data in your browser, start a new chat with the AI assistant at any time, and delete your account in Account, Profile. Visa and travel information in Detour is a guide, not legal advice: check the official source before you travel.</p>
         </section>
       </div>
     </section>
@@ -756,20 +766,20 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="ui.js?v=119"></script>
   <script src="api.js?v=119"></script>
-  <script src="helper.js?v=119"></script>
+  <script src="helper.js?v=120"></script>
   <script src="costs.js?v=119"></script>
   <script src="auth.js?v=119"></script>
   <script src="map.js?v=119"></script>
   <script src="visa-data.js?v=119"></script>
   <script src="visa.js?v=119"></script>
-  <script src="plan.js?v=119"></script>
-  <script src="group-maps.js?v=119"></script>
-  <script src="explore.js?v=122"></script>
+  <script src="plan.js?v=120"></script>
+  <script src="group-maps.js?v=120"></script>
+  <script src="explore.js?v=123"></script>
     <script src="regions.js?v=119"></script>
     <script src="dashboard.js?v=119"></script>
   <script src="account.js?v=119"></script>
   <script src="visited.js?v=119"></script>
-  <script src="planner.js?v=119"></script>
+  <script src="planner.js?v=120"></script>
   <script src="planner-cards.js?v=119"></script>
   <script src="review.js?v=119"></script>
   <script src="itinerary.js?v=119"></script>
@@ -782,16 +792,16 @@
   <script src="workspace-peek.js?v=119"></script>
   <script src="workspace-trip.js?v=119"></script>
   <script src="workspace-find.js?v=119"></script>
-  <script src="workspace-chat.js?v=119"></script>
+  <script src="workspace-chat.js?v=120"></script>
   <script src="collab.js?v=119"></script>
   <script src="wallet.js?v=119"></script>
   <script src="stopflights.js?v=119"></script>
   <script src="deck.js?v=119"></script>
   <script src="destrank.js?v=119"></script>
-  <script src="app.js?v=119"></script>
+  <script src="app.js?v=120"></script>
   <script src="dyndates.js?v=122"></script>
-  <script src="bookflights.js?v=122"></script>
-  <script src="maptools.js?v=119"></script>
+  <script src="bookflights.js?v=123"></script>
+  <script src="maptools.js?v=120"></script>
   <script src="mobile.js?v=119"></script>
 </body>
 </html>

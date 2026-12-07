@@ -5012,7 +5012,7 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
   position: sticky;
   top: 0;
   align-self: start;
-  height: 100vh;
+  height: calc(100vh - var(--topbar-h, 89px));
   box-sizing: border-box;
 }
 
@@ -5135,7 +5135,7 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
 .fl-seg { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 14px; }
 .fl-seg-times { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; }
 .fl-seg-times strong { font: 500 14px var(--mono); }
-.fl-seg-times i { width: 2px; min-height: 26px; margin: 4px 0; background: #cfcdc4; }
+.fl-seg-times i { width: 2px; min-height: 24px; margin: 4px 0; background: #cfcdc4; }
 .fl-seg-places { display: grid; grid-template-rows: auto 1fr auto; gap: 2px; }
 .fl-seg-places span { font: 500 14px var(--body); }
 .fl-seg-places small { align-self: center; font: 400 12.5px var(--body); color: var(--mute); }
@@ -7377,8 +7377,6 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
   #flight-filters-wrap { grid-column: 1 / -1; }
 }
 
-.intro-or { margin: 14px 0 0; text-align: center; font: 400 14px var(--body); color: var(--mute); }
-.intro-or a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- dynamic dates and group flights (bookflights.js) ---------- */
 .dates-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 12px; padding: 4px; border-radius: 12px; background: #ecebe5; }
@@ -7391,12 +7389,7 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
 .dyn-stepper strong { min-width: 22px; text-align: center; font: 600 15px var(--body); }
 .dyn-leg h4 { margin: 0 0 6px; font: 600 12px var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
 .dyn-leg { display: grid; gap: 4px; }
-.dyn-chips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.dyn-chips button { height: 34px; border: 1px solid var(--rule); border-radius: 17px; background: var(--card); color: var(--ink); font: 600 12px var(--body); cursor: pointer; }
-.dyn-chips button[aria-pressed="true"] { background: #1f4d3a; border-color: #1f4d3a; color: #fff; }
-.dyn-hours-list { display: grid; gap: 4px; margin-top: 6px; }
-.dyn-hours { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 6px; font: 13px var(--body); color: var(--mute); }
-.dyn-hour { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); font: 13px var(--body); }
+
 #flight-dates-pop { max-height: min(78vh, 680px); overflow-y: auto; }
 .dyn-note { margin: 6px 0; color: var(--mute); font: 13px/1.4 var(--body); }
 .dyn-status { margin: 8px 0; font: 500 14px var(--body); color: var(--ink); }
@@ -7449,3 +7442,106 @@ li.pass.has-from .pass-name-input { flex: 1 1 110px; }
 .explore-chips button { padding: 8px 16px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); font: 600 13px var(--body); cursor: pointer; }
 .explore-chips button[aria-pressed="true"] { background: #1f1f1d; border-color: #1f1f1d; color: #fff; }
 .tool.has-map[data-mv="list"] .map-layers { display: none; }
+
+/* ---------- Plan my trip start screen: two options, a black line with OR, and the AI bar below ---------- */
+.plan-intro { justify-content: flex-start; padding-top: 4px; }
+.intro-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; transition: transform .45s ease, opacity .35s ease; }
+.plan-intro.is-leaving .intro-body { transform: translateY(-110%); opacity: 0; }
+.plan-intro .intro-route { width: min(560px, 100%); max-height: 70px; }
+.plan-intro .intro-steps li { padding: 16px 16px; gap: 6px; }
+.plan-intro .intro-steps svg { width: 32px; height: 32px; }
+.plan-intro .intro-start { padding: 12px 40px; font-size: 16px; }
+.intro-divider { position: relative; width: min(980px, 100%); display: flex; align-items: center; justify-content: center; margin: 8px 0 2px; }
+.intro-divider::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--ink); }
+.intro-divider span { position: relative; padding: 0 18px; background: var(--bg); font: 600 15px var(--body); letter-spacing: .12em; color: var(--ink); }
+.intro-ai-heading { margin-top: 4px; }
+.intro-arrow { width: 22px; height: 38px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: intro-nudge 1.6s ease-in-out infinite; }
+@keyframes intro-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+@media (max-width: 760px) {
+  .intro-divider { width: 100%; }
+  .intro-ai-heading { font-size: 26px; }
+}
+
+/* the AI assistant screen: Start over and the history clock in the corner, and the assistant's first message */
+.pl-top-actions { position: relative; display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.pl-top-actions .pl-privacy { margin: 0 6px 0 0; }
+.pl-clock { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: 50%; background: var(--card); color: var(--ink); cursor: pointer; }
+.pl-clock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pl-history { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(340px, 86vw); max-height: 360px; overflow-y: auto; padding: 8px; border-radius: 18px; background: var(--card); box-shadow: 0 18px 44px rgba(31, 31, 29, .18); }
+.pl-history-item { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; font: 14px var(--body); }
+.pl-history-item:hover { background: var(--bg); }
+.pl-history-item small { color: var(--mute); }
+.pl-history-empty { margin: 8px 12px; color: var(--mute); font: 14px var(--body); }
+.pl-hello { margin-bottom: 18px; }
+.pl-hello .pl-text, .pl-hello .ai-reply-text { color: var(--ink); font-size: 17px; }
+
+/* ---------- Book flights bar: the Search button sits against the right edge of the white bar ---------- */
+@media (min-width: 1181px) {
+  .sbar-flight { display: flex; }
+  .sbar-flight > .sbar-seg { flex: 1 1 0; min-width: 0; }
+  .sbar-flight > .sbar-pax-seg { flex-grow: .8; }
+  .sbar-flight > .search-btn { flex: 0 0 auto; width: 160px; align-self: stretch; }
+  .sbar-flight.is-compact > .search-btn { width: 0; }
+}
+
+/* Dynamic dates: the pop keeps the height of the set-dates one: the calendar on the left, the days on the right */
+#flight-dates-pop.is-dynamic:not([hidden]) { width: min(880px, 94vw); display: grid; grid-template-columns: 434px minmax(0, 1fr); column-gap: 20px; align-items: start; max-height: none; overflow: visible; }
+#flight-dates-pop.is-dynamic .dates-mode { grid-column: 1 / -1; }
+#flight-dates-pop.is-dynamic #flight-cal { grid-column: 1; grid-row: 2; }
+#flight-dates-pop.is-dynamic .dyn-panel { grid-column: 2; grid-row: 2; margin: 0; padding: 0; border: 0; gap: 8px; }
+.dyn-legs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.dyn-days { display: grid; gap: 0; }
+.dyn-hours { display: flex; align-items: center; gap: 6px; min-height: 24px; font: 500 14px var(--body); }
+.dyn-dot { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--ink); border-radius: 50%; background: transparent; cursor: pointer; }
+.dyn-dot[aria-pressed="true"] { background: var(--ink); box-shadow: inset 0 0 0 3px var(--card); }
+.dyn-day { flex: 0 0 30px; }
+.dyn-times { display: inline-flex; align-items: center; gap: 3px; color: var(--mute); }
+.dyn-times[hidden] { display: none; }
+.dyn-hour { padding: 2px 0; width: 54px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); font: 12px var(--body); text-align: center; text-align-last: center; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.dyn-note { grid-column: 1 / -1; }
+#flight-dates-pop.is-dynamic .dyn-nights { gap: 8px; }
+.dyn-done { padding: 7px 18px; }
+#flight-dates-pop.is-dynamic .dyn-note { margin: 0; font-size: 12px; }
+#flight-dates-pop.is-dynamic .dates-mode { margin-bottom: 8px; }
+#flight-dates-pop.is-dynamic .dyn-leg h4 { margin-bottom: 2px; }
+@media (max-width: 760px) {
+  #flight-dates-pop.is-dynamic:not([hidden]) { width: min(470px, 94vw); grid-template-columns: minmax(0, 1fr); max-height: min(78vh, 680px); overflow-y: auto; }
+  #flight-dates-pop.is-dynamic #flight-cal, #flight-dates-pop.is-dynamic .dyn-panel { grid-column: 1; grid-row: auto; }
+  #flight-dates-pop.is-dynamic .dyn-panel { margin-top: 12px; }
+}
+
+/* ---------- the AI bar is the same on every screen: the same size, the same see-through look, the same place ---------- */
+.ai-bar,
+.tool.has-map .ai-bar,
+.helper-float .ai-bar,
+.tool[data-tool-panel="flights"] .ai-bar {
+  --box-h: 36px;
+  min-height: 50px;
+  padding: 7px 8px 7px 22px;
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, .8);
+  box-shadow: 0 8px 24px rgba(31, 31, 29, .1);
+}
+.ai-bar input, .ai-bar textarea,
+.tool.has-map .ai-bar input, .tool.has-map .ai-bar textarea { font-size: 15px; }
+.ai-bar .ai-send, .tool.has-map .ai-send { width: 36px; height: 36px; flex: 0 0 36px; margin: 0; }
+.ai-bar:focus-within { border-color: var(--mute); }
+@media (min-width: 761px) {
+  .tool.has-map .ai-dock { padding-bottom: 0; margin-bottom: -7px; }
+  .tool[data-tool-panel="flights"] > .ai-dock { bottom: 20px; padding-bottom: 0; margin-bottom: -5px; }
+  .plan-tool .plan-bar { margin-bottom: -11px; }
+}
+@media (max-width: 760px) {
+  .plan-tool .plan-bar { margin: auto -4px -1px; width: calc(100% + 8px); padding-top: 10px; }
+  .plan-tool .plan-composer.ai-bar { min-height: 50px; padding: 7px 8px 7px 22px; }
+  .plan-tool .plan-composer textarea { font-size: 15px; }
+}
+
+/* the Book flights bar is docked in the map tools: their own bars (and the meet panel) wait behind it */
+body.book-docked .tool[data-tool-panel="destinations"] #dest-form,
+body.book-docked .tool[data-tool-panel="layover"] #lay-form,
+body.book-docked #meet-float { display: none !important; }
+.tool[data-tool-panel="meet"] .map-head .title { margin-bottom: 0; }
+.plan-tool .plan-intro { justify-content: flex-start; }

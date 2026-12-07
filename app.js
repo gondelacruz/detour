@@ -1112,7 +1112,7 @@ function mixSection(city) {
 function placeDestSummary() {
   if (destSummary.hidden) return;
   const stage = $('dest-stage').getBoundingClientRect();
-  const bar = $('dest-form').getBoundingClientRect();
+  const bar = (document.body.classList.contains('book-docked') ? $('flight-form') : $('dest-form')).getBoundingClientRect();
   destSummary.style.left = 'auto';
   // lined up with the right edge of the search bar
   destSummary.style.right = `${Math.max(16, stage.right - bar.right)}px`;
@@ -1845,7 +1845,7 @@ function foldingBar(form) {
   });
   // Cards placed under the bar follow it as it folds and opens
   form.addEventListener('transitionend', () => {
-    if (form.id === 'dest-form' && typeof placeDestSummary === 'function') placeDestSummary();
+    if ((form.id === 'dest-form' || form.id === 'flight-form') && typeof placeDestSummary === 'function') placeDestSummary();
   });
 }
 

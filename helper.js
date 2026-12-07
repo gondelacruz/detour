@@ -1,4 +1,4 @@
-/* The helper on every screen: a see-through "Dar(IA)" bubble above a bar. What is typed goes to the server's model
+/* The helper on every screen: a see-through "AI" bubble above a bar. What is typed goes to the server's model
    (POST /api/assistant), which answers a short travel question and may offer ONE button that opens a screen: Book flights
    with a place filled in, or another screen. Nothing happens until the person presses the button, and the place on a button
    is looked up in Detour's own places first (so it can only be a place Detour knows). The model's words are shown as text,
@@ -18,7 +18,7 @@ const HELPER_ACTIONS = {
 const REPLY_HTML =
   '<div class="ai-reply-head">' +
   '<svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>' +
-  '<span>Dar(IA)</span>' +
+  '<span>AI</span>' +
   '<button class="ai-reply-close" type="button" aria-label="Close the answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
   '</div><p class="ai-reply-text"></p><div class="ai-reply-actions"></div>';
 
@@ -212,7 +212,7 @@ function startGlobalHelper() {
   dock.hidden = true;
   dock.innerHTML =
     '<form class="ai-bar" autocomplete="off">' +
-    '<textarea rows="1" placeholder="Ask anything about your trip" aria-label="Ask Dar(IA)" autocomplete="off"></textarea>' +
+    '<textarea rows="1" placeholder="Ask anything about your trip" aria-label="Ask the AI" autocomplete="off"></textarea>' +
     '<button class="ai-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
     '</form>';
   document.body.append(dock);

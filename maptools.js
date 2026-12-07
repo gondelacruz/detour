@@ -398,7 +398,10 @@
 
     // phones: forms fold into one line once something is there, and fold again when you tap away
     let chip = null;
-    const form = spec.fold === 'form' ? tool.querySelector('.map-controls .sbar') : null;
+    const ownForm = spec.fold === 'form' ? tool.querySelector('.map-controls .sbar') : null;
+    // the Book flights bar sits in this tool while it is open (bookflights.js), and then it is the one that folds
+    const barNow = () => tool.querySelector('.map-controls .sbar-flight') || ownForm;
+    const form = ownForm;
     if (form) {
       chip = node('button', 'map-fold');
       chip.type = 'button';
@@ -407,16 +410,18 @@
       chip.addEventListener('click', () => {
         tool.dataset.formOpen = '1';
         sync();
-        const first = form.querySelector('input');
+        barNow().classList.remove('is-compact');
+        const first = barNow().querySelector('input');
         if (first) first.focus();
       });
       form.addEventListener('submit', () => setTimeout(() => { delete tool.dataset.formOpen; sync(); }, 600));
+      document.getElementById('flight-form').addEventListener('submit', () => setTimeout(() => { delete tool.dataset.formOpen; sync(); }, 600));
     }
     // a tap outside the form (and its pop-ups) folds it
     document.addEventListener('pointerdown', (event) => {
       if (!phone() || tool.hidden) return;
       const target = event.target;
-      if (form && tool.dataset.formOpen === '1' && !form.contains(target) && !target.closest('.pop, .map-fold') && spec.ready()) {
+      if (form && tool.dataset.formOpen === '1' && !barNow().contains(target) && !target.closest('.pop, .map-fold') && spec.ready()) {
         delete tool.dataset.formOpen;
         sync();
       }

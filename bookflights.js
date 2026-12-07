@@ -229,8 +229,16 @@ function setDynamic(on) {
   BOOK_DYN.on = on;
   modeBar.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.mode === 'dynamic') === on)));
   dynPanel.hidden = !on;
+  datesPop.classList.toggle('is-dynamic', on);
   updateFlightDates();
   if (on) drawDynPanel();
+  fitDatesPop();
+}
+
+// The wider pop (calendar and panel side by side) is placed again with its new width, inside the window
+function fitDatesPop() {
+  if (datesPop.hidden) return;
+  lift(datesPop, document.getElementById('flight-dates-wrap'), { align: 'left', width: BOOK_DYN.on ? 880 : 470 });
 }
 
 function drawDynPanel() {
@@ -256,62 +264,64 @@ function drawDynPanel() {
   plus.setAttribute('aria-label', 'More nights');
   stepper.append(minus, value, plus);
   nights.appendChild(stepper);
+  const doneTop = el('button', 'Done');
+  doneTop.type = 'button';
+  doneTop.className = 'pill solid dyn-done';
+  doneTop.addEventListener('click', () => setFlightDatesOpen(false));
+  nights.appendChild(doneTop);
   dynPanel.appendChild(nights);
 
+  const legs = el('div');
+  legs.className = 'dyn-legs';
   [['out', 'Leave on'], ['back', 'Come back on']].forEach(([key, title]) => {
     const leg = BOOK_DYN[key];
     const box = el('div');
     box.className = 'dyn-leg';
     box.appendChild(el('h4', title));
-    const chips = el('div');
-    chips.className = 'dyn-chips';
-    const hours = el('div');
-    hours.className = 'dyn-hours-list';
-    const drawHours = () => {
-      hours.replaceChildren();
-      DYN_DAYS.forEach((initial, day) => {
-        if (!leg.days[day]) return;
-        const row = el('div');
-        row.className = 'dyn-hours';
-        const from = hourSelect(0, 23, leg.from[day], (v) => { leg.from[day] = v; clampHours(leg, day, from, to); });
-        const to = hourSelect(1, 24, leg.to[day], (v) => { leg.to[day] = v; clampHours(leg, day, from, to); });
-        row.append(el('span', DYN_DAY_NAMES[day]), from, el('i', '–'), to);
-        hours.appendChild(row);
-      });
-      if (!hours.childNodes.length) hours.appendChild(el('small', 'Pick at least one day.'));
-    };
+    const list = el('div');
+    list.className = 'dyn-days';
+    // one row per day of the week: a circle to press, the day, and the hours it can leave between once it is on
     DYN_DAYS.forEach((initial, day) => {
-      const chip = el('button', initial);
-      chip.type = 'button';
-      chip.title = DYN_DAY_NAMES[day];
-      chip.setAttribute('aria-label', DYN_DAY_NAMES[day]);
-      chip.setAttribute('aria-pressed', String(leg.days[day]));
-      chip.addEventListener('click', () => {
+      const row = el('div');
+      row.className = 'dyn-hours';
+      const dot = el('button');
+      dot.type = 'button';
+      dot.className = 'dyn-dot';
+      dot.setAttribute('aria-label', DYN_DAY_NAMES[day]);
+      const name = el('span', DYN_DAY_NAMES[day].slice(0, 3));
+      name.className = 'dyn-day';
+      const times = el('span');
+      times.className = 'dyn-times';
+      const from = hourSelect(0, 23, leg.from[day], (v) => { leg.from[day] = v; clampHours(leg, day, from, to); });
+      const to = hourSelect(1, 24, leg.to[day], (v) => { leg.to[day] = v; clampHours(leg, day, from, to); });
+      times.append(from, el('i', '–'), to);
+      const show = () => {
+        dot.setAttribute('aria-pressed', String(!!leg.days[day]));
+        times.hidden = !leg.days[day];
+      };
+      dot.addEventListener('click', () => {
         leg.days[day] = !leg.days[day];
-        chip.setAttribute('aria-pressed', String(leg.days[day]));
-        drawHours();
+        show();
       });
-      chips.appendChild(chip);
+      show();
+      row.append(dot, name, times);
+      list.appendChild(row);
     });
-    drawHours();
-    box.append(chips, hours);
-    dynPanel.appendChild(box);
+    box.appendChild(list);
+    legs.appendChild(box);
   });
+  dynPanel.appendChild(legs);
 
-  const note = el('p', 'Times are checked on the flight out. The flight back is not checked for time.');
+  const note = el('p', 'Hours apply to the flight out only.');
   note.className = 'dyn-note';
-  const done = el('button', 'Done');
-  done.type = 'button';
-  done.className = 'pill solid';
-  done.addEventListener('click', () => setFlightDatesOpen(false));
-  dynPanel.append(note, done);
+  dynPanel.appendChild(note);
 }
 
 function hourSelect(low, high, current, onChange) {
   const select = el('select');
   select.className = 'dyn-hour';
   for (let h = low; h <= high; h += 1) {
-    const option = new Option(`${String(h % 24).padStart(2, '0')}:00`, String(h));
+    const option = new Option(`${String(h).padStart(2, '0')}:00`, String(h));
     if (h === current) option.selected = true;
     select.appendChild(option);
   }
@@ -335,7 +345,7 @@ function clampHours(leg, day, fromSelect, toSelect) {
     if (!BOOK_DYN.on) return;
     const summary = document.getElementById('flight-dates-summary');
     const window = dynWindow();
-    summary.textContent = window ? dynWindowText(window, formatDate) : 'Any day, next two months';
+    summary.textContent = window ? dynWindowText(window, formatDate) : 'Any day';
     document.getElementById('trip-select').value = 'return';
   };
 }
@@ -633,4 +643,48 @@ async function bookDynamicGroup(people, destination) {
   }
   more.addEventListener('click', checkMore);
   await checkMore();
+}
+
+
+/* ---------- one search bar on every screen ----------
+   The bar of Book flights moves up into Find destinations, Meet half way and Find me a layover, so the search looks and
+   folds the same wherever it leads. The old bars of those tools stay in the page, hidden, and keep receiving the search. */
+
+const bookBarForm = document.getElementById('flight-form');
+const bookBarHome = { parent: bookBarForm.parentNode, next: bookBarForm.nextSibling };
+const BOOK_DOCKS = ['destinations', 'layover', 'meet'];
+
+function dockBookBar() {
+  const match = /^#plan\/([\w-]+)/.exec(window.location.hash);
+  const name = match ? match[1] : '';
+  const wasIn = bookBarForm.parentNode;
+  const host = BOOK_DOCKS.includes(name) ? document.querySelector(`.tool[data-tool-panel="${name}"] .map-controls`) : null;
+  if (host) {
+    if (bookBarForm.parentNode !== host) host.prepend(bookBarForm);
+  } else if (bookBarForm.parentNode !== bookBarHome.parent) {
+    bookBarHome.parent.insertBefore(bookBarForm, bookBarHome.next && bookBarHome.next.parentNode === bookBarHome.parent ? bookBarHome.next : null);
+  }
+  if (bookBarForm.parentNode !== wasIn) bookBarForm.classList.remove('is-compact');
+  document.body.classList.toggle('book-docked', !!host);
+  if (typeof placeDestSummary === 'function') requestAnimationFrame(placeDestSummary);
+}
+window.addEventListener('hashchange', dockBookBar);
+dockBookBar();
+
+// Searching from the map (Explore the map): the bar is filled in with what the map was showing
+function bookBarFill({ travellers, to, range }) {
+  if (travellers && travellers.length) {
+    flightTravellers.set({
+      names: travellers.map((t) => t.name),
+      countries: travellers.map((t) => (t.nationalities && t.nationalities[0]) || null),
+      origins: travellers.map((t) => t.origin),
+    });
+  }
+  const toInput = document.getElementById('to-input');
+  if (toInput) toInput.value = to || '';
+  if (range) {
+    FLIGHT.range.from = range.from || '';
+    FLIGHT.range.to = range.to || '';
+    updateFlightDates();
+  }
 }
