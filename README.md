@@ -360,3 +360,9 @@ Check pages without a browser: `tools/check_live_flights.js` (the card logic) an
 - **Plan my trip: AI changes to the trip cards.** On the cards, what is typed goes to the helper with the stage `results` and the passenger names; it answers with a `tune` (leave out countries, look in a region, cheaper for a named passenger, how many countries). `applyTune` changes `plan.avoid`, `plan.region`, `plan.cheaperFor`, `plan.countries` and makes the trips again (`buildDeck` skips avoided countries, sorts by the named passenger's flights, never repeats a combination). The countries question has **Surprise me** (1 to 4 countries at random; typing "surprise me" works too).
 - **Plan my trip: the cards.** Taller; the shadow is no longer cut at the sides; the cross and like buttons sit in the card's bottom-right corner (smaller on a phone); thin scrollbars that appear only on hover.
 - **Plan my trip on a phone.** The cross is to the right of "Flies from"; a people button on the passenger card lists the saved travellers; the trip card has no pictures, an icon by the name opens them in a pop-up; "See liked trips" and "Start over" are under one settings-style icon (`#plan-menu-btn`).
+
+## Feedback round 5 (phone cards, destination city)
+
+- Phone Plan my trip cards (Hinge style): a card opens on the picture with the place names over it; scroll the card up for the text; a tap on the picture shows the next one, the last is the route map with the dots. Like and cross stay bottom right.
+- Book flights results: the destination card now has a bigger picture, what to see and the best months (typical weather, not a forecast).
+- Plan my trip, dynamic dates on a phone: the pane grows with its content, so Back and Done no longer sit over the days.

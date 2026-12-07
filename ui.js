@@ -1032,6 +1032,8 @@ function makeAlbum(items) {
     const dx = event.clientX - startX;
     startX = null;
     if (Math.abs(dx) > 40) show(index + (dx < 0 ? 1 : -1));
+    // On a phone a tap on a trip card's picture shows the next one (the last is the map)
+    else if (Math.abs(dx) < 8 && album.classList.contains('hinge-photos') && window.matchMedia('(max-width: 760px)').matches && !event.target.closest('button, .album-route')) show(index + 1);
   });
 
   prev.hidden = single;

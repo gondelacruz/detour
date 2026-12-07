@@ -615,6 +615,26 @@ function flightCityCard(search, rows) {
   const explore = itineraryButton({ stops: [city], nights: nights || 4, from: depart });
   explore.classList.add('is-solid');
   card.append(photo, text, price, explore);
+  // The city itself: a bigger picture, what to see and the best months (from the country facts)
+  const about = el('div');
+  about.className = 'fl-city-about';
+  const hero = el('div');
+  hero.className = 'fl-city-hero';
+  loadPhoto(city.wiki).then((url) => { if (url) hero.style.backgroundImage = `url("${url}")`; });
+  const facts = el('div');
+  facts.className = 'fl-city-facts';
+  const things = (city.highlights || []).slice(0, 4);
+  if (things.length) facts.append(el('h5', `What to see in ${city.name}`), el('p', things.join(' · ')));
+  about.append(hero, facts);
+  card.appendChild(about);
+  if (typeof exploreFacts === 'function' && city.country) {
+    exploreFacts(city.country).then((info) => {
+      const c = info && info.climate;
+      if (!c || !c.best_months || !c.best_months.length) return;
+      facts.append(el('h5', 'Best months'), el('p', typeof exploreMonths === 'function' ? exploreMonths(c) : c.best_months.join(', ')));
+      facts.append(el('small', 'Typical weather, not a forecast'));
+    }).catch(() => {});
+  }
   return card;
 }
 

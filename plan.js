@@ -1296,6 +1296,14 @@ function tripCard(trip) {
   );
   body.appendChild(hingeSection('Dates', dates));
 
+  // On a phone the card opens on the picture with the name over it; the details are below, from a scroll up
+  const hero = el('div');
+  hero.className = 'hinge-hero-title';
+  hero.append(el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`), el('h3', trip.stops.map((s) => s.name).join(' → ')));
+  const hint = el('span', 'Scroll for the details');
+  hint.className = 'hinge-hero-hint';
+  hero.appendChild(hint);
+  album.appendChild(hero);
   card.append(album, body);
   return card;
 }
