@@ -320,7 +320,7 @@ function makePopover(wrap, trigger, pop, onClose) {
   document.addEventListener('click', (event) => {
     const path = event.composedPath();
     // A nationality list lifted out of this pop-up still counts as inside it
-    const inList = path.some((node) => node.classList && node.classList.contains('flag-menu'));
+    const inList = path.some((node) => node.classList && (node.classList.contains('flag-menu') || node.classList.contains('pass-from-menu')));
     if (!pop.hidden && !path.includes(wrap) && !path.includes(pop) && !inList) set(false);
   });
 
@@ -470,7 +470,7 @@ function placeNote(place) {
   return [place.country, airport].filter(Boolean).join(' · ');
 }
 
-function setupPlaceCombo(wrap, input, menu, places = PLACES) {
+function setupPlaceCombo(wrap, input, menu, places = PLACES, onPick = null) {
   const remote = places === PLACES;
   let timer = null;
   let token = 0;
@@ -500,6 +500,7 @@ function setupPlaceCombo(wrap, input, menu, places = PLACES) {
           const picked = rememberPlace(place) || place;
           input.value = picked.name;
           close();
+          if (onPick) onPick(picked);
         });
         list.appendChild(option);
       });
@@ -547,8 +548,11 @@ function setupPlaceCombo(wrap, input, menu, places = PLACES) {
 
 /* ---------- travellers picker (used by every search bar) ---------- */
 
-function setupTravellers(wrap) {
+function setupTravellers(wrap, opts = {}) {
   const MAX = 9;
+  // With data-origins, every traveller also has the place they fly from (Book flights)
+  const withOrigin = wrap.dataset.origins === 'true';
+  const changed = () => { if (opts.onChange) opts.onChange(); };
   const trigger = wrap.querySelector('[data-role="trigger"]');
   const summary = wrap.querySelector('[data-role="summary"]');
   const pop = wrap.querySelector('[data-role="pop"]');
@@ -561,6 +565,8 @@ function setupTravellers(wrap) {
   let travellers = [null];
   // The name of each traveller, when one is given or a saved traveller is picked
   let names = [''];
+  // The place each traveller flies from, when the picker asks for it
+  let origins = [null];
 
   // The nationality lists are pop-ups of their own; they are tracked here because they leave the traveller list
   const flagMenus = new Set();
@@ -638,6 +644,19 @@ function setupTravellers(wrap) {
     renderOptions('');
   }
 
+  // The line on the bar: with origins, who flies and from where
+  function summarise() {
+    const n = travellers.length;
+    count.textContent = String(n);
+    if (withOrigin && n === 1) {
+      summary.textContent = [names[0], origins[0] && origins[0].name].filter(Boolean).join(', ') || 'Where from?';
+    } else if (withOrigin) {
+      summary.textContent = `${n} passengers`;
+    } else {
+      summary.textContent = `${n} ${n === 1 ? 'traveller' : 'travellers'}`;
+    }
+  }
+
   function render(focusIndex) {
     closeFlagMenus();
     list.replaceChildren();
@@ -657,6 +676,7 @@ function setupTravellers(wrap) {
         attachTravellerSuggest(name, (picked) => {
           names[index] = picked.name;
           travellers[index] = picked.nationalities[0] || null;
+          if (withOrigin && picked.origin) origins[index] = picked.origin;
           render();
         }, () => names.filter((n, i) => i !== index && n));
       }
@@ -672,6 +692,7 @@ function setupTravellers(wrap) {
       remove.addEventListener('click', () => {
         travellers.splice(index, 1);
         names.splice(index, 1);
+        origins.splice(index, 1);
         render();
       });
 
@@ -706,14 +727,45 @@ function setupTravellers(wrap) {
 
       actions.append(remove, flagButton);
       row.append(name, actions, menu);
+
+      if (withOrigin) {
+        row.classList.add('has-from');
+        const from = el('div');
+        from.className = 'pass-from';
+        const label = el('span', 'Flies from');
+        label.className = 'pass-from-label';
+        const input = el('input');
+        input.type = 'text';
+        input.className = 'pass-from-input';
+        input.placeholder = 'City or country';
+        input.autocomplete = 'off';
+        input.value = origins[index] ? origins[index].name : '';
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-label', `Traveller ${index + 1} flies from`);
+        const menuBox = el('div');
+        menuBox.className = 'pop pop-menu align-left pass-from-menu';
+        menuBox.hidden = true;
+        menuBox.setAttribute('role', 'listbox');
+        from.append(label, input, menuBox);
+        const combo = setupPlaceCombo(from, input, menuBox, PLACES, (picked) => {
+          origins[index] = picked;
+          summarise();
+          changed();
+        });
+        input.addEventListener('change', () => {
+          origins[index] = combo.resolve() || null;
+          summarise();
+          changed();
+        });
+        row.appendChild(from);
+      }
       list.appendChild(row);
     });
 
     renderSaved();
-    const n = travellers.length;
-    summary.textContent = `${n} ${n === 1 ? 'traveller' : 'travellers'}`;
-    count.textContent = String(n);
-    add.disabled = n >= MAX;
+    summarise();
+    add.disabled = travellers.length >= MAX;
+    changed();
 
     if (focusIndex !== undefined && list.children[focusIndex]) {
       list.children[focusIndex].querySelector('.pass-flag').focus();
@@ -742,13 +794,15 @@ function setupTravellers(wrap) {
         event.stopPropagation();
         const country = t.nationalities[0] || null;
         // The first, still empty traveller is taken by the pick; otherwise a row is added
-        const empty = names.findIndex((n, i) => !n && travellers[i] === null);
+        const empty = names.findIndex((n, i) => !n && travellers[i] === null && !origins[i]);
         if (empty >= 0) {
           names[empty] = t.name;
           travellers[empty] = country;
+          origins[empty] = t.origin || null;
         } else if (travellers.length < MAX) {
           names.push(t.name);
           travellers.push(country);
+          origins.push(t.origin || null);
         }
         render();
       });
@@ -764,6 +818,7 @@ function setupTravellers(wrap) {
     if (travellers.length >= MAX) return;
     travellers.push(null);
     names.push('');
+    origins.push(null);
     render();
     // Open the new traveller's nationality list straight away.
     list.children[travellers.length - 1].querySelector('.pass-flag').click();
@@ -774,9 +829,36 @@ function setupTravellers(wrap) {
     trigger.focus();
   });
 
-  render();
+  // The first traveller is always you, as long as nothing else was typed there
+  function seedYou() {
+    if (!withOrigin || typeof commonTravellers !== 'function') return;
+    if (names.some(Boolean) || travellers.some(Boolean) || origins.some(Boolean)) return;
+    const you = commonTravellers().find((t) => t.you);
+    if (!you) return;
+    names = [you.name];
+    travellers = [you.nationalities[0] || null];
+    origins = [you.origin || null];
+    render();
+  }
+  trigger.addEventListener('click', seedYou);
 
-  return { list: () => travellers.slice(), names: () => names.slice(), refresh: () => render() };
+  render();
+  seedYou();
+
+  return {
+    list: () => travellers.slice(),
+    names: () => names.slice(),
+    origins: () => origins.slice(),
+    refresh: () => render(),
+    seedYou,
+    // Put a whole group in at once (a search handed over from another bar)
+    set(group) {
+      names = group.names.slice();
+      travellers = group.countries.slice();
+      origins = group.origins.slice();
+      render();
+    },
+  };
 }
 
 function flagImage(code) {

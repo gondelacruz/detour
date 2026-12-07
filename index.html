@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=111">
+  <link rel="stylesheet" href="styles.css?v=119">
 </head>
 <body>
 
@@ -145,13 +145,9 @@
         <aside class="sidebar" aria-label="Plan a trip tools">
           <ul class="side-list">
             <li><button class="side-item" type="button" data-tool="dashboard">Dashboard</button></li>
-            <li><button class="side-item" type="button" data-tool="plan-my-trip">Plan my trip</button></li>
-            <li><button class="side-item" type="button" data-tool="ai-planner">Plan with Dar(IA)</button></li>
-            <li><button class="side-item" type="button" data-tool="flights">Book flights</button></li>
-            <li><button class="side-item" type="button" data-tool="destinations">Find destinations</button></li>
-            <li><button class="side-item" type="button" data-tool="layover">Find me a layover</button></li>
-            <li><button class="side-item" type="button" data-tool="meet">Meet half way</button></li>
-            <li><button class="side-item" type="button" data-tool="visa">Visa map</button></li>
+            <li><button class="side-item" type="button" data-tool="plan-my-trip" data-also="ai-planner">Plan my trip</button></li>
+            <li><button class="side-item" type="button" data-tool="flights" data-also="destinations layover meet">Book flights</button></li>
+            <li><button class="side-item" type="button" data-tool="visa">Explore the map</button></li>
           </ul>
           <button class="sidebar-toggle" type="button" aria-expanded="true" aria-label="Hide menu" title="Hide menu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
@@ -218,6 +214,7 @@
                 </li>
               </ol>
               <button class="pill solid intro-start" type="button" id="plan-start">Start planning</button>
+              <p class="intro-or">or <a href="#plan/ai-planner">talk to our AI assistant to plan your trip</a></p>
             </section>
 
             <div class="plan-stage" id="plan-log" hidden>
@@ -258,7 +255,7 @@
             <h2 class="title">Book flights</h2>
 
             <form class="sbar sbar-flight" id="flight-form">
-              <label class="sbar-seg">
+              <label class="sbar-seg" hidden>
                 <span class="sbar-label">Trip</span>
                 <select id="trip-select" name="trip" aria-label="Trip type">
                   <option value="return">Return</option>
@@ -266,14 +263,32 @@
                 </select>
               </label>
 
-              <div class="sbar-seg" id="from-wrap">
+              <div class="sbar-seg" id="from-wrap" hidden>
                 <span class="sbar-label">From</span>
                 <input id="from-input" name="from" type="text" placeholder="City or airport" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="from-list" aria-autocomplete="list">
                 <div class="pop pop-menu align-left" id="from-list" role="listbox" aria-label="Cities and countries" hidden></div>
               </div>
 
+              <div class="sbar-seg sbar-pax-seg" data-picker="travellers" data-origins="true">
+                <span class="sbar-label">Passengers</span>
+                <button class="sbar-trigger" type="button" data-role="trigger" aria-haspopup="dialog" aria-expanded="false">
+                  <span class="sbar-value" data-role="summary">1 passenger</span>
+                </button>
+                <div class="pop align-left" data-role="pop" role="dialog" aria-label="Passengers" hidden>
+                  <div class="pop-head">
+                    <span class="pop-title">Passengers</span>
+                    <span class="pop-count" data-role="count">1</span>
+                  </div>
+                  <ol class="pass-list" data-role="list"></ol>
+                  <div class="pop-foot">
+                    <button class="pill" type="button" data-role="add">+ Add passenger</button>
+                    <button class="pill solid" type="button" data-role="done">Done</button>
+                  </div>
+                </div>
+              </div>
+
               <div class="sbar-seg" id="to-wrap">
-                <span class="sbar-label">To</span>
+                <span class="sbar-label">Destination</span>
                 <input id="to-input" name="to" type="text" placeholder="Anywhere" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="to-list" aria-autocomplete="list">
                 <div class="pop pop-menu align-left" id="to-list" role="listbox" aria-label="Cities and countries" hidden></div>
               </div>
@@ -290,24 +305,6 @@
                 <input type="hidden" id="return-input" name="return">
               </div>
 
-              <div class="sbar-seg" data-picker="travellers">
-                <span class="sbar-label">Travellers</span>
-                <button class="sbar-trigger" type="button" data-role="trigger" aria-haspopup="dialog" aria-expanded="false">
-                  <span class="sbar-value" data-role="summary">1 traveller</span>
-                </button>
-                <div class="pop" data-role="pop" role="dialog" aria-label="Travellers" hidden>
-                  <div class="pop-head">
-                    <span class="pop-title">Travellers</span>
-                    <span class="pop-count" data-role="count">1</span>
-                  </div>
-                  <ol class="pass-list" data-role="list"></ol>
-                  <div class="pop-foot">
-                    <button class="pill" type="button" data-role="add">+ Add traveller</button>
-                    <button class="pill solid" type="button" data-role="done">Done</button>
-                  </div>
-                </div>
-              </div>
-
               <div class="sbar-seg" id="flight-price-wrap">
                 <span class="sbar-label">Price (<button class="mode-opt is-on" type="button" data-mode="flight" aria-pressed="true">Flights</button> / <button class="mode-opt" type="button" data-mode="trip" aria-pressed="false">Trip</button>)</span>
                 <button class="sbar-trigger" id="flight-price-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
@@ -322,6 +319,26 @@
                     <input id="flight-max" type="range" min="100" max="2000" step="50" value="2000" aria-label="Maximum price per person">
                     <div class="range-scale"><span>€100</span><span>No limit</span></div>
                   </div>
+                </div>
+              </div>
+
+              <div class="sbar-seg" id="flight-filters-wrap">
+                <span class="sbar-label">Filters</span>
+                <button class="sbar-trigger" id="flight-filters-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+                  <span class="sbar-value" id="flight-filters-summary">None</span>
+                </button>
+                <div class="pop pop-filters" id="flight-filters-pop" role="dialog" aria-label="Filters" hidden>
+                  <label class="vis-toggle filter-switch">
+                    <input type="checkbox" id="filter-layover">
+                    <span class="vis-knob"></span>
+                    <span>Flexible layover<small>Also look for a stop on the way</small></span>
+                  </label>
+                  <fieldset class="filter-group">
+                    <legend>Visa requirements</legend>
+                    <label><input type="radio" name="filter-visa" value="any" checked><span>Show anything</span></label>
+                    <label><input type="radio" name="filter-visa" value="free"><span>Only show visa free</span></label>
+                    <label><input type="radio" name="filter-visa" value="easy"><span>Show visa free, eVisa and on arrival</span></label>
+                  </fieldset>
                 </div>
               </div>
 
@@ -697,44 +714,46 @@
   </main>
   <footer class="site-foot"><a href="#privacy">Privacy: what is stored and what is sent where</a></footer>
 
-  <script src="countries.js?v=111"></script>
-  <script src="cities.js?v=111"></script>
+  <script src="countries.js?v=119"></script>
+  <script src="cities.js?v=119"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=111"></script>
-  <script src="api.js?v=111"></script>
-  <script src="helper.js?v=111"></script>
-  <script src="costs.js?v=111"></script>
-  <script src="auth.js?v=111"></script>
-  <script src="map.js?v=111"></script>
-  <script src="visa-data.js?v=111"></script>
-  <script src="visa.js?v=111"></script>
-  <script src="plan.js?v=111"></script>
-  <script src="group-maps.js?v=111"></script>
-    <script src="regions.js?v=111"></script>
-    <script src="dashboard.js?v=111"></script>
-  <script src="account.js?v=111"></script>
-  <script src="visited.js?v=111"></script>
-  <script src="planner.js?v=111"></script>
-  <script src="planner-cards.js?v=111"></script>
-  <script src="review.js?v=111"></script>
-  <script src="itinerary.js?v=111"></script>
-  <script src="pictures.js?v=111"></script>
-  <script src="itinerary-store.js?v=111"></script>
-  <script src="itinerary-ai.js?v=111"></script>
-  <script src="workspace.js?v=111"></script>
-  <script src="workspace-days.js?v=111"></script>
-  <script src="workspace-day.js?v=111"></script>
-  <script src="workspace-peek.js?v=111"></script>
-  <script src="workspace-trip.js?v=111"></script>
-  <script src="workspace-find.js?v=111"></script>
-  <script src="workspace-chat.js?v=111"></script>
-  <script src="collab.js?v=111"></script>
-  <script src="wallet.js?v=111"></script>
-  <script src="stopflights.js?v=111"></script>
-  <script src="deck.js?v=111"></script>
-  <script src="destrank.js?v=111"></script>
-  <script src="app.js?v=111"></script>
-  <script src="maptools.js?v=111"></script>
-  <script src="mobile.js?v=111"></script>
+  <script src="ui.js?v=119"></script>
+  <script src="api.js?v=119"></script>
+  <script src="helper.js?v=119"></script>
+  <script src="costs.js?v=119"></script>
+  <script src="auth.js?v=119"></script>
+  <script src="map.js?v=119"></script>
+  <script src="visa-data.js?v=119"></script>
+  <script src="visa.js?v=119"></script>
+  <script src="plan.js?v=119"></script>
+  <script src="group-maps.js?v=119"></script>
+    <script src="regions.js?v=119"></script>
+    <script src="dashboard.js?v=119"></script>
+  <script src="account.js?v=119"></script>
+  <script src="visited.js?v=119"></script>
+  <script src="planner.js?v=119"></script>
+  <script src="planner-cards.js?v=119"></script>
+  <script src="review.js?v=119"></script>
+  <script src="itinerary.js?v=119"></script>
+  <script src="pictures.js?v=119"></script>
+  <script src="itinerary-store.js?v=119"></script>
+  <script src="itinerary-ai.js?v=119"></script>
+  <script src="workspace.js?v=119"></script>
+  <script src="workspace-days.js?v=119"></script>
+  <script src="workspace-day.js?v=119"></script>
+  <script src="workspace-peek.js?v=119"></script>
+  <script src="workspace-trip.js?v=119"></script>
+  <script src="workspace-find.js?v=119"></script>
+  <script src="workspace-chat.js?v=119"></script>
+  <script src="collab.js?v=119"></script>
+  <script src="wallet.js?v=119"></script>
+  <script src="stopflights.js?v=119"></script>
+  <script src="deck.js?v=119"></script>
+  <script src="destrank.js?v=119"></script>
+  <script src="app.js?v=119"></script>
+  <script src="dyndates.js?v=121"></script>
+  <script src="bookflights.js?v=121"></script>
+  <script src="maptools.js?v=119"></script>
+  <script src="mobile.js?v=119"></script>
 </body>
 </html>

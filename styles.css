@@ -5449,7 +5449,7 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
   color: var(--mute);
   transition: max-width .35s ease, opacity .25s ease, margin .35s ease;
 }
-.sbar.is-compact .sbar-seg[data-prefix]::before { max-width: 60px; margin-right: 6px; opacity: 1; }
+.sbar.is-compact .sbar-seg[data-prefix]::before { max-width: 96px; margin-right: 6px; opacity: 1; }
 .sbar .sbar-seg[data-prefix] > input { grid-row: 2; }
 .sbar .sbar-seg[data-prefix] { column-gap: 0; }
 
@@ -7355,4 +7355,65 @@ html.popup-open, html.popup-open body { overflow: hidden; }
   .ip-media { height: 34dvh; min-height: 240px; border-radius: 24px; }
   .ip-title { font-size: 34px; }
   .ip-media.is-map { height: 52dvh; }
+}
+
+/* ---------- Book flights: one bar ---------- */
+.sbar-flight [hidden] { display: none !important; }
+.pass-from { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; flex-basis: 100%; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--dim); position: relative; }
+.pass-from-label { font: 500 12px var(--body); color: var(--mute); }
+.pass-from-input { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; font: 500 14px var(--body); color: var(--ink); }
+.pass-from-input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+li.pass.has-from { flex-wrap: wrap; row-gap: 0; }
+li.pass.has-from .pass-name-input { flex: 1 1 110px; }
+.pass-from { width: 100%; box-sizing: border-box; }
+.pop-filters { width: min(340px, 92vw); padding: 14px 16px; }
+.filter-switch { padding: 4px 0 12px; border-bottom: 1px solid var(--dim); margin-bottom: 12px; }
+.filter-switch small { display: block; margin-top: 2px; font: 400 12.5px var(--body); color: var(--mute); }
+.filter-group { margin: 0; padding: 0; border: 0; display: grid; gap: 4px; }
+.filter-group legend { padding: 0 0 6px; font: 600 13px var(--body); color: var(--mute); }
+.filter-group label { display: flex; align-items: center; gap: 10px; padding: 7px 2px; font: 500 14.5px var(--body); cursor: pointer; }
+.filter-group input { accent-color: var(--board); width: 16px; height: 16px; }
+@media (max-width: 760px) {
+  #flight-filters-wrap { grid-column: 1 / -1; }
+}
+
+.intro-or { margin: 14px 0 0; text-align: center; font: 400 14px var(--body); color: var(--mute); }
+.intro-or a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- dynamic dates and group flights (bookflights.js) ---------- */
+.dates-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 12px; padding: 4px; border-radius: 12px; background: #ecebe5; }
+.dates-mode button { padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font: 600 13px var(--body); cursor: pointer; }
+.dates-mode button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.dyn-panel { display: grid; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.dyn-nights { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 500 14px var(--body); }
+.dyn-stepper { display: flex; align-items: center; gap: 10px; }
+.dyn-stepper button { width: 30px; height: 30px; border: 1px solid var(--rule); border-radius: 50%; background: var(--card); font: 600 16px var(--body); cursor: pointer; }
+.dyn-stepper strong { min-width: 22px; text-align: center; font: 600 15px var(--body); }
+.dyn-leg h4 { margin: 0 0 6px; font: 600 12px var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.dyn-leg { display: grid; gap: 4px; }
+.dyn-chips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.dyn-chips button { height: 34px; border: 1px solid var(--rule); border-radius: 17px; background: var(--card); color: var(--ink); font: 600 12px var(--body); cursor: pointer; }
+.dyn-chips button[aria-pressed="true"] { background: #1f4d3a; border-color: #1f4d3a; color: #fff; }
+.dyn-hours-list { display: grid; gap: 4px; margin-top: 6px; }
+.dyn-hours { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 6px; font: 13px var(--body); color: var(--mute); }
+.dyn-hour { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); font: 13px var(--body); }
+#flight-dates-pop { max-height: min(78vh, 680px); overflow-y: auto; }
+.dyn-note { margin: 6px 0; color: var(--mute); font: 13px/1.4 var(--body); }
+.dyn-status { margin: 8px 0; font: 500 14px var(--body); color: var(--ink); }
+.dyn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+.dyn-card { display: grid; gap: 4px; align-content: start; padding: 16px 18px; border-radius: 16px; background: var(--card); box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+.dyn-card > span { font: 600 12px var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.dyn-card > strong { font: 600 28px var(--display); }
+.dyn-card p { margin: 0; font: 500 14px var(--body); }
+.dyn-card small { color: var(--mute); font: 13px var(--body); }
+.dyn-table { display: grid; gap: 6px; margin: 10px 0; }
+.dyn-row { display: grid; grid-template-columns: minmax(130px, 1.2fr) auto 1fr auto auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--card); font: 14px var(--body); }
+.dyn-row small { color: var(--mute); }
+.dyn-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 16px 0 10px; padding: 4px; border-radius: 16px; background: #ecebe5; }
+.dyn-tabs button { flex: none; padding: 9px 14px; border: 0; border-radius: 12px; background: transparent; color: var(--mute); font: 600 13px var(--body); cursor: pointer; white-space: nowrap; }
+.dyn-tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+@media (max-width: 760px) {
+  .dyn-row { grid-template-columns: 1fr auto; }
+  .dyn-row small:nth-of-type(2) { grid-column: 1 / -1; }
+  .dyn-cards { grid-template-columns: 1fr; }
 }

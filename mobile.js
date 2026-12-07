@@ -68,7 +68,7 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
       a.textContent = src.textContent.trim();
       li.appendChild(a);
       list.appendChild(li);
-      items.push({ node: a, view, sub: src.dataset[attr] });
+      items.push({ node: a, view, sub: src.dataset[attr], also: (src.dataset.also || '').split(' ') });
     });
     panel.append(head, list);
     items.push({ node: head, view, sub: null });
@@ -93,8 +93,9 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
 
   const mark_current = () => {
     const [view, sub] = location.hash.replace('#', '').split('/');
-    items.forEach(({ node, view: v, sub: s }) => {
-      const on = s ? v === view && (sub || (view === 'plan' ? 'dashboard' : view === 'account' ? 'profile' : 'trips')) === s : false;
+    items.forEach(({ node, view: v, sub: s, also = [] }) => {
+      const here = sub || (view === 'plan' ? 'dashboard' : view === 'account' ? 'profile' : 'trips');
+      const on = s ? v === view && (here === s || also.includes(here)) : false;
       if (on) node.setAttribute('aria-current', 'true'); else node.removeAttribute('aria-current');
     });
   };

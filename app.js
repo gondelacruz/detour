@@ -74,7 +74,8 @@ function showTool(name) {
     panel.hidden = panel.dataset.toolPanel !== name;
   });
   document.querySelectorAll('[data-tool]').forEach((button) => {
-    if (button.dataset.tool === name) button.setAttribute('aria-current', 'true');
+    const also = (button.dataset.also || '').split(' ');
+    if (button.dataset.tool === name || also.includes(name)) button.setAttribute('aria-current', 'true');
     else button.removeAttribute('aria-current');
   });
 
@@ -164,7 +165,15 @@ function nearbyCities(city, n, pool) {
 /* ---------- book flights ---------- */
 
 const flightForm = $('flight-form');
-const flightTravellers = setupTravellers(flightForm.querySelector('[data-picker="travellers"]'));
+const flightTravellers = setupTravellers(flightForm.querySelector('[data-picker="travellers"]'), {
+  // The first passenger's origin is where the flight starts
+  onChange: () => {
+    const input = document.getElementById('from-input');
+    let first = null;
+    try { first = flightTravellers.origins()[0]; } catch (e) { return; }   // the picker is still being built
+    if (input) input.value = first ? first.name : '';
+  },
+});
 const tripSelect = $('trip-select');
 const departInput = $('depart-input');
 const returnInput = $('return-input');
@@ -198,18 +207,19 @@ function isOneWay() {
 
 // One range drives both fields. A one-way trip only uses the start date.
 function updateFlightDates() {
-  if (isOneWay()) FLIGHT.range.to = '';
+  // one day is a one-way flight, two days are a return
+  tripSelect.value = FLIGHT.range.from && !FLIGHT.range.to ? 'oneway' : 'return';
   departInput.value = FLIGHT.range.from;
   returnInput.value = FLIGHT.range.to;
   if (!FLIGHT.range.from) flightDatesSummary.textContent = 'Pick dates';
-  else if (isOneWay() || !FLIGHT.range.to) flightDatesSummary.textContent = formatDate(FLIGHT.range.from);
+  else if (!FLIGHT.range.to) flightDatesSummary.textContent = `${formatDate(FLIGHT.range.from)} · one way`;
   else flightDatesSummary.textContent = datesLabel(FLIGHT.range);
 }
 
 const flightCal = makeRangeCalendar($('flight-cal'), FLIGHT.range, () => {
   updateFlightDates();
-  const complete = isOneWay() ? Boolean(FLIGHT.range.from) : Boolean(FLIGHT.range.from && FLIGHT.range.to);
-  if (complete) setFlightDatesOpen(false);
+  // two days close the calendar; one day is a one-way flight, closed by clicking away or searching
+  if (FLIGHT.range.from && FLIGHT.range.to && !(typeof BOOK_DYN !== 'undefined' && BOOK_DYN.on)) setFlightDatesOpen(false);
 });
 
 flightDatesBtn.addEventListener('click', () => {
@@ -826,6 +836,7 @@ function showResult(title, lines, note) {
 
 flightForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  flightTravellers.seedYou();
 
   const data = new FormData(flightForm);
   const from = (data.get('from') || '').trim();
@@ -834,7 +845,10 @@ flightForm.addEventListener('submit', async (event) => {
   const depart = data.get('depart');
   const back = oneWay ? '' : data.get('return');
 
-  if (!depart || (!oneWay && !back)) {
+  // Anywhere, several origins and a layover are other tools (bookflights.js)
+  if (typeof routeBookSearch === 'function' && routeBookSearch({ from, to, depart, back })) return;
+
+  if (!depart) {
     setFlightDatesOpen(true);
     flightDatesBtn.focus();
     return;
@@ -944,6 +958,7 @@ function candidates() {
   return destinationPool().filter((c) => {
     if (c.name === DEST.origin.name || DEST.chosen.includes(c) || priceOf(c) > limit) return false;
     if (kmBetween(DEST.origin, c) < DEST_MIN_KM) return false;
+    if (typeof visaFilterAllows === 'function' && !visaFilterAllows(c)) return false;
     return DEST.chosen.every((stop) => kmBetween(stop, c) >= DEST_STOP_KM);
   });
 }
@@ -952,7 +967,7 @@ function candidates() {
 let rankedKey = '';
 let rankedList = [];
 function rankedCandidates() {
-  const key = [DEST.origin && DEST.origin.name, DEST.sort, DEST.price.mode, DEST.price.max, DEST.nights, DEST.fares.size, DEST.chosen.map((c) => c.name).join('>'), POOL_EXTRA.length].join('|');
+  const key = [DEST.origin && DEST.origin.name, DEST.sort, DEST.price.mode, DEST.price.max, DEST.nights, DEST.fares.size, DEST.chosen.map((c) => c.name).join('>'), POOL_EXTRA.length, typeof bookFilterKey === 'function' ? bookFilterKey() : ''].join('|');
   if (key !== rankedKey) {
     rankedKey = key;
     rankedList = destRank(candidates().map((city) => ({ city, price: priceOf(city) })), DEST.origin, DEST.sort);
