@@ -217,6 +217,15 @@ def _fresh(wanted, seen, prefix):
     return value
 
 
+STAY_KINDS = ("hotel", "rental", "friend", "home", "other")     # where someone sleeps: a hotel, an Airbnb, friends, their own place
+
+
+def clean_link(value):
+    """A link a person typed for a stay (an Airbnb listing, a booking), kept only as a plain https address, else ""."""
+    text = value.strip() if isinstance(value, str) else ""
+    return text if len(text) <= 400 and re.fullmatch(r"https://[^\s<>\"']+", text) else ""
+
+
 def clean_document(raw, key=None):
     """A whole itinerary, cleaned. Raises ValueError saying what is wrong. `key` is the id it is kept under (it must match)."""
     if not isinstance(raw, dict):
@@ -281,8 +290,11 @@ def clean_document(raw, key=None):
     for x in (raw.get("hotels") if isinstance(raw.get("hotels"), list) else [])[:MAX_HOTELS]:
         if isinstance(x, dict) and plain(x.get("name"), 80) and plain(x.get("stop"), 80) and plain(x.get("stop"), 80) not in hotel_stops:
             hotel_stops.add(plain(x.get("stop"), 80))
+            kind = x.get("kind") if x.get("kind") in STAY_KINDS else "hotel"
+            link = clean_link(x.get("link"))
             hotels.append({"stop": plain(x.get("stop"), 80), "name": plain(x.get("name"), 80), "address": plain(x.get("address"), 120),
-                           "note": plain(x.get("note"), 160), **({"photo": clean_photo(x.get("photo"))} if clean_photo(x.get("photo")) else {})})
+                           "note": plain(x.get("note"), 160), **({"kind": kind} if kind != "hotel" else {}), **({"link": link} if link else {}),
+                           **({"photo": clean_photo(x.get("photo"))} if clean_photo(x.get("photo")) else {})})
 
     flights, flight_ids = [], set()
     raw_flights = raw.get("flights") if isinstance(raw.get("flights"), list) else []

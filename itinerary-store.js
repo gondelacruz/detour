@@ -536,12 +536,27 @@ function itinHotel(doc, stop) {
 const ITIN_PHOTO = /^https:\/\/[a-z0-9-]+\.(googleusercontent\.com|ggpht\.com|gstatic\.com)\/[^\s<>"']+$/;
 const itinCleanPhoto = (value) => (typeof value === 'string' && value.trim().length <= 500 && ITIN_PHOTO.test(value.trim()) ? value.trim() : '');
 
+const ITIN_STAY_KINDS = ['hotel', 'rental', 'friend', 'home', 'other'];
+
+// A web address a person typed for a stay (an Airbnb listing, a booking): kept only when it is a plain https address
+function itinCleanLink(value) {
+  const text = String(value || '').trim();
+  if (!/^https:\/\/[^\s<>"']+$/i.test(text) || text.length > 400) return '';
+  try { return new URL(text).protocol === 'https:' ? text : ''; } catch (error) { return ''; }
+}
+
+// fields: { kind, name, address, link, note, photo }. kind is hotel (the default), rental, friend, home or other.
 function itinSetHotel(doc, stop, fields) {
   const next = itinClone(doc);
   next.hotels = next.hotels.filter((h) => h.stop !== stop);
   const name = itinPlain(fields.name, 80);
   const photo = itinCleanPhoto(fields.photo);
-  if (name) next.hotels.push({ stop, name, address: itinPlain(fields.address, 120), note: itinPlain(fields.note, 160), ...(photo ? { photo } : {}) });
+  const kind = ITIN_STAY_KINDS.includes(fields.kind) ? fields.kind : 'hotel';
+  const link = itinCleanLink(fields.link);
+  if (name) {
+    next.hotels.push({ stop, name, address: itinPlain(fields.address, 120), note: itinPlain(fields.note, 160), ...(kind !== 'hotel' ? { kind } : {}),
+      ...(link ? { link } : {}), ...(photo ? { photo } : {}) });
+  }
   return next;
 }
 

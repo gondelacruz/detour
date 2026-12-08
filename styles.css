@@ -7989,3 +7989,10 @@ body.book-docked #meet-float { display: none !important; }
   .pl-leg { grid-template-columns: minmax(0, 1fr) auto; }
   .pl-leg .pl-chips, .pl-leg-facts { grid-column: 1 / -1; }
 }
+
+/* where you sleep: the kind of place */
+.ip-staykinds { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.ip-staykind { border: 1px solid rgba(31, 31, 29, .14); background: transparent; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ip-staykind[aria-checked="true"] { background: var(--ink, #1f1f1d); color: #fff; border-color: transparent; }
+.ip-staytag { font-style: normal; font-size: 12px; color: var(--mute); padding: 2px 8px; border-radius: 999px; background: rgba(31, 31, 29, .06); }
+.ip-hotelform .ip-problem { width: 100%; margin: 0; }

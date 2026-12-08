@@ -10,38 +10,78 @@ function ipSection(title, sub) {
 
 /* ---------- where they sleep ---------- */
 
+// The kinds of place to sleep: a hotel, a rental (Airbnb and the like), friends or family, the person's own place, anything else
+const IP_STAY_KINDS = [['hotel', 'Hotel', 'Name of the hotel'], ['rental', 'Airbnb or rental', 'A name for it, e.g. Airbnb in Jumeirah'],
+  ['friend', 'Friends or family', 'Whose place, e.g. Natalie\'s flat'], ['home', 'My place', 'e.g. My apartment'], ['other', 'Something else', 'What it is, e.g. Camping in Wadi Rum']];
+
 function ipHotelForm(doc, stopName) {
   const current = itinHotel(doc, stopName);
+  let kind = (current && current.kind) || 'hotel';
   const form = ipNode('form', 'ip-form ip-hotelform');
+  const kinds = ipNode('div', 'ip-staykinds');
+  kinds.setAttribute('role', 'radiogroup');
+  kinds.setAttribute('aria-label', 'Where you sleep');
   const name = el('input');
   name.type = 'text';
   name.maxLength = 80;
   name.value = current ? current.name : '';
-  name.placeholder = 'Name of the hotel or place';
   name.setAttribute('aria-label', `Where you stay in ${itinTown(stopName)}`);
+  const paint = () => {
+    kinds.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
+    name.placeholder = IP_STAY_KINDS.find((k) => k[0] === kind)[2];
+  };
+  IP_STAY_KINDS.forEach(([key, label]) => {
+    const b = ipNode('button', 'ip-staykind', label);
+    b.type = 'button';
+    b.dataset.kind = key;
+    b.setAttribute('role', 'radio');
+    b.addEventListener('click', () => { kind = key; paint(); name.focus(); });
+    kinds.appendChild(b);
+  });
   const address = el('input');
   address.type = 'text';
   address.maxLength = 120;
   address.value = current ? current.address : '';
   address.placeholder = 'Address or area (optional)';
   address.setAttribute('aria-label', 'Address or area');
+  const link = el('input');
+  link.type = 'url';
+  link.maxLength = 400;
+  link.value = current && current.link ? current.link : '';
+  link.placeholder = 'Link to the listing or booking (optional)';
+  link.setAttribute('aria-label', 'Link');
+  const note = el('input');
+  note.type = 'text';
+  note.maxLength = 160;
+  note.value = current && current.note ? current.note : '';
+  note.placeholder = 'A note, e.g. key under the mat, check-in after 3 (optional)';
+  note.setAttribute('aria-label', 'Note');
+  const problem = ipNode('p', 'ip-problem');
+  problem.hidden = true;
   const save = ipNode('button', 'ip-primary is-small', 'Save');
   save.type = 'submit';
   const cancel = ipNode('button', 'ip-ghost', 'Cancel');
   cancel.type = 'button';
   cancel.addEventListener('click', () => { ipState.hotelEdit = null; ipRenderMain(); });
-  form.append(name, address, save, cancel);
+  form.append(kinds, name, address, link, note, problem, save, cancel);
   if (current) {
     const remove = ipNode('button', 'ip-textbtn is-remove', 'Remove');
     remove.type = 'button';
     remove.addEventListener('click', () => { ipState.hotelEdit = null; ipChange(itinSetHotel(doc, stopName, { name: '' })); });
     form.appendChild(remove);
   }
+  paint();
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!name.value.trim()) { name.focus(); return; }
+    if (link.value.trim() && !itinCleanLink(link.value)) {
+      problem.textContent = 'The link must be a full web address starting with https://';
+      problem.hidden = false;
+      link.focus();
+      return;
+    }
     ipState.hotelEdit = null;
-    ipChange(itinSetHotel(doc, stopName, { name: name.value, address: address.value }));
+    ipChange(itinSetHotel(doc, stopName, { kind, name: name.value, address: address.value, link: link.value, note: note.value, photo: current && current.kind !== 'friend' ? current.photo : null }));
   });
   return form;
 }
@@ -78,12 +118,15 @@ function ipHotels(doc) {
     if (hotel && !editing) {
       const mine = ipNode('div', 'ip-mine');
       if (itinCleanPhoto(hotel.photo)) card.appendChild(ipHotelPhoto(hotel));
-      mine.append(ipIcon('bed'), ipNode('strong', '', hotel.name));
+      const kindLabel = hotel.kind && hotel.kind !== 'hotel' ? (IP_STAY_KINDS.find((k) => k[0] === hotel.kind) || [])[1] : '';
+      mine.append(ipIcon(hotel.kind === 'friend' || hotel.kind === 'home' ? 'home' : 'bed'), ipNode('strong', '', hotel.name));
+      if (kindLabel) mine.appendChild(ipNode('em', 'ip-staytag', kindLabel));
       if (hotel.address) mine.appendChild(ipNode('span', '', hotel.address));
       card.appendChild(mine);
       if (hotel.note) card.appendChild(ipNode('p', 'ip-sub ip-hotelnote', hotel.note));
       const row = ipNode('p', 'ip-links');
-      row.appendChild(ipLinkOut('Maps', itinMapsLink({ name: hotel.name, area: hotel.address }, itinTown(stop.name))));
+      if (hotel.link) row.appendChild(ipLinkOut(hotel.kind === 'rental' ? 'Open the listing' : 'Open the link', hotel.link));
+      if (hotel.address || hotel.kind === 'hotel' || !hotel.kind) row.appendChild(ipLinkOut('Maps', itinMapsLink({ name: hotel.kind === 'hotel' || !hotel.kind ? hotel.name : '', area: hotel.address }, itinTown(stop.name))));
       const change = ipNode('button', 'ip-textbtn', 'Change');
       change.type = 'button';
       change.addEventListener('click', () => { ipState.hotelEdit = stop.name; ipRenderMain(); });
@@ -112,7 +155,7 @@ function ipHotels(doc) {
       any.firstChild.append(ipNode('strong', '', areas.length ? 'Anywhere in town' : 'No areas suggested yet'));
       list.appendChild(any);
       card.appendChild(list);
-      const have = ipNode('button', 'ip-textbtn', 'I already have a hotel here');
+      const have = ipNode('button', 'ip-textbtn', 'I already have a place: hotel, Airbnb, friends…');
       have.type = 'button';
       have.addEventListener('click', () => { ipState.hotelEdit = stop.name; ipRenderMain(); });
       card.appendChild(have);

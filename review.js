@@ -141,7 +141,9 @@ function allTrips() {
       perPerson: trip.perPerson,
     };
   };
+  const seen = new Set();
   return [...bookedTrips.map((t) => view(t, true)), ...savedStore.list.map((t) => view(t, false))]
+    .filter((t) => !seen.has(t.id) && seen.add(t.id))         // a trip in both lists (booked, then saved again) shows once
     .sort((a, b) => (a.from ? a.from.getTime() : Infinity) - (b.from ? b.from.getTime() : Infinity));
 }
 
@@ -207,15 +209,20 @@ function setTripStage(item, stage) {
   storeSavedTrips(savedStore.list);
 }
 
+/* Removes a trip everywhere: the calendar, the cards and its itinerary (a trip and its itinerary are one thing). A copy of the same trip
+   kept in the other list, or saved twice from different screens, goes too. */
 function forgetTrip(item) {
-  if (item.booked) {
-    bookedTrips = bookedTrips.filter((t) => t.id !== item.id);
+  const gone = new Set([item.id, ...[...bookedTrips, ...savedStore.list].filter((t) => t.id !== item.id && sameTrip(t, item.trip)).map((t) => t.id)]);
+  if (bookedTrips.some((t) => gone.has(t.id))) {
+    bookedTrips = bookedTrips.filter((t) => !gone.has(t.id));
     writeStore(BOOKED_KEY, bookedTrips);
-  } else {
-    const index = savedStore.list.findIndex((t) => t.id === item.id);
-    if (index >= 0) savedStore.list.splice(index, 1);
+  }
+  if (savedStore.list.some((t) => gone.has(t.id))) {
+    const kept = savedStore.list.filter((t) => !gone.has(t.id));
+    savedStore.list.splice(0, savedStore.list.length, ...kept);    // the same array: other screens hold it
     storeSavedTrips(savedStore.list);
   }
+  gone.forEach((id) => { if (typeof itinRemove === 'function') itinRemove(id); });
 }
 
 /* ---------- shared parts ---------- */

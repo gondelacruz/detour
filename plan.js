@@ -1645,7 +1645,7 @@ function saveIdeaTrip({ stops, nights, travellers = [], dates = null }) {
   if (!named.length) return null;
   const who = travellers.filter((t) => t.origin && t.origin.name);
   const id = `idea-${who.map((t) => t.origin.name).join('-')}-${named.map((c) => c.name).join('-')}-${nights}`;
-  const found = savedStore.list.find((t) => t.id === id);
+  const found = savedStore.list.find((t) => t.id === id) || findSameTrip({ stops: named, nights, dates });
   if (found) return found;
   const per = Math.max(1, Math.round(nights / named.length));
   const first = named[0];
@@ -1727,6 +1727,21 @@ function showLiked() {
 
 function loadSavedTrips() {
   return readStore(SAVED_KEY, []) || [];
+}
+
+/* Two saved trips that are the same trip: the same places in the same order and the same first day (or, without dates, the same
+   nights). Saving it again from another screen (the AI bar, the map, the AI planner) reuses the one already kept. */
+function sameTrip(a, b) {
+  if (!a || !b || !Array.isArray(a.stops) || !Array.isArray(b.stops)) return false;
+  const names = (t) => t.stops.map((s) => placeLabel(s.name).toLowerCase()).join('|');
+  const from = (t) => (t.dates && t.dates.from ? String(t.dates.from).slice(0, 10) : '');
+  if (names(a) !== names(b)) return false;
+  return from(a) || from(b) ? from(a) === from(b) : (a.nights || 0) === (b.nights || 0);
+}
+
+function findSameTrip(trip) {
+  const booked = typeof bookedTrips !== 'undefined' ? bookedTrips : [];
+  return savedStore.list.find((t) => sameTrip(t, trip)) || booked.find((t) => sameTrip(t, trip)) || null;
 }
 
 function storeSavedTrips(list) {
