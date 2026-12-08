@@ -1031,7 +1031,7 @@ function makeAlbum(items) {
       route.hidden = true;
       photo.hidden = false;
       photo.style.backgroundImage = '';
-      loadPhoto(item.wiki).then((url) => {
+      loadPlacePhoto(item.wiki, item.title, item.subtitle).then((url) => {
         if (url && token === index) photo.style.backgroundImage = `url("${url}")`;
       });
     }

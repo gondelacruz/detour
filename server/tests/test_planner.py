@@ -242,7 +242,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "trip_next", "climate", "climate_picks", "edit_itinerary"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -1026,3 +1026,29 @@ class WeatherAndNames(unittest.TestCase):
 
     def test_answers_never_show_airport_codes(self):
         self.assertEqual(planner.tidy("Brazzaville (BZV) and Beijing (PEK, PKX) are cheap."), "Brazzaville and Beijing are cheap.")
+
+
+class EditAndBookATrip(unittest.TestCase):
+    """A liked trip from Plan my trip taken to the AI: its dates go on the card, and "save" or "book" is done by the app."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    def test_the_dates_said_go_on_the_trip_card(self):
+        _, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}, {"name": "Madrid", "nights": 2}], "depart": "2027-06-03", "travellers": [ANA]},
+                                   [], today=date(2026, 12, 8))
+        self.assertEqual((card["depart"], card["return"]), ("2027-06-03", "2027-06-08"))
+
+    def test_a_past_or_unreadable_date_is_left_off(self):
+        for depart in ("2025-01-01", "soon"):
+            _, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}], "depart": depart, "travellers": [ANA]}, [], today=date(2026, 12, 8))
+            self.assertNotIn("depart", card)
+
+    def test_save_or_book_is_a_card_the_app_acts_on(self):
+        for action in ("save", "book"):
+            _, card = planner.run_tool(self.conn, "trip_next", {"action": action}, [])
+            self.assertEqual(card, {"type": "trip_next", "action": action})
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "trip_next", {"action": "delete"}, [])

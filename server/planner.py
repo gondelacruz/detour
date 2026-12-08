@@ -75,6 +75,7 @@ DO WHAT THEY ASK
   - Changing an itinerary the person has saved ("make day 2 lighter", "swap the museum for something outdoors", "add a food market", "move the castle to day 3"): edit_itinerary. It makes a proposal the person accepts with a button (very small changes are made at once): say in one sentence what you propose and never say it was made.
   - Ideas, advice, what a place is like, what to pack: answer in words from general knowledge, no card (when to go in terms of weather goes through the climate tools).
 - You can do everything the app can do and more: never tell the person something cannot be done here when a tool or a screen of the app does it.
+- A message that starts "Edit this trip:" or "Book this trip:" comes from a trip the person liked in Plan my trip; it gives the places, nights, travellers and price. Show it at once with price_trip (the same places, nights and travellers) so the card is on screen. For "Edit this trip", ask in one short sentence what they want to change; each change ("Tokyo instead of Osaka", "one more night in Rome", "add Lisbon") is price_trip again with the changed trip, then say what the total is now. For "Book this trip", help them get it ready: if there are no dates, ask what dates they are thinking of and suggest how many nights in each place; when they answer, call price_trip again with `depart` and the nights so the card shows them, then ask whether to book now or save it for later. When they say to book, call trip_next with "book"; to save, trip_next with "save".
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
 - Have a real conversation, like a good travel agent who listens. Follow what the person says and keep to it: the region ("somewhere in Europe" means ONLY places in Europe: set `region` in find_destinations and never show anything outside it), the people, the month, the budget and every "not X" or "closer to Y" carry over to everything you do next.
 - Do not act on facts the person has not given. Before an itinerary, a price for a trip, hotels or live flights, you need the place, when (dates or month) and how long. If one of these is missing, do NOT make the card: react in one short, warm sentence to what they said and ask for the single most useful missing thing, for example "Great choice! Do you have dates in mind, or how many days?". Ask one question at a time. Never produce an itinerary just because they named a place, and never write "here it is" for something they did not ask for yet. Only when they say "you choose", "any", or ask outright for a plan with no details, pick sensible dates or nights yourself and say it in a few words.
@@ -147,6 +148,7 @@ TOOLS = [
                              "required": ["name", "nights"]}},
          "evidence": _EVIDENCE,
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
+         "depart": {"type": "string", "description": "The first day of the trip, YYYY-MM-DD, once the person has said when (shown on the card)"},
      }, "required": ["stops"]}},
     {"name": "compare_trips",
      "description": ("Compare two to four places side by side for the same number of nights: for each, the full cost per person line by line "
@@ -266,6 +268,11 @@ TOOLS += [
      "input_schema": {"type": "object", "properties": {
          "screens": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(APP_SCREENS)}},
          "place": {"type": "string", "description": "A destination to fill in (Book flights, Find me a layover)"}}, "required": ["screens"]}},
+    {"name": "trip_next",
+     "description": ("Do what the person decided for the trip on the latest trip card: 'save' keeps it in Review my plans to book later; 'book' opens "
+                     "the booking page with its flights and stays. Only after a trip card was shown, and only when the person said so "
+                     "(\"save it\", \"book it\", \"let's book\")."),
+     "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["save", "book"]}}, "required": ["action"]}},
 ]
 TOOLS += [
     {"name": "climate",
@@ -835,7 +842,32 @@ def _price_trip(conn, args, people, said=None, today=None):
     who, flags = _travellers(conn, args, people, sum(s["nights"] for s in stops), said)
     summary, card = _price_for(conn, stops, who)
     _flags(summary, card, flags, who)
+    depart = _trip_day(args.get("depart"), today)
+    if depart:
+        back = depart + timedelta(days=sum(s["nights"] for s in stops))
+        card["depart"], card["return"] = depart.isoformat(), back.isoformat()
+        summary["dates"] = f"{depart.isoformat()} to {back.isoformat()}"
     return summary, card
+
+
+def _trip_day(value, today=None):
+    """A trip's first day from YYYY-MM-DD, or None when it is missing, unreadable or already past."""
+    if not isinstance(value, str):
+        return None
+    try:
+        day = date.fromisoformat(value.strip()[:10])
+    except ValueError:
+        return None
+    return day if day >= (today or date.today()) else None
+
+
+def _trip_next(conn, args, people, said=None, today=None):
+    action = args.get("action")
+    if action not in ("save", "book"):
+        raise ValueError('action is "save" (keep the trip in Review my plans) or "book" (go to booking).')
+    note = ("The app saves the latest trip card in Review my plans." if action == "save" else
+            "The app opens the booking page for the latest trip card: its flights and stays, with the dates on the card.")
+    return {"done": note, "say": "Say in a few words that it is done; do not ask anything more."}, {"type": "trip_next", "action": action}
 
 
 _LINE_KEYS = (("flights", "flight"), ("stay", "stay"), ("food", "food"), ("transport", "transport"), ("visa", "visa"))
@@ -1547,7 +1579,7 @@ def _edit_itinerary(conn, args, people, said=None, today=None, itins=None):
     return summary, card
 
 
-_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "trip_next": _trip_next, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):

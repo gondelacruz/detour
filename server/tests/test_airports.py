@@ -127,6 +127,18 @@ class Importing(unittest.TestCase):
             conn.execute("SELECT COUNT(*) AS n FROM airports").fetchone()["n"]
         self.assertEqual(before, after)
 
+    def test_an_airport_is_named_for_the_city_it_serves(self):
+        conn = seeded()
+        name = lambda code: conn.execute("SELECT p.name FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = ?", (code,)).fetchone()["name"]
+        self.assertEqual([name(c) for c in ("MRS", "TRN", "ADB", "JTR")], ["Marseille", "Turin", "Izmir", "Santorini"])
+
+    def test_a_database_named_for_airport_towns_is_renamed_on_start(self):
+        conn = seeded()
+        conn.execute("UPDATE places SET name = 'Caselle Torinese' WHERE id = (SELECT place_id FROM airports WHERE iata = 'TRN')")
+        conn.commit()
+        self.assertIsNotNone(airports.ensure(conn))
+        self.assertEqual(conn.execute("SELECT p.name FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = 'TRN'").fetchone()["name"], "Turin")
+
     def test_a_database_made_before_airports_gets_them_on_start(self):
         conn = seeded()
         conn.execute("DELETE FROM airports")
@@ -134,7 +146,7 @@ class Importing(unittest.TestCase):
         conn.commit()
         self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"], 44)
         self.assertIsNotNone(airports.ensure(conn))
-        self.assertGreater(conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"], 4000)
+        self.assertGreater(conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"], 3900)
         self.assertIsNone(airports.ensure(conn))     # and only once
 
     def test_an_old_sqlite_file_gets_the_new_columns(self):
@@ -205,7 +217,7 @@ class Searching(unittest.TestCase):
     def test_odd_characters_are_only_text(self):
         for q in ("'; DROP TABLE places; --", "100%", "a_b", "\\", "\u0000x", "😀😀"):
             airports.search(self.conn, q)
-        self.assertGreater(self.conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"], 4000)
+        self.assertGreater(self.conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"], 3900)
 
     def test_results_say_what_they_are(self):
         r = airports.search(self.conn, "ktw", 1)[0]
@@ -358,7 +370,7 @@ class Api(unittest.TestCase):
 
     def test_the_place_list_stays_short_unless_airports_are_asked_for(self):
         self.assertEqual(len(self.client.get("/api/places").json()), 44)
-        self.assertGreater(len(self.client.get("/api/places", params={"with_airports": "true"}).json()), 4000)
+        self.assertGreater(len(self.client.get("/api/places", params={"with_airports": "true"}).json()), 3900)
         self.assertEqual(len(self.client.get("/api/places", params={"destinations_only": "true"}).json()), 32)
 
     def test_search_endpoint(self):

@@ -7932,3 +7932,27 @@ body.book-docked #meet-float { display: none !important; }
 .dest-summary .sum-actions { align-items: center; }
 .dest-summary .sum-actions .book-link-wrap, .dest-summary .sum-actions > * { flex: 0 0 auto; }
 .sum-hint { margin: 0; font: 500 12px/1.4 var(--body); color: var(--mute); }
+
+/* Plan my trip: the AI at work while the trips are put together */
+.deck-thinking { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 320px; padding: 40px 20px; text-align: center; }
+.deck-thinking-head { display: inline-flex; align-items: center; gap: 8px; margin: 0; font: 400 26px/1.2 var(--display, Georgia, serif); color: var(--ink); }
+.deck-thinking-head svg { width: 24px; height: 24px; fill: #16a34a; }
+.deck-thinking-step { margin: 0; color: var(--mute); font-size: 15px; min-height: 1.4em; }
+.deck-thinking-dots { display: inline-flex; gap: 6px; }
+.deck-thinking-dots i { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; opacity: .3; animation: deck-dot 1.2s ease-in-out infinite; }
+.deck-thinking-dots i:nth-child(2) { animation-delay: .2s; }
+.deck-thinking-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes deck-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .deck-thinking-dots i { animation: none; opacity: .7; } }
+
+/* Liked trips: Edit trip (green, with the AI's sparks), Plan itinerary, Book this trip, and the compare toggle */
+.liked-actions { flex-wrap: wrap; gap: 8px; }
+.pill.liked-edit { display: inline-flex; align-items: center; gap: 6px; background: #16a34a; border-color: #16a34a; color: #fff; }
+.pill.liked-edit:hover { background: #15803d; border-color: #15803d; }
+.pill.liked-edit svg { width: 16px; height: 16px; fill: currentColor; }
+.compare-pick { background: transparent; }
+.compare-pick svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.compare-pick.is-on { background: #e8f0fe; border-color: #3b82f6; color: #1d4ed8; }
+.compare-pick:disabled { opacity: .45; cursor: not-allowed; }
+.pl-card.pl-next { padding: 12px 14px; flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pl-next .pl-note { margin: 0; flex: 1 1 220px; }
