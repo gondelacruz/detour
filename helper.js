@@ -101,11 +101,12 @@ function createReply(root, onClose) {
   return { show, hide, root };
 }
 
-/* Friends coming to visit: { place, from, to, who } from the server. The bubble asks whether to put it in the calendar (a saved trip with
+/* A trip the person tells about (theirs, or friends coming to stay): { kind, place, from, to, who } from the server. The bubble asks whether to put it in the calendar (a saved trip with
    those dates) and, with the first button, to write the itinerary too. */
 function helperVisitQuestion(visit) {
   const who = (visit.who || []).join(' and ');
-  return `${who ? `${who} ${(visit.who || []).length > 1 ? 'are' : 'is'} coming to ${visit.place}. ` : ''}Should I add it to your calendar and plan an itinerary?`;
+  const news = who ? `${who} ${visit.who.length > 1 ? 'are' : 'is'} coming to ${visit.place}. ` : `Your trip to ${visit.place} is ${visit.from} to ${visit.to}. `;
+  return `${news}Should I add it to your calendar and plan an itinerary?`;
 }
 
 function helperVisitButtons(visit) {

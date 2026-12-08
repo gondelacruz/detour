@@ -37,7 +37,9 @@ class Reading(unittest.TestCase):
         today = date(2026, 12, 8)
         raw = json.dumps({"answer": "", "say": "How lovely! Should I add it to your calendar and plan an itinerary?", "visit": {
             "place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": ["Hannah", "Natalie", 4, "x<b>"]}})
-        self.assertEqual(assistant.read(raw, today)["visit"], {"place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": ["Hannah", "Natalie"]})
+        self.assertEqual(assistant.read(raw, today)["visit"], {"kind": "visit", "place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": ["Hannah", "Natalie"]})
+        own = json.dumps({"say": "Nice!", "visit": {"kind": "trip", "place": "Amman", "from": "2027-01-10", "to": "2027-01-16"}})
+        self.assertEqual(assistant.read(own, today)["visit"], {"kind": "trip", "place": "Amman", "from": "2027-01-10", "to": "2027-01-16", "who": []})
         for visit in ({"place": "Dubai", "from": "2027-02-08", "to": "2027-01-29"}, {"place": "Dubai", "from": "2026-01-29", "to": "2026-02-08"},
                       {"place": "Dubai", "from": "soon", "to": "later"}, {"place": "", "from": "2027-01-29", "to": "2027-02-08"},
                       {"place": "Dubai", "from": "2027-01-01", "to": "2027-06-01"}, "Dubai"):
