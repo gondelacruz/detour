@@ -125,6 +125,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/.git/config").status_code, 404)
         self.assertEqual(self.client.get("/..%2Fserver%2Fapp.py").status_code, 404)
 
+    def test_installable_app_files(self):
+        manifest = self.client.get("/manifest.webmanifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertTrue(manifest.headers["content-type"].startswith("application/manifest+json"))
+        for icon in manifest.json()["icons"]:
+            self.assertEqual(self.client.get(icon["src"]).status_code, 200, icon["src"])
+        worker = self.client.get("/sw.js")
+        self.assertEqual(worker.status_code, 200)
+        self.assertEqual(worker.headers["cache-control"], "no-cache")
+        self.assertEqual(self.client.get("/icons/apple-touch-icon.png").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

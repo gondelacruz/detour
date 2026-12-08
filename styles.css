@@ -8141,3 +8141,17 @@ body.has-track-review .helper-float { z-index: 70; }
 .save-opt:disabled { opacity: .55; cursor: default; }
 .save-undo { justify-self: start; padding: 4px 2px; border: 0; background: none; color: var(--mute); font: 500 12.5px var(--body); text-decoration: underline; cursor: pointer; }
 .save-undo:hover { color: var(--ink); }
+
+/* ---------- the installable app: "Get the Detour app" card ---------- */
+.install-card { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 11000; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; width: min(440px, calc(100vw - 24px)); padding: 12px 12px 12px 12px; border-radius: 18px;
+  background: rgba(255, 255, 255, .9); -webkit-backdrop-filter: blur(18px) saturate(1.15); backdrop-filter: blur(18px) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, .8); box-shadow: 0 18px 44px rgba(28, 38, 48, .2); color: var(--ink); animation: itin-fade .2s ease-out; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .install-card { background: #fff; } }
+.install-card img { width: 44px; height: 44px; border-radius: 11px; flex: 0 0 auto; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.install-card > div { flex: 1 1 auto; min-width: 0; }
+.install-card strong { display: block; font: 600 14px var(--body); }
+.install-card span { display: block; margin-top: 2px; font: 400 12.5px/1.4 var(--body); color: var(--mute); }
+.install-card span svg { width: 15px; height: 15px; vertical-align: -3px; fill: none; stroke: #1d6fd6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.install-go { flex: 0 0 auto; height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--board); color: #fff; font: 600 13px var(--body); cursor: pointer; }
+.install-close { flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(31, 31, 29, .07); color: var(--ink); font: 400 18px/1 var(--body); cursor: pointer; }
