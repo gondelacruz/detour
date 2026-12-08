@@ -162,3 +162,163 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
   window.addEventListener('hashchange', () => setTimeout(apply, 0));
   new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
 })();
+
+/* ---------- phones: a place opened from a map is a page of its own ----------
+   A destination picked on the Book flights map (#dest-summary) or a country pressed on Explore the map (.float-card.is-pinned)
+   fills the screen like a new page. Its back arrow, a swipe to the right, or the phone's own back all return to the map.
+   Back from a destination takes that last pick off; "Find a second destination" goes back to the map with the pick kept,
+   ready for the next one, and the page comes back when the next place is picked. */
+(function mapPages() {
+  const phone = window.matchMedia('(max-width: 760px)');
+  const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  let open = null;            // the element shown as a page
+  let pushed = false;         // whether a history entry stands for it
+  let dismissedKey = null;    // the destinations the map was returned to (#dest-summary stays closed for them)
+
+  const destKey = () => (typeof DEST !== 'undefined' ? DEST.chosen.map((c) => c.name).join('|') : '');
+  const summary = document.getElementById('dest-summary');
+  const summaryShown = () => summary && !summary.hidden && summary.childElementCount > 0
+    && !summary.closest('.tool[data-mv="list"]') && !summary.closest('.tool[hidden]');
+
+  function addBack(node) {
+    if (node.querySelector(':scope > .mpage-back')) return;
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'mpage-back';
+    back.setAttribute('aria-label', 'Back to the map');
+    back.innerHTML = BACK_ICON;
+    back.addEventListener('click', (event) => { event.stopPropagation(); goBack(); });
+    node.prepend(back);
+  }
+
+  function show(node) {
+    node.classList.add('mpage');
+    node.classList.remove('mpage-dismissed', 'is-leaving');
+    addBack(node);
+    if (open !== node) {
+      open = node;
+      node.scrollTop = 0;
+      if (!pushed) {
+        history.pushState({ mapPage: true }, '', location.href);
+        pushed = true;
+      }
+    }
+  }
+
+  // Shuts the page without touching history (the caller deals with it)
+  function shut(how) {
+    const node = open;
+    open = null;
+    if (!node) return;
+    node.classList.remove('mpage', 'is-dragging');
+    node.style.transform = '';
+    if (node === summary) {
+      if (how === 'back' && typeof undoDest === 'function' && DEST.chosen.length) {
+        dismissedKey = DEST.chosen.slice(0, -1).map((c) => c.name).join('|');
+        undoDest(DEST.chosen.length - 1);
+      } else {
+        dismissedKey = destKey();
+      }
+      summary.classList.add('mpage-dismissed');
+    } else if (node.isConnected && typeof closeCountryCard === 'function') {
+      closeCountryCard();
+    }
+  }
+
+  // The arrow and the swipe: the page slides away, then history goes back one step (popstate does the rest)
+  function goBack() {
+    const node = open;
+    if (!node) return;
+    node.classList.add('is-leaving');
+    setTimeout(() => {
+      if (pushed) history.back();
+      else shut('back');
+    }, 190);
+  }
+
+  window.addEventListener('popstate', () => {
+    if (!pushed) return;
+    pushed = false;
+    shut('back');
+  });
+
+  // Leaving the page without the back (an action inside it): drop the history entry it added
+  function leave(how) {
+    shut(how);
+    if (pushed) {
+      pushed = false;
+      history.back();
+    }
+  }
+
+  function check() {
+    if (!phone.matches) return;
+    // Book flights map
+    if (summaryShown() && destKey() !== dismissedKey) show(summary);
+    else if (open === summary && !summaryShown()) leave('gone');
+    if (summary && !summaryShown()) summary.classList.remove('mpage-dismissed');
+    // Explore the map
+    const card = document.querySelector('.float-card.is-pinned');
+    if (card && open !== card && open !== summary) show(card);
+    if (open && open !== summary && !open.isConnected) {
+      open = null;
+      if (pushed) { pushed = false; history.back(); }
+    }
+  }
+  new MutationObserver(() => requestAnimationFrame(check))
+    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-mv'] });
+
+  // Choosing to look for another stop goes back to the map with this one kept; any button that leaves for another
+  // screen (Book this trip, the itinerary) closes the page too
+  document.addEventListener('click', (event) => {
+    if (!open || !phone.matches) return;
+    const button = event.target.closest('button, a');
+    if (!button || !open.contains(button) || button.classList.contains('mpage-back')) return;
+    const text = button.textContent.trim();
+    if (open === summary && /^Find an? .* destination$/i.test(text)) {
+      setTimeout(() => leave('keep'), 0);
+    } else if (/Book|itinerary|Edit with AI/i.test(text)) {
+      setTimeout(() => { if (open) leave('keep'); }, 0);
+    }
+  }, true);   // before the button's own handler, which may draw the card again
+
+  // Swipe right to go back: the page follows the finger and goes when pulled far enough
+  let start = null;
+  document.addEventListener('touchstart', (event) => {
+    if (!open || !open.contains(event.target) || event.touches.length !== 1) { start = null; return; }
+    const t = event.touches[0];
+    start = { x: t.clientX, y: t.clientY, dragging: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!start || !open) return;
+    const t = event.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (!start.dragging) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { start = null; return; }   // scrolling the page
+      if (dx > 12 && dx > Math.abs(dy) * 1.5) {
+        // a picture album swipes its own pictures, unless the swipe starts at the screen's edge
+        if (event.target.closest('.album') && start.x > 30) { start = null; return; }
+        start.dragging = true;
+        open.classList.add('is-dragging');
+      }
+    }
+    if (start.dragging) open.style.transform = `translateX(${Math.max(0, dx)}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', (event) => {
+    if (!start || !open) { start = null; return; }
+    const was = start;
+    start = null;
+    if (!was.dragging) return;
+    const dx = (event.changedTouches[0] ? event.changedTouches[0].clientX : was.x) - was.x;
+    open.classList.remove('is-dragging');
+    if (dx > Math.min(120, window.innerWidth * 0.3)) {
+      goBack();
+    } else {
+      open.style.transition = 'transform .18s ease-out';
+      open.style.transform = '';
+      const node = open;
+      setTimeout(() => { node.style.transition = ''; }, 200);
+    }
+  });
+})();

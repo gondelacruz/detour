@@ -1022,6 +1022,7 @@ function makeAlbum(items) {
   });
 
   const single = items.length < 2;
+  if (single) dots.hidden = true;
   let index = 0;
 
   function show(i) {
@@ -1041,7 +1042,7 @@ function makeAlbum(items) {
         if (url && token === index) photo.style.backgroundImage = `url("${url}")`;
       });
     }
-    caption.textContent = `${index + 1} of ${items.length} · ${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}`;
+    caption.textContent = `${items.length > 1 ? `${index + 1} of ${items.length} · ` : ''}${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}`;
     dotEls.forEach((dot, k) => dot.classList.toggle('is-on', k === index));
     // No more than six circles at a time: the window follows the picture shown
     if (dotEls.length > 6) {

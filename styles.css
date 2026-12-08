@@ -8314,7 +8314,7 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 /* ---------- phones: map pop-ups (a destination on the Book flights map, a country on Explore the map) take nearly the whole
    screen; their cross stays put in the corner while the card scrolls ---------- */
 @media (max-width: 760px) {
-  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]),
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]):not(.mpage-dismissed),
   .float-card.is-pinned {
     display: grid !important; position: fixed !important; z-index: 12600 !important;
     left: 10px !important; right: 10px !important; top: calc(14px + env(safe-area-inset-top)) !important; bottom: calc(14px + env(safe-area-inset-bottom)) !important;
@@ -8325,9 +8325,9 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   }
   .float-card.is-pinned .dest-pop { width: 100% !important; position: static; }
   .float-card.is-pinned .pop-photo { height: 200px !important; min-height: 200px !important; }
-  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) .album-frame { --album-h: 220px; }
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]):not(.mpage-dismissed) .album-frame { --album-h: 220px; }
   /* fixed: the card has no filter or transform here, so the cross keeps to the screen's corner of the card */
-  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) .sum-close,
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]):not(.mpage-dismissed) .sum-close,
   .float-card.is-pinned .pop-close {
     position: fixed !important; top: calc(4px + env(safe-area-inset-top)) !important; right: 2px !important; left: auto !important;
     width: 38px !important; height: 38px !important; z-index: 12700 !important; border: 1px solid var(--dim); border-radius: 50%;
@@ -8336,13 +8336,13 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 }
 @media (max-width: 760px) {
   /* while a map pop-up fills the screen, what sits over the map steps aside */
-  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) > :not(.dest-stage),
-  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) .map-full,
-  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) .map-layers { visibility: hidden; }
-  .tool.has-map:not([data-mv="list"]) .dest-stage:has(.dest-summary:not([hidden])) { z-index: 12600; }
-  body:has(.float-card.is-pinned) .install-card, body:has(.tool.has-map:not([data-mv="list"]):not([hidden]) .dest-summary:not([hidden])) .install-card,
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden]):not(.mpage-dismissed)) > :not(.dest-stage),
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden]):not(.mpage-dismissed)) .map-full,
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden]):not(.mpage-dismissed)) .map-layers { visibility: hidden; }
+  .tool.has-map:not([data-mv="list"]) .dest-stage:has(.dest-summary:not([hidden]):not(.mpage-dismissed)) { z-index: 12600; }
+  body:has(.float-card.is-pinned) .install-card, body:has(.tool.has-map:not([data-mv="list"]):not([hidden]) .dest-summary:not([hidden]):not(.mpage-dismissed)) .install-card,
   body:has(.float-card.is-pinned) .content > .helper-float, body:has(.float-card.is-pinned) .tool.has-map .ai-dock { display: none !important; }
-  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) .dest-summary { visibility: visible; }
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden]):not(.mpage-dismissed)) .dest-summary { visibility: visible; }
 }
 .dest-summary > .sum-media { margin-left: 0 !important; margin-right: 0 !important; max-width: 100% !important; }
 @media (max-width: 760px) {
@@ -8357,3 +8357,46 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   .tool.has-map .dest-stage > .map-full { top: 10px; right: 10px; width: 36px; height: 36px; z-index: 620; }
   .tool.has-map .dest-stage > .map-full svg { width: 16px; height: 16px; }
 }
+
+/* ---------- phones: a place opened from a map is a page of its own (mobile.js): the whole screen, a back arrow on the picture,
+   and a swipe to the right goes back to the map ---------- */
+@keyframes mpage-in { from { transform: translateX(100%); } to { transform: none; } }
+@media (max-width: 760px) {
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]):not(.mpage-dismissed),
+  .float-card.is-pinned {
+    left: 0 !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom)) !important; z-index: 13000 !important;
+    animation: mpage-in .24s ease-out; overscroll-behavior: contain;
+  }
+  .dest-summary.mpage-dismissed { display: none !important; }
+  .mpage .sum-close, .mpage .pop-close { display: none !important; }
+  .mpage-back {
+    position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 12px; z-index: 6;
+    display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, .94); color: var(--ink); box-shadow: 0 3px 12px rgba(0, 0, 0, .2); cursor: pointer;
+  }
+  .mpage-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  /* the bookmark moves to the right so the arrow has the left corner */
+  .mpage .sum-media .sum-save { left: auto; right: 12px; top: calc(12px + env(safe-area-inset-top)); }
+  .mpage .album-frame { --album-h: calc(260px + env(safe-area-inset-top)) !important; }
+  .float-card.mpage .pop-photo { height: calc(260px + env(safe-area-inset-top)) !important; min-height: calc(260px + env(safe-area-inset-top)) !important; }
+  .mpage.is-dragging { animation: none; transition: none; }
+  .mpage.is-leaving { transition: transform .2s ease-in; transform: translateX(100%) !important; }
+}
+
+/* "Flights so far" / "Trip so far": a clean rounded row, the price in flaps whose hinge line is a faint hint, not a line through the digits */
+.dest-summary .sum-stat {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 14px 16px; border: 1px solid var(--dim); border-radius: 16px; background: #fff;
+  font: 500 14.5px/1.3 var(--body); color: var(--ink);
+}
+.dest-summary .sum-stat > span:first-child { color: var(--mute); }
+.dest-summary .sum-stat .dash-flaps { gap: 3px; }
+.dest-summary .sum-stat .dash-tile { width: 24px; height: 36px; font-size: 21px; border-radius: 6px; background: #f1f0eb; box-shadow: none; }
+.dest-summary .sum-stat .dash-tile::after { height: 1px; background: rgba(0, 0, 0, .07); }
+@media (max-width: 760px) {
+  .dest-summary .sum-stat { padding: 14px 16px; }
+  .dest-summary .sum-stat .dash-tile { width: 24px; height: 36px; font-size: 21px; }
+}
+.album-dots[hidden] { display: none; }
