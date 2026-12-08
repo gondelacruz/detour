@@ -827,6 +827,37 @@ PLANNER_DRAW.flights = plFlights;
 PLANNER_DRAW.meet = plMeet;
 PLANNER_DRAW.actions = plActionsCard;
 
+/* ---------- the best flights and dates over a stretch of time (the app's Dynamic dates, in the chat) ---------- */
+
+function plFlightDates(card) {
+  const box = plNode('section', 'pl-card pl-flights pl-flight-dates');
+  const people = new Set(card.items.flatMap((i) => i.per_person.map((p) => p.origin))).size;
+  box.appendChild(plCardHead('Best dates to fly',
+    `${plDay(card.from)} – ${plDay(card.to)} · ${card.nights} ${card.nights === 1 ? 'night' : 'nights'}${card.weekend ? ' · with a weekend' : ''} · per person, round trip · live from Google Flights`));
+  const list = plNode('ul', 'pl-flight-list');
+  card.items.forEach((item, k) => {
+    item.per_person.forEach((r, j) => {
+      const li = plNode('li', 'pl-flight');
+      const where = plNode('div', 'pl-flight-times');
+      where.append(plNode('strong', '', j === 0 ? item.destination : ''), plNode('small', '', people > 1 ? `from ${r.origin}` : item.country));
+      const when = plNode('div', 'pl-flight-route');
+      when.append(plNode('span', '', `${plDay(r.depart)} – ${plDay(r['return'])}`),
+        plNode('small', '', `${r.carrier} · ${r.stops ? `${r.stops} ${r.stops === 1 ? 'stop' : 'stops'}` : 'Direct'} · ${plLength(r.minutes)}`));
+      const tags = plNode('div', 'pl-chips');
+      if (k === 0 && j === 0) tags.appendChild(plChip('Cheapest', 'free'));
+      const price = plNode('div', 'pl-flight-price');
+      price.append(plNode('strong', '', plEuro(r.price)), r.google_url ? plLink('Book', r.google_url, 'is-small is-primary') : plNode('span'));
+      li.append(where, when, tags, price);
+      list.appendChild(li);
+    });
+  });
+  box.append(list, plNode('p', 'pl-note', `The best of ${card.checked_pairs} date pairs checked (of ${card.possible_pairs} that fit). Live prices change quickly; Book opens the flight on Google Flights.`));
+  return box;
+}
+PLANNER_CARDS.push('flight_dates');
+PLANNER_NEEDS.flight_dates = (c) => Array.isArray(c.items) && c.items.length > 0 && c.items.every((i) => Array.isArray(i.per_person) && i.per_person.length);
+PLANNER_DRAW.flight_dates = plFlightDates;
+
 /* ---------- where you could go: a ranked list, a photo, the price and the way in on each row ---------- */
 
 function plDestinations(card) {

@@ -242,7 +242,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -948,3 +948,46 @@ class Variety(unittest.TestCase):
         self.assertEqual([r["group"]["avg_total_pp_eur"] for r in one], sorted(r["group"]["avg_total_pp_eur"] for r in one))
         others = {tuple(r["destination"]["name"] for r in planner._spread(results, 4, f"chat {n}")) for n in range(8)}
         self.assertGreater(len(others), 1)
+
+
+class FlightDates(unittest.TestCase):
+    """flight_dates: the best real flights over a stretch of time, for each destination and each traveller's city."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    def test_the_cheapest_pair_wins_and_the_searches_stay_within_the_limit(self):
+        from datetime import date as _date
+        calls = []
+
+        def search(conn, a, b, leave, back, **kw):
+            calls.append((a, b, leave, back))
+            price = 300 - (leave.toordinal() % 7) * 10
+            return {"options": [{"price": price, "carrier": "Air", "stops": 0, "minutes": 400, "depart": 600, "arrive": 1000,
+                                 "hubs": [], "segments": [{"from": "DXB", "to": "HAN", "number": "AA 1", "airline": "Air"}]}],
+                    "google_url": "https://www.google.com/travel/flights"}
+        people = [{"label": "Gonzalo", "you": True, "origin": {"name": "Dubai"}, "codes": []}]
+        summary, card = planner._flight_dates(self.conn, {"destinations": ["Hanoi", "Madrid"], "origins": ["Dubai", "Beijing"],
+                                                          "nights": 3, "weekend": True},
+                                              people, today=_date(2027, 1, 4), search=search)
+        self.assertLessEqual(len(calls), planner.FLIGHT_DATES_SEARCHES)
+        self.assertEqual(card["type"], "flight_dates")
+        self.assertEqual({i["destination"] for i in card["items"]}, {"Hanoi", "Madrid"})
+        for item in card["items"]:
+            self.assertEqual({r["origin"] for r in item["per_person"]}, {"Dubai", "Beijing"})
+            for r in item["per_person"]:
+                leave, back = _date.fromisoformat(r["depart"]), _date.fromisoformat(r["return"])
+                self.assertEqual((back - leave).days, 3)
+                self.assertTrue({5, 6} <= {_date.fromordinal(leave.toordinal() + k).weekday() for k in range(4)})      # a whole weekend
+        # Beijing searches every one of its airports
+        self.assertTrue(any("PEK" in a and "PKX" in a for a, *_ in calls))
+
+    def test_the_planner_is_told_to_use_it_for_flights_over_the_coming_months(self):
+        self.assertIn("flight_dates", planner.TOOL_NAMES)
+        self.assertIn("never answer that with compare_trips", planner.SYSTEM)
+
+    def test_hanoi_is_a_place_detour_can_price(self):
+        named, missing = planner._named_places(self.conn, ["Hanoi", "Hanoi (HAN)", "HAN"])
+        self.assertEqual((named, missing), (["Hanoi"], []))

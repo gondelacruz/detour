@@ -36,7 +36,7 @@ MAX_PLACES = 4
 MAX_ITIN_NIGHTS = 14       # an itinerary in the chat
 APP_SCREENS = {
     "plan_my_trip": ("plan/plan-my-trip", "Open Plan my trip"), "find_destinations": ("plan/destinations", "Open Find destinations"),
-    "meet_halfway": ("plan/meet", "Open Meet half way"), "visa_map": ("plan/visa", "Open the visa map"),
+    "meet_halfway": ("plan/meet", "Open Meet half way"), "visa_map": ("plan/visa", "Open Explore the map"),
     "book_flights": ("plan/flights", "Open Book flights"), "find_layover": ("plan/layover", "Open Find me a layover"),
     "dashboard": ("plan/dashboard", "Open the dashboard"), "my_trips": ("review/trips", "Open My trips"),
     "itineraries": ("review/itineraries", "Open my itineraries"), "flight_tracker": ("review/tracker", "Open the flight tracker"),
@@ -69,8 +69,8 @@ DO WHAT THEY ASK
   - Pictures, "what does it look like", "show me": show_pictures. You CAN show pictures: never say you cannot.
   - Visas or entry: check_visa. Public holidays or long weekends: public_holidays. Breaking a long flight: find_layover.
   - Hotels, where to stay, hotel options or prices: find_hotels (real hotels from Google with prices for dates). Restaurants, where to eat, a bar, a café: find_restaurants (real places from Google Maps). Never say you cannot find hotels or restaurants.
-  - Real flights and live prices for a date: live_flights. Friends in different cities meeting somewhere in between: meet_halfway.
-  - Anything else the app does (the visa map, the dashboard, the flight tracker, My trips, the itineraries, Plan my trip): answer, and give a button to that screen with open_in_app.
+  - Real flights and live prices for a date: live_flights. The best flights or the cheapest dates over the next weeks or months, what the flights cost per person for each of a few places, a weekend trip "sometime in the next months": flight_dates (it picks the dates; never answer that with compare_trips). Friends in different cities meeting somewhere in between: meet_halfway.
+  - Anything else the app does: Explore the map (prices, visas, safety and weather on a world map; the best countries for a month or a kind of holiday), the dashboard (cards the person can add by asking, such as the cheapest weekend to a city or a destination a day), the flight tracker (price alerts on a route), My trips and the trip map, the itineraries, Plan my trip (questions, then whole trips to swipe), Find me a layover, Meet half way: answer, and give a button to that screen with open_in_app.
   - What the weather is usually like somewhere, or a month there: climate. Somewhere warm, dry, cool or hot in a month ("somewhere warm in March", "where is it nice in October"): climate_picks. Say it is typical weather, not a forecast.
   - Changing an itinerary the person has saved ("make day 2 lighter", "swap the museum for something outdoors", "add a food market", "move the castle to day 3"): edit_itinerary. It makes a proposal the person accepts with a button (very small changes are made at once): say in one sentence what you propose and never say it was made.
   - Ideas, advice, what a place is like, what to pack: answer in words from general knowledge, no card (when to go in terms of weather goes through the climate tools).
@@ -93,9 +93,9 @@ HOW YOU WRITE
 - Answer in the language the person writes in. Never invent hotel names, restaurant names or clock times: name only hotels and restaurants a tool returned. You do not book anything: the person saves a trip with the button on its card.
 
 THE TOOLS
-- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, meet_halfway, climate, climate_picks, edit_itinerary). open_in_app can go with any of them.
+- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, flight_dates, meet_halfway, climate, climate_picks, edit_itinerary). open_in_app can go with any of them.
 - NEVER ask for a name. A name is only a label on the card: "my friend from Berlin" is a traveller {"origin": "Berlin"} with no name, and "me" is the person you are talking to. To price someone you need only the city they start from.
-- find_hotels, find_restaurants and live_flights use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
+- find_hotels, find_restaurants, live_flights and flight_dates use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
 - Prices (price_trip, find_destinations, compare_trips) need only the city each traveller starts from; passports only for visa answers (offer a visa check after prices). When the person said who is going, quote their exact words in evidence.who and give the travellers. When they have not, leave evidence.who out: the tool prices the person you are talking to alone (when their city is saved) and you say so in a few words, offering to add people. evidence.nights only when they said how long; otherwise choose a length and say it is your suggestion. Detour's prices are typical fares, not tied to exact dates.
 - plan_itinerary: the places and nights from the conversation. Without `days`, Detour's own guide for the place makes the plan. Write `days` yourself when the person asked for a theme, a pace or a kind of day (Christmas markets, relaxed, food, nightlife, museums), or for a place Detour has no guide for: real, well-known sights, areas, markets, walks, viewpoints and kinds of local food, each in the Morning, Afternoon or Evening, one day per night plus the arrival day at most, three to five things a day. Never restaurant or hotel names, clock times or prices. To change a plan you showed, call it again with the changed days.
 - Every question with a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
@@ -241,6 +241,19 @@ TOOLS += [
      "input_schema": {"type": "object", "properties": {
          "origin": {"type": "string"}, "destination": {"type": "string"}, "depart": {"type": "string", "description": "YYYY-MM-DD"},
          "return": {"type": "string", "description": "YYYY-MM-DD, for a round trip"}}, "required": ["destination", "depart"]}},
+    {"name": "flight_dates",
+     "description": ("The best real flights and the cheapest dates over a stretch of time, from Google Flights (like the app's Dynamic dates): for each "
+                     "destination (up to three) it checks several pairs of dates in the window and returns the cheapest and the best dates with the "
+                     "price per person, airline and stops, for each traveller's city. Use for 'which flights are best in the next months', 'when is "
+                     "it cheapest to fly', 'how much are the flights per person for each of these', 'a 3-day trip with a weekend in the next 6 months'. "
+                     "Shows a card. Without travellers the person's own city is used."),
+     "input_schema": {"type": "object", "properties": {
+         "destinations": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string"}},
+         "origins": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "The cities the travellers start from (one per person who starts somewhere else); leave out for the person's own city"},
+         "from": {"type": "string", "description": "YYYY-MM-DD, the first day they could leave (default: a week from today)"},
+         "to": {"type": "string", "description": "YYYY-MM-DD, the last day they could come back (default: about a month after `from`)"},
+         "nights": {"type": "integer", "minimum": 1, "maximum": 21, "description": "How many nights (default 3)"},
+         "weekend": {"type": "boolean", "description": "Every pair includes a Saturday and Sunday"}}, "required": ["destinations"]}},
     {"name": "meet_halfway",
      "description": ("Where travellers starting from different cities could meet: Detour's places ranked by fairness (what the person who pays most "
                      "pays), with what each traveller pays. Shows a card. Like the app's Meet half way screen."),
@@ -417,7 +430,7 @@ def system_prompt(people, unknown, today=None, places=None, itineraries=None, po
             f"{region}: {', '.join(names)}" for region, names in POPULAR_CITIES.items()) + ".")
     if places:
         lines.append("Detour's main cities (each has a guide and photos): " + ", ".join(places) + ". Detour can also price any other airport that has flights to another country "
-                     "(about " + str(pool_size - len(places) if pool_size else "a thousand") + " more, named by town and airport code, for example \"Cape Town (CPT)\" or just \"Cape Town\"): "
+                     "(about " + str(pool_size - len(places) if pool_size else "a thousand") + " more cities, each named by its city name alone, for example \"Cape Town\" or \"Hanoi\"; a city covers all of its airports): "
                      "the tools check a name and say when Detour does not know it. Do not list these places to the person, and never claim a place is missing without trying the tool.")
     return "\n".join(lines)
 
@@ -621,6 +634,19 @@ def _named_places(conn, raw):
         if not hit and plain:
             fold = lambda t: _norm("".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c)))
             hit = next((v for k, v in known.items() if fold(k) == fold(plain)), None)      # Krakow / Kraków
+        if not hit and plain:
+            # any town Detour knows, by its own name, an older "Town (IATA)" name or an airport code (Hanoi, "Hanoi (HAN)", HAN)
+            try:
+                row = optimizer._place(conn, plain)
+                if row["is_destination"] or row["intl"]:
+                    hit = row["name"]
+            except ValueError:
+                code = re.fullmatch(r"[A-Za-z]{3}", plain)
+                if code:
+                    row = conn.execute("SELECT p.name, p.is_destination, p.intl FROM airports a JOIN places p ON p.id = a.place_id "
+                                       "WHERE a.iata = ?", (plain.upper(),)).fetchone()
+                    if row and (row["is_destination"] or row["intl"]):
+                        hit = row["name"]
         if hit:
             if hit not in found:
                 found.append(hit)
@@ -1173,6 +1199,101 @@ def _live_flights(conn, args, people, said=None, today=None):
     return summary, (card if options else None)
 
 
+FLIGHT_DATES_SEARCHES = 9      # live searches one flight_dates call may make (each origin x destination x date pair is one)
+
+
+def _date_pairs(start, end, nights, weekend):
+    """Every (leave, return) pair inside [start, end] that is `nights` long and, with weekend, covers a Saturday and a Sunday."""
+    pairs = []
+    day = start
+    while day + timedelta(days=nights) <= end:
+        back = day + timedelta(days=nights)
+        days = {(day + timedelta(days=k)).weekday() for k in range(nights + 1)}
+        if not weekend or {5, 6} <= days:
+            pairs.append((day, back))
+        day += timedelta(days=1)
+    return pairs
+
+
+def _spread_pick(items, count):
+    if len(items) <= count:
+        return items
+    return [items[round(k * (len(items) - 1) / (count - 1 or 1))] for k in range(count)]
+
+
+def _flight_dates(conn, args, people, said=None, today=None, search=None):
+    today = today or date.today()
+    names = args.get("destinations")
+    if not isinstance(names, list) or not names:
+        raise ValueError("Name one to three destinations.")
+    dests = [_city(conn, n) for n in names[:3]]
+    origins = [_city(conn, n) for n in (args.get("origins") or [])[:3]]
+    if not origins:
+        me = next((p for p in people if p.get("you") and p["origin"]), None)
+        if not me:
+            raise ValueError("Which city does the person fly from? Ask (one short question).")
+        origins = [_city(conn, me["origin"]["name"])]
+    nights = _whole(args.get("nights"), 1, 21, "nights", default=3)
+    start = _day(args["from"], "from") if args.get("from") else today + timedelta(days=7)
+    end = _day(args["to"], "to") if args.get("to") else start + timedelta(days=30)
+    start = max(start, today + timedelta(days=1))
+    if end > today + timedelta(days=330):
+        end = today + timedelta(days=330)
+    if end <= start:
+        raise ValueError("The window must end after it starts.")
+    weekend = bool(args.get("weekend"))
+    pairs = _date_pairs(start, end, nights, weekend)
+    if not pairs:
+        raise ValueError("No pair of dates fits that window: make it longer or the stay shorter.")
+    routes = [(o, d) for d in dests for o in origins if o["id"] != d["id"]]
+    if not routes:
+        raise ValueError("Everyone already lives there: pick another destination.")
+    per_route = max(1, FLIGHT_DATES_SEARCHES // len(routes))
+    sample = _spread_pick(pairs, per_route)
+    run = search or live.search
+    items, failed = [], None
+    for d in dests:
+        rows = []
+        for o in origins:
+            if o["id"] == d["id"]:
+                continue
+            best = None
+            for leave, back in sample:
+                try:
+                    found = run(conn, airports.place_airports(conn, o), airports.place_airports(conn, d), leave, back)
+                except live.LiveError as err:
+                    failed = err
+                    continue
+                for opt in found["options"][:6]:
+                    score = opt["price"] + (opt["minutes"] / 60) * 4      # the price, and a little for a long journey
+                    if best is None or score < best["score"]:
+                        best = {"score": score, "depart": leave.isoformat(), "return": back.isoformat(), "price": opt["price"],
+                                "carrier": opt["carrier"], "stops": opt["stops"], "minutes": opt["minutes"],
+                                "google_url": gflights.option_url(opt, leave, back, 1) or found.get("google_url")}
+            if best:
+                best.pop("score")
+                rows.append({"origin": o["name"], **best})
+        if rows:
+            items.append({"destination": d["name"], "country": _country_name(conn, d["country_code"]), "wiki": d["wiki"],
+                          "per_person": rows, "average_eur": round(sum(r["price"] for r in rows) / len(rows))})
+    if not items:
+        if failed:
+            raise _search_failed(failed, "live flight")
+        summary = {"note": "Google returned no flights for those dates. Say so and suggest another window or a longer stay."}
+        return summary, None
+    items.sort(key=lambda i: i["average_eur"])
+    card = {"type": "flight_dates", "nights": nights, "from": start.isoformat(), "to": end.isoformat(), "weekend": weekend,
+            "checked_pairs": len(sample), "possible_pairs": len(pairs), "items": items}
+    summary = {"window": f"{start.isoformat()} to {end.isoformat()}", "nights": nights, "weekend": weekend, "pairs_checked": len(sample),
+               "per": "one adult, euros, round trip, live from Google Flights",
+               "destinations": [{"name": i["destination"], "average_per_person_eur": i["average_eur"],
+                                 "per_person": [{"from": r["origin"], "price_eur": r["price"], "leave": r["depart"], "back": r["return"],
+                                                 "airline": r["carrier"], "stops": r["stops"]} for r in i["per_person"]]} for i in items],
+               "note": "Shown as a card with the dates and booking links. Say in one or two sentences which is cheapest and on which dates; "
+                       "do not list every price or write clock times. These are the best of the dates checked, not every day."}
+    return summary, card
+
+
 def _meet_halfway(conn, args, people, said=None, today=None):
     nights = _whole(args.get("nights"), 1, 30, "nights", default=3)
     who, flags = _travellers(conn, args, people, nights, said)
@@ -1354,7 +1475,7 @@ def _edit_itinerary(conn, args, people, said=None, today=None, itins=None):
     return summary, card
 
 
-_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):
