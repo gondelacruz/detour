@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
+from . import ai_content, airports, costs, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -378,37 +378,120 @@ def _json_list(value):
     return [str(x) for x in got][:6] if isinstance(got, list) else []
 
 
+COUNTRY_FACTS = json.loads((Path(__file__).parent / "seed" / "country_facts.json").read_text(encoding="utf-8"))
+SAFETY_LABEL = ("Generally safe", "Take extra care", "Advised against")
+
+
+def _pleasant(months):
+    """The three months that are usually the most pleasant: a daytime high near 24 degrees and little rain."""
+    ranked = sorted(range(12), key=lambda i: abs(months[i]["high"] - 24) + months[i]["rain_mm"] / 30)
+    return sorted(ranked[:3])
+
+
+def _climate_at(conn, lat, lon, place, month):
+    """Typical weather at a place (NASA POWER averages, never a forecast), or None when the source cannot be reached."""
+    try:
+        got = climate.monthly(conn, lat, lon)
+    except climate.ClimateError:
+        return _rough_season(lat, place)
+    months = got["months"]
+    return {
+        "place": place, "source": climate.SOURCE,
+        "best_months": [climate.MONTH_NAMES[i] for i in _pleasant(months)],
+        "months": [{"name": climate.MONTH_NAMES[i][:3], **months[i]} for i in range(12)],
+        "month": ({"name": climate.MONTH_NAMES[month - 1], **months[month - 1]} if month else None),
+    }
+
+
+def _rough_season(lat, place):
+    """When the weather source cannot be reached: the usual best months from the latitude alone (hot summers in the subtropics, short
+    summers far north, the dry season in the tropics), marked as a rough guess."""
+    north = lat >= 0
+    a = abs(lat)
+    if a >= 45:
+        best = [5, 6, 7] if north else [11, 0, 1]
+    elif a >= 33:
+        best = [4, 5, 8] if north else [10, 2, 3]
+    elif a >= 15:
+        best = [10, 1, 2] if north else [4, 5, 6]
+    elif a >= 5:
+        best = [11, 0, 1] if north else [5, 6, 7]
+    else:
+        best = [5, 6, 7]
+    return {"place": place, "source": "a rough guess from the latitude", "rough": True,
+            "best_months": [climate.MONTH_NAMES[i] for i in sorted(best)], "months": None, "month": None}
+
+
+def _country_cities(conn, code, limit=12):
+    """The cities of a country worth flying to: the curated ones first, then the airport cities by how many countries they fly to."""
+    rows = conn.execute(
+        "SELECT name, lat, lon, iata, is_destination, wiki, highlights FROM places "
+        f"WHERE country_code = ? AND {airports.POOL} AND lat IS NOT NULL", (code,)).fetchall()
+    reach = airports.reach_by_iata()
+    cities = [{"name": r["name"], "lat": r["lat"], "lon": r["lon"], "curated": bool(r["is_destination"]),
+               "reach": reach.get(r["iata"] or "", 0), "wiki": r["wiki"] or r["name"], "highlights": _json_list(r["highlights"])}
+              for r in rows]
+    cities.sort(key=lambda c: (not c["curated"], not c["highlights"], -c["reach"], c["name"]))
+    return cities[:limit]
+
+
 @app.get("/api/explore/country")
 def explore_country(name: str = Query(max_length=80), month: Optional[int] = Query(default=None, ge=1, le=12), conn=Depends(get_conn)):
-    """What Explore the map shows when a country is hovered: the curated cities to start with, and the typical weather there (the weather
-    of the first of them, from NASA POWER averages, never a forecast): the months that are usually the most pleasant, and the chosen month.
-    The weather is left out (climate: null) when the source cannot be reached."""
+    """What Explore the map shows for a country: its best destination (a hand-picked city, or else the best-connected airport city: Moscow
+    for Russia), the cities to show as dots when it is zoomed into, the typical weather at the best destination (the months that are usually
+    the most pleasant, the twelve months, and the chosen one), a few facts (capital, currency, languages, plugs, the side of the road), a
+    general safety level (0 normal care, 1 extra care, 2 advised against: a guide, not official advice) and the daily costs."""
     row = conn.execute("SELECT code, name FROM countries WHERE LOWER(name) = LOWER(?)", (name.strip(),)).fetchone()
     if not row:
         raise HTTPException(404, "No such country.")
-    cities = conn.execute(
-        "SELECT name, lat, lon, wiki, highlights FROM places WHERE country_code = ? AND is_destination = 1 AND airport_type IS NULL AND kind = 'city' "
-        "ORDER BY (highlights IS NULL), name LIMIT 4",
-        (row["code"],)).fetchall()
-    out = {"country": row["name"], "cities": [c["name"] for c in cities], "climate": None}
-    # The hand-written cities (with a picture and things to do) come first: the first is the one the card recommends
-    out["places"] = [{"name": c["name"], "wiki": c["wiki"] or c["name"], "highlights": _json_list(c["highlights"])} for c in cities]
-    if cities:
-        try:
-            got = climate.monthly(conn, cities[0]["lat"], cities[0]["lon"])
-        except climate.ClimateError:
-            got = None
-        if got:
-            months = got["months"]
-            # A pleasant month: a daytime high near 24 degrees and little rain
-            ranked = sorted(range(12), key=lambda i: abs(months[i]["high"] - 24) + months[i]["rain_mm"] / 30)
-            best = sorted(ranked[:3])
-            out["climate"] = {
-                "place": cities[0]["name"], "source": climate.SOURCE,
-                "best_months": [climate.MONTH_NAMES[i] for i in best],
-                "month": ({"name": climate.MONTH_NAMES[month - 1], **months[month - 1]} if month else None),
-            }
+    cities = _country_cities(conn, row["code"])
+    curated = [c for c in cities if c["curated"]][:4]
+    best = cities[0] if cities else None
+    out = {"country": row["name"], "code": row["code"], "cities": [c["name"] for c in curated], "climate": None,
+           "places": [{"name": c["name"], "wiki": c["wiki"], "highlights": c["highlights"]} for c in curated],
+           "best_place": ({"name": best["name"], "lat": best["lat"], "lon": best["lon"], "curated": best["curated"]} if best else None),
+           "dots": [{"name": c["name"], "lat": c["lat"], "lon": c["lon"], "curated": c["curated"]} for c in cities]}
+    facts = COUNTRY_FACTS["countries"].get(row["code"].upper())
+    if facts:
+        out["facts"] = {k: facts[k] for k in ("capital", "currency", "languages", "plugs", "drives")}
+        out["safety"] = {"level": facts["safety"], "label": SAFETY_LABEL[facts["safety"]],
+                         "advice_url": f"https://www.gov.uk/foreign-travel-advice/{_advice_slug(row['name'])}"}
+    out["costs"] = costs.daily_costs(row["code"])
+    if best:
+        out["climate"] = _climate_at(conn, best["lat"], best["lon"], best["name"], month)
     return out
+
+
+def _advice_slug(country):
+    """The page name of a country on gov.uk's foreign travel advice, close enough for most countries."""
+    special = {"United States": "usa", "Czechia": "czech-republic", "Côte d'Ivoire": "cote-d-ivoire", "United Arab Emirates": "united-arab-emirates",
+               "North Korea": "north-korea", "South Korea": "south-korea", "Myanmar": "burma", "Eswatini": "eswatini", "Palestine": "the-occupied-palestinian-territories",
+               "Gambia": "the-gambia", "Bahamas": "bahamas", "Netherlands": "netherlands", "Vatican City": "italy", "Timor-Leste": "timor-leste"}
+    if country in special:
+        return special[country]
+    return re.sub(r"[^a-z0-9]+", "-", country.lower().replace("&", "and")).strip("-")
+
+
+@app.get("/api/explore/city")
+def explore_city(name: str = Query(max_length=80), month: Optional[int] = Query(default=None, ge=1, le=12), conn=Depends(get_conn)):
+    """What Explore the map shows when a city dot is pressed: its country, its airports, what to do there (for a hand-picked city) and its
+    typical weather."""
+    try:
+        place = optimizer._place(conn, name.strip())
+    except ValueError:
+        raise HTTPException(404, "No such city.")
+    row = conn.execute("SELECT p.name, p.lat, p.lon, p.is_destination, p.wiki, p.highlights, p.country_code, c.name AS country "
+                       "FROM places p JOIN countries c ON c.code = p.country_code WHERE p.id = ?", (place["id"],)).fetchone()
+    if not row:
+        raise HTTPException(404, "No such city.")
+    codes = (airports.place_airports(conn, place) or "").split(",")
+    codes = [c for c in codes if len(c) == 3]
+    facts = COUNTRY_FACTS["countries"].get((row["country_code"] or "").upper()) or {}
+    return {"name": row["name"], "country": row["country"], "curated": bool(row["is_destination"]), "wiki": row["wiki"] or row["name"],
+            "highlights": _json_list(row["highlights"]), "airports": codes, "lat": row["lat"], "lon": row["lon"],
+            "safety": ({"level": facts["safety"], "label": SAFETY_LABEL[facts["safety"]]} if facts else None),
+            "costs": costs.daily_costs(row["country_code"]),
+            "climate": _climate_at(conn, row["lat"], row["lon"], row["name"], month)}
 
 
 @app.get("/api/layover")
@@ -604,6 +687,29 @@ def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_con
         raise HTTPException(503, {"code": err.code, "message": err.message})
     except ai_content.AiError as err:
         raise HTTPException(502, {"code": err.code, "message": err.message})
+
+
+class ExploreAskRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=400)
+    origins: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=12)
+    month: Optional[int] = Field(default=None, ge=1, le=12)     # the month already in the bar, if any
+
+
+_explore_hits = {}
+EXPLORE_ASK_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_ASK_PER_HOUR", "60"))
+
+
+@app.post("/api/explore/ask")
+def explore_ask(body: ExploreAskRequest, request: Request, conn=Depends(get_conn)):
+    """The AI bar on Explore the map: which countries to mark in blue for a question ("best countries in January", "a beach
+    holiday"), the month it is about and a sentence to show. The model answers when it is set up and today's budget allows; a
+    hand-written guide answers otherwise (server/exploreask.py). Returns {say, countries, cities, month, by_ai}."""
+    use_ai = ai_content.configured() and _within_limit(_explore_hits, request, EXPLORE_ASK_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if use_ai:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    return exploreask.ask(conn, body.text, body.origins, month_hint=body.month, use_ai=use_ai)
 
 
 class RouteCheckRequest(BaseModel):

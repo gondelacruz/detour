@@ -49,9 +49,32 @@ class ApiTests(unittest.TestCase):
         from server import climate
         with mock.patch.object(climate, "monthly", side_effect=climate.ClimateError("down")):
             body = self.client.get("/api/explore/country", params={"name": "Spain"}).json()
-        self.assertIsNone(body["climate"])
+        self.assertTrue(body["climate"]["rough"])             # a rough guess from the latitude: summer months in Spain
+        self.assertEqual(body["climate"]["best_months"], ["May", "June", "September"])
         self.assertTrue(body["cities"])
         self.assertEqual(self.client.get("/api/explore/country", params={"name": "Atlantis"}).status_code, 404)
+
+    def test_explore_country_has_facts_safety_costs_and_a_best_place(self):
+        from server import climate
+        with mock.patch.object(climate, "monthly", side_effect=climate.ClimateError("down")):
+            body = self.client.get("/api/explore/country", params={"name": "Japan"}).json()
+            russia = self.client.get("/api/explore/country", params={"name": "Russia"}).json()
+        self.assertEqual(body["facts"]["capital"], "Tokyo")
+        self.assertEqual(body["safety"]["level"], 0)
+        self.assertIn("gov.uk/foreign-travel-advice/japan", body["safety"]["advice_url"])
+        self.assertGreater(body["costs"]["stay"], 0)
+        self.assertTrue(body["best_place"]["name"])
+        self.assertTrue(all("lat" in d for d in body["dots"]))
+        self.assertEqual(russia["safety"]["level"], 2)
+
+    def test_explore_ask_marks_countries_without_the_model(self):
+        with mock.patch("server.ai_content.configured", return_value=False):
+            body = self.client.post("/api/explore/ask", json={"text": "best countries to visit in January", "origins": ["Dubai"]}).json()
+        self.assertEqual(body["month"], 1)
+        self.assertFalse(body["by_ai"])
+        self.assertIn("Thailand", body["countries"])
+        self.assertNotIn("United Arab Emirates", body["countries"])     # not home
+        self.assertNotIn("Austria", body["countries"][:3])              # far from Dubai, so lower down
 
     def test_search_real_data(self):
         body = {"travellers": [{"name": "Gon", "passports": ["ES"], "origin": "Dubai"},

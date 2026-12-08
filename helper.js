@@ -168,6 +168,14 @@ function bindHelperBar(form, input, screen, facts) {
     const asked = screenOf();
     busy = true;
     bubble.show('Thinking…', { thinking: true });
+    // Explore the map answers on the map itself: countries marked in blue, and the dates set to the month asked about
+    if (asked === 'visa' && typeof exploreAsk === 'function') {
+      const said = await exploreAsk(text);
+      busy = false;
+      if (screenOf() !== asked) return;
+      if (said) { bubble.show(said); return; }
+      busy = true;
+    }
     const result = await askAssistant(asked, text, facts ? facts() : '', '');
     busy = false;
     if (screenOf() !== asked) return;                    // the person moved to another screen while it thought
