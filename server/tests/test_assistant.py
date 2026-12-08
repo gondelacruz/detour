@@ -121,10 +121,10 @@ class Screens(unittest.TestCase):
     def test_every_screen_the_page_has_is_known(self):
         root = Path(__file__).resolve().parents[2]
         html = (root / "index.html").read_text()
-        for tool in ("dashboard", "flights", "destinations", "layover", "meet", "visa"):
+        for tool in ("dashboard", "flights", "destinations", "layover", "meet", "visa", "tracker"):
             self.assertIn(f'data-tool-panel="{tool}"', html)
             self.assertIn(tool, assistant.SCREENS)
-        for item in ("trips", "itineraries", "tracker"):
+        for item in ("trips", "itineraries"):
             self.assertIn(f'data-review="{item}"', html)
             self.assertIn(item, assistant.SCREENS)
         for view in ("home", "account", "book"):

@@ -13,8 +13,8 @@ const VIEWS = {
   join: 'Join a trip',
 };
 
-const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner'];
-const REVIEW_ITEMS = ['trips', 'itineraries', 'tracker'];
+const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner', 'tracker'];
+const REVIEW_ITEMS = ['trips', 'itineraries'];
 const lastTool = { plan: 'plan-my-trip', review: 'trips' };
 const MAPS = [];   // every map on the page, so each can be resized when its page shows
 
@@ -29,6 +29,7 @@ function go(path) {
 
 function showView() {
   const [key, sub] = window.location.hash.replace('#', '').split('/');
+  if (key === 'review' && sub === 'tracker') { window.location.replace('#plan/tracker'); return; }   // the tracker moved to Plan a trip
   const view = Object.prototype.hasOwnProperty.call(VIEWS, key) ? key : 'home';
 
   document.querySelectorAll('[data-view]').forEach((section) => {
@@ -86,6 +87,7 @@ function showTool(name) {
   if (typeof mvRefreshMaps === 'function') mvRefreshMaps();
   if (name === 'ai-planner') showPlanner();
   if (name === 'dashboard') renderDashboard();
+  if (name === 'tracker' && typeof renderTrackerTool === 'function') renderTrackerTool();
 
   // The menu tucks away once a tool is chosen; only the dashboard keeps it open.
   const layout = document.querySelector('[data-view="plan"] .layout');

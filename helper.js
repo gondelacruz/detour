@@ -226,8 +226,9 @@ function bindHelperBar(form, input, screen, facts) {
     // Explore the map answers on the map itself: countries marked in blue, and the dates set to the month asked about
     const onMap = asked === 'visa' && typeof exploreAsk === 'function';
     const onDash = asked === 'dashboard' && typeof dashAsk === 'function';     // the dashboard: a request for a card adds it
-    if (onMap || onDash) {
-      const said = await (onMap ? exploreAsk(text) : dashAsk(text));
+    const onTrack = asked === 'tracker' && typeof trackAsk === 'function';     // the flight tracker: sets up or changes a watch
+    if (onMap || onDash || onTrack) {
+      const said = await (onMap ? exploreAsk(text) : onDash ? dashAsk(text) : trackAsk(text));
       busy = false;
       if (screenOf() !== asked) return;
       if (said) { bubble.show(said); return; }

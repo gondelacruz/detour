@@ -120,10 +120,16 @@ for two months (default: from next month, `--months` changes it) and stores the 
 `.github/workflows/refresh-fares.yml` runs it every Monday and can be started by hand from the Actions tab. Its secrets are
 `DATABASE_URL` and `TRAVELPAYOUTS_TOKEN`. A route with no cached price is built from two real legs through a hub city when one makes sense (shown as `via_hub`, never a detour of more than 1.6x the direct distance), and only then falls back to the estimate. Set `AVIASALES_MARKER` to your Travelpayouts partner id to add it to the fare links. Stays are still modelled.
 
-Price tracking: the weekly job also adds one history point per route and month (`fare_history`), and
-`.github/workflows/track-prices.yml` runs `python -m server.ingest_fares --tracked` every day, re-checking only the routes
-people follow (one request per route and month, shared between people tracking the same route). The Flight tracker draws only
-real prices; a route with none yet says so. A person sees a target alert as a green card in the tracker; there are no emails yet.
+Flight tracker (Plan a trip > Flight tracker, `server/flightwatch.py`, `tracker.js`): a person keeps a search (each passenger from
+their own city, a destination, set or dynamic dates) and gets a card with its price line. `.github/workflows/watch-flights.yml` runs
+`python -m server.flightwatch` every 6 hours: for each watch it asks the cheap-fare cache for every leg, picks the cheapest dates the
+whole group can fly on, adds one point, and decides book now / wait / keep watching. The call starts from rules (the person's own
+price, the lowest seen, days to go); with `ANTHROPIC_API_KEY` the AI also reads the news with web search (at most once a day per watch,
+sooner on a new low) and may only quote prices it was given and links its search returned. A book-now call emails the person once
+per new low. Secrets for that workflow: `DATABASE_URL`, `TRAVELPAYOUTS_TOKEN`, `ANTHROPIC_API_KEY`, the mail keys
+(`RESEND_API_KEY` or `BREVO_API_KEY`, `DETOUR_MAIL_FROM`) and `DETOUR_PUBLIC_URL` for the link in the email. Without
+`TRAVELPAYOUTS_TOKEN` on the web server, a new watch's first point comes from the fares the weekly job stored. Routes from the old
+tracker become watches the first time their owner opens it.
 
 Tests: `python -m unittest discover -s server/tests -t .` (`pip install py-pglite` also runs the checks on a real Postgres).
 
