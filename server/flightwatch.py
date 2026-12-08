@@ -22,6 +22,7 @@ from .codes import place_code, search_link
 
 MAX_WATCHES = 8              # per account: every watch costs a few requests at every check
 MAX_PASSENGERS = 9
+MAX_HOURS = 30               # the longest flight time a filter can ask for; past it is "any"
 CHECK_HOURS = 6              # how often the job runs (see the workflow); the cheap-fare cache changes a few times a day
 WINDOW_DAYS = 120            # the longest window of dates a dynamic watch may have
 AHEAD_DAYS = 330             # how far ahead a trip may start
@@ -134,7 +135,21 @@ def clean_spec(conn, raw, today=None):
             raise ValueError("That price is not valid.")
         if not 0 < target <= 100000:
             raise ValueError("That price is not valid.")
-    return {"passengers": passengers, "destination": dest["name"], "dates": dates, "target_eur": target}
+    return {"passengers": passengers, "destination": dest["name"], "dates": dates, "target_eur": target,
+            "filters": clean_filters(raw.get("filters"))}
+
+
+def clean_filters(raw):
+    """{direct: non-stop flights only, max_hours: the longest a leg may take (None: any)}."""
+    raw = raw if isinstance(raw, dict) else {}
+    hours = raw.get("max_hours")
+    try:
+        hours = int(hours) if hours not in (None, "", False) else None
+    except (TypeError, ValueError):
+        hours = None
+    if hours is not None and not 1 <= hours <= MAX_HOURS:
+        hours = None
+    return {"direct": bool(raw.get("direct")), "max_hours": hours}
 
 
 def groups(spec):
@@ -177,7 +192,10 @@ def describe(spec):
         who = ", ".join(names) if names and len(names) == count else f"{count} passenger{'s' if count != 1 else ''}"
         parts.append(f"{who} from {origin}")
     people = "; ".join(parts)
-    return f"Flights to {spec['destination']} for {people}, {date_text(spec['dates'])}."
+    f = spec.get("filters") or {}
+    extra = "".join([", direct flights only" if f.get("direct") else "",
+                     f", up to {f['max_hours']} hours a flight" if f.get("max_hours") else ""])
+    return f"Flights to {spec['destination']} for {people}, {date_text(spec['dates'])}{extra}."
 
 
 # ---------------------------------------------------------------- prices
@@ -200,11 +218,20 @@ def _window(dates):
     return a, b, (None if dates["one_way"] else a), (None if dates["one_way"] else b)
 
 
-def _cheapest_by_day(offers, first, last):
+def _fits(offer, filters):
+    """A fare the filters allow. A fare whose stops are not known is not counted as direct; one whose flight time is not known is
+    kept (the cheap-fare cache does not always say)."""
+    if filters.get("direct") and offer.get("transfers") != 0:
+        return False
+    hours, minutes = filters.get("max_hours"), offer.get("minutes")
+    return not (hours and isinstance(minutes, (int, float)) and minutes > hours * 60)
+
+
+def _cheapest_by_day(offers, first, last, filters=None):
     out = {}
     for o in offers:
         day = o.get("departs_on")
-        if not day or not isinstance(o.get("price"), (int, float)):
+        if not day or not isinstance(o.get("price"), (int, float)) or not _fits(o, filters or {}):
             continue
         if first.isoformat() <= day <= last.isoformat() and (day not in out or o["price"] < out[day]):
             out[day] = float(o["price"])
@@ -213,7 +240,7 @@ def _cheapest_by_day(offers, first, last):
 
 def price(conn, spec, offers_for, today=None):
     """The cheapest dates every group can fly on, and what they cost: {total_eur, depart, return, legs: [...]} or None when no
-    real fare covers every leg. offers_for(origin_code, dest_code, month) gives one-way fares per person, in euros."""
+    real fare covers every leg. offers_for(origin_code, dest_code, month, direct) gives one-way fares per person, in euros."""
     today = today or date.today()
     dates = spec["dates"]
     out_a, out_b, back_a, back_b = _window(dates)
@@ -223,17 +250,19 @@ def price(conn, spec, offers_for, today=None):
     dest = _place(conn, spec["destination"])
     d_code = place_code(dest)
     plan = []
+    filters = spec.get("filters") or {}
+    direct = bool(filters.get("direct"))
     for origin, count, names in groups(spec):
         o_code = place_code(_place(conn, origin))
         outs, backs = [], []
         for m in _months(out_a, out_b):
-            outs += offers_for(o_code, d_code, m)
+            outs += offers_for(o_code, d_code, m, direct)
         if back_a:
             for m in _months(back_a, back_b):
-                backs += offers_for(d_code, o_code, m)
+                backs += offers_for(d_code, o_code, m, direct)
         plan.append({"from": origin, "count": count, "names": names, "code": o_code,
-                     "out": _cheapest_by_day(outs, out_a, out_b),
-                     "back": _cheapest_by_day(backs, back_a, back_b) if back_a else {}})
+                     "out": _cheapest_by_day(outs, out_a, out_b, filters),
+                     "back": _cheapest_by_day(backs, back_a, back_b, filters) if back_a else {}})
 
     best = None
     span = (out_b - out_a).days
@@ -280,15 +309,16 @@ def _ids_for(conn, code):
 
 def stored_offers(conn):
     """Fares the weekly job already stored (one way, per day), for when the live cache cannot be asked."""
-    def offers(o_code, d_code, month):
+    def offers(o_code, d_code, month, direct=False):
         o_ids, d_ids = _ids_for(conn, o_code), _ids_for(conn, d_code)
         if not o_ids or not d_ids:
             return []
         rows = conn.execute(
-            f"SELECT flight_eur, travel_date, departs_on FROM fares WHERE is_estimate = 0 AND travel_date IS NOT NULL "
+            f"SELECT flight_eur, travel_date, departs_on, transfers FROM fares WHERE is_estimate = 0 AND travel_date IS NOT NULL "
             f"AND travel_date >= ? AND travel_date <= ? AND origin_id IN ({','.join('?' * len(o_ids))}) "
             f"AND destination_id IN ({','.join('?' * len(d_ids))})", (month + "-01", month + "-31", *o_ids, *d_ids)).fetchall()
-        return [{"price": r["flight_eur"], "departs_on": str(r["departs_on"] or r["travel_date"])[:10]} for r in rows]
+        return [{"price": r["flight_eur"], "departs_on": str(r["departs_on"] or r["travel_date"])[:10], "transfers": r["transfers"]}
+                for r in rows]
     return offers
 
 
@@ -297,13 +327,13 @@ def live_offers(token, pause=0.1):
     from .ingest_fares import RateLimited, aviasales_cheapest
     seen = {}
 
-    def offers(o_code, d_code, month):
-        key = (o_code, d_code, month)
+    def offers(o_code, d_code, month, direct=False):
+        key = (o_code, d_code, month, direct)
         if key not in seen:
             got = []
             for attempt in range(3):
                 try:
-                    got = [o for o in aviasales_cheapest(token, o_code, d_code, month) if o["currency"] == "eur"]
+                    got = [o for o in aviasales_cheapest(token, o_code, d_code, month, direct) if o["currency"] == "eur"]
                     break
                 except RateLimited:
                     time.sleep(2 + attempt * 3)
@@ -342,7 +372,91 @@ def points(conn, watch_id):
                         (watch_id,)).fetchall()
 
 
-def add_watch(conn, user_id, raw, offers_for=None, source=None, today=None, now=None):
+# ---------------------------------------------------------------- what the price did before the watch started
+
+HISTORY_DAYS = 180           # how far back the history behind a watch's line goes
+
+
+def _monday(iso):
+    d = date.fromisoformat(iso[:10])
+    return (d - timedelta(days=d.weekday())).isoformat()
+
+
+def _weekly(conn, o_ids, d_ids, months, since):
+    """{Monday: the cheapest one-way fare found that week} for a route and departure months, from fare_history."""
+    if not o_ids or not d_ids or not months:
+        return {}
+    marks = lambda xs: ",".join("?" * len(xs))
+    rows = conn.execute(
+        f"SELECT day, flight_eur FROM fare_history WHERE origin_id IN ({marks(o_ids)}) AND destination_id IN ({marks(d_ids)}) "
+        f"AND month IN ({marks(months)}) AND day >= ?", (*o_ids, *d_ids, *months, since)).fetchall()
+    out = {}
+    for r in rows:
+        week = _monday(r["day"])
+        out[week] = min(out.get(week, r["flight_eur"]), r["flight_eur"])
+    return out
+
+
+def _together(per_group):
+    """Totals for the whole group on the days every group has a price: per_group is [(count, {day: price per person})]."""
+    if not per_group or any(not prices for _, prices in per_group):
+        return []
+    days = set.intersection(*[set(prices) for _, prices in per_group])
+    return [{"day": d, "total_eur": round(sum(c * prices[d] for c, prices in per_group))} for d in sorted(days)]
+
+
+def route_history(conn, spec, today=None):
+    """The cheapest fares Detour recorded for these routes and departure months, week by week, for the whole group (out and back)."""
+    today = today or date.today()
+    out_a, out_b, back_a, back_b = _window(spec["dates"])
+    since = (today - timedelta(days=HISTORY_DAYS)).isoformat()
+    d_ids = _ids_for(conn, place_code(_place(conn, spec["destination"])))
+    per_group = []
+    for origin, count, _ in groups(spec):
+        o_ids = _ids_for(conn, place_code(_place(conn, origin)))
+        out = _weekly(conn, o_ids, d_ids, _months(out_a, out_b), since)
+        if back_a:
+            back = _weekly(conn, d_ids, o_ids, _months(back_a, back_b), since)
+            out = {w: out[w] + back[w] for w in out if w in back}
+        per_group.append((count, out))
+    return _together(per_group)
+
+
+def google_history(conn, spec, depart, ret, search=None, today=None):
+    """Google Flights' own price history for these exact dates (about the last two months), one live search per city flown from,
+    for the whole group. Empty when live search is not set up, would eat into the month's budget, or has no history."""
+    from . import live
+    from .codes import airport_ids
+    if search is None:
+        if not live.configured() or live.spent_this_month(conn) > live.monthly_limit() * 0.7:
+            return []
+        search = live.search
+    d_code = place_code(_place(conn, spec["destination"]))
+    per_group = []
+    for origin, count, _ in groups(spec):
+        o_code = place_code(_place(conn, origin))
+        try:
+            got = search(conn, airport_ids(o_code), airport_ids(d_code), date.fromisoformat(depart),
+                         date.fromisoformat(ret) if ret else None)
+        except live.LiveError:
+            return []
+        history = ((got or {}).get("insights") or {}).get("history") or []
+        prices = {}
+        for stamp, eur in history:
+            day = datetime.fromtimestamp(stamp, timezone.utc).date().isoformat()
+            prices[day] = min(prices.get(day, eur), eur)
+        per_group.append((count, prices))
+    return _together(per_group)
+
+
+def save_history(conn, watch_id, source, rows):
+    conn.execute("DELETE FROM watch_history WHERE watch_id = ? AND source = ?", (watch_id, source))
+    for r in rows:
+        conn.execute("INSERT INTO watch_history (watch_id, day, total_eur, source) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT (watch_id, day, source) DO NOTHING", (watch_id, r["day"], r["total_eur"], source))
+
+
+def add_watch(conn, user_id, raw, offers_for=None, source=None, today=None, now=None, search=None):
     """Starts a watch and checks its price once. Returns the new id. ValueError for bad input, LimitReached at the limit."""
     spec = clean_spec(conn, raw, today)
     n = conn.execute("SELECT COUNT(*) AS n FROM flight_watches WHERE user_id = ?", (user_id,)).fetchone()["n"]
@@ -350,15 +464,20 @@ def add_watch(conn, user_id, raw, offers_for=None, source=None, today=None, now=
         raise LimitReached(f"You can watch {MAX_WATCHES} trips. Stop one to add another.")
     for row in conn.execute("SELECT spec FROM flight_watches WHERE user_id = ?", (user_id,)).fetchall():
         old = _row_spec(row)
-        if old and {k: old[k] for k in ("passengers", "destination", "dates")} == {k: spec[k] for k in ("passengers", "destination", "dates")}:
+        if old and {k: old.get(k) for k in ("passengers", "destination", "dates", "filters")} == {k: spec[k] for k in ("passengers", "destination", "dates", "filters")}:
             raise ValueError("You are already watching those flights.")
     now = now or _now()
     row = conn.execute("INSERT INTO flight_watches (user_id, spec, target_eur, created_at) VALUES (?, ?, ?, ?) RETURNING id",
                        (user_id, json.dumps(spec), spec["target_eur"], now)).fetchone()
     if offers_for is None:
         offers_for, source = default_offers(conn)
-    check(conn, {"id": row["id"], "spec": json.dumps(spec), "target_eur": spec["target_eur"], "advice": None,
-                 "notified_eur": None, "user_id": user_id}, offers_for, source, today=today, now=now, use_ai=False, notify=False)
+    found = check(conn, {"id": row["id"], "spec": json.dumps(spec), "target_eur": spec["target_eur"], "advice": None,
+                         "notified_eur": None, "user_id": user_id}, offers_for, source, today=today, now=now, use_ai=False, notify=False)
+    save_history(conn, row["id"], "route", route_history(conn, spec, today))
+    d = spec["dates"]
+    depart, ret = (found["depart"], found["return"]) if found else ((d["depart"], d["return"]) if d["mode"] == "set" else (None, None))
+    if depart:
+        save_history(conn, row["id"], "google", google_history(conn, spec, depart, ret, search, today))
     conn.commit()
     return row["id"]
 
@@ -385,8 +504,9 @@ def set_target(conn, user_id, watch_id, target_eur):
 
 
 def remove_watch(conn, user_id, watch_id):
-    conn.execute("DELETE FROM watch_prices WHERE watch_id IN (SELECT id FROM flight_watches WHERE id = ? AND user_id = ?)",
-                 (watch_id, user_id))
+    for table in ("watch_prices", "watch_history"):
+        conn.execute(f"DELETE FROM {table} WHERE watch_id IN (SELECT id FROM flight_watches WHERE id = ? AND user_id = ?)",
+                     (watch_id, user_id))
     cur = conn.execute("DELETE FROM flight_watches WHERE id = ? AND user_id = ?", (watch_id, user_id))
     conn.commit()
     return bool(cur.rowcount)
@@ -430,6 +550,15 @@ def _ago(pts, hours, now_at):
     return older[-1]["total_eur"] if older else None
 
 
+def _history(conn, watch_id):
+    """The line before the watch began: Google Flights' history when there is one (it is for these exact flights), else the
+    weekly fares Detour recorded for the routes."""
+    rows = conn.execute("SELECT day, total_eur, source FROM watch_history WHERE watch_id = ? ORDER BY day", (watch_id,)).fetchall()
+    google = [r for r in rows if r["source"] == "google"]
+    use = google or [r for r in rows if r["source"] == "route"]
+    return {"source": use[0]["source"] if use else None, "points": [{"day": r["day"], "total_eur": r["total_eur"]} for r in use]}
+
+
 def list_watches(conn, user_id):
     adopt_old_routes(conn, user_id)
     out = []
@@ -452,6 +581,7 @@ def list_watches(conn, user_id):
             "change_day_eur": round(prices[-1] - _ago(pts, 24, last["at"])) if last and _ago(pts, 24, last["at"]) is not None else None,
             "change_week_eur": round(prices[-1] - _ago(pts, 24 * 7, last["at"])) if last and _ago(pts, 24 * 7, last["at"]) is not None else None,
             "advice": _advice(row), "notified_at": row["notified_at"],
+            "history": _history(conn, row["id"]),
             "below_target": bool(last and row["target_eur"] is not None and last["total_eur"] <= row["target_eur"]),
         })
     return out
@@ -691,10 +821,12 @@ def check_all(conn, offers_for, source, log=print, today=None, now=None, use_ai=
         a, b, _, _ = _window(spec["dates"])
         if b < today:
             conn.execute("DELETE FROM watch_prices WHERE watch_id = ?", (w["id"],))
+            conn.execute("DELETE FROM watch_history WHERE watch_id = ?", (w["id"],))
             conn.execute("DELETE FROM flight_watches WHERE id = ?", (w["id"],))
             counts["ended"] += 1
             continue
         counts["watches"] += 1
+        save_history(conn, w["id"], "route", route_history(conn, spec, today))
         found = check(conn, w, offers_for, source, today=today, now=now, use_ai=use_ai, call=call)
         counts["priced" if found else "no_price"] += 1
         conn.commit()
@@ -708,9 +840,10 @@ DRAFT_SYSTEM = """You change a flight watch that a person is setting up in a tra
 their words. Return the whole watch, changed, as JSON only:
 {"passengers": [{"name": "", "from": "City"}], "destination": "City", "dates": {"mode": "set", "depart": "YYYY-MM-DD", "return": "YYYY-MM-DD or null"} \
 or {"mode": "dynamic", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "min_nights": 3, "out_days": [7 booleans, Monday first], \
-"back_days": [7 booleans], "one_way": false}, "target_eur": number or null, "say": "one short sentence on what you changed"}
+"back_days": [7 booleans], "one_way": false}, "target_eur": number or null, "filters": {"direct": false, "max_hours": null or whole hours}, \
+"say": "one short sentence on what you changed"}
 Rules: keep everything they did not ask to change. Cities, not airports. A flexible request ("any weekend in March", "sometime in \
-January for a week") is dynamic dates. "Let the AI decide" or "find the cheapest" sets target_eur to null. A price they give is for the whole \
+January for a week") is dynamic dates. "Let the AI decide" or "find the cheapest" sets target_eur to null. "Non-stop" or "direct" sets filters.direct; "no flights longer than 8 hours" sets filters.max_hours. A price they give is for the whole \
 group unless they say per person (then multiply by the passengers). Dates are in the future: today is {today}."""
 
 
@@ -737,6 +870,8 @@ def edit_draft(draft, text, call=None, today=None):
         out["destination"] = data["destination"][:80]
     if isinstance(data.get("dates"), dict):
         out["dates"] = data["dates"]
+    if isinstance(data.get("filters"), dict):
+        out["filters"] = clean_filters(data["filters"])
     if "target_eur" in data:
         out["target_eur"] = data["target_eur"] if isinstance(data["target_eur"], (int, float)) and not isinstance(data["target_eur"], bool) else None
     return {"draft": out, "say": say}

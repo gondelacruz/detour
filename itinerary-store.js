@@ -597,7 +597,7 @@ function itinAirline(code) {
 }
 
 /* Adds a leg. `fields`: { mode (plane, train, boat, bus, car, other; plane if missing), code, date (YYYY-MM-DD), from, to, dep, arr (HH:MM, optional),
-   arr_days }. A plane needs its flight code and airport codes; the others take free text: a number or a name (optional) and the places
+   arr_days, who (the names taking it; empty for everyone) }. A plane needs its flight code and airport codes; the others take free text: a number or a name (optional) and the places
    (the same rules as the server's). Returns { doc } or { error }. Nothing is looked up: what is shown is what was typed. */
 function itinAddTransport(doc, fields) {
   const mode = ITIN_MODES.some((m) => m[0] === fields.mode) ? fields.mode : 'plane';
@@ -625,8 +625,20 @@ function itinAddTransport(doc, fields) {
     id: itinNewId('f'), mode, code: code || '', from, to, date: fields.date, dep: clock(fields.dep), arr: clock(fields.arr),
     arr_days: Math.max(0, Math.min(2, Math.round(Number(fields.arr_days) || 0))), note: '',
   });
+  const who = itinCleanWho(fields.who);
+  if (who.length) next.flights[next.flights.length - 1].who = who;
   next.flights.sort((a, b) => (a.date + a.dep).localeCompare(b.date + b.dep));
   return { doc: next };
+}
+
+// Who takes a leg when not everyone does: unique names (the same rules as the server's). Empty means everyone.
+function itinCleanWho(raw) {
+  const out = [];
+  (Array.isArray(raw) ? raw : []).forEach((n) => {
+    const name = itinPlain(n, 40);
+    if (name && !out.includes(name)) out.push(name);
+  });
+  return out.slice(0, 30);
 }
 
 function itinRemoveTransport(doc, legId) {

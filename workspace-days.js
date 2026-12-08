@@ -283,7 +283,8 @@ function ipTransportLine(f, withDate) {
   const name = f.code || itinModeName(mode).replace(/^./, (c) => c.toUpperCase());
   const airline = plane ? itinAirline(f.code) : '';
   const route = f.from || f.to ? `${f.from || '?'}${f.dep ? ` ${f.dep}` : ''} → ${f.to || '?'}${f.arr ? ` ${f.arr}${f.arr_days ? ` +${f.arr_days}` : ''}` : ''}` : 'Route not added';
-  line.append(ipNode('strong', '', name), document.createTextNode(` ${airline ? `${airline} · ` : ''}${route}${withDate ? ` · ${f.date}` : ''}`));
+  const who = f.who && f.who.length ? ` · ${f.who.join(', ')}` : '';
+  line.append(ipNode('strong', '', name), document.createTextNode(` ${airline ? `${airline} · ` : ''}${route}${withDate ? ` · ${f.date}` : ''}${who}`));
   return line;
 }
 

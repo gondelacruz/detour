@@ -152,6 +152,14 @@ CREATE TABLE IF NOT EXISTS watch_prices (
   source TEXT NOT NULL,
   PRIMARY KEY (watch_id, at)
 );
+-- What a watch's price did before it began: Google Flights' history for the exact flights, or the weekly fares Detour recorded.
+CREATE TABLE IF NOT EXISTS watch_history (
+  watch_id INTEGER NOT NULL REFERENCES flight_watches(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  total_eur REAL NOT NULL,
+  source TEXT NOT NULL,             -- google or route
+  PRIMARY KEY (watch_id, day, source)
+);
 CREATE INDEX IF NOT EXISTS flight_watches_user ON flight_watches (user_id);
 
 -- How many live flight searches were paid for each day (keeps the monthly budget across restarts).

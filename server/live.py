@@ -159,9 +159,12 @@ def parse(payload):
     typical = raw.get("typical_price_range") or []
     insights = None
     if raw:
+        history = [(int(h[0]), float(h[1])) for h in raw.get("price_history") or []
+                   if isinstance(h, (list, tuple)) and len(h) == 2 and all(isinstance(v, (int, float)) for v in h)]
         insights = {"level": raw.get("price_level"), "lowest": raw.get("lowest_price"),
                     "typical_low": typical[0] if len(typical) > 1 else None,
-                    "typical_high": typical[1] if len(typical) > 1 else None}
+                    "typical_high": typical[1] if len(typical) > 1 else None,
+                    "history": history}
     url = (payload.get("search_metadata") or {}).get("google_flights_url")
     return {"options": unique[:MAX_OPTIONS], "insights": insights, "google_url": url if isinstance(url, str) else None}
 

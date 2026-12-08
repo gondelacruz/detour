@@ -167,7 +167,8 @@ def set_password(conn, user_id, password, keep_token=None):
 
 
 def delete_user(conn, user_id):
-    conn.execute("DELETE FROM watch_prices WHERE watch_id IN (SELECT id FROM flight_watches WHERE user_id = ?)", (user_id,))
+    for table in ("watch_prices", "watch_history"):
+        conn.execute(f"DELETE FROM {table} WHERE watch_id IN (SELECT id FROM flight_watches WHERE user_id = ?)", (user_id,))
     for table in ("sessions", "user_data", "tracked_routes", "flight_watches", "password_resets"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
