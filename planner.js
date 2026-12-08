@@ -389,6 +389,22 @@ function plannerTripOf(card) {
 
 /* ---------- the cards ---------- */
 
+// Save: the pop-up with Save to My trips and Track prices, for a trip card
+function plSaveAction(card, saved, kind = '') {
+  const b = plAction(saved ? 'Saved' : 'Save', (event) => openSaveSheet(event.currentTarget, {
+    title: saveTripTitle(card.stops, card.nights),
+    saved: () => !!plannerSavedTrip(card),
+    save: () => plannerSaveTrip(card),
+    watch: () => savedTripWatch(plannerTripOf(card)),
+    after: () => { const on = !!plannerSavedTrip(card); b.lastChild.textContent = on ? 'Saved' : 'Save'; b.classList.toggle('is-done', on); },
+  }), `${kind} pl-save${saved ? ' is-done' : ''}`);
+  b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${SAVE_ICON}</svg>`);
+  const words = el('span', b.lastChild.textContent);
+  b.lastChild.remove();
+  b.appendChild(words);
+  return b;
+}
+
 function plAction(label, onClick, kind = '') {
   const button = plNode('button', `pl-act ${kind}`.trim(), label);
   button.type = 'button';
@@ -455,8 +471,7 @@ function plTrip(card) {
 
   const actions = plNode('div', 'pl-actions');
   const saved = plannerSavedTrip(card);
-  if (saved) actions.appendChild(plAction('Saved in My trips', () => go('review/trips'), 'is-done'));
-  else actions.appendChild(plAction('Save to My trips', () => { plannerSaveTrip(card); plannerRender(); }, 'is-primary'));
+  actions.appendChild(plSaveAction(card, saved, 'is-primary'));
   actions.appendChild(plAction('Make an itinerary', () => { const trip = plannerSaveTrip(card); go(`itinerary/${encodeURIComponent(trip.id)}`); }));
   actions.appendChild(plAction('Check live flight prices', () => runAction({ spec: HELPER_ACTIONS.book_flights, place: { name: card.stops[0].name } })));
   box.appendChild(actions);

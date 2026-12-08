@@ -269,6 +269,7 @@ function openItinerary(options) {
       note = 'A general outline, not written for these places: Detour could not load its guides for this trip.';
     }
     const save = () => saveIdeaTrip({ stops: cities, nights: split.reduce((a, b) => a + b, 0), travellers: options.travellers || [], dates: fromIso ? { from: fromIso, to: '' } : null });
+    save.options = { stops: cities, nights: split.reduce((a, b) => a + b, 0), from: fromIso || null, travellers: options.travellers || [] };
     drawItinerary({ overlay, box, head, subtitle, waiting, days, cities, start, note, problem, retry: () => openItinerary(options), item: options.item || null, save });
   });
 }
@@ -282,10 +283,20 @@ function drawItinerary({ overlay, box, head = null, subtitle, waiting, days, sta
     keep.className = 'itin-save';
     const paint = (done) => {
       keep.classList.toggle('is-on', done);
-      keep.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z"/></svg><span>${done ? 'Saved' : 'Save trip'}</span>`;
+      keep.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z"/></svg><span>${done ? 'Saved' : 'Save'}</span>`;
     };
-    paint(false);
-    keep.addEventListener('click', () => { if (save()) paint(true); });
+    const opts = typeof findSameTrip === 'function' ? save.options : null;
+    paint(!!(opts && ideaIsSaved(opts)));
+    keep.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openSaveSheet(keep, {
+        title: opts ? saveTripTitle(opts.stops, opts.nights) : 'This itinerary',
+        saved: () => !!(opts && ideaIsSaved(opts)),
+        save: () => save(),
+        watch: () => (opts ? tripWatchDraft(opts) : null),
+        after: () => paint(!!(opts && ideaIsSaved(opts))),
+      });
+    });
     head.insertBefore(keep, head.lastElementChild);
   }
   box.classList.remove('is-loading');

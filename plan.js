@@ -1391,12 +1391,25 @@ function tripCard(trip) {
   pics.addEventListener('pointerdown', (event) => event.stopPropagation());
   pics.addEventListener('click', () => showTripPictures(trip));
   grab.appendChild(pics);
-  // The itinerary idea, day by day, from the top of the card
+  // The itinerary idea, day by day, and the save bookmark beside it, from the top of the card
+  const grabRow = el('div');
+  grabRow.className = 'save-row hinge-itin';
+  grab.appendChild(grabRow);
   if (typeof itineraryButton === 'function') {
     const explore = itineraryButton(() => ({ tripId: trip.id, stops: trip.stops, nights: trip.nights, stopNights: itinStopNights(trip), from: trip.dates && trip.dates.from }));
-    explore.classList.add('is-solid', 'hinge-itin');
-    grab.appendChild(explore);
+    explore.classList.add('is-solid');
+    grabRow.appendChild(explore);
   }
+  const keep = el('button');
+  keep.type = 'button';
+  keep.className = 'save-btn is-icon hinge-save';
+  keep.setAttribute('aria-label', 'Save');
+  keep.title = 'Save to My trips or track its prices';
+  const paintKeep = () => paintSaveButton(keep, savedStore.list.some((t) => t.id === trip.id), null);
+  paintKeep();
+  keep.addEventListener('pointerdown', (event) => event.stopPropagation());
+  keep.addEventListener('click', (event) => { event.stopPropagation(); planTripSheet(keep, trip, paintKeep); });
+  grabRow.appendChild(keep);
   if (typeof deckButton === 'function') {
     const deckWrap = deckButton(() => tripDeckOptions(trip));
     deckWrap.classList.add('hinge-itin');
@@ -1796,6 +1809,30 @@ function removeTrip(id) {
   refreshLikedViews();
 }
 
+// The bookmark on a Plan my trip trip: the save pop-up, with Save to My trips (and back) and Track prices
+function planTripSheet(anchor, trip, after) {
+  openSaveSheet(anchor, {
+    after,
+    title: saveTripTitle(trip.stops, trip.nights),
+    saved: () => savedStore.list.some((t) => t.id === trip.id),
+    save: () => {
+      if (liked.list.some((t) => t.id === trip.id)) saveLikedTrip(trip.id);
+      else if (!savedStore.list.some((t) => t.id === trip.id)) {
+        savedStore.list.unshift(trip);
+        storeSavedTrips(savedStore.list);
+        if (typeof bookToast === 'function') bookToast(`Saved ${saveTripTitle(trip.stops)} in Review my plans.`, [{ label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } }]);
+      }
+    },
+    unsave: () => unsaveLikedTrip(trip.id),
+    watch: () => savedTripWatch(trip),
+  });
+}
+
+function planSaveIcon(trip, saved) {
+  const b = iconButton(saved ? 'Saved in My trips' : 'Save', BOOKMARK_ICON, saved ? 'is-on' : '', (event) => { event.stopPropagation(); planTripSheet(b, trip); });
+  return b;
+}
+
 function iconButton(label, path, extra, onClick) {
   const button = el('button');
   button.type = 'button';
@@ -1814,12 +1851,7 @@ function likedCard(trip, saved) {
   const tools = el('div');
   tools.className = 'liked-tools';
   tools.append(
-    iconButton(
-      saved ? 'Saved: press to move it back to liked trips' : 'Save this trip in Review my plans',
-      BOOKMARK_ICON,
-      saved ? 'is-on' : '',
-      () => (saved ? unsaveLikedTrip(trip.id) : saveLikedTrip(trip.id))
-    ),
+    planSaveIcon(trip, saved),
     iconButton('Remove this trip', TRASH_ICON, 'is-bin', () => removeTrip(trip.id))
   );
 
@@ -2077,7 +2109,7 @@ function renderCompare() {
     save.className = 'pill compare-save';
     save.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${BOOKMARK_ICON}</svg><span>Save</span>`;
     save.setAttribute('aria-label', 'Save this trip');
-    save.addEventListener('click', () => saveLikedTrip(trip.id));
+    save.addEventListener('click', () => planTripSheet(save, trip));
     const book = el('button', 'Book');
     book.type = 'button';
     book.className = 'pill solid';

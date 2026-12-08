@@ -535,14 +535,31 @@ function flightCard(row, search, tags) {
   star.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z"/></svg>';
   star.addEventListener('click', (event) => {
     event.stopPropagation();
-    toggleFlightStar(row, search);
-    showFlightList(lastFlightSearch);
+    openSaveSheet(star, {
+      title: `${placeLabel(search.from)} → ${placeLabel(search.to)}${search.depart ? ` · ${shortDate(search.depart)}` : ''}`,
+      saved: () => isFlightStarred(row, search),
+      save: () => { if (!isFlightStarred(row, search)) toggleFlightStar(row, search); },
+      unsave: () => { if (isFlightStarred(row, search)) toggleFlightStar(row, search); },
+      watch: () => flightWatchDraft(search),
+      after: () => { const on = isFlightStarred(row, search); star.classList.toggle('is-on', on); star.setAttribute('aria-pressed', String(on)); },
+    });
   });
   airline.appendChild(star);
 
   main.append(airline, legs, price);
   card.appendChild(main);
   return card;
+}
+
+// The flights of a Book flights search, for the flight tracker: everyone on the bar, to the place searched, on its dates
+function flightWatchDraft(search) {
+  if (!search || !search.to) return null;
+  const names = flightTravellers.names();
+  const origins = flightTravellers.origins();
+  const passengers = names.map((name, i) => ({ name: name || '', from: origins[i] ? origins[i].name : search.from || '' }));
+  const dates = search.depart ? { mode: 'set', depart: search.depart, return: search.back || null } : null;
+  const draft = tripWatchDraft({ stops: [{ name: search.to }], nights: 4, from: null });
+  return { ...draft, passengers: passengers.length ? passengers : draft.passengers, dates: dates || draft.dates };
 }
 
 // A saved flight is kept as an idea trip, so it shows on the My trips calendar
@@ -618,7 +635,11 @@ function flightCityCard(search, rows) {
   }
   const explore = itineraryButton({ stops: [city], nights: nights || 4, from: depart });
   explore.classList.add('is-solid');
-  card.append(photo, text, price, explore);
+  const keep = saveButton({ stops: [city], nights: nights || 4, from: depart, travellers: flightTravellers.names().map((name, i) => ({ name, origin: flightTravellers.origins()[i] })) });
+  const buttons = el('div');
+  buttons.className = 'save-row';
+  buttons.append(explore, keep);
+  card.append(photo, text, price, buttons);
   // The city itself: a bigger picture, what to see and the best months (from the country facts)
   const about = el('div');
   about.className = 'fl-city-about';
@@ -1242,6 +1263,7 @@ function renderDestSummary() {
   }
   // the itinerary button sits on the same row as Undo and Book, so the card stays short
   actions.appendChild(itineraryButton(() => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null })));
+  if (DEST.chosen.length) actions.appendChild(saveButton(() => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null }), null));
   children.push(actions);
   if (!complete) {
     const hint = el('p', `Pick stop ${DEST.chosen.length + 1} of ${DEST.count} on the map`);
@@ -1547,7 +1569,7 @@ function layCard(city) {
         origin: LAY.origin.name, stop: city.name, dest: LAY.dest.name, nights: stop.nights, depart: LAY.depart, adults: LAY.adults,
         approx: { flights: stop.flights_eur, nights: stop.nights, stay: stop.time_there.eur },
       }), city.name),
-      itineraryButton({ stops: [city], nights: Math.max(stop.nights, 1) }, 'Explore a stopover itinerary'),
+      tripButtons({ stops: [city], nights: Math.max(stop.nights, 1) }, 'Explore a stopover itinerary'),
     ],
     onClose: clearLay,
   });

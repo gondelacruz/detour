@@ -295,6 +295,7 @@ function openTripDrawer(item) {
     drawer.hidden = true;
     document.body.appendChild(drawer);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTripDrawer(); });
+    window.addEventListener('hashchange', () => { if (!/^#review\/trips/.test(window.location.hash)) closeTripDrawer(); });
     document.addEventListener('click', (e) => {
       if (!drawer.hidden && !drawer.contains(e.target) && !e.target.closest('.rvc-bar, .rvt-card, .rvc-undated button')) closeTripDrawer();
     });
