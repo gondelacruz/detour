@@ -460,6 +460,12 @@ function exploreWeatherStrip(months, month) {
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // Under a pinned card: find a layover on the way, or a second destination after this one
+// The trip a card on the map stands for: the place, four nights, the travellers and dates picked on the map
+function exploreTripOf(stops, nights = 4) {
+  const range = exploreState.range || {};
+  return { stops, nights, travellers: visaState.travellers.filter((t) => t.origin), dates: range.from ? { from: range.from, to: range.to || '' } : null };
+}
+
 function exploreButtons(feature, price) {
   const country = outlineName(feature.properties.name);
   const first = visaState.travellers.find((t) => t.origin);
@@ -483,6 +489,8 @@ function exploreButtons(feature, price) {
       location.hash = '#plan/layover';
     }
   });
+  make('Edit with AI', () => editTripWithAi(exploreTripOf([where])));
+  make('Save trip', () => saveIdeaTrip(exploreTripOf([where])));
   make('Find a second destination', () => {
     DEST_FIRST_STOP = where;
     bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
@@ -559,8 +567,19 @@ function exploreCityCard(dot, domEvent) {
     location.hash = '#plan/flights';
   });
   actions.appendChild(book);
+  if (own) {
+    const edit = el('button', 'Edit with AI');
+    edit.type = 'button';
+    edit.className = 'pill';
+    edit.addEventListener('click', () => { closeCountryCard(); editTripWithAi(exploreTripOf([own])); });
+    const save = el('button', 'Save trip');
+    save.type = 'button';
+    save.className = 'pill';
+    save.addEventListener('click', () => saveIdeaTrip(exploreTripOf([own])));
+    actions.append(edit, save);
+  }
   const extra = [body, actions];
-  if (own) extra.push(itineraryButton({ stops: [own], nights: 4 }));
+  if (own) extra.push(itineraryButton(() => { const t = exploreTripOf([own]); return { stops: [own], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));
   const card = makeCard({
     wiki: (own && own.wiki) || dot.wiki || name,
     title: name,

@@ -206,56 +206,19 @@ function ipLoadStopPhoto(stop, show) {
   });
 }
 
-/* A trip with several places shows a stack of pictures, one for each place: the chosen one in front, the others fanned out behind it
-   (press one to bring it forward). Built once for a trip; choosing a place only moves the cards. */
-function ipPaintStack(stops) {
-  const box = ipUi.photo;
-  const key = `${ipItem.id}|${stops.map((s) => s.name).join('|')}`;
-  box.classList.add('is-stack');
-  box.style.backgroundImage = '';
-  if (box.dataset.key !== key) {
-    box.dataset.key = key;
-    box.replaceChildren();
-    stops.forEach((s, i) => {
-      const card = ipNode('button', 'ip-pcard');
-      card.type = 'button';
-      card.dataset.i = String(i);
-      card.setAttribute('aria-label', `Show ${itinTown(s.name)}`);
-      card.style.backgroundImage = `linear-gradient(135deg, ${tripTone(ipItem)[0]}, ${tripTone(ipItem)[1]})`;
-      card.appendChild(ipNode('span', 'ip-ptag', itinTown(s.name)));
-      card.addEventListener('click', () => { if (ipState.stop === i) return; ipState.stop = i; ipPaintMedia(); if (ipState.map) ipFitMap(); });
-      box.appendChild(card);
-      ipLoadStopPhoto(s, (url) => { if (box.dataset.key === key) card.style.backgroundImage = `url("${url}")`; });
-    });
-  }
-  const front = Math.min(ipState.stop || 0, stops.length - 1);
-  const fan = [[0, 0, 0], [5, 24, -8], [-6, -26, -4], [3, 14, 12], [-3, -12, 16]];       // rotation (deg), x and y offset (px) of each place behind the front one
-  [...box.children].forEach((card, i) => {
-    const place = (i - front + stops.length) % stops.length;
-    const [turn, dx, dy] = fan[Math.min(place, fan.length - 1)];
-    card.style.zIndex = String(stops.length - place);
-    card.style.transform = `translate(${dx}px, ${dy}px) rotate(${turn}deg)`;
-    card.classList.toggle('is-front', place === 0);
-    card.tabIndex = place === 0 ? -1 : 0;
-  });
-}
-
 // Photo, title and the place chips; also what the toggle says
 function ipPaintMedia() {
   const doc = itinGet(ipItem.id);
   const stops = ipItem.trip.stops;
   const stop = stops[Math.min(ipState.stop, stops.length - 1)] || stops[0];
   const [a, b] = tripTone(ipItem);
-  if (stops.length > 1) {
-    ipPaintStack(stops);
-  } else {
-    ipUi.photo.classList.remove('is-stack');
-    ipUi.photo.replaceChildren();
-    delete ipUi.photo.dataset.key;
-    ipUi.photo.style.backgroundImage = `linear-gradient(135deg, ${a}, ${b})`;
-    const wanted = stop.name;
-    ipLoadStopPhoto(stop, (url) => { if (ipState.stop !== undefined && (ipItem.trip.stops[ipState.stop] || stops[0]).name === wanted) ipUi.photo.style.backgroundImage = `url("${url}")`; });
-  }
+  // One picture, of the place chosen; the chips under the title change the place
+  ipUi.photo.classList.remove('is-stack');
+  ipUi.photo.replaceChildren();
+  delete ipUi.photo.dataset.key;
+  ipUi.photo.style.backgroundImage = `linear-gradient(135deg, ${a}, ${b})`;
+  const wanted = stop.name;
+  ipLoadStopPhoto(stop, (url) => { if ((ipItem.trip.stops[ipState.stop] || stops[0]).name === wanted) ipUi.photo.style.backgroundImage = `url("${url}")`; });
 
   ipUi.cap.replaceChildren();
   ipUi.cap.append(ipNode('small', '', ipState.day === 'overview' ? `Itinerary · ${TRIP_STAGE_NAME[ipItem.stage] || 'Idea'}` : 'Itinerary'), ipNode('h2', 'ip-title', ipItem.title), ipNode('p', 'ip-facts', ipFacts(doc)));

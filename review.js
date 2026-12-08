@@ -1,5 +1,5 @@
 /* Detour: Review my plans. My trips (a calendar of the next six months, or cards), itineraries and
-   the flight tracker. Ideas are the starred trips from Plan my trip; booked trips are kept here. */
+   the flight tracker. Ideas are the saved trips from Plan my trip; booked trips are kept here. */
 
 const BOOKED_KEY = 'detour.booked';
 const SEEDED_KEY = 'detour.review-seeded';
@@ -13,7 +13,7 @@ const TRIP_TONES = [
 const tripsView = { view: 'calendar', status: 'all', month: 'any' };
 let bookedTrips = readStore(BOOKED_KEY, []);
 
-// The stages of a trip: an idea (starred), a plan confirmed, then booked. Booked trips live in their own list; the other two are in the starred list
+// The stages of a trip: an idea (saved), a plan confirmed, then booked. Booked trips live in their own list; the other two are in the saved list
 const TRIP_STAGES = [['idea', 'Idea'], ['planned', 'Planned'], ['booked', 'Booked']];
 const TRIP_STAGE_NAME = { idea: 'Idea', planned: 'Planned', booked: 'Booked' };
 
@@ -188,7 +188,7 @@ function bookTrip(trip) {
 }
 
 /* Moves a trip to another stage (idea, planned or booked), wherever it is kept now. Booked trips are in their own list, so going back
-   from booked puts the trip in the starred list again. The itinerary belongs to the trip's id and does not move. */
+   from booked puts the trip in the saved list again. The itinerary belongs to the trip's id and does not move. */
 function setTripStage(item, stage) {
   if (!TRIP_STAGE_NAME[stage] || stage === item.stage) return;
   if (stage === 'booked') {
@@ -710,7 +710,7 @@ function renderTrips() {
   if (!trips.length) {
     const empty = el('div');
     empty.className = 'rvts-empty';
-    empty.append(el('strong', all.length ? 'No trips match these filters' : 'No trips yet'), el('span', all.length ? 'Try another month or show every trip.' : 'Star a trip in Plan my trip, or book one, and it shows here.'));
+    empty.append(el('strong', all.length ? 'No trips match these filters' : 'No trips yet'), el('span', all.length ? 'Try another month or show every trip.' : 'Save a trip in Plan my trip, or book one, and it shows here.'));
     if (tripsView.view === 'calendar' && all.length) root.appendChild(calendarView(trips));
     root.appendChild(empty);
     return;
@@ -729,13 +729,13 @@ function renderItineraries() {
   const head = el('header');
   head.className = 'review-head';
   const text = el('div');
-  text.append(el('h2', 'Itineraries'), el('p', 'One for each trip you have booked or starred. Open one for the days, where you sleep and your flights.'));
+  text.append(el('h2', 'Itineraries'), el('p', 'One for each trip you have booked or saved. Open one for the days, where you sleep and your flights.'));
   head.appendChild(text);
   root.appendChild(head);
   if (!trips.length) {
     const empty = el('div');
     empty.className = 'rvts-empty';
-    empty.append(el('strong', 'No itineraries yet'), el('span', 'Star or book a trip and its days show here.'));
+    empty.append(el('strong', 'No itineraries yet'), el('span', 'Save or book a trip and its days show here.'));
     root.appendChild(empty);
     return;
   }

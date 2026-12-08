@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 import urllib.error
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -18,7 +19,7 @@ def reply_json(answer="", say="Got it."):
 
 class Reading(unittest.TestCase):
     def test_a_good_reply_is_kept(self):
-        self.assertEqual(assistant.read(reply_json("two weeks", "Two weeks it is.")), {"answer": "two weeks", "say": "Two weeks it is.", "action": None, "tune": None})
+        self.assertEqual(assistant.read(reply_json("two weeks", "Two weeks it is.")), {"answer": "two weeks", "say": "Two weeks it is.", "action": None, "tune": None, "visit": None})
 
     def test_a_change_to_the_trip_cards_is_cleaned(self):
         raw = json.dumps({"answer": "", "say": "Dropping Egypt.", "tune": {
@@ -31,6 +32,26 @@ class Reading(unittest.TestCase):
         raw = json.dumps({"answer": "", "say": "ok", "tune": {"countries": 1}})
         self.assertIsNone(assistant.reply("dest", "x", call=lambda m: raw)["tune"])
         self.assertEqual(assistant.reply("results", "just one country", call=lambda m: raw)["tune"], {"countries": 1})
+
+    def test_a_visit_the_person_told_about_is_kept_when_it_is_whole(self):
+        today = date(2026, 12, 8)
+        raw = json.dumps({"answer": "", "say": "How lovely! Should I add it to your calendar and plan an itinerary?", "visit": {
+            "place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": ["Hannah", "Natalie", 4, "x<b>"]}})
+        self.assertEqual(assistant.read(raw, today)["visit"], {"kind": "visit", "place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": ["Hannah", "Natalie"]})
+        own = json.dumps({"say": "Nice!", "visit": {"kind": "trip", "place": "Amman", "from": "2027-01-10", "to": "2027-01-16"}})
+        self.assertEqual(assistant.read(own, today)["visit"], {"kind": "trip", "place": "Amman", "from": "2027-01-10", "to": "2027-01-16", "who": []})
+        for visit in ({"place": "Dubai", "from": "2027-02-08", "to": "2027-01-29"}, {"place": "Dubai", "from": "2026-01-29", "to": "2026-02-08"},
+                      {"place": "Dubai", "from": "soon", "to": "later"}, {"place": "", "from": "2027-01-29", "to": "2027-02-08"},
+                      {"place": "Dubai", "from": "2027-01-01", "to": "2027-06-01"}, "Dubai"):
+            self.assertIsNone(assistant.read(json.dumps({"say": "ok", "visit": visit}), today)["visit"])
+
+    def test_a_visit_is_only_taken_on_a_screen_and_the_date_is_told_to_the_model(self):
+        raw = json.dumps({"answer": "", "say": "ok", "visit": {"place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": []}})
+        self.assertIsNotNone(assistant.reply("trips", "x", call=lambda m: raw, today=date(2026, 12, 8))["visit"])
+        self.assertIsNone(assistant.reply("flex", "x", call=lambda m: raw, today=date(2026, 12, 8))["visit"])
+        seen = []
+        assistant.reply("trips", "x", call=lambda m: seen.append(m[0]["content"]) or raw, today=date(2026, 12, 8))
+        self.assertIn("Today is 2026-12-08.", seen[0])
 
     def test_a_reply_in_a_fence_is_read(self):
         self.assertEqual(assistant.read('```json\n{"answer": "3", "say": "Three."}\n```')["answer"], "3")
@@ -277,7 +298,7 @@ class Endpoint(unittest.TestCase):
         with self.stub():
             res = self.post()
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json(), {"answer": "two weeks", "say": "Closest is two weeks.", "action": None, "tune": None})
+        self.assertEqual(res.json(), {"answer": "two weeks", "say": "Closest is two weeks.", "action": None, "tune": None, "visit": None})
         self.assertEqual(self.used(), 1)
         self.assertEqual(self.used(""), 0)         # the guides' count is separate
 

@@ -469,7 +469,7 @@ function flightCard(row, search, tags) {
   const card = el('article');
   card.className = `fl-card${row.googleUrl ? ' is-link' : ''}`;
 
-  // A live flight opens on Google Flights, narrowed to its airline and stops. The row is not a <button>, so the star inside it can be one
+  // A live flight opens on Google Flights, narrowed to its airline and stops. The row is not a <button>, so the bookmark inside it can be one
   const main = el('div');
   main.className = 'fl-main';
   if (row.googleUrl) {
@@ -522,15 +522,15 @@ function flightCard(row, search, tags) {
   price.appendChild(el('small', 'per person'));
   if (row.googleUrl) price.appendChild(Object.assign(el('small', 'Open on Google Flights ↗'), { className: 'fl-out' }));
 
-  // A star puts the flight in My trips, as an idea on its dates
+  // A bookmark puts the flight in My trips, as an idea on its dates
   const starred = isFlightStarred(row, search);
   const star = el('button');
   star.type = 'button';
   star.className = `fl-star${starred ? ' is-on' : ''}`;
-  star.title = starred ? 'Starred: in My trips' : 'Star this flight: add it to My trips';
+  star.title = starred ? 'Saved in My trips' : 'Save this flight in My trips';
   star.setAttribute('aria-pressed', String(starred));
   star.setAttribute('aria-label', star.title);
-  star.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>';
+  star.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z"/></svg>';
   star.addEventListener('click', (event) => {
     event.stopPropagation();
     toggleFlightStar(row, search);
@@ -543,7 +543,7 @@ function flightCard(row, search, tags) {
   return card;
 }
 
-// A starred flight is kept as an idea trip, so it shows on the My trips calendar
+// A saved flight is kept as an idea trip, so it shows on the My trips calendar
 function flightTripId(row, search) {
   return `flight-${search.from}-${search.to}-${search.depart}-${search.back || 'oneway'}-${row.id}`;
 }
