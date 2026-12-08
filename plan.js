@@ -1614,11 +1614,11 @@ document.addEventListener('keydown', (event) => {
 
 
 
-/* ---------- liked and starred trips ---------- */
+/* ---------- liked and saved trips ---------- */
 
 const SAVED_KEY = 'detour.saved';
 const MAX_COMPARE = 4;
-const STAR_ICON = '<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>';
+const BOOKMARK_ICON = '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z"/>';
 const SPARKS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.6 4.9L16.5 9.5l-4.9 1.6L10 16l-1.6-4.9L3.5 9.5l4.9-1.6z"/><path d="M18 14l.8 2.2 2.2.8-2.2.8L18 20l-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
 const COMPARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="15" rx="1.8"/><rect x="13.5" y="4.5" width="7" height="15" rx="1.8"/></svg>';
 const CHECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -1635,6 +1635,74 @@ function tripWords(trip) {
 function tripToAi(trip, kind) {
   const text = kind === 'book' ? `Book this trip: ${tripWords(trip)}.` : `Edit this trip: ${tripWords(trip)}.`;
   launchPlanAi(text);
+}
+
+/* A trip made from a screen that is not Plan my trip (the Explore map, an itinerary): kept in Review my plans in the same shape.
+   stops: [{ name, country, wiki, lat, lon, highlights }]; travellers: [{ name, origin: { name }, nationalities: [{ name }] }] (may be empty);
+   dates: { from, to } or null. The price is the cached or estimated fares and typical daily costs when the travellers' cities are known. */
+function saveIdeaTrip({ stops, nights, travellers = [], dates = null }) {
+  const named = stops.filter((c) => c && c.name);
+  if (!named.length) return null;
+  const who = travellers.filter((t) => t.origin && t.origin.name);
+  const id = `idea-${who.map((t) => t.origin.name).join('-')}-${named.map((c) => c.name).join('-')}-${nights}`;
+  const found = savedStore.list.find((t) => t.id === id);
+  if (found) return found;
+  const per = Math.max(1, Math.round(nights / named.length));
+  const first = named[0];
+  const last = named[named.length - 1];
+  const fareOf = (origin, city) => (typeof faresFrom === 'function' ? faresFrom(origin).get(city.name) : null);
+  const origins = who.map((t) => {
+    const there = fareOf(t.origin, first);
+    const back = named.length > 1 ? fareOf(t.origin, last) : null;
+    const flights = there && Number.isFinite(there.flight) ? Math.round(named.length > 1 && back ? (there.flight + back.flight) / 2 : there.flight) : 0;
+    return { name: t.origin.name, flights };
+  });
+  const stayPerNight = who.length ? named.reduce((sum, c) => { const f = fareOf(who[0].origin, c); return sum + (f ? nightlyAllIn(f) : 0); }, 0) / named.length : 0;
+  const people = Math.max(1, who.length);
+  const flights = origins.reduce((sum, o) => sum + o.flights, 0);
+  const perPerson = Math.round(flights / people + stayPerNight * nights);
+  let day = 1;
+  const days = named.map((city, i) => {
+    const length = i === named.length - 1 ? nights - per * (named.length - 1) : per;
+    const entry = { from: day, to: day + Math.max(1, length) - 1, city: { name: city.name, wiki: city.wiki, highlights: city.highlights || [] } };
+    day += Math.max(1, length);
+    return entry;
+  });
+  const trip = {
+    id,
+    origin: [...new Set(origins.map((o) => o.name))].join(', '),
+    origins,
+    nationalities: [...new Set(who.flatMap((t) => (t.nationalities || []).map((c) => c.name)))],
+    stops: named.map((c) => ({ name: c.name, country: c.country, wiki: c.wiki, lat: c.lat, lon: c.lon })),
+    nights,
+    dates: dates && dates.from ? { ...dates } : null,
+    search: { id: String(Date.now()), made: new Date().toISOString(), label: 'Saved from the map' },
+    travellers: who.map((t) => ({ name: t.name, origin: t.origin.name, passports: (t.nationalities || []).map((c) => c.name) })),
+    people,
+    flights,
+    flightBasis: 'estimate',
+    flightsAsOf: null,
+    perPerson,
+    total: perPerson * people,
+    days,
+  };
+  savedStore.list.unshift(trip);
+  storeSavedTrips(savedStore.list);
+  if (typeof bookToast === 'function') {
+    bookToast(`Saved ${named.map((c) => placeLabel(c.name)).join(' → ')} in Review my plans.`, [{ label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } }]);
+  }
+  return trip;
+}
+
+// "Edit with AI" from a screen that has a trip: the AI chat opens with the trip as the first message
+function editTripWithAi({ stops, nights, travellers = [], dates = null }) {
+  const names = stops.map((c) => `${placeLabel(c.name)} (${nights} ${nights === 1 ? 'night' : 'nights'})`).join(' → ');
+  const who = travellers.filter((t) => t.origin && t.origin.name).map((t) => `${t.name || 'Traveller'} from ${t.origin.name}`).join(', ');
+  const when = dates && dates.from ? `${dates.from}${dates.to ? ` to ${dates.to}` : ''}` : 'no dates yet';
+  const text = `Edit this trip: ${names}${who ? `, ${who}` : ''}, ${when}.`;
+  if (typeof plannerFresh === 'function') plannerFresh();
+  location.hash = '#plan/ai-planner';
+  setTimeout(() => { if (typeof plannerTake === 'function') plannerTake(text); }, 150);
 }
 
 // Plan itinerary: the trip is kept in Review my plans, and its itinerary page opens
@@ -1665,7 +1733,7 @@ function storeSavedTrips(list) {
   writeStore(SAVED_KEY, list);   // also sent to the server when someone is signed in (auth.js)
 }
 
-const savedStore = { list: loadSavedTrips() };  // starred trips, kept for the Review section later
+const savedStore = { list: loadSavedTrips() };  // saved trips (the bookmark), kept in Review my plans
 const compareStore = { picked: [] };            // ids of liked trips chosen for the compare screen
 
 function findLiked(id) {
@@ -1677,8 +1745,8 @@ function refreshLikedViews() {
   else renderLikedView();
 }
 
-// A liked trip moves to the starred section, and back again.
-function starTrip(id) {
+// A liked trip moves to the saved section, and back again.
+function saveLikedTrip(id) {
   const index = liked.list.findIndex((t) => t.id === id);
   if (index < 0) return;
   const [trip] = liked.list.splice(index, 1);
@@ -1687,13 +1755,13 @@ function starTrip(id) {
   compareStore.picked = compareStore.picked.filter((x) => x !== id);
   refreshLikedViews();
   if (typeof bookToast === 'function') {
-    bookToast(`Starred ${trip.stops.map((s) => s.name).join(' → ')}: it is in Review my plans now.`, [
+    bookToast(`Saved ${trip.stops.map((s) => placeLabel(s.name)).join(' → ')} in Review my plans.`, [
       { label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } },
     ]);
   }
 }
 
-function unstarTrip(id) {
+function unsaveLikedTrip(id) {
   const index = savedStore.list.findIndex((t) => t.id === id);
   if (index < 0) return;
   const [trip] = savedStore.list.splice(index, 1);
@@ -1724,7 +1792,7 @@ function iconButton(label, path, extra, onClick) {
   return button;
 }
 
-function likedCard(trip, starred) {
+function likedCard(trip, saved) {
   const card = el('article');
   card.className = 'liked-card';
 
@@ -1732,10 +1800,10 @@ function likedCard(trip, starred) {
   tools.className = 'liked-tools';
   tools.append(
     iconButton(
-      starred ? 'Move back to liked trips' : 'Star this trip: keep it in Review my plans',
-      STAR_ICON,
-      starred ? 'is-on' : '',
-      () => (starred ? unstarTrip(trip.id) : starTrip(trip.id))
+      saved ? 'Saved: press to move it back to liked trips' : 'Save this trip in Review my plans',
+      BOOKMARK_ICON,
+      saved ? 'is-on' : '',
+      () => (saved ? unsaveLikedTrip(trip.id) : saveLikedTrip(trip.id))
     ),
     iconButton('Remove this trip', TRASH_ICON, 'is-bin', () => removeTrip(trip.id))
   );
@@ -1804,8 +1872,8 @@ function likedCard(trip, starred) {
   book.addEventListener('click', () => tripToAi(trip, 'book'));
   actions.append(edit, itin, book);
 
-  // Only liked trips can be compared; starred ones wait in their own section
-  if (!starred) {
+  // Only liked trips can be compared; saved ones wait in their own section
+  if (!saved) {
     const on = compareStore.picked.includes(trip.id);
     const pick = el('button');
     pick.type = 'button';
@@ -1827,7 +1895,7 @@ function likedCard(trip, starred) {
   return card;
 }
 
-function likedSection(title, list, starred, emptyText) {
+function likedSection(title, list, saved, emptyText) {
   const section = el('section');
   section.className = 'liked-section';
   const head = el('header');
@@ -1840,7 +1908,7 @@ function likedSection(title, list, starred, emptyText) {
   }
   const grid = el('div');
   grid.className = 'liked-cards';
-  list.forEach((trip) => grid.appendChild(likedCard(trip, starred)));
+  list.forEach((trip) => grid.appendChild(likedCard(trip, saved)));
   section.appendChild(grid);
   return section;
 }
@@ -1863,8 +1931,8 @@ function renderLikedView() {
   top.append(back, compareBtn);
   planLiked.appendChild(top);
 
-  // Only the trips liked for this search: a starred trip leaves this list for Review my plans (its map and calendar)
-  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like for this search wait here. Tick two or more to compare them, or star one to keep it in Review my plans.'));
+  // Only the trips liked for this search: a saved trip leaves this list for Review my plans (its map and calendar)
+  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like for this search wait here. Tick two or more to compare them, or save one (the bookmark) to keep it in Review my plans.'));
 }
 
 // Simple pros and cons, drawn from the numbers in the trip.
@@ -1992,9 +2060,9 @@ function renderCompare() {
     const save = el('button');
     save.type = 'button';
     save.className = 'pill compare-save';
-    save.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${STAR_ICON}</svg><span>Star</span>`;
-    save.setAttribute('aria-label', 'Star this trip');
-    save.addEventListener('click', () => starTrip(trip.id));
+    save.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${BOOKMARK_ICON}</svg><span>Save</span>`;
+    save.setAttribute('aria-label', 'Save this trip');
+    save.addEventListener('click', () => saveLikedTrip(trip.id));
     const book = el('button', 'Book');
     book.type = 'button';
     book.className = 'pill solid';

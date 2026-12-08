@@ -50,7 +50,7 @@ SCREENS = {
                 "tickets, the risks of a self-transfer and the entry rules."),
     "meet": ("Meet half way", "A map showing the best places for friends who fly from different cities to meet."),
     "visa": ("Visa map", "A world map showing whether each country needs a visa, for the passports the person picks."),
-    "trips": ("My trips", "The trips the person has saved, starred or booked."),
+    "trips": ("My trips", "The trips the person has saved or booked."),
     "itineraries": ("Itineraries", "Day-by-day trip decks the person has made."),
     "tracker": ("Flight tracker", "Routes the person tracks, with their price history and a price alert."),
     "account": ("Account", "Profile, common travellers, and loyalty programmes and discounts."),

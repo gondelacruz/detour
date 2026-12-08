@@ -299,7 +299,7 @@ function plannerTripKey(card) {
   return JSON.stringify([card.stops.map((s) => [s.name, s.nights]), card.nights]);
 }
 
-// The saved trip made from this card earlier, if any (in the starred or the booked trips)
+// The saved trip made from this card earlier, if any (in the saved or the booked trips)
 function plannerSavedTrip(card) {
   const key = plannerTripKey(card);
   const all = [...(typeof savedStore !== 'undefined' ? savedStore.list : []), ...(typeof bookedTrips !== 'undefined' ? bookedTrips : [])];
