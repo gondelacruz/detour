@@ -56,8 +56,8 @@ function currentAccount() {
   const user = authUser();
   if (!user) return null;
   if (!accountData) {
+    // Kept in memory until something is added, so an empty account never replaces the one on the server
     accountData = newAccount(user.name, user.email);
-    saveAccounts();
   }
   if (placesRestoredFor !== accountData) {
     placesRestoredFor = accountData;

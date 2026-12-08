@@ -116,9 +116,29 @@ def _slow_title(stop, k):
     return f"{SLOW_DAYS[k % len(SLOW_DAYS)][0]} in {stop}"
 
 
+# How many nights a place holds before a stay there feels long. Detour's guides list about ten things everywhere, so running out of the guide
+# says nothing about the city: Paris has far more to do than its guide. Only a stay longer than this gets the "not that much to do" sentence.
+BIG_CITY_NIGHTS = 12
+SMALL_CITY_NIGHTS = 5
+DEFAULT_CITY_NIGHTS = 7
+SMALL_CITIES = {"Abu Dhabi", "Almaty", "Amman", "Baku", "Belgrade", "Kraków", "Nairobi", "Porto", "Sarajevo", "Tbilisi", "Tirana", "Yerevan"}
+BIG_CITIES = {"Amsterdam", "Athens", "Bangkok", "Barcelona", "Berlin", "Budapest", "Cairo", "Copenhagen", "Dubai", "Istanbul", "Kuala Lumpur",
+              "Lisbon", "London", "Madrid", "Marrakech", "Paris", "Prague", "Rome", "Tokyo", "Vienna", "New York", "Los Angeles", "Singapore",
+              "Hong Kong", "Seoul", "Mexico City", "Buenos Aires", "Rio de Janeiro", "Sydney", "Milan", "Florence", "Venice", "Munich"}
+
+
+def city_nights(name):
+    """The nights a place fills before a stay there is long for it."""
+    if name in BIG_CITIES:
+        return BIG_CITY_NIGHTS
+    if name in SMALL_CITIES:
+        return SMALL_CITY_NIGHTS
+    return DEFAULT_CITY_NIGHTS
+
+
 def spare_advice(days, stops, content=None):
-    """Sentences for places where the plan ran out of things to do: there are too many nights there for what the guide has.
-    One slow day is a welcome break; two or more means the stay is long for the place."""
+    """Sentences for places where the stay is long for the place: two or more slow days, and more nights than the city holds
+    (city_nights). A big city that ran out of its short guide gets nothing: there is plenty more to find there."""
     content = {} if content is None else content
     spare = {}
     for d in days:
@@ -132,7 +152,7 @@ def spare_advice(days, stops, content=None):
         country = s.get("country")
         if not content.get(s["name"], {}).get("items"):
             out.append(f"Detour has no guide for {s['name']} yet, so {n} days there are only slow-day ideas: ask the AI to write the days.")
-        else:
+        elif s.get("nights", 0) > city_nights(s["name"]):
             elsewhere = f"another city in {country}" if country else "another city nearby"
             out.append(f"There is not that much to do in {s['name']} for {s['nights']} nights: think about adding {elsewhere}, "
                        f"or making the stay shorter. The {n} spare days are planned as slow days.")

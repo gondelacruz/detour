@@ -1,7 +1,7 @@
 {
   "name": "Detour",
   "short_name": "Detour",
-  "description": "Where can all of us go, cheaply, without visa headaches?",
+  "description": "Your all-in-one travel companion.",
   "id": "/",
   "start_url": "/?source=app",
   "scope": "/",

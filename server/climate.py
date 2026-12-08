@@ -1,7 +1,7 @@
 """Typical weather by month for a place, from NASA POWER's climatology (public data, no key, 2001 to 2020 averages on a grid of about 50 km).
 
-This is "what it is usually like", never a forecast: for each month the average daytime high, the average night low and the rain that
-usually falls, as the source gives them. Answers are kept in the database (table climate_cache) for a year, by grid cell, so a place is
+This is "what it is usually like", never a forecast: for each month the average temperature of a day (avg: what Detour shows), the
+warmest and coolest the month usually gets (high, low) and the rain that usually falls, as the source gives them. Answers are kept in the database (table climate_cache) for a year, by grid cell, so a place is
 asked for once. Nothing here is written by a model.
 
   monthly(conn, lat, lon)   -> {"months": [{"high", "low", "rain_mm"} x 12], "fetched_at"}   (ClimateError when the source cannot be reached)
@@ -42,19 +42,29 @@ def parse(data):
     try:
         got = data["properties"]["parameter"]
         highs, lows, rain = got["T2M_MAX"], got["T2M_MIN"], got["PRECTOTCORR"]
+        means = got.get("T2M") or {}
         months = []
         for i, key in enumerate(MONTHS):
             high, low, per_day = float(highs[key]), float(lows[key]), float(rain[key])
             if min(high, low, per_day) <= -900:                  # POWER's "no data" is -999
                 raise ValueError("no data")
-            months.append({"high": round(high), "low": round(low), "rain_mm": max(0, round(per_day * DAYS[i]))})
+            mean = float(means[key]) if key in means and float(means[key]) > -900 else (high + low) / 2
+            months.append({"high": round(high), "low": round(low), "avg": round(mean), "rain_mm": max(0, round(per_day * DAYS[i]))})
         return months
     except (KeyError, TypeError, ValueError):
         raise ClimateError("The climate source sent an answer that could not be read.")
 
 
+def with_avg(months):
+    """Months kept before the daily average was asked for get it from their high and low."""
+    for m in months:
+        if "avg" not in m:
+            m["avg"] = round((m["high"] + m["low"]) / 2)
+    return months
+
+
 def fetch(lat, lon, opener=None):
-    query = urllib.parse.urlencode({"parameters": "T2M_MAX,T2M_MIN,PRECTOTCORR", "community": "AG", "longitude": round(float(lon), 2),
+    query = urllib.parse.urlencode({"parameters": "T2M,T2M_MAX,T2M_MIN,PRECTOTCORR", "community": "AG", "longitude": round(float(lon), 2),
                                     "latitude": round(float(lat), 2), "format": "JSON"})
     request = urllib.request.Request(f"{URL}?{query}", headers={"User-Agent": "Detour trip planner", "Accept": "application/json"})
     try:
@@ -74,7 +84,7 @@ def _kept(conn, key, now):
         when = datetime.fromisoformat(row["fetched_at"])
         if now - when > KEEP:
             return None
-        return {"months": json.loads(row["payload"]), "fetched_at": row["fetched_at"]}
+        return {"months": with_avg(json.loads(row["payload"])), "fetched_at": row["fetched_at"]}
     except (ValueError, TypeError):
         return None
 
@@ -114,6 +124,7 @@ def many(conn, points, fetcher=None, now=None, fetch_missing=True):
             except ClimateError:
                 out[key] = None
                 continue
+            months = with_avg(months)
             _keep(conn, key, months, now)
             out[key] = {"months": months, "fetched_at": now.isoformat()}
     return [out.get(key) for key in keys]

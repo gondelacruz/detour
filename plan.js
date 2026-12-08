@@ -43,6 +43,7 @@ const plan = {
   dated: false,
   dyn: { on: false, minNights: null, minNightsSet: false, out: dynNewLeg(), back: dynNewLeg() },   // Dynamic dates (the same picker as Book flights)
   countries: 2,
+  budget: { style: 'comfortable', max: null, of: 'trip' },   // how the trips are priced and chosen: cheap / comfortable / luxury, and a cap per person
   avoid: [],          // countries the person does not want (said to the AI)
   cheaperFor: '',     // a passenger whose flights should be cheaper (said to the AI)
   place: null,        // a city or country the user named
@@ -84,7 +85,7 @@ function setFact(key, text) {
 }
 
 function renderFacts() {
-  const line = ['when', 'who', 'where'].map((key) => plan.facts[key]).filter(Boolean).join(' · ');
+  const line = ['when', 'who', 'where', 'budget'].map((key) => plan.facts[key]).filter(Boolean).join(' · ');
   planFacts.textContent = line;
   planFacts.hidden = !line;
 }
@@ -728,13 +729,17 @@ function renderStage() {
         numberRow([1, 2, 3, 4, 5, 6], (count) => {
           closeCurrent();
           plan.countries = count;
-          advance('results');
+          advance('budget');
         }, () => {
           closeCurrent();
           plan.countries = 1 + Math.floor(Math.random() * 4);
-          advance('results');
+          advance('budget');
         })
       );
+      break;
+
+    case 'budget':
+      ask('What is your budget?', () => budgetControl());
       break;
 
     case 'results':
@@ -796,6 +801,7 @@ const HELP = {
   dest: 'Type a city or country, or pick an option above.',
   region: 'Pick a region above, or type its name.',
   countries: 'Type a number from 1 to 6.',
+  budget: 'Pick an option, or type "cheap", "comfortable", "luxury", "max 800" or "flights max 300".',
   regionmap: 'Tap countries on the map, then press Confirm. You can also type "confirm".',
 };
 
@@ -924,17 +930,117 @@ const TYPED = {
     if (/\b(surprise|any|you choose|whatever)\b/i.test(t)) {
       closeCurrent();
       plan.countries = 1 + Math.floor(Math.random() * 4);
-      advance('results');
+      advance('budget');
       return true;
     }
     const n = parseInt(t, 10);
     if (!(n >= 1 && n <= 6)) return false;
     closeCurrent();
     plan.countries = n;
-    advance('results');
+    advance('budget');
     return true;
   },
+
+  budget(t) {
+    const q = t.toLowerCase();
+    const amount = q.replace(/[,.](?=\d{3})/g, '').match(/(\d{2,6})\s*(k\b)?/);
+    if (amount) {
+      const max = Number(amount[1]) * (amount[2] ? 1000 : 1);
+      setBudget({ style: plan.budget.style, max, of: /flight|fly|ticket/.test(q) ? 'flights' : 'trip' });
+      return true;
+    }
+    if (/cheap|budget|backpack|low cost|as little|tight|student/.test(q)) { setBudget({ style: 'cheap', max: null, of: 'trip' }); return true; }
+    if (/comfort|mid|normal|middle|average|not too/.test(q)) { setBudget({ style: 'comfortable', max: null, of: 'trip' }); return true; }
+    if (/lux|expensive|splurge|treat|fancy|high end|5 star|five star|money is no/.test(q)) { setBudget({ style: 'luxury', max: null, of: 'trip' }); return true; }
+    if (/\b(skip|any|whatever|no budget|don.t mind)\b/.test(q)) { setBudget({ style: 'comfortable', max: null, of: 'trip' }); return true; }
+    return false;
+  },
 };
+
+/* ---------- the budget question: a style (how the stays are priced and the trips ordered) or a cap per person ---------- */
+
+const BUDGET_STYLES = [
+  ['cheap', 'Cheap', 'Hostels and the lowest fares first', '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 8.6a3.8 3.8 0 1 0 0 6.8M7.5 11h6M7.5 13.2h6"/>'],
+  ['comfortable', 'Comfortable', 'Good hotels, sensible prices', '<path d="M3 18V7M3 14h18v4M21 14v-2.5A2.5 2.5 0 0 0 18.5 9H11v5M7 11.5a1.5 1.5 0 1 0 0-.01"/>'],
+  ['luxury', 'Treat ourselves', 'The nicest stays, price is secondary', '<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 16 3-16"/>'],
+];
+const BUDGET_CAP_ICON = '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="15" cy="7" r="1.9"/><circle cx="9" cy="12" r="1.9"/><circle cx="17" cy="17" r="1.9"/>';
+const BUDGET_STAY = { cheap: 0.7, comfortable: 1, luxury: 2.1 };   // a night's stay compared with Detour's usual (mid-range) price
+
+function budgetText(b) {
+  if (b.max) return `Up to ${euro(b.max)} per person${b.of === 'flights' ? ' for the flights' : ''}`;
+  return (BUDGET_STYLES.find((x) => x[0] === b.style) || BUDGET_STYLES[1])[1];
+}
+
+function setBudget(budget) {
+  plan.budget = budget;
+  setFact('budget', budgetText(budget));
+  closeCurrent();
+  advance('results');
+}
+
+function budgetControl() {
+  const box = el('div');
+  box.className = 'budget-box';
+  const row = el('div');
+  row.className = 'opt-row opt-tiles';
+  BUDGET_STYLES.forEach(([style, label, note, icon]) => {
+    const b = el('button');
+    b.type = 'button';
+    b.className = 'opt opt-tile budget-tile';
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
+    b.append(el('strong', label), el('small', note));
+    b.addEventListener('click', () => setBudget({ style, max: null, of: 'trip' }));
+    row.appendChild(b);
+  });
+  const capBtn = el('button');
+  capBtn.type = 'button';
+  capBtn.className = 'opt opt-tile budget-tile';
+  capBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${BUDGET_CAP_ICON}</svg>`;
+  capBtn.append(el('strong', 'Set a max budget'), el('small', 'For the whole trip or just the flights'));
+  row.appendChild(capBtn);
+
+  const cap = el('div');
+  cap.className = 'budget-cap';
+  cap.hidden = true;
+  const field = el('label');
+  field.className = 'budget-amount';
+  const sign = el('span', '€');
+  const input = el('input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.min = '50';
+  input.step = '50';
+  input.placeholder = '800';
+  input.setAttribute('aria-label', 'Most you want to spend, per person, in euros');
+  field.append(sign, input, el('small', 'per person'));
+  const seg = el('div');
+  seg.className = 'budget-seg';
+  let of = 'trip';
+  const segBtns = [['trip', 'Whole trip'], ['flights', 'Flights only']].map(([key, label]) => {
+    const b = el('button', label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(key === of));
+    b.addEventListener('click', () => { of = key; segBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+    return b;
+  });
+  seg.append(...segBtns);
+  const go = el('button', 'Continue');
+  go.type = 'button';
+  go.className = 'pill solid';
+  go.disabled = true;
+  input.addEventListener('input', () => { go.disabled = !(Number(input.value) >= 50); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !go.disabled) go.click(); });
+  go.addEventListener('click', () => setBudget({ style: plan.budget.style || 'comfortable', max: Math.round(Number(input.value)), of }));
+  cap.append(field, seg, go);
+  capBtn.addEventListener('click', () => {
+    cap.hidden = false;
+    capBtn.classList.add('is-on');
+    input.focus();
+  });
+  box.append(row, cap);
+  return box;
+}
 
 // The helper: what a question's typed forms do not understand goes to the server's model, which turns it into one of the
 // forms (or answers a short question). The answer goes back through the same handler, so a wrong guess changes nothing.
@@ -1187,7 +1293,8 @@ function legFare(a, b) {
 // Each passenger pays their own flights from their own city; the stays are shared.
 function makeTrip(travellers, stops, nights, faresBy, stayFares) {
   const per = Math.max(1, Math.round(nights / stops.length));
-  const stays = stops.reduce((sum, c) => sum + nightlyAllIn(stayFares.get(c.name)) * per, 0);
+  const stayFactor = BUDGET_STAY[(plan.budget && plan.budget.style) || 'comfortable'] || 1;
+  const stays = stops.reduce((sum, c) => sum + nightlyAllIn(stayFares.get(c.name)) * stayFactor * per, 0);
   // The flights follow the route: home to the first stop, from stop to stop, and from the last stop home
   // (the fare to the last stop stands for the one back from it)
   const first = stops[0];
@@ -1291,7 +1398,8 @@ async function buildDeck() {
   // → Morocco), in one sensible order, and each is checked again (by the AI, when it is set up) before it is shown.
   const trips = [];
   const seen = new Set();
-  const wanted = plan.cheaperFor ? 30 : 8;
+  const capped = !!(plan.budget && plan.budget.max);
+  const wanted = plan.cheaperFor || capped ? 30 : 8;
   const home = origins[0];
   const routes = sensibleRoutes(pool, plan.countries, wanted * 3, anchor, home);
   for (const stops of routes) {
@@ -1321,6 +1429,22 @@ async function buildDeck() {
     }
   }
 
+  // The budget: a cap keeps the trips under it (the cheapest few, said so, when none is); cheap puts the lowest prices first
+  const budget = plan.budget || {};
+  plan.budgetNote = '';
+  if (budget.max) {
+    const cost = (trip) => (budget.of === 'flights' ? Math.round(trip.flights / trip.people) : trip.perPerson);
+    const under = trips.filter((t) => cost(t) <= budget.max);    // in the usual order: the best routes that fit
+    if (under.length) {
+      trips.splice(0, trips.length, ...under);
+    } else {
+      trips.sort((a, b) => cost(a) - cost(b));
+      plan.budgetNote = `No trip fits ${budgetText(budget).toLowerCase()}: these are the cheapest Detour found.`;
+    }
+    trips.length = Math.min(trips.length, 8);
+  } else if (budget.style === 'cheap') {
+    trips.sort((a, b) => a.perPerson - b.perPerson);
+  }
   plan.deck = trips;
   return true;
 }
@@ -1542,27 +1666,11 @@ function showDeck() {
   const count = el('p', plan.deck.length ? `${plan.deck.length} ${plan.deck.length === 1 ? 'trip' : 'trips'} to go` : 'No trips left');
   count.className = 'deck-count';
   if (plan.routeNote && plan.deck.length) count.title = plan.routeNote;
+  if (plan.budgetNote && plan.deck.length) count.textContent += ` · ${plan.budgetNote}`;
   planResults.appendChild(count);
 
-  if (!plan.deck.length) {
-    const done = el('div');
-    done.className = 'swipe-end';
-    done.appendChild(el('p', 'That is every trip for these answers. See the ones you liked, or start again with new answers.'));
-    const actions = el('div');
-    actions.className = 'opt-row';
-    const again = el('button', 'Start again');
-    again.type = 'button';
-    again.className = 'pill solid';
-    again.addEventListener('click', startPlan);
-    const see = el('button', 'See liked trips');
-    see.type = 'button';
-    see.className = 'pill';
-    see.addEventListener('click', () => showLiked());
-    actions.append(again, see);
-    done.appendChild(actions);
-    planResults.appendChild(done);
-    return;
-  }
+  // Every trip seen: straight to the liked ones
+  if (!plan.deck.length) { showLiked(); return; }
 
   const stack = el('div');
   stack.className = 'hinge-stack';
@@ -1775,12 +1883,10 @@ function refreshLikedViews() {
 
 // A liked trip moves to the saved section, and back again.
 function saveLikedTrip(id) {
-  const index = liked.list.findIndex((t) => t.id === id);
-  if (index < 0) return;
-  const [trip] = liked.list.splice(index, 1);
+  const trip = liked.list.find((t) => t.id === id);     // it stays in the liked list, marked as saved
+  if (!trip) return;
   if (!savedStore.list.some((t) => t.id === trip.id)) savedStore.list.unshift(trip);
   storeSavedTrips(savedStore.list);
-  compareStore.picked = compareStore.picked.filter((x) => x !== id);
   refreshLikedViews();
   if (typeof bookToast === 'function') {
     bookToast(`Saved ${trip.stops.map((s) => placeLabel(s.name)).join(' → ')} in Review my plans.`, [
@@ -1793,7 +1899,7 @@ function unsaveLikedTrip(id) {
   const index = savedStore.list.findIndex((t) => t.id === id);
   if (index < 0) return;
   const [trip] = savedStore.list.splice(index, 1);
-  liked.list.unshift(trip);
+  if (!liked.list.some((t) => t.id === trip.id)) liked.list.unshift(trip);
   storeSavedTrips(savedStore.list);
   refreshLikedViews();
 }
@@ -1916,7 +2022,7 @@ function likedCard(trip, saved) {
   const book = el('button', 'Book this trip');
   book.type = 'button';
   book.className = 'pill solid';
-  book.addEventListener('click', () => tripToAi(trip, 'book'));
+  book.addEventListener('click', () => openBookFlights({ travellers: trip.travellers, stops: trip.stops, range: trip.dates }));
   actions.append(edit, itin, book);
 
   // Only liked trips can be compared; saved ones wait in their own section
@@ -1955,7 +2061,7 @@ function likedSection(title, list, saved, emptyText) {
   }
   const grid = el('div');
   grid.className = 'liked-cards';
-  list.forEach((trip) => grid.appendChild(likedCard(trip, saved)));
+  list.forEach((trip) => grid.appendChild(likedCard(trip, saved || savedStore.list.some((t) => t.id === trip.id))));
   section.appendChild(grid);
   return section;
 }
@@ -1978,7 +2084,7 @@ function renderLikedView() {
   top.append(back, compareBtn);
   planLiked.appendChild(top);
 
-  // Only the trips liked for this search: a saved trip leaves this list for Review my plans (its map and calendar)
+  // The trips liked for this search; a saved one stays here with a filled bookmark and is also in Review my plans
   planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like for this search wait here. Tick two or more to compare them, or save one (the bookmark) to keep it in Review my plans.'));
 }
 
@@ -2113,7 +2219,7 @@ function renderCompare() {
     const book = el('button', 'Book');
     book.type = 'button';
     book.className = 'pill solid';
-    book.addEventListener('click', () => tripToAi(trip, 'book'));
+    book.addEventListener('click', () => openBookFlights({ travellers: trip.travellers, stops: trip.stops, range: trip.dates }));
     actions.append(save, book);
     box.append(img, name, actions);
     return box;
@@ -2324,6 +2430,7 @@ function startPlan() {
   plan.cheaperFor = '';
   plan.dyn = { on: false, minNights: null, minNightsSet: false, out: dynNewLeg(), back: dynNewLeg() };
   plan.countries = 2;
+  plan.budget = { style: 'comfortable', max: null, of: 'trip' };
   plan.place = null;
   plan.region = null;
   plan.countryPick = null;

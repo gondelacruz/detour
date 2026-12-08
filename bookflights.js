@@ -755,3 +755,35 @@ function bookBarFill({ travellers, to, range }) {
     updateFlightDates();
   }
 }
+
+/* Opens Book flights filled in and searches at once: used by every "Book" button outside the AI chat (the map, Plan my trip,
+   Review my plans). travellers: [{ name, origin: place or name, passports or nationalities }]; stops: [{ name }] or names;
+   range: { from, to } (empty for any day: the cheapest dates come back). */
+function bookPlaceOf(value) {
+  if (!value) return null;
+  if (typeof value === 'object' && Number.isFinite(value.lat)) return value;
+  const name = typeof value === 'string' ? value : value.name;
+  return (typeof cityNamed === 'function' && cityNamed(name)) || findPlaceIn(name || '') || (name ? { name } : null);
+}
+
+function bookCountryOf(value) {
+  if (!value) return null;
+  const name = typeof value === 'string' ? value : value.name;
+  return (typeof COUNTRIES !== 'undefined' && Array.isArray(COUNTRIES) && COUNTRIES.find((c) => c.name === name)) || (name ? { name } : null);
+}
+
+function openBookFlights({ travellers = [], stops = [], to = '', range = null, search = true } = {}) {
+  const people = travellers.map((t, i) => ({
+    name: t.name || `Traveller ${i + 1}`,
+    origin: bookPlaceOf(t.origin),
+    nationalities: (t.nationalities || t.passports || []).map(bookCountryOf).filter(Boolean),
+  })).filter((t) => t.origin || t.name);
+  const names = (stops || []).map((s) => (typeof s === 'string' ? s : s && s.name)).filter(Boolean);
+  const dest = to || names[0] || '';
+  if (typeof closeItinerary === 'function') closeItinerary();
+  if (typeof closeTripDrawer === 'function') closeTripDrawer();
+  bookBarFill({ travellers: people.length ? people : null, to: dest, range: range || { from: '', to: '' } });
+  if (typeof setBookStops === 'function') setBookStops(names);       // a trip of several places searches each leg
+  go('plan/flights');
+  if (search && dest) setTimeout(() => { if (bookBarForm.requestSubmit) bookBarForm.requestSubmit(); else bookBarForm.dispatchEvent(new Event('submit', { cancelable: true })); }, 150);
+}

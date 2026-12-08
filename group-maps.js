@@ -85,9 +85,7 @@ function priceText(price, travellers) {
 function bookFlight(price, travellers) {
   const first = travellers.find((t) => t.origin);
   if (!price || !first) return;
-  $('from-input').value = first.origin.name;
-  $('to-input').value = price.cheapest.name;
-  location.hash = '#plan/flights';
+  openBookFlights({ travellers, to: price.cheapest.name });
 }
 
 function nationalityText(traveller) {
@@ -365,8 +363,11 @@ function visaMapCard(feature, withBook, inList = false) {
   const extra = explore ? [exploreFactsBox(feature, price), visa, prices] : [visa, prices];
   if (withBook && typeof exploreButtons === 'function') extra.push(exploreButtons(feature, price));
   const where = explore ? exploreWhere(outlineName(name), price) : (price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name)));
-  if (withBook && where) extra.push(tripButtons({ stops: [where], nights: 4, travellers: visaState.travellers }));
+  if (withBook && where) extra.push(itineraryButton({ stops: [where], nights: 4, travellers: visaState.travellers }));
   if (withBook) {
+    // Book, with the bookmark beside it as a black round button
+    const bookRow = el('div');
+    bookRow.className = 'map-book-row';
     const book = el('button', 'Book');
     book.type = 'button';
     book.className = 'pill solid map-book';
@@ -375,7 +376,13 @@ function visaMapCard(feature, withBook, inList = false) {
       closeCountryCard();
       bookFlight(price, visaState.travellers);
     });
-    extra.push(book);
+    bookRow.appendChild(book);
+    if (where) {
+      const keep = saveButton({ stops: [where], nights: 4, travellers: visaState.travellers }, null);
+      keep.classList.add('is-dark');
+      bookRow.appendChild(keep);
+    }
+    extra.push(bookRow);
   }
   // the picture is the city's (the country's own page would show its flag)
   const picture = where ? (where.wiki || String(where.name).replace(/\s*\(.*?\)\s*/g, ' ').trim()) : outlineName(name);

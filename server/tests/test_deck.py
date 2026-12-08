@@ -113,12 +113,20 @@ class DayTests(unittest.TestCase):
         self.assertEqual(len({d["title"] for d in slow}), len(slow))   # each slow day is a different idea
 
     def test_too_long_a_stay_is_said_in_a_sentence(self):
-        days = self.plan([{"name": "B", "nights": 6}])
-        advice = deck.spare_advice(days, [{"name": "B", "nights": 6, "country": "China"}], {"B": {"items": [1]}})
+        days = self.plan([{"name": "B", "nights": 9}])
+        advice = deck.spare_advice(days, [{"name": "B", "nights": 9, "country": "China"}], {"B": {"items": [1]}})
         self.assertEqual(len(advice), 1)
-        self.assertIn("not that much to do in B for 6 nights", advice[0])
+        self.assertIn("not that much to do in B for 9 nights", advice[0])
         self.assertIn("another city in China", advice[0])
         self.assertEqual(deck.spare_advice(self.plan([{"name": "A", "nights": 2}]), [{"name": "A", "nights": 2}], {"A": {"items": [1]}}), [])
+
+    def test_a_big_city_is_never_said_to_have_little_to_do(self):
+        days = self.plan([{"name": "B", "nights": 8}])
+        stops = [{"name": "Paris", "nights": 8, "country": "France"}]
+        renamed = [dict(d, stop="Paris", slots=[dict(sl, area="Paris") for sl in d["slots"]]) for d in days]
+        self.assertEqual(deck.spare_advice(renamed, stops, {"Paris": {"items": [1]}}), [])
+        short = [dict(d, stop="B") for d in days]
+        self.assertEqual(deck.spare_advice(short, [{"name": "B", "nights": 6}], {"B": {"items": [1]}}), [])
 
     def test_second_place_starts_with_a_travel_day(self):
         days = self.plan([{"name": "A", "nights": 2}, {"name": "B", "nights": 2}])

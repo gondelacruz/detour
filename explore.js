@@ -407,10 +407,10 @@ function exploreFactsBox(feature, price) {
     const c = facts && facts.climate;
     if (c && c.best_months && c.best_months.length) box.appendChild(line('Best time to visit:', `${c.best_months.join(', ')}${c.rough ? ' (a rough guess)' : ''}`));
     if (c && c.month) {
-      box.appendChild(line(`${c.month.name}:`, `${deg(c.month.high)} by day, ${deg(c.month.low)} at night, about ${c.month.rain_mm} mm of rain in ${exploreCityName(c.place)}`));
+      box.appendChild(line(`${c.month.name}:`, `${deg(dayAvg(c.month))} on an average day, about ${c.month.rain_mm} mm of rain in ${exploreCityName(c.place)}`));
     } else if (c && c.months && month) {
       const m = c.months[month - 1];
-      box.appendChild(line(`${MONTH_NAMES_FULL[month - 1]}:`, `${deg(m.high)} by day, ${deg(m.low)} at night in ${exploreCityName(c.place)}`));
+      box.appendChild(line(`${MONTH_NAMES_FULL[month - 1]}:`, `${deg(dayAvg(m))} on an average day in ${exploreCityName(c.place)}`));
     }
     if (c && c.months) box.appendChild(exploreWeatherStrip(c.months, month));
     if (spot) {
@@ -437,21 +437,21 @@ function exploreFactsBox(feature, price) {
   return box;
 }
 
-// Twelve small bars, one per month: the height is the daytime high, the chosen month is darker
+// Twelve small bars, one per month: the height is the average daily temperature, the chosen month is darker
 function exploreWeatherStrip(months, month) {
   const strip = el('div');
   strip.className = 'explore-weather';
-  strip.setAttribute('aria-label', 'Daytime highs month by month');
-  const highs = months.map((m) => m.high);
+  strip.setAttribute('aria-label', 'Average daily temperature month by month');
+  const highs = months.map((m) => dayAvg(m));
   const lo = Math.min(...highs);
   const hi = Math.max(...highs);
   months.forEach((m, i) => {
     const col = el('span');
     col.className = 'explore-weather-month' + (month === i + 1 ? ' is-on' : '');
-    col.title = `${m.name}: ${deg(m.high)} by day, ${m.rain_mm} mm of rain`;
+    col.title = `${m.name}: ${deg(dayAvg(m))} on an average day, ${m.rain_mm} mm of rain`;
     const bar = el('i');
-    bar.style.height = `${8 + Math.round(((m.high - lo) / Math.max(1, hi - lo)) * 22)}px`;
-    col.append(el('b', deg(m.high, true)), bar, el('em', m.name.slice(0, 1)));
+    bar.style.height = `${8 + Math.round(((dayAvg(m) - lo) / Math.max(1, hi - lo)) * 22)}px`;
+    col.append(el('b', deg(dayAvg(m), true)), bar, el('em', m.name.slice(0, 1)));
     strip.appendChild(col);
   });
   return strip;
@@ -490,9 +490,9 @@ function exploreButtons(feature, price) {
     }
   });
   make('Edit with AI', () => editTripWithAi(exploreTripOf([where])));
-  if (first && where) {
-    row.appendChild(saveButton(() => { const t = exploreTripOf([where]); return { stops: t.stops, nights: t.nights, from: t.dates && t.dates.from, to: t.dates && t.dates.to, travellers: t.travellers }; }));
-  }
+  const ai = row.lastChild;
+  ai.classList.add('pill-ai');
+  ai.innerHTML = `${SPARKS_ICON}<span>Edit with AI</span>`;
   make('Find a second destination', () => {
     DEST_FIRST_STOP = where;
     bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
@@ -565,17 +565,19 @@ function exploreCityCard(dot, domEvent) {
   book.disabled = !first;
   book.addEventListener('click', () => {
     closeCountryCard();
-    bookBarFill({ travellers: visaState.travellers, to: name, range: exploreState.range });
-    location.hash = '#plan/flights';
+    openBookFlights({ travellers: visaState.travellers, to: name, range: exploreState.range });
   });
   actions.appendChild(book);
   if (own) {
-    const edit = el('button', 'Edit with AI');
+    const edit = el('button');
     edit.type = 'button';
-    edit.className = 'pill';
+    edit.className = 'pill pill-ai';
+    edit.innerHTML = `${SPARKS_ICON}<span>Edit with AI</span>`;
     edit.addEventListener('click', () => { closeCountryCard(); editTripWithAi(exploreTripOf([own])); });
-    const save = saveButton(() => { const t = exploreTripOf([own]); return { stops: t.stops, nights: t.nights, from: t.dates && t.dates.from, to: t.dates && t.dates.to, travellers: t.travellers }; });
-    actions.append(edit, save);
+    const save = saveButton(() => { const t = exploreTripOf([own]); return { stops: t.stops, nights: t.nights, from: t.dates && t.dates.from, to: t.dates && t.dates.to, travellers: t.travellers }; }, null);
+    save.classList.add('is-dark');
+    actions.insertBefore(save, book.nextSibling);
+    actions.appendChild(edit);
   }
   const extra = [body, actions];
   if (own) extra.push(itineraryButton(() => { const t = exploreTripOf([own]); return { stops: [own], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));
@@ -616,7 +618,7 @@ function exploreCityCard(dot, domEvent) {
       if (info.airports.length > 1) body.appendChild(line('Airports:', info.airports.join(', ')));
       const c = info.climate;
       if (c && c.best_months.length) body.appendChild(line('Best time to visit:', `${c.best_months.join(', ')}${c.rough ? ' (a rough guess)' : ''}`));
-      if (c && c.month) body.appendChild(line(`${c.month.name}:`, `${deg(c.month.high)} by day, ${deg(c.month.low)} at night, about ${c.month.rain_mm} mm of rain`));
+      if (c && c.month) body.appendChild(line(`${c.month.name}:`, `${deg(dayAvg(c.month))} on an average day, about ${c.month.rain_mm} mm of rain`));
       if (c && c.months) body.appendChild(exploreWeatherStrip(c.months, month));
       if (info.costs) {
         const k = info.costs;
@@ -688,3 +690,45 @@ async function exploreAsk(text) {
   exploreLegend();
   return got.say || `Marked in blue: ${got.countries.slice(0, 5).join(', ')}.`;
 }
+
+/* ---------- Explore the map on a phone: a full-screen button, the layer square small in the map's corner, a repaint on show ---------- */
+(function exploreMapExtras() {
+  const tool = document.querySelector('[data-tool-panel="visa"]');
+  const stage = tool && tool.querySelector('.dest-stage');
+  const layers = $('explore-layers');
+  if (!tool || !stage) return;
+
+  // The same expand button as Book flights, top right of the map
+  const full = el('button');
+  full.className = 'map-full';
+  full.id = 'visa-full';
+  full.type = 'button';
+  full.setAttribute('aria-pressed', 'false');
+  full.setAttribute('aria-label', 'Full screen');
+  full.title = 'Full screen';
+  full.innerHTML = '<svg class="ic-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'
+    + '<svg class="ic-shrink" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  stage.appendChild(full);
+  const repaint = () => {
+    if (!visaState.map) return;
+    visaState.map.invalidateSize();
+    if (visaState.layer) visaState.layer.setStyle(visaStyle);
+  };
+  setupFullscreen(tool, full, () => { setTimeout(repaint, 60); setTimeout(repaint, 350); });
+
+  // On a phone the layer square lives inside the map, in its bottom-right corner; on a laptop it goes back where it was
+  const home = layers ? { parent: layers.parentNode, next: layers.nextSibling } : null;
+  const phone = window.matchMedia('(max-width: 760px)');
+  const place = () => {
+    if (!layers) return;
+    if (phone.matches && layers.parentNode !== stage) stage.appendChild(layers);
+    else if (!phone.matches && layers.parentNode === stage) home.parent.insertBefore(layers, home.next);
+  };
+  place();
+  if (phone.addEventListener) phone.addEventListener('change', place);
+
+  // A map shown after being hidden (the list was showing) is measured and painted again, so the layer's colours show
+  new MutationObserver(() => {
+    if (tool.dataset.mv !== 'list' && !tool.hidden) { setTimeout(repaint, 80); setTimeout(repaint, 400); }
+  }).observe(tool, { attributes: true, attributeFilter: ['data-mv', 'hidden'] });
+})();

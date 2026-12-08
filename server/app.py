@@ -476,8 +476,8 @@ SAFETY_LABEL = ("Generally safe", "Take extra care", "Advised against")
 
 
 def _pleasant(months):
-    """The three months that are usually the most pleasant: a daytime high near 24 degrees and little rain."""
-    ranked = sorted(range(12), key=lambda i: abs(months[i]["high"] - 24) + months[i]["rain_mm"] / 30)
+    """The three months that are usually the most pleasant: an average day near 20 degrees and little rain."""
+    ranked = sorted(range(12), key=lambda i: abs(months[i].get("avg", (months[i]["high"] + months[i]["low"]) / 2) - 20) + months[i]["rain_mm"] / 30)
     return sorted(ranked[:3])
 
 

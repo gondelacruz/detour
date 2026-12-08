@@ -17,7 +17,7 @@ class Reading(unittest.TestCase):
     def test_a_power_answer_becomes_twelve_months(self):
         months = climate.parse(power_answer(21.4, 9.6, 2.0))
         self.assertEqual(len(months), 12)
-        self.assertEqual(months[0], {"high": 21, "low": 10, "rain_mm": 62})          # 2 mm a day over 31 days
+        self.assertEqual(months[0], {"high": 21, "low": 10, "avg": 16, "rain_mm": 62})          # 2 mm a day over 31 days
         self.assertEqual(months[1]["rain_mm"], 56)                                    # February counts 28.25 days
 
     def test_missing_or_odd_answers_are_refused(self):

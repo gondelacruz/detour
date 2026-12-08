@@ -255,13 +255,32 @@ function tripActions(item, after) {
     go(`itinerary/${encodeURIComponent(item.id)}`);
   });
   row.appendChild(view);
-  if (!item.booked) {
+  const undated = !(item.trip.dates && item.trip.dates.from);
+  if (!item.booked && undated) {
+    // An idea without dates: set them on a calendar, or look for the cheapest ones on Book flights
+    const setDates = reviewButton('Set dates');
+    setDates.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSetDates(item, after);
+    });
+    const explore = reviewButton('Explore dates', 'outline');
+    explore.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeTripDrawer();
+      if (typeof setDynamic === 'function') {
+        setDynamic(true);
+        BOOK_DYN.minNights = Math.max(1, item.trip.nights || 4);
+        BOOK_DYN.minNightsSet = true;
+      }
+      openBookFlights({ travellers: item.trip.travellers, stops: item.trip.stops, range: null });
+    });
+    row.append(setDates, explore);
+  } else if (!item.booked) {
     const book = reviewButton('Book flights');
     book.addEventListener('click', (e) => {
       e.stopPropagation();
       closeTripDrawer();
-      pendingBooking = item.trip;
-      go('book');
+      openBookFlights({ travellers: item.trip.travellers, stops: item.trip.stops, range: item.trip.dates });
     });
     row.appendChild(book);
   }
@@ -278,6 +297,45 @@ function tripActions(item, after) {
   });
   row.appendChild(remove);
   return row;
+}
+
+// Set dates for an idea: a calendar in a pop-up; the trip moves onto the calendar with those dates
+function openSetDates(item, after) {
+  const range = { from: '', to: '' };
+  const box = el('div');
+  box.className = 'pop-cal inline-cal set-dates-cal';
+  const calBox = el('div');
+  box.appendChild(calBox);
+  const line = el('p', `Pick the first and last day. The idea is ${item.trip.nights || 4} nights.`);
+  line.className = 'set-dates-line';
+  const save = el('button', 'Save dates');
+  save.type = 'button';
+  save.className = 'pill solid';
+  save.disabled = true;
+  const paint = () => {
+    const n = nightsBetween(range.from, range.to);
+    save.disabled = !range.from;
+    line.textContent = range.from
+      ? `${formatDate(range.from)}${range.to ? ` to ${formatDate(range.to)} · ${n} ${n === 1 ? 'night' : 'nights'}` : ` · ${item.trip.nights || 4} nights, back ${formatDate(addDaysIso(range.from, item.trip.nights || 4))}`}`
+      : `Pick the first and last day. The idea is ${item.trip.nights || 4} nights.`;
+  };
+  makeRangeCalendar(calBox, range, paint);
+  const shut = bookModal('Set dates', item.title, [box, line, save]);
+  save.addEventListener('click', () => {
+    const to = range.to || addDaysIso(range.from, item.trip.nights || 4);
+    item.trip.dates = { from: range.from, to };
+    item.trip.nights = nightsBetween(range.from, to) || item.trip.nights;
+    if (item.booked) writeStore(BOOKED_KEY, bookedTrips);
+    else storeSavedTrips(savedStore.list);
+    shut();
+    after();
+  });
+}
+
+function addDaysIso(iso, n) {
+  const d = parseIso(iso);
+  d.setDate(d.getDate() + n);
+  return toIsoDate(d);
 }
 
 /* ---------- a trip opened from the calendar ---------- */

@@ -294,6 +294,7 @@ function startGlobalHelper() {
     const box = area ? helperFloatBox(area.getBoundingClientRect(), document.documentElement.clientWidth) : null;
     dock.style.left = box ? `${box.left}px` : '';
     dock.style.right = box ? `${box.right}px` : '';
+    placePrivacyLink();
   }
 
   function refresh() {
@@ -312,3 +313,23 @@ function startGlobalHelper() {
   }
   refresh();
 }
+
+/* On a laptop's home page the privacy link sits just under the AI bar, starting on the same line as its
+   "Ask anything about your trip" text. */
+function placePrivacyLink() {
+  const foot = document.querySelector('.site-foot');
+  if (!foot) return;
+  const wide = window.matchMedia('(min-width: 901px) and (min-height: 561px)').matches;
+  const box = wide && document.body.dataset.screen === 'home'
+    && [...document.querySelectorAll('.ai-bar textarea, .ai-bar input')].find((b) => b.offsetParent);
+  if (!box || !box.offsetParent) {
+    foot.style.left = '';
+    return;
+  }
+  const rect = box.getBoundingClientRect();
+  foot.style.left = `${Math.round(rect.left + parseFloat(getComputedStyle(box).paddingLeft || 0))}px`;
+}
+window.addEventListener('resize', placePrivacyLink);
+window.addEventListener('hashchange', () => setTimeout(placePrivacyLink, 60));
+window.addEventListener('load', placePrivacyLink);
+setTimeout(placePrivacyLink, 300);

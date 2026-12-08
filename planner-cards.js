@@ -552,7 +552,7 @@ function plTripCard(card) {
   const actions = plNode('div', 'pl-actions');
   const saved = plannerSavedTrip(card);
   actions.appendChild(plSaveAction(card, saved));
-  actions.appendChild(plAction('Book this trip', () => plannerBookTrip(card), 'is-primary'));
+  actions.appendChild(plAction('Book this trip', () => plannerSend('Book this trip: find me the flights.'), 'is-primary'));
   actions.appendChild(plAction('Plan the days', () => plannerSend(`Make me a day-by-day itinerary for this trip: ${card.stops.map((s) => `${s.name}, ${s.nights} nights`).join('; ')}.`)));
   actions.appendChild(plAction('Live flight prices', () => runAction({ spec: HELPER_ACTIONS.book_flights, place: { name: card.stops[0].name } })));
   inner.append(actions, plNode('p', 'pl-note', 'Flights are cached fares or estimates; stay, food and transport are typical daily costs. The live price is one click away in Book flights.'));
@@ -762,6 +762,7 @@ function plFlights(card) {
     list.appendChild(li);
   });
   box.append(list, plNode('p', 'pl-note', 'Live prices for one adult when looked up; they change quickly. Book opens the flight on Google Flights.'));
+  box.appendChild(plGoBookFlights(card));
   return box;
 }
 
@@ -852,8 +853,29 @@ function plFlightDates(card) {
       list.appendChild(li);
     });
   });
-  box.append(list, plNode('p', 'pl-note', `The best of ${card.checked_pairs} date pairs checked (of ${card.possible_pairs} that fit). Live prices change quickly; Book opens the flight on Google Flights.`));
+  const pairNote = card.checked_pairs === 1 ? 'The best flights for the trip\'s dates.' : `The best of ${card.checked_pairs} date pairs checked (of ${card.possible_pairs} that fit).`;
+  box.append(list, plNode('p', 'pl-note', `${pairNote} Live prices change quickly; Book opens the flight on Google Flights.`));
+  box.appendChild(plGoBookFlights(card));
   return box;
+}
+
+/* "Go to book flights" under the flights the AI found: Book flights opens with the same people, place and dates, and searches */
+function plGoBookFlights(card) {
+  const b = card.book || {};
+  const first = card.items && card.items[0];
+  const trip = typeof plannerLatestTrip === 'function' ? plannerLatestTrip() : null;
+  const button = plAction('', () => {
+    const travellers = trip && trip.travellers && trip.travellers.length
+      ? trip.travellers.map((t) => ({ name: t.name, origin: t.origin }))
+      : (b.origins && b.origins.length ? b.origins : [...new Set((first ? first.per_person : []).map((r) => r.origin))]).map((origin, i) => ({ name: i === 0 ? 'You' : `Traveller ${i + 1}`, origin }));
+    const stops = b.places && b.places.length ? b.places : (card.destination ? [card.destination] : first ? [first.destination] : []);
+    const range = b.depart ? { from: b.depart, to: b['return'] || '' } : (card.depart ? { from: card.depart, to: card['return'] || '' } : null);
+    openBookFlights({ travellers, stops, range });
+  }, 'is-primary pl-go-book');
+  button.innerHTML = '<span>Go to book flights</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+  const row = plNode('div', 'pl-go-row');
+  row.appendChild(button);
+  return row;
 }
 PLANNER_CARDS.push('flight_dates');
 PLANNER_NEEDS.flight_dates = (c) => Array.isArray(c.items) && c.items.length > 0 && c.items.every((i) => Array.isArray(i.per_person) && i.per_person.length);
@@ -912,12 +934,12 @@ function plClimate(card) {
   const pick = (k) => {
     const m = card.months[k];
     cols.forEach((c, i) => c.classList.toggle('is-on', i === k));
-    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${deg(m.high)} by day, ${deg(m.low)} at night, about ${m.rain_mm} mm of rain`));
+    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${deg(dayAvg(m))} on an average day, about ${m.rain_mm} mm of rain`));
   };
   card.months.forEach((m, k) => {
     const col = plNode('button', 'pl-clim-col');
     col.type = 'button';
-    col.setAttribute('aria-label', `${PL_MONTHS[k]}: ${m.high} degrees by day, ${m.low} at night, ${m.rain_mm} millimetres of rain`);
+    col.setAttribute('aria-label', `${PL_MONTHS[k]}: ${dayAvg(m)} degrees on an average day, ${m.rain_mm} millimetres of rain`);
     const track = plNode('span', 'pl-clim-track');
     const range = plNode('span', 'pl-clim-range');
     range.style.bottom = pct(m.low);
@@ -932,7 +954,7 @@ function plClimate(card) {
     cols.push(col);
     chart.appendChild(col);
   });
-  box.append(chart, detail, plNode('p', 'pl-note', `Orange bars are the usual night low to daytime high; blue bars are the rain that usually falls in the month (up to ${rainMax} mm here). Press a month to read it. ${card.fetched ? `Looked up ${card.fetched}.` : ''}`));
+  box.append(chart, detail, plNode('p', 'pl-note', `Orange bars run from the coolest to the warmest it usually gets; blue bars are the rain that usually falls in the month (up to ${rainMax} mm here). Press a month to read it. ${card.fetched ? `Looked up ${card.fetched}.` : ''}`));
   const now = Number.isInteger(card.month) && card.month >= 1 && card.month <= 12 ? card.month - 1 : card.months.indexOf(card.months.reduce((a, b) => (b.high > a.high ? b : a)));
   pick(now);
   return box;
@@ -951,11 +973,11 @@ function plClimatePicks(card) {
     const who = plNode('div', 'pl-who-row');
     who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
     const chips = plNode('div', 'pl-chips');
-    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`), plNode('span', 'pl-chip is-night', `${deg(item.low)} at night`));
+    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`));
     body.append(who, chips);
     const side = plNode('div', 'pl-tile-side');
     const temp = plNode('div', 'pl-price');
-    temp.append(plNode('strong', '', deg(item.high)), plNode('small', '', 'by day, usually'));
+    temp.append(plNode('strong', '', deg(dayAvg(item))), plNode('small', '', 'on an average day'));
     side.append(temp, plAction('Price it', () => plannerSend(`How much would ${item.name} cost?`), 'is-primary'));
     row.append(cover, body, side);
     list.appendChild(row);
@@ -1048,15 +1070,15 @@ function plClimateCompare(card) {
   card.month_names.forEach((m) => head.appendChild(plNode('th', '', card.month_names.length > 4 ? m.slice(0, 3) : m)));
   table.appendChild(head);
   // the warmest daytime high of each month is marked
-  const best = card.months.map((_, k) => Math.max(...card.items.map((i) => i.months[k].high)));
+  const best = card.months.map((_, k) => Math.max(...card.items.map((i) => dayAvg(i.months[k]))));
   card.items.forEach((item) => {
     const row = plNode('tr');
     const name = plNode('th', '');
     name.append(plNode('strong', '', item.name), plNode('small', '', item.country));
     row.appendChild(name);
     item.months.forEach((m, k) => {
-      const cell = plNode('td', m.high === best[k] ? 'is-warmest' : '');
-      cell.append(plNode('strong', '', deg(m.high)), plNode('small', '', `${deg(m.low, true)} at night · ${m.rain_mm} mm`));
+      const cell = plNode('td', dayAvg(m) === best[k] ? 'is-warmest' : '');
+      cell.append(plNode('strong', '', deg(dayAvg(m))), plNode('small', '', `average day · ${m.rain_mm} mm`));
       row.appendChild(cell);
     });
     table.appendChild(row);
@@ -1076,15 +1098,11 @@ function plTripNext(card) {
   const box = plNode('section', 'pl-card pl-next');
   if (card.action === 'save') {
     box.append(plNode('p', 'pl-note', 'Saved in Review my plans: book it whenever you are ready.'), plAction('Open Review my plans', () => go('review/trips'), 'is-primary'));
-  } else {
-    const trip = plannerLatestTrip();
-    box.append(plNode('p', 'pl-note', 'The booking page lists every flight and stay for the trip, with your dates.'));
-    if (trip) box.appendChild(plAction('Open the booking page', () => plannerBookTrip(trip), 'is-primary'));
   }
   return box;
 }
 PLANNER_CARDS.push('trip_next');
-PLANNER_NEEDS.trip_next = (c) => c.action === 'save' || c.action === 'book';
+PLANNER_NEEDS.trip_next = (c) => c.action === 'save';
 PLANNER_DRAW.trip_next = plTripNext;
 
 /* ---------- research: what people usually do (from the model's web searches), and a travel day compared ---------- */

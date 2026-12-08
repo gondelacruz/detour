@@ -850,9 +850,9 @@ class NinthRound(WithDb):
         summary, card = planner.run_tool(self.conn, "climate_picks", {"month": 3, "min_high_c": 22, "max_high_c": 30}, [])
         self.assertEqual(card["type"], "climate_picks")
         self.assertEqual(card["month_name"], "March")
-        self.assertTrue(card["items"] and all(22 <= i["high"] <= 30 for i in card["items"]))
+        self.assertTrue(card["items"] and all(22 <= i["avg"] <= 30 for i in card["items"]))
         self.assertLessEqual(len(card["items"]), 5)
-        middle = [abs(i["high"] - 26) for i in card["items"]]
+        middle = [abs(i["avg"] - 26) for i in card["items"]]
         self.assertEqual(middle, sorted(middle))                        # the closest to the middle of the range first
         self.assertTrue(all(set(i) >= {"name", "country", "wiki", "high", "low", "rain_mm"} for i in card["items"]))
         self.assertEqual(len(summary["places"]), len(card["items"]))
@@ -1047,12 +1047,27 @@ class EditAndBookATrip(unittest.TestCase):
             _, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}], "depart": depart, "travellers": [ANA]}, [], today=date(2026, 12, 8))
             self.assertNotIn("depart", card)
 
-    def test_save_or_book_is_a_card_the_app_acts_on(self):
-        for action in ("save", "book"):
-            _, card = planner.run_tool(self.conn, "trip_next", {"action": action}, [])
-            self.assertEqual(card, {"type": "trip_next", "action": action})
+    def test_save_is_a_card_the_app_acts_on(self):
+        _, card = planner.run_tool(self.conn, "trip_next", {"action": "save"}, [])
+        self.assertEqual(card, {"type": "trip_next", "action": "save"})
         with self.assertRaises(ValueError):
             planner.run_tool(self.conn, "trip_next", {"action": "delete"}, [])
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "trip_next", {"action": "book"}, [])        # booking needs the trip's places
+
+    def test_book_finds_the_flights_in_the_chat(self):
+        def search(conn, a, b, leave, back, **kw):
+            return {"options": [{"price": 240, "carrier": "Air", "stops": 0, "minutes": 400, "depart": 600, "arrive": 1000, "hubs": [],
+                                 "segments": [{"from": "DXB", "to": "LIS", "number": "AA 1", "airline": "Air"}]}],
+                    "google_url": "https://www.google.com/travel/flights"}
+        summary, card = planner._trip_next(self.conn, {"action": "book", "places": ["Lisbon", "Madrid"], "origins": ["Dubai"],
+                                                       "depart": "2027-06-03", "return": "2027-06-08", "nights": 5},
+                                           [], today=date(2026, 12, 8), search=search)
+        self.assertEqual(card["type"], "flight_dates")
+        self.assertEqual(card["book"]["places"], ["Lisbon", "Madrid"])
+        self.assertEqual((card["book"]["depart"], card["book"]["return"]), ("2027-06-03", "2027-06-08"))
+        row = card["items"][0]["per_person"][0]
+        self.assertEqual((row["origin"], row["depart"], row["return"]), ("Dubai", "2027-06-03", "2027-06-08"))
 
 
 class Research(unittest.TestCase):
