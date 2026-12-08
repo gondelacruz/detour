@@ -4545,7 +4545,7 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
 .home-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -6803,6 +6803,7 @@ body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { 
 /* the home page is exactly one screen on a laptop: the privacy link floats in the bottom corner instead of adding a strip below it (which made the page scroll) */
 @media (min-width: 901px) and (min-height: 561px) {
   body[data-screen="home"] .site-foot { position: fixed; right: 0; bottom: 0; padding: 0 clamp(16px, 4vw, 40px) 3px; font-size: 11.5px; z-index: 5; pointer-events: none; }
+  body[data-screen="home"] .site-foot[style*="left"] { right: auto; padding: 0 0 3px; text-align: left; }
   body[data-screen="home"] .site-foot a { pointer-events: auto; }
 }
 
@@ -8155,3 +8156,204 @@ body.has-track-review .helper-float { z-index: 70; }
 .install-card span svg { width: 15px; height: 15px; vertical-align: -3px; fill: none; stroke: #1d6fd6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .install-go { flex: 0 0 auto; height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--board); color: #fff; font: 600 13px var(--body); cursor: pointer; }
 .install-close { flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(31, 31, 29, .07); color: var(--ink); font: 400 18px/1 var(--body); cursor: pointer; }
+.plan-menu-btn svg .knob { fill: var(--bg, #f4f3ef); }
+
+/* ---------- Plan my trip: the budget question ---------- */
+.budget-box { display: grid; gap: 16px; justify-items: center; }
+.budget-box .opt-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: min(880px, 100%); }
+.budget-tile { min-width: 0; padding: 22px 16px; gap: 8px; text-align: center; }
+.budget-tile strong { font: 600 16px/1.2 var(--body); }
+.budget-tile small { font: 400 13px/1.35 var(--body); color: var(--mute); }
+.budget-tile.is-on { border-color: var(--ink); }
+.budget-cap { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.budget-amount { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); }
+.budget-amount span { font: 600 16px var(--body); color: var(--mute); }
+.budget-amount input { width: 90px; border: 0; outline: 0; background: transparent; font: 600 16px var(--body); color: var(--ink); }
+.budget-amount small { font: 400 13px var(--body); color: var(--mute); }
+.budget-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--dim, #ebe9e2); }
+.budget-seg button { height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: 600 13px var(--body); cursor: pointer; }
+.budget-seg button[aria-pressed="true"] { background: var(--card, #fff); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
+@media (max-width: 760px) {
+  .budget-box .opt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .plan-stage .budget-box .opt-tiles .opt-tile { width: auto; }
+  .budget-tile { padding: 16px 10px; }
+}
+.pl-go-row { display: flex; justify-content: flex-start; margin-top: 10px; }
+.pl-act.pl-go-book { display: inline-flex; align-items: center; gap: 8px; }
+.pl-act.pl-go-book svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the destination picked on the map (Book flights with no destination) ---------- */
+.dest-summary { position: absolute; }
+.sum-media { position: relative; }
+.sum-media .sum-save { position: absolute; top: 10px; left: 10px; z-index: 3; width: 36px; height: 36px; padding: 0; justify-content: center; border: 0; background: rgba(31, 31, 29, .78); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+.sum-media .sum-save:hover { background: #1f1f1d; }
+.sum-close { position: absolute; top: -10px; right: -10px; z-index: 4; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--dim); border-radius: 50%; background: #fff; color: var(--ink); box-shadow: 0 4px 12px rgba(31, 31, 29, .16); cursor: pointer; }
+.sum-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.sum-combine { margin: 0; font: 400 13.5px/1.4 var(--body); color: var(--mute); }
+.sum-actions-stack { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.sum-actions-stack > * { width: 100%; justify-content: center; justify-self: stretch; }
+.sum-undo { justify-self: start; margin-left: 6px; padding: 0; border: 0; background: none; color: var(--mute); font: 500 12.5px var(--body); text-decoration: underline; cursor: pointer; }
+.sum-hint .sum-undo { display: inline; }
+
+/* ---------- Book flights: several destinations ---------- */
+#to-wrap { position: relative; }
+#to-wrap.is-multi input, #to-wrap:has(.to-add:not([hidden])) input { padding-right: 34px; }
+.to-add { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 2px; height: 30px; min-width: 30px; padding: 0 4px; border: 0; background: none; color: var(--ink); cursor: pointer; border-radius: 8px; }
+.to-add:hover { background: rgba(31, 31, 29, .06); }
+.to-add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.to-add b { font: 700 12px var(--body); }
+.multi-pop { width: min(400px, calc(100vw - 24px)); padding: 16px; display: grid; gap: 10px; }
+.multi-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.multi-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card, #fff); }
+.multi-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--board, #1c2630); color: #fff; font: 600 12px var(--body); }
+.multi-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px var(--body); }
+.multi-days { display: inline-flex; align-items: center; gap: 6px; }
+.multi-days span { min-width: 52px; text-align: center; font: 600 13px var(--body); }
+.multi-days button { width: 26px; height: 26px; border: 1px solid var(--rule); border-radius: 50%; background: #fff; cursor: pointer; font: 600 14px/1 var(--body); color: var(--ink); }
+.multi-days .multi-add-dates { width: auto; height: 28px; padding: 0 10px; border-radius: 999px; font: 600 12px var(--body); color: var(--mute); }
+.multi-tools { display: inline-flex; align-items: center; gap: 2px; }
+.multi-move, .multi-remove { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mute); cursor: pointer; font: 400 18px/1 var(--body); }
+.multi-move svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.multi-move:disabled { opacity: .3; cursor: default; }
+.multi-move:hover:not(:disabled), .multi-remove:hover { color: var(--ink); background: rgba(31, 31, 29, .06); }
+.multi-new { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1.5px dashed #c9c6bb; border-radius: 12px; cursor: text; }
+.multi-new-plus { font: 600 18px/1 var(--body); color: var(--mute); }
+.multi-new input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 500 14px var(--body); color: var(--ink); }
+.multi-tip { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #e9f3ee; }
+.multi-tip p { margin: 0; font: 500 13px/1.4 var(--body); color: #24503e; }
+.multi-tip .pill { justify-self: start; }
+.multi-note { margin: 0; font: 400 12.5px/1.4 var(--body); color: var(--mute); }
+.multi-total small { display: block; }
+.multi-tabs button { display: grid; gap: 2px; text-align: left; }
+.multi-tabs button small { font: 400 11.5px var(--body); color: var(--mute); }
+
+/* Explore map cards: Edit with AI in green with the sparks; the bookmark as a black round button beside Book */
+.pill.pill-ai { display: inline-flex; align-items: center; gap: 6px; background: #2f8f6e; border-color: #2f8f6e; color: #fff; }
+.pill.pill-ai:hover { background: #267a5d; border-color: #267a5d; }
+.pill.pill-ai svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.save-btn.is-dark { background: #1f1f1d; border-color: #1f1f1d; color: #fff; }
+.save-btn.is-dark:hover { background: #000; }
+.map-book-row { display: flex; align-items: center; gap: 8px; }
+.map-book-row .map-book { flex: 1; }
+.map-book-row .save-btn.is-icon { width: 40px; height: 40px; flex: 0 0 auto; }
+
+/* The calendar's trip pop-up ends above the AI bar */
+.rvt-drawer { max-height: calc(100vh - 200px); max-height: calc(100dvh - 200px); }
+.set-dates-cal { width: min(560px, 100%); margin: 0 auto; }
+.set-dates-line { margin: 4px 0 0; font: 500 14px var(--body); color: var(--mute); text-align: center; }
+.book-modal-body > .pill.solid { justify-self: center; }
+
+/* Dynamic dates on a laptop (Book flights, Explore): the calendar on the left and the nights and days on the right, as in Plan my trip,
+   so the pop is as tall as Set dates instead of a long column */
+@media (min-width: 901px) {
+  #flight-dates-pop.is-dynamic:not([hidden]), .pop-cal.is-dynamic:not([hidden]):not(.inline-cal) { width: min(860px, 94vw); grid-template-columns: 434px minmax(0, 1fr); column-gap: 0; max-height: min(86vh, 640px); overflow-y: auto; }
+  .pop-cal.is-dynamic:not(.inline-cal) > :not(.dates-mode):not(.dyn-panel) { grid-column: 1; grid-row: 2; padding-right: 22px; }
+  .pop-cal.is-dynamic:not(.inline-cal) .dyn-panel { grid-column: 2; grid-row: 2; margin: 0; padding: 0 0 0 22px; border-top: 0; border-left: 1px solid var(--rule); }
+}
+
+/* ---------- phones: no page zoom, a higher AI bar, no sideways scrolling ---------- */
+button, a, [role="button"], .cal-day { touch-action: manipulation; }
+@media (max-width: 760px) {
+  input, textarea, select { font-size: 16px !important; }      /* under 16px a phone zooms into the box it is typing in */
+  html, body { overflow-x: hidden; }
+  /* the bar clears the screen's rounded corners */
+  .tool.has-map .ai-dock,
+  .tool[data-tool-panel="flights"] > .ai-dock,
+  .content > .helper-float { padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .layout:has(.plan-tool:not([hidden])) .panel { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  /* Pick your dates: everything fits the width, nothing slides sideways */
+  .dated-box .pop-cal, .dated-box .pop-cal.is-dynamic:not([hidden]) { width: 100% !important; max-width: 100% !important; min-width: 0; box-sizing: border-box; }
+  .dated-box { grid-template-columns: minmax(0, 1fr); }
+  .dated-box .dyn-panel, .dated-box .dyn-legs { max-width: 100%; min-width: 0; }
+  .dated-box .cal-wrap, .dated-box .cal-months { max-width: 100%; }
+  .dated-box .dyn-legs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .dated-box .dyn-hours { min-width: 0; gap: 4px; font-size: 13px; }
+  .dated-box .dyn-day { flex-basis: 28px; }
+}
+
+/* A trip opened from the calendar on a phone: centred, nearly the whole screen, its cross fixed in the corner */
+@media (max-width: 760px) {
+  .rvt-drawer { left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: none; height: auto; margin: 0 auto; z-index: 12500; }
+  .rvt-drawer { background: rgba(255, 255, 255, .97); }
+  .rvt-drawer-photo { flex-basis: 160px; }
+  .rvt-drawer-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); padding: 18px 18px 22px; }
+  .rvt-drawer .rvt-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rvt-drawer .rvt-actions { flex-wrap: wrap; min-width: 0; }
+  .rvt-drawer-close { position: absolute; z-index: 3; }
+}
+
+/* ---------- a folded search bar takes the page's title and its list / map switch with it; pressing the bar brings them back ---------- */
+.tool.bar-folded > .title, .tool.bar-folded > .mv-title, .tool.bar-folded .map-head .title, .tool.bar-folded > .mv-toggle { display: none; }
+
+/* phones: the folded bar is one short line, the values only (who, where, when); a tap opens it again */
+@media (max-width: 760px) {
+  .sbar.is-compact, .tool.has-map .sbar.is-compact, .tool[data-tool-panel="flights"] .sbar-flight.is-compact {
+    display: flex !important; flex-wrap: nowrap; align-items: stretch; overflow: hidden; border-radius: 999px; min-height: 0;
+  }
+  .sbar.is-compact > .sbar-seg { flex: 1 1 0; min-width: 0; min-height: 0 !important; padding: 9px 12px !important; border-top: 0 !important; border-left: 1px solid var(--dim) !important; grid-column: auto !important; }
+  .sbar.is-compact > .sbar-seg:first-of-type, .sbar.is-compact > .sbar-seg[hidden] + .sbar-seg { border-left: 0 !important; }
+  .sbar.is-compact > .sbar-seg[hidden] { display: none !important; }
+  .sbar.is-compact > .sbar-seg > .sbar-label, .sbar.is-compact .to-add, .sbar.is-compact .sbar-seg[data-prefix]::before { display: none !important; }
+  .sbar-flight.is-compact > .sbar-seg:not([hidden]) ~ .sbar-seg:not([hidden]) ~ .sbar-seg:not([hidden]) ~ .sbar-seg { display: none !important; }   /* price and filters wait for the open bar */
+  .sbar.is-compact .search-btn, .tool.has-map .sbar.is-compact .search-btn, .sbar-flight.is-compact .search-btn { display: none !important; }
+  .sbar.is-compact .sbar-value, .sbar.is-compact .sbar-seg input { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .sbar.is-compact .sbar-seg input { font-size: 16px !important; }
+
+  /* Explore the map: two lines, who and where, then when */
+  .sbar-explore:not(.is-compact) { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 18px; }
+  .sbar-explore:not(.is-compact) > .sbar-seg { padding: 8px 14px; min-height: 0; border-left: 0; border-top: 1px solid var(--dim); }
+  .sbar-explore:not(.is-compact) > .sbar-seg:nth-child(-n+2) { border-top: 0; }
+  .sbar-explore:not(.is-compact) > .sbar-seg:nth-child(2) { border-left: 1px solid var(--dim); }
+  .sbar-explore:not(.is-compact) > .sbar-seg:nth-child(3) { grid-column: 1 / -1; }
+  .sbar-explore .sbar-label { font-size: 11px; }
+}
+
+/* The destination card's cross sits in its top-right corner, over the picture (the card scrolls, so it cannot hang outside it) */
+.dest-summary .sum-close { top: 10px; right: 10px; }
+
+/* ---------- phones: map pop-ups (a destination on the Book flights map, a country on Explore the map) take nearly the whole
+   screen; their cross stays put in the corner while the card scrolls ---------- */
+@media (max-width: 760px) {
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]),
+  .float-card.is-pinned {
+    display: grid !important; position: fixed !important; z-index: 12600 !important;
+    left: 10px !important; right: 10px !important; top: calc(14px + env(safe-area-inset-top)) !important; bottom: calc(14px + env(safe-area-inset-bottom)) !important;
+    width: auto !important; max-width: none !important; max-height: none !important; height: auto !important;
+    overflow-y: auto !important; overflow-x: hidden !important; align-content: start;
+    background: #fff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; transform: none !important;
+    border-radius: 22px !important; box-shadow: 0 0 0 100vmax rgba(28, 38, 48, .28), 0 20px 50px rgba(28, 38, 48, .3) !important;
+  }
+  .float-card.is-pinned .dest-pop { width: 100% !important; position: static; }
+  .float-card.is-pinned .pop-photo { height: 200px !important; min-height: 200px !important; }
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) .album-frame { --album-h: 220px; }
+  /* fixed: the card has no filter or transform here, so the cross keeps to the screen's corner of the card */
+  .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) .sum-close,
+  .float-card.is-pinned .pop-close {
+    position: fixed !important; top: calc(4px + env(safe-area-inset-top)) !important; right: 2px !important; left: auto !important;
+    width: 38px !important; height: 38px !important; z-index: 12700 !important; border: 1px solid var(--dim); border-radius: 50%;
+    background: #fff !important; box-shadow: 0 4px 14px rgba(31, 31, 29, .22); font-size: 20px;
+  }
+}
+@media (max-width: 760px) {
+  /* while a map pop-up fills the screen, what sits over the map steps aside */
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) > :not(.dest-stage),
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) .map-full,
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) .map-layers { visibility: hidden; }
+  .tool.has-map:not([data-mv="list"]) .dest-stage:has(.dest-summary:not([hidden])) { z-index: 12600; }
+  body:has(.float-card.is-pinned) .install-card, body:has(.tool.has-map:not([data-mv="list"]):not([hidden]) .dest-summary:not([hidden])) .install-card,
+  body:has(.float-card.is-pinned) .content > .helper-float, body:has(.float-card.is-pinned) .tool.has-map .ai-dock { display: none !important; }
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary:not([hidden])) .dest-summary { visibility: visible; }
+}
+.dest-summary > .sum-media { margin-left: 0 !important; margin-right: 0 !important; max-width: 100% !important; }
+@media (max-width: 760px) {
+  /* no legends on a phone: they take the room the map needs */
+  .tool.has-map .map-legend, #visa-legend.map-legend { display: none !important; }
+  /* the layer square: small, in the map's bottom-right corner */
+  .dest-stage > .map-layers { position: absolute; right: 10px; bottom: 44px; top: auto; left: auto; width: 44px; height: 44px; z-index: 620; }
+  .dest-stage > .map-layers .layer-back { right: 6px; bottom: 6px; width: 34px; height: 34px; border-radius: 8px; }
+  .dest-stage > .map-layers .layer-front { width: 36px; height: 36px; border-radius: 8px; }
+  .dest-stage > .map-layers .layer-menu { right: 0; bottom: 48px; left: auto; top: auto; }
+  .tool.has-map .dest-stage { position: relative; }
+  .tool.has-map .dest-stage > .map-full { top: 10px; right: 10px; width: 36px; height: 36px; z-index: 620; }
+  .tool.has-map .dest-stage > .map-full svg { width: 16px; height: 16px; }
+}

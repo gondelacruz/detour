@@ -1,3 +1,16 @@
+/* ---------- no zooming the page on a phone ---------- */
+/* Only the maps zoom (Leaflet handles their pinch). The page never zooms: not with two fingers, not with a double tap, and never
+   on its own when a box is tapped (inputs are 16px on a phone, see styles.css, so the browser has no reason to). */
+(function noPageZoom() {
+  const onMap = (event) => event.target && event.target.closest && event.target.closest('.leaflet-container');
+  ['gesturestart', 'gesturechange'].forEach((name) => document.addEventListener(name, (event) => {
+    if (!onMap(event)) event.preventDefault();
+  }, { passive: false }));
+  document.addEventListener('touchmove', (event) => {
+    if (event.touches && event.touches.length > 1 && !onMap(event)) event.preventDefault();
+  }, { passive: false });
+})();
+
 /* ---------- pop-ups own the scroll ---------- */
 /* While a pop-up or drawer is open, the page behind it does not scroll: wheel and touch movement over the pop-up scrolls the
    pop-up (or nothing, when it is short), never the page. */

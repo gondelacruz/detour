@@ -134,7 +134,7 @@
         if (DEST.chosen.length === DEST.count) {
           const book = node('button', 'ip-primary is-small', 'Book this trip');
           book.type = 'button';
-          book.addEventListener('click', () => { pendingBooking = null; go('book'); });
+          book.addEventListener('click', () => openBookFlights({ stops: DEST.chosen, range: DEST.dated ? DEST.range : null }));
           acts.appendChild(book);
         }
         trip.append(top, acts);

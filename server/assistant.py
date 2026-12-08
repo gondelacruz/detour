@@ -36,6 +36,8 @@ STAGES = {
     "region": ("Which region?", ['"Europe"', '"Middle East"', '"Asia"', '"Africa"', '"any"']),
     "regionmap": ("Which countries do you want to visit in that region?", ['"confirm" (after tapping countries on the map)']),
     "countries": ("How many countries do you want to visit?", ['a number from 1 to 6', '"surprise me"']),
+    "budget": ("What is your budget?", ['"cheap"', '"comfortable"', '"luxury"', '"max 800" (euros per person for the whole trip)',
+                                        '"flights max 300" (euros per person for the flights)']),
     "results": ("The person is looking at trip cards and may ask for different ones.", []),
 }
 

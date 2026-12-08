@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Detour: where can all of us go, cheaply, without visa headaches?">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="description" content="Detour: your all-in-one travel companion.">
   <title>Detour</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#f4f3ef">
@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=166">
+  <link rel="stylesheet" href="styles.css?v=167">
 </head>
 <body>
 
@@ -42,7 +42,7 @@
     <!-- HOME (first page and the logo target) -->
     <section class="view home-intro" data-view="home" aria-labelledby="home-title">
       <div class="home-left">
-        <h2 class="home-title" id="home-title">Where can all of us go, <em>cheaply?</em></h2>
+        <h2 class="home-title" id="home-title">Your all-in-one <em>travel companion</em></h2>
         <p class="home-lede">Everyone flies from somewhere different. Detour finds the place you can all reach for the least, checks every passport, and keeps the plan in one place.</p>
 
         <svg class="home-art" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Three friends flying from different cities to meet in one place">
@@ -136,14 +136,12 @@
       </div>
 
       <ul class="home-tiles">
-        <li><a href="#plan/plan-my-trip" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z"/></svg></i><b class="home-tile-text"><strong>Plan my trip</strong><span>From dates to a trip in four steps</span></b></a></li>
-        <li><a href="#plan/dashboard" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"/></svg></i><b class="home-tile-text"><strong>Dashboard</strong><span>The cheapest ideas right now</span></b></a></li>
-        <li><a href="#plan/flights" class="tile-green"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5v-2l-8-5V4a1.5 1.5 0 0 0-3 0v4.5l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z"/></svg></i><b class="home-tile-text"><strong>Book flights</strong><span>Ticket and stay, side by side</span></b></a></li>
-        <li><a href="#plan/destinations" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10.5a6 6 0 0 1 12 0C18 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></i><b class="home-tile-text"><strong>Find destinations</strong><span>Pick cities, see the trip cost</span></b></a></li>
-        <li><a href="#plan/layover" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 16.5C12 13 12 11 15.5 7.5" stroke-dasharray="2 2.5"/></svg></i><b class="home-tile-text"><strong>Find me a layover</strong><span>A stop worth making on the way</span></b></a></li>
-        <li><a href="#plan/meet" class="tile-green"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="7" r="2.5"/><circle cx="18.5" cy="7" r="2.5"/><path d="M7.5 8.5L12 15l4.5-6.5"/><circle cx="12" cy="17" r="2.5"/></svg></i><b class="home-tile-text"><strong>Meet half way</strong><span>The fair middle for everyone</span></b></a></li>
-        <li><a href="#plan/visa" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/></svg></i><b class="home-tile-text"><strong>Explore the map</strong><span>Prices and visas on one map</span></b></a></li>
-        <li><a href="#review/trips" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg></i><b class="home-tile-text"><strong>Review my plans</strong><span>Your trips, itineraries and fares</span></b></a></li>
+        <li><a href="#plan/plan-my-trip" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z"/></svg></i><b class="home-tile-text"><strong>Plan my trip</strong><span>A few questions, then whole trips to choose from</span></b></a></li>
+        <li><a href="#plan/dashboard" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"/></svg></i><b class="home-tile-text"><strong>Dashboard</strong><span>The cheapest ideas from where you are</span></b></a></li>
+        <li><a href="#plan/flights" class="tile-green"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5v-2l-8-5V4a1.5 1.5 0 0 0-3 0v4.5l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z"/></svg></i><b class="home-tile-text"><strong>Book flights</strong><span>Everyone's flights, from wherever they are</span></b></a></li>
+        <li><a href="#plan/visa" class="tile-blue"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></i><b class="home-tile-text"><strong>Explore the map</strong><span>Prices and visas for the whole world</span></b></a></li>
+        <li><a href="#plan/tracker" class="tile-sand"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/></svg></i><b class="home-tile-text"><strong>Flight tracker</strong><span>Watch a fare and book at the right moment</span></b></a></li>
+        <li><a href="#review/trips" class="tile-green"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z"/></svg></i><b class="home-tile-text"><strong>Review my plans</strong><span>Your trips, itineraries and the people going</span></b></a></li>
       </ul>
     </section>
 
@@ -195,7 +193,7 @@
               <div class="plan-actions" id="plan-actions" hidden>
                 <button class="pill" type="button" id="plan-see-liked" hidden>See liked trips (0)</button>
                 <button class="pill" type="button" id="plan-start-over">Start over</button>
-                <button class="plan-menu-btn" type="button" id="plan-menu-btn" aria-label="Options" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/></svg></button>
+                <button class="plan-menu-btn" type="button" id="plan-menu-btn" aria-label="Options" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.9" class="knob"/><circle cx="15" cy="12" r="1.9" class="knob"/><circle cx="7" cy="17" r="1.9" class="knob"/></svg></button>
                 <div class="plan-menu" id="plan-menu" hidden>
                   <button type="button" id="plan-menu-liked">See liked trips</button>
                   <button type="button" id="plan-menu-over">Start over</button>
@@ -845,26 +843,26 @@
   <script src="countries.js?v=119"></script>
   <script src="cities.js?v=119"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=143"></script>
+  <script src="ui.js?v=144"></script>
   <script src="dyndates.js?v=131"></script>
-  <script src="dynpicker.js?v=6"></script>
+  <script src="dynpicker.js?v=7"></script>
   <script src="api.js?v=134"></script>
-  <script src="helper.js?v=125"></script>
+  <script src="helper.js?v=126"></script>
   <script src="costs.js?v=119"></script>
-  <script src="auth.js?v=119"></script>
+  <script src="auth.js?v=120"></script>
   <script src="map.js?v=142"></script>
   <script src="visa-data.js?v=119"></script>
   <script src="visa.js?v=119"></script>
-  <script src="plan.js?v=147"></script>
-  <script src="group-maps.js?v=144"></script>
-  <script src="explore.js?v=135"></script>
+  <script src="plan.js?v=148"></script>
+  <script src="group-maps.js?v=145"></script>
+  <script src="explore.js?v=136"></script>
     <script src="regions.js?v=119"></script>
     <script src="dashboard.js?v=120"></script>
-  <script src="account.js?v=120"></script>
+  <script src="account.js?v=121"></script>
   <script src="visited.js?v=119"></script>
-  <script src="planner.js?v=147"></script>
-  <script src="planner-cards.js?v=124"></script>
-  <script src="review.js?v=123"></script>
+  <script src="planner.js?v=148"></script>
+  <script src="planner-cards.js?v=125"></script>
+  <script src="review.js?v=124"></script>
   <script src="tracker.js?v=3"></script>
   <script src="save.js?v=1"></script>
   <script src="install.js?v=1"></script>
@@ -884,9 +882,10 @@
   <script src="stopflights.js?v=119"></script>
   <script src="deck.js?v=141"></script>
   <script src="destrank.js?v=119"></script>
-  <script src="app.js?v=147"></script>
-  <script src="bookflights.js?v=142"></script>
-  <script src="maptools.js?v=141"></script>
-  <script src="mobile.js?v=119"></script>
+  <script src="app.js?v=148"></script>
+  <script src="bookflights.js?v=144"></script>
+  <script src="multidest.js?v=4"></script>
+  <script src="maptools.js?v=142"></script>
+  <script src="mobile.js?v=120"></script>
 </body>
 </html>

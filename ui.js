@@ -100,6 +100,12 @@ function setUnits(patch) {
 }
 
 // A temperature worked out in °C, in the chosen unit: "24°C" or "75°F"; short gives "24°"
+// A month's average daily temperature, which is what Detour shows (the high and low are the warmest and coolest it usually gets)
+function dayAvg(m) {
+  if (!m) return null;
+  return Number.isFinite(m.avg) ? m.avg : Math.round((m.high + m.low) / 2);
+}
+
 function deg(c, short = false) {
   const value = units.temp === 'F' ? Math.round((c * 9) / 5 + 32) : Math.round(c);
   return short ? `${value}°` : `${value}°${units.temp}`;
@@ -250,7 +256,7 @@ function chooseSide(entry, r) {
 // Menus and passport pickers are kept small; calendars keep the room the page has
 function popMaxHeight(node, entry, r) {
   // Calendars and the travellers list take the room they have; lists of places stay short
-  const roomy = node.classList.contains('pop-cal') || node.querySelector('.pass-list');
+  const roomy = node.classList.contains('pop-cal') || node.classList.contains('multi-pop') || node.querySelector('.pass-list');
   if (!roomy) return POP_MAX_HEIGHT;
   const room = entry.side === 'up' ? r.top - 24 : window.innerHeight - r.bottom - 24;
   return `${Math.max(160, Math.min(room, 560))}px`;

@@ -341,7 +341,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   await type('What is the weather like in Istanbul in April?', 200);
   const clim = d.querySelector('.pl-clim');
   ok(clim && clim.querySelectorAll('.pl-clim-col').length === 12 && /not a forecast/.test(clim.textContent), 'a weather card has a column for each month and says it is not a forecast');
-  ok(/April/.test(clim.querySelector('.pl-clim-detail').textContent) && /18° by day, 10° at night, about 50 mm/.test(clim.querySelector('.pl-clim-detail').textContent), 'the month asked about is read out: highs, lows and rain');
+  ok(/April/.test(clim.querySelector('.pl-clim-detail').textContent) && /14° on an average day, about 50 mm/.test(clim.querySelector('.pl-clim-detail').textContent), 'the month asked about is read out: the average day and rain');
   clim.querySelectorAll('.pl-clim-col')[7].click();
   ok(/August/.test(clim.querySelector('.pl-clim-detail').textContent) && clim.querySelectorAll('.pl-clim-col.is-on').length === 1, 'pressing another month reads that one');
   const lastTurn = JSON.stringify(requests[requests.length - 1].messages);
@@ -349,7 +349,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exit
   next = { status: 200, body: { say: 'Dubai leads for March.', cards: [SAMPLE.climate_picks] }, delay: 0 };
   await type('Somewhere warm in March', 200);
   const picks = d.querySelector('.pl-clim-picks');
-  ok(picks && picks.querySelectorAll('.pl-tile').length === 3 && /Dubai/.test(picks.textContent) && /28°/.test(picks.textContent) && /12 mm rain/.test(picks.textContent), 'places that fit a month show their usual high, night and rain');
+  ok(picks && picks.querySelectorAll('.pl-tile').length === 3 && /Dubai/.test(picks.textContent) && /24°/.test(picks.textContent) && /12 mm rain/.test(picks.textContent), 'places that fit a month show their average day and rain');
   picks.querySelector('.pl-tile .pl-act').click();
   await tick(120);
   ok(/How much would Dubai cost\?/.test(JSON.stringify(requests[requests.length - 1].messages)), 'Price it asks for the price of that place');

@@ -1221,54 +1221,84 @@ function renderDestSummary() {
 
   const complete = DEST.chosen.length === DEST.count;
   const children = [];
-  if (DEST.chosen.length) {
-    children.push(makeAlbum(DEST.chosen.map((c) => ({ title: c.name, subtitle: c.country, wiki: c.wiki }))));
-  }
+  const tripOptions = () => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null });
 
-  if (DEST.chosen.length) {
-    const flights = DEST.chosen.reduce((sum, c) => sum + DEST.fares.get(c.name).flight, 0);
-    const stays = DEST.chosen.reduce((sum, c) => sum + nightlyAllIn(DEST.fares.get(c.name)), 0);
-    const total = DEST.price.mode === 'flight' ? flights : flights + DEST.nights * stays;
-    const stat = el('div');
-    stat.className = 'sum-stat';
-    stat.append(
-      el('span', DEST.price.mode === 'flight' ? 'Flights so far' : 'Trip so far, avg per person'),
-      flipPrice(total)
-    );
-    children.push(stat);
+  // The pictures, with the bookmark on the top left; the X on the card's top right clears the trip
+  const media = el('div');
+  media.className = 'sum-media';
+  media.appendChild(makeAlbum(DEST.chosen.map((c) => ({ title: c.name, subtitle: c.country, wiki: c.wiki }))));
+  const keep = saveButton(tripOptions, null);
+  keep.classList.add('sum-save');
+  media.appendChild(keep);
+  children.push(media);
+  const close = el('button');
+  close.type = 'button';
+  close.className = 'sum-close';
+  close.setAttribute('aria-label', 'Close');
+  close.title = 'Close';
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  close.addEventListener('click', () => { DEST.count = 1; undoDest(0); });
+  children.push(close);
+
+  const flights = DEST.chosen.reduce((sum, c) => sum + DEST.fares.get(c.name).flight, 0);
+  const stays = DEST.chosen.reduce((sum, c) => sum + nightlyAllIn(DEST.fares.get(c.name)), 0);
+  const total = DEST.price.mode === 'flight' ? flights : flights + DEST.nights * stays;
+  const stat = el('div');
+  stat.className = 'sum-stat';
+  stat.append(el('span', DEST.price.mode === 'flight' ? 'Flights so far' : 'Trip so far, avg per person'), flipPrice(total));
+  children.push(stat);
+
+  // Places close to the last stop that would make a good second (third...) stop
+  const last = DEST.chosen[DEST.chosen.length - 1];
+  const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+  const room = DEST.chosen.length < 5;
+  if (complete && room) {
+    const near = nearbyCities(last, 3, candidates().filter((c) => !DEST.chosen.includes(c) && kmBetween(c, last) >= DEST_STOP_KM)).map((c) => c.name);
+    if (near.length) {
+      const combine = el('p', `Combine this trip with ${near.length > 1 ? `${near.slice(0, -1).join(', ')} or ${near[near.length - 1]}` : near[0]}`);
+      combine.className = 'sum-combine';
+      children.push(combine);
+    }
   }
 
   const actions = el('div');
-  actions.className = 'sum-actions';
-  if (DEST.chosen.length) {
-    const undoLast = el('button');
-    undoLast.type = 'button';
-    undoLast.className = 'undo';
-    undoLast.title = 'Undo last stop';
-    undoLast.setAttribute('aria-label', 'Undo last stop');
-    undoLast.innerHTML = UNDO_ICON;
-    undoLast.addEventListener('click', () => undoDest(DEST.chosen.length - 1));
-    actions.appendChild(undoLast);
-  }
-  if (complete) {
-    const book = el('button', 'Book this trip');
-    book.type = 'button';
-    book.className = 'pill solid';
-    book.addEventListener('click', () => {
-      setDestFullscreen(false);
-      pendingBooking = null;
-      go('book');
+  actions.className = 'sum-actions sum-actions-stack';
+  if (complete && room) {
+    const more = el('button', `Find a ${ORDINAL[DEST.chosen.length]} destination`);
+    more.type = 'button';
+    more.className = 'pill';
+    more.addEventListener('click', () => {
+      DEST.count = DEST.chosen.length + 1;
+      renderDest();
+      renderDestSummary();
     });
-    actions.appendChild(book);
+    actions.appendChild(more);
   }
-  // the itinerary button sits on the same row as Undo and Book, so the card stays short
-  actions.appendChild(itineraryButton(() => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null })));
-  if (DEST.chosen.length) actions.appendChild(saveButton(() => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null }), null));
+  const book = el('button', 'Book this trip');
+  book.type = 'button';
+  book.className = 'pill solid';
+  book.addEventListener('click', () => {
+    setDestFullscreen(false);
+    openBookFlights({ stops: DEST.chosen, range: DEST.dated ? DEST.range : null });
+  });
+  actions.appendChild(book);
+  actions.appendChild(itineraryButton(tripOptions));
   children.push(actions);
   if (!complete) {
-    const hint = el('p', `Pick stop ${DEST.chosen.length + 1} of ${DEST.count} on the map`);
+    const hint = el('p', `Pick the ${ORDINAL[DEST.chosen.length]} destination on the map`);
     hint.className = 'sum-hint';
+    const undo = el('button', 'Cancel');
+    undo.type = 'button';
+    undo.className = 'sum-undo';
+    undo.addEventListener('click', () => { DEST.count = DEST.chosen.length; renderDest(); renderDestSummary(); });
+    hint.appendChild(undo);
     children.push(hint);
+  } else if (DEST.chosen.length > 1) {
+    const undo = el('button', `Remove ${last.name}`);
+    undo.type = 'button';
+    undo.className = 'sum-undo';
+    undo.addEventListener('click', () => { DEST.count = DEST.chosen.length - 1; undoDest(DEST.chosen.length - 1); });
+    children.push(undo);
   }
 
   summaryCard(destSummary, children);
@@ -1897,7 +1927,7 @@ measureTopbar();
 /* ---------- search bars fold up after a search ----------
    Once a bar has been searched, it folds into a low, see-through strip three seconds after the pointer
    leaves it. It opens again as soon as the pointer comes back or a field gets focus. */
-function foldingBar(form) {
+function foldingBar(form, { live = false } = {}) {
   // Typed places keep a word of their label when folded: From Dubai, To London
   form.querySelectorAll('.sbar-seg').forEach((seg) => {
     const label = seg.querySelector(':scope > .sbar-label');
@@ -1911,10 +1941,19 @@ function foldingBar(form) {
   // Typing in a field, or a pop-up of the bar being open, keeps it open
   const busy = () => (form.contains(document.activeElement) && document.activeElement.matches('input, select'))
     || [...pops.values()].some((entry) => form.contains(entry.anchor));
+  /* While folded, the page's title and its list / map switch step aside too (on the tool the bar is in now: the Book
+     flights bar moves between tools). They come back only when the bar is pressed, not when the pointer passes over it. */
+  const toolOf = () => form.closest('.tool');
+  const showHead = () => document.querySelectorAll('.tool.bar-folded').forEach((t) => t.classList.remove('bar-folded'));
   const open = () => {
     clearTimeout(timer);
     timer = null;
     form.classList.remove('is-compact');
+  };
+  const press = () => {
+    open();
+    showHead();
+    if (live) searched = true;
   };
   const foldLater = () => {
     if (!searched || timer || form.classList.contains('is-compact')) return;
@@ -1924,7 +1963,10 @@ function foldingBar(form) {
         return;
       }
       timer = null;
+      if (!form.isConnected || !form.offsetParent) return;
       form.classList.add('is-compact');
+      const tool = toolOf();
+      if (tool) tool.classList.add('bar-folded');
     }, 3000);
   };
 
@@ -1932,12 +1974,22 @@ function foldingBar(form) {
     searched = true;
     foldLater();
   });
-  form.addEventListener('focusin', (event) => { if (event.target.matches('input, select')) open(); });
+  form.addEventListener('focusin', (event) => { if (event.target.matches('input, select')) press(); });
   document.addEventListener('pointermove', (event) => {
-    if (!form.isConnected || !form.offsetParent) return;
+    if (!form.isConnected || !form.offsetParent || event.pointerType === 'touch') return;
     if (form.contains(event.target) || ownsPop(event.target)) open();
     else foldLater();
   });
+  // A press (a click, or a tap on a phone) on the bar opens it with its title; a press elsewhere lets it fold
+  document.addEventListener('pointerdown', (event) => {
+    if (!form.isConnected || !form.offsetParent) return;
+    if (form.contains(event.target) || ownsPop(event.target)) press();
+    else foldLater();
+  }, true);
+  // On a phone there is no pointer to leave the bar: scrolling the results folds it
+  window.addEventListener('scroll', () => {
+    if (form.isConnected && form.offsetParent && !form.contains(document.activeElement)) foldLater();
+  }, { capture: true, passive: true });
   // Cards placed under the bar follow it as it folds and opens
   form.addEventListener('transitionend', () => {
     if ((form.id === 'dest-form' || form.id === 'flight-form') && typeof placeDestSummary === 'function') placeDestSummary();
@@ -1948,6 +2000,8 @@ function foldingBar(form) {
   const form = document.getElementById(id);
   if (form) foldingBar(form);
 });
+// Explore the map has no Search button: its bar folds once something has been chosen in it
+if (document.getElementById('explore-bar')) foldingBar(document.getElementById('explore-bar'), { live: true });
 
 
 /* ---------- Privacy: a pop-up over whatever page the person is on, with a cross in its corner ---------- */

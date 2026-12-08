@@ -30,7 +30,7 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
     // The wider pop (calendar and panel side by side) is placed again with its new width, inside the window
     fit() {
       if (inline || pop.hidden) return;
-      lift(pop, wrap, { align: 'left', width: 470 });
+      lift(pop, wrap, { align: 'left', width: state.on && window.innerWidth > 900 ? 860 : 470 });
     },
     setDynamic(on) {
       state.on = on;
@@ -64,11 +64,6 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
       plus.setAttribute('aria-label', 'More nights');
       stepper.append(minus, value, plus);
       nights.appendChild(stepper);
-      const done = el('button', 'Done');
-      done.type = 'button';
-      done.className = 'pill solid dyn-done';
-      done.addEventListener('click', () => close());
-      nights.appendChild(done);
       panel.appendChild(nights);
 
       const legs = el('div');

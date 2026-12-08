@@ -76,7 +76,7 @@ DO WHAT THEY ASK
   - Changing an itinerary the person has saved ("make day 2 lighter", "swap the museum for something outdoors", "add a food market", "move the castle to day 3"): edit_itinerary. It makes a proposal the person accepts with a button (very small changes are made at once): say in one sentence what you propose and never say it was made.
   - Ideas, advice, what a place is like, what to pack: answer in words from general knowledge, no card (when to go in terms of weather goes through the climate tools).
 - You can do everything the app can do and more: never tell the person something cannot be done here when a tool or a screen of the app does it.
-- A message that starts "Edit this trip:" or "Book this trip:" comes from a trip the person liked in Plan my trip; it gives the places, nights, travellers and price. Show it at once with price_trip (the same places, nights and travellers) so the card is on screen. For "Edit this trip", ask in one short sentence what they want to change; each change ("Tokyo instead of Osaka", "one more night in Rome", "add Lisbon") is price_trip again with the changed trip, then say what the total is now. For "Book this trip", help them get it ready: if there are no dates, ask what dates they are thinking of and suggest how many nights in each place; when they answer, call price_trip again with `depart` and the nights so the card shows them, then ask whether to book now or save it for later. When they say to book, call trip_next with "book"; to save, trip_next with "save".
+- A message that starts "Edit this trip:" or "Book this trip:" comes from a trip the person liked in Plan my trip; it gives the places, nights, travellers and price. Show it at once with price_trip (the same places, nights and travellers) so the card is on screen. For "Edit this trip", ask in one short sentence what they want to change; each change ("Tokyo instead of Osaka", "one more night in Rome", "add Lisbon") is price_trip again with the changed trip, then say what the total is now. For "Book this trip", help them get it ready: if there are no dates, ask what dates they are thinking of and suggest how many nights in each place; when they answer, call price_trip again with `depart` and the nights so the card shows them, then ask whether to book now or save it for later. When they say to book ("book it", "book my trip now"), call trip_next with "book" and the trip's places, travellers' cities, dates and nights: the flights are shown in the chat. "Book this trip: find me the flights." comes from the Book button on the latest trip card: call trip_next with "book" for that card at once (with its dates when it has them; without dates the cheapest dates are found). To save, trip_next with "save".
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
 - Have a real conversation, like a good travel agent who listens. Follow what the person says and keep to it: the region ("somewhere in Europe" means ONLY places in Europe: set `region` in find_destinations and never show anything outside it), the people, the month, the budget and every "not X" or "closer to Y" carry over to everything you do next.
 - Do not act on facts the person has not given. Before an itinerary, a price for a trip, hotels or live flights, you need the place, when (dates or month) and how long. If one of these is missing, do NOT make the card: react in one short, warm sentence to what they said and ask for the single most useful missing thing, for example "Great choice! Do you have dates in mind, or how many days?". Ask one question at a time. Never produce an itinerary just because they named a place, and never write "here it is" for something they did not ask for yet. Only when they say "you choose", "any", or ask outright for a plan with no details, pick sensible dates or nights yourself and say it in a few words.
@@ -276,14 +276,20 @@ TOOLS += [
          "screens": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(APP_SCREENS)}},
          "place": {"type": "string", "description": "A destination to fill in (Book flights, Find me a layover)"}}, "required": ["screens"]}},
     {"name": "trip_next",
-     "description": ("Do what the person decided for the trip on the latest trip card: 'save' keeps it in Review my plans to book later; 'book' opens "
-                     "the booking page with its flights and stays. Only after a trip card was shown, and only when the person said so "
-                     "(\"save it\", \"book it\", \"let's book\")."),
-     "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["save", "book"]}}, "required": ["action"]}},
-]
-TOOLS += [
+     "description": ("Do what the person decided for the trip on the latest trip card: 'save' keeps it in Review my plans to book later; 'book' finds "
+                     "the best real flights for it right here in the chat (live from Google Flights, for each traveller's city, like the Book flights "
+                     "screen) with a button to Book flights. Only after a trip card was shown, and only when the person said so (\"save it\", "
+                     "\"book it\", \"let's book\", \"book my trip now\"). For 'book', give the trip's places, every traveller's city, its dates "
+                     "when it has them, and its nights, all from the latest trip card."),
+     "input_schema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["save", "book"]},
+         "places": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string"}, "description": "For book: the trip's places, in order"},
+         "origins": {"type": "array", "maxItems": 6, "items": {"type": "string"}, "description": "For book: the city each traveller flies from"},
+         "depart": {"type": "string", "description": "For book: YYYY-MM-DD when the trip has dates"},
+         "return": {"type": "string", "description": "For book: YYYY-MM-DD when the trip has dates"},
+         "nights": {"type": "integer", "minimum": 1, "maximum": 30}}, "required": ["action"]}},
     {"name": "climate",
-     "description": ("What the weather is usually like in a place, month by month: the average daytime high, the average night low and the rain that "
+     "description": ("What the weather is usually like in a place, month by month: the average temperature of a day and the rain that "
                      "usually falls (NASA climate averages, not a forecast). Shows a card with the twelve months; give `month` to point at one. "
                      "To compare several cities (\"Seville, Athens, Valencia and Faro in January and February\"), give them all in `places` "
                      "and the months in `months`: one card compares them."),
@@ -296,11 +302,11 @@ TOOLS += [
                     "description": "The months to compare, when the person asked about more than one (January and February: [1, 2])"}}}},
     {"name": "climate_picks",
      "description": ("Detour's places ranked by their usual weather in one month: use for 'somewhere warm in March', 'dry and mild in October', 'not too hot in "
-                     "August', 'the warmest place in Europe in January' (give region). Give the temperature range as numbers in degrees C for the average daytime high (warm is about 22 to 30, hot over 30, mild "
-                     "15 to 24, cool under 16). Shows a card. Typical weather, never a forecast."),
+                     "August', 'the warmest place in Europe in January' (give region). Give the temperature range as numbers in degrees C for the average temperature of a day (warm is about 20 to 27, hot over 27, mild "
+                     "13 to 20, cool under 13). Shows a card. Typical weather, never a forecast."),
      "input_schema": {"type": "object", "properties": {
          "month": {"type": "integer", "minimum": 1, "maximum": 12},
-         "min_high_c": {"type": "number", "description": "Lowest daytime high wanted"}, "max_high_c": {"type": "number", "description": "Highest daytime high wanted"},
+         "min_high_c": {"type": "number", "description": "Lowest average daily temperature wanted"}, "max_high_c": {"type": "number", "description": "Highest average daily temperature wanted"},
          "dry": {"type": "boolean", "description": "Rank the driest first"}, "limit": {"type": "integer", "minimum": 2, "maximum": MAX_PLACES + 2},
          "region": {"type": "string", "enum": ["Europe", "Asia", "Middle East", "Africa", "North America", "South America", "Oceania"],
                     "description": "Only places in this part of the world: ALWAYS give it when the person names one ('warmest in Europe')"},
@@ -905,13 +911,39 @@ def _trip_day(value, today=None):
     return day if day >= (today or date.today()) else None
 
 
-def _trip_next(conn, args, people, said=None, today=None):
+def _trip_next(conn, args, people, said=None, today=None, search=None):
     action = args.get("action")
     if action not in ("save", "book"):
-        raise ValueError('action is "save" (keep the trip in Review my plans) or "book" (go to booking).')
-    note = ("The app saves the latest trip card in Review my plans." if action == "save" else
-            "The app opens the booking page for the latest trip card: its flights and stays, with the dates on the card.")
-    return {"done": note, "say": "Say in a few words that it is done; do not ask anything more."}, {"type": "trip_next", "action": action}
+        raise ValueError('action is "save" (keep the trip in Review my plans) or "book" (find its flights).')
+    if action == "save":
+        return ({"done": "The app saves the latest trip card in Review my plans.", "say": "Say in a few words that it is done; do not ask anything more."},
+                {"type": "trip_next", "action": "save"})
+    # Book: the best flights for the trip, in the chat, the way Book flights shows them (each traveller's city, live prices)
+    places = [p for p in (args.get("places") or []) if isinstance(p, str) and p.strip()]
+    if not places:
+        raise ValueError("Give the trip's places (from the latest trip card) to find its flights.")
+    today = today or date.today()
+    nights = _whole(args.get("nights"), 1, 30, "nights", default=None)
+    depart = _day(args["depart"], "depart") if args.get("depart") else None
+    back = _day(args["return"], "return") if args.get("return") else None
+    if depart and depart < today:
+        depart, back = None, None
+    if depart and not back:
+        back = depart + timedelta(days=nights or 4)
+    if depart and back:
+        nights = max(1, (back - depart).days)
+        window = {"from": depart.isoformat(), "to": back.isoformat()}
+    else:
+        window = {}
+    origins = [o for o in dict.fromkeys(o.strip() for o in (args.get("origins") or []) if isinstance(o, str) and o.strip())][:3]
+    query = {"destinations": [places[0]], "origins": origins, "nights": min(nights or 4, 21), **window}
+    summary, card = _flight_dates(conn, query, people, said, today, search)
+    if card:
+        card["book"] = {"places": places, "origins": origins, "depart": window.get("from"), "return": window.get("to"), "nights": nights or 4}
+        summary["note"] = ("Shown in the chat as the trip's flights, with a button to open Book flights. Say in one or two sentences which flights "
+                           "are best and the total for everyone; do not list every price or write clock times."
+                           + (" The trip has more than one place: these are the flights to the first one; Book flights searches every leg." if len(places) > 1 else ""))
+    return summary, card
 
 
 _LINE_KEYS = (("flights", "flight"), ("stay", "stay"), ("food", "food"), ("transport", "transport"), ("visa", "visa"))
@@ -1487,11 +1519,16 @@ def _climate(conn, args, people, said=None, today=None):
         raise _climate_down(err)
     months = got["months"]
     summary = {"place": row["name"], "typical_weather_not_a_forecast": True, "source": climate.SOURCE,
-               "months": [{"month": climate.MONTH_NAMES[i], "daytime_high_c": m["high"], "night_low_c": m["low"], "rain_mm": m["rain_mm"]} for i, m in enumerate(months)],
+               "months": [{"month": climate.MONTH_NAMES[i], "daily_average_c": _avg(m), "warmest_c": m["high"], "coolest_c": m["low"], "rain_mm": m["rain_mm"]} for i, m in enumerate(months)],
                "note": "The app shows the twelve months as a chart under your message. Say in a sentence what stands out for the month they care about; do not list the numbers."}
     card = {"type": "climate", "place": row["name"], "country": _country_name(conn, row["country_code"]), "wiki": row["wiki"], "month": month, "months": months,
             "source": climate.SOURCE, "fetched": got["fetched_at"][:10]}
     return summary, card
+
+
+def _avg(m):
+    """A month's average daily temperature (kept answers have it; a month without it is the middle of its high and low)."""
+    return m["avg"] if "avg" in m else round((m["high"] + m["low"]) / 2)
 
 
 def _climate_compare(conn, args):
@@ -1517,8 +1554,8 @@ def _climate_compare(conn, args):
     if not items:
         raise _climate_down("no answer for those cities")
     summary = {"typical_weather_not_a_forecast": True, "source": climate.SOURCE,
-               "cities": [{"name": i["name"], "months": [{"month": climate.MONTH_NAMES[m["month"] - 1], "daytime_high_c": m["high"],
-                                                          "night_low_c": m["low"], "rain_mm": m["rain_mm"]} for m in i["months"]]} for i in items],
+               "cities": [{"name": i["name"], "months": [{"month": climate.MONTH_NAMES[m["month"] - 1], "daily_average_c": _avg(m),
+                                                          "warmest_c": m["high"], "coolest_c": m["low"], "rain_mm": m["rain_mm"]} for m in i["months"]]} for i in items],
                **({"not_found": unknown} if unknown else {}),
                "note": "The app shows them side by side as a card. Say in one or two sentences which is warmest and which is driest; do not list every number."}
     card = {"type": "climate_compare", "months": months, "month_names": [climate.MONTH_NAMES[m - 1] for m in months], "items": items, "source": climate.SOURCE}
@@ -1550,24 +1587,22 @@ def _climate_picks(conn, args, people, said=None, today=None):
             missing += 1 if index < len(fetched) else 0     # an airport place without kept weather is simply not a candidate
             continue
         m = a["months"][month - 1]
-        if (low is not None and m["high"] < low) or (high is not None and m["high"] > high):
+        if (low is not None and _avg(m) < low) or (high is not None and _avg(m) > high):
             continue
         items.append({"name": r["name"], "country": _country_name(conn, r["country_code"]), "country_code": r["country_code"], "wiki": r["wiki"],
-                      "high": m["high"], "low": m["low"], "rain_mm": m["rain_mm"]})
+                      "avg": _avg(m), "high": m["high"], "low": m["low"], "rain_mm": m["rain_mm"]})
     if missing == len(fetched) and not items:
         raise _climate_down("no answer for any place")
     if dry:
-        items.sort(key=lambda i: (i["rain_mm"], -i["high"]))
+        items.sort(key=lambda i: (i["rain_mm"], -i["avg"]))
     elif low is not None and high is not None:
         middle = (low + high) / 2
-        items.sort(key=lambda i: (abs(i["high"] - middle), i["rain_mm"]))
-    elif high is not None:
-        items.sort(key=lambda i: (-i["high"], i["rain_mm"]))
+        items.sort(key=lambda i: (abs(i["avg"] - middle), i["rain_mm"]))
     else:
-        items.sort(key=lambda i: (-i["high"], i["rain_mm"]))
+        items.sort(key=lambda i: (-i["avg"], i["rain_mm"]))
     items = items[:limit]
-    bits = [f"daytime highs of {int(low) if low == int(low) else low} to {int(high) if high == int(high) else high} degrees" if low is not None and high is not None
-            else f"daytime highs of at least {int(low)} degrees" if low is not None else f"daytime highs of at most {int(high)} degrees" if high is not None else "",
+    bits = [f"{int(low) if low == int(low) else low} to {int(high) if high == int(high) else high} degrees on an average day" if low is not None and high is not None
+            else f"at least {int(low)} degrees on an average day" if low is not None else f"at most {int(high)} degrees on an average day" if high is not None else "",
             "driest first" if dry else ""]
     if region:
         bits.insert(0, f"in {region}")
@@ -1575,7 +1610,7 @@ def _climate_picks(conn, args, people, said=None, today=None):
     if not items:
         return ({"month": climate.MONTH_NAMES[month - 1], "places": [], "note": "No place of Detour's has that weather in that month. Offer a wider range or another month."}, None)
     summary = {"month": climate.MONTH_NAMES[month - 1], "typical_weather_not_a_forecast": True, "source": climate.SOURCE, "criteria": what or "all places",
-               "places": [{"name": i["name"], "country": i["country"], "daytime_high_c": i["high"], "night_low_c": i["low"], "rain_mm": i["rain_mm"]} for i in items],
+               "places": [{"name": i["name"], "country": i["country"], "daily_average_c": i["avg"], "rain_mm": i["rain_mm"]} for i in items],
                **({"places_without_data": missing} if missing else {}),
                "note": "The app shows these as a card. Say in a sentence which one stands out and why; do not list them. Offer prices, pictures or an itinerary next."}
     card = {"type": "climate_picks", "month": month, "month_name": climate.MONTH_NAMES[month - 1], "what": what, "items": items, "source": climate.SOURCE, "left_out": missing}

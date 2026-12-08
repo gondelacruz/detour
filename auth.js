@@ -9,6 +9,8 @@
 const SESSION_KEY = 'detour.session';
 const SYNC_TIMES_KEY = 'detour.sync-times';   // item -> the server's time for our copy
 const SYNC_DIRTY_KEY = 'detour.sync-dirty';   // items changed here that the server has not confirmed yet
+const SYNC_SEEN_KEY = 'detour.sync-seen';     // item -> a fingerprint of the copy the server has, so a write that changes nothing is not sent
+const SYNC_BASE_KEY = 'detour.sync-base';     // the account as the server last had it, to merge edits made on two devices
 // Local store name -> name on the server
 const SYNC_KEYS = {
   'detour.account': 'account',
@@ -92,6 +94,42 @@ function rememberSyncTime(serverKey, time) {
   }
 }
 
+// A short fingerprint of a value, to tell whether a write changed anything
+function syncPrint(value) {
+  const text = JSON.stringify(value === undefined ? null : value);
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return `${text.length}:${hash}`;
+}
+
+// What the server now holds for an item: remembered so later writes can be compared with it
+function syncSeen(serverKey, value) {
+  const seen = syncRead(SYNC_SEEN_KEY, {});
+  seen[serverKey] = syncPrint(value);
+  try {
+    localStorage.setItem(SYNC_SEEN_KEY, JSON.stringify(seen));
+    if (serverKey === 'account') localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(value));
+  } catch (error) {
+    // Nothing to do
+  }
+}
+
+/* Both devices changed the account: each part (travellers, loyalty, discounts, visited, profile...) is taken from
+   the device that changed it, so a passport added on the phone and a country visited on the laptop both stay. */
+function mergeAccount(mine, theirs, base) {
+  if (!mine || typeof mine !== 'object') return theirs;
+  if (!theirs || typeof theirs !== 'object') return mine;
+  const merged = { ...theirs };
+  Object.keys(mine).forEach((part) => {
+    const value = theirs[part];
+    const theirsEmpty = value == null || value === '' || (typeof value === 'object' && !Object.keys(value).length);
+    // Without the last shared copy, this device's part only fills what the server has empty
+    const changedHere = base ? JSON.stringify(mine[part]) !== JSON.stringify(base[part]) : theirsEmpty;
+    if (changedHere) merged[part] = mine[part];
+  });
+  return merged;
+}
+
 const syncPending = new Map();   // server key -> timer
 async function syncSend(serverKey, keepalive = false) {
   const storeKey = Object.keys(SYNC_KEYS).find((k) => SYNC_KEYS[k] === serverKey);
@@ -100,6 +138,7 @@ async function syncSend(serverKey, keepalive = false) {
   const result = await authCall('PUT', `me/data/${serverKey}`, { value }, keepalive);
   if (result.ok) {
     rememberSyncTime(serverKey, result.data.updated_at);
+    syncSeen(serverKey, value);
     markDirty(serverKey, false);
   } else if (result.status === 401) {
     authForget(); // the session ended elsewhere
@@ -110,6 +149,12 @@ async function syncSend(serverKey, keepalive = false) {
 function syncPush(storeKey) {
   const serverKey = SYNC_KEYS[storeKey];
   if (!serverKey || !authUser()) return;
+  // A write that leaves the item as the server has it is not a change: sending it could undo another device's edit
+  const seen = syncRead(SYNC_SEEN_KEY, {});
+  if (seen[serverKey] && seen[serverKey] === syncPrint(withoutSamples(syncRead(storeKey, null)))) {
+    markDirty(serverKey, false);
+    return;
+  }
   markDirty(serverKey, true);
   clearTimeout(syncPending.get(serverKey));
   syncPending.set(serverKey, setTimeout(() => {
@@ -155,7 +200,18 @@ async function syncPull() {
   let changed = false;
   for (const [storeKey, serverKey] of Object.entries(SYNC_KEYS)) {
     const theirs = result.data[serverKey];
-    if (dirty.has(serverKey)) {
+    const newer = theirs && (!times[serverKey] || theirs.updated_at > times[serverKey]);
+    if (dirty.has(serverKey) && newer && serverKey === 'account') {
+      // Changed here and on another device since we last spoke: keep both sets of edits
+      const merged = mergeAccount(withoutSamples(syncRead(storeKey, null)), theirs.value, syncRead(SYNC_BASE_KEY, null));
+      try {
+        localStorage.setItem(storeKey, JSON.stringify(merged));
+      } catch (error) {
+        continue;
+      }
+      await syncSend(serverKey);
+      changed = true;
+    } else if (dirty.has(serverKey)) {
       await syncSend(serverKey);                       // we changed it here and it never arrived
     } else if (theirs && (!times[serverKey] || theirs.updated_at > times[serverKey])) {
       try {
@@ -164,7 +220,10 @@ async function syncPull() {
         continue;
       }
       rememberSyncTime(serverKey, theirs.updated_at);
+      syncSeen(serverKey, theirs.value);
       changed = true;
+    } else if (theirs && !(syncRead(SYNC_SEEN_KEY, {}))[serverKey]) {
+      syncSeen(serverKey, theirs.value);               // in step already: remember what the server holds
     } else if (!theirs && localStorage.getItem(storeKey) !== null) {
       const mine = withoutSamples(syncRead(storeKey, null));
       const empty = mine === null || (Array.isArray(mine) && !mine.length);
@@ -182,7 +241,7 @@ function authSetSession(user) {
 
 // Forget this person on this browser: the session, every synced item, the airports they picked (ui.js FOUND_KEY) and what they said to the itinerary AI (workspace-chat.js), so the next person starts clean
 function authForget() {
-  [SESSION_KEY, SYNC_TIMES_KEY, SYNC_DIRTY_KEY, 'detour.found-places', 'detour.itinchat', ...Object.keys(SYNC_KEYS)].forEach((key) => {
+  [SESSION_KEY, SYNC_TIMES_KEY, SYNC_DIRTY_KEY, SYNC_SEEN_KEY, SYNC_BASE_KEY, 'detour.found-places', 'detour.itinchat', ...Object.keys(SYNC_KEYS)].forEach((key) => {
     try {
       localStorage.removeItem(key);
     } catch (error) {
