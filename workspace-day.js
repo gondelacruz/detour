@@ -76,6 +76,11 @@ function ipDayView(main, doc, index) {
   // the empty meals are slots in the timeline, each where that meal would go (breakfast first, lunch after the morning, dinner in the evening)
   const slots = ITIN_MEALS.filter((m) => !day.items.some((i) => i.meal === m)).map((m) => ({ meal: m, at: itinMealSlot(day, m) }));
   const slotsAt = (k) => slots.filter((s) => s.at === k).forEach((s) => line.appendChild(ipMealSlot(doc, index, s.meal)));
+  // the first and the last day have a slot for the way there and back
+  const first = index === 0;
+  const last = index === doc.days.length - 1 && !first;
+  const roomForLeg = doc.flights.length < ITIN_MAX_TRANSPORT;
+  if (first && roomForLeg) line.appendChild(ipTransportSlot(doc, index, 'Add transport there'));
   let number = 0;
   day.items.forEach((it, pos) => {
     slotsAt(pos);
@@ -83,6 +88,7 @@ function ipDayView(main, doc, index) {
     line.appendChild(ipItemRow(doc, index, it, pos, day.items.length, ITIN_NO_PIN.includes(it.kind) ? 0 : number));
   });
   slotsAt(day.items.length);
+  if (last && roomForLeg) line.appendChild(ipTransportSlot(doc, index, 'Add transport home'));
   if (index < doc.days.length - 1) line.appendChild(ipNightRow(doc, day.stop));
   wrap.appendChild(line);
 
@@ -334,6 +340,29 @@ function ipAddPanel(doc, dayIndex) {
   return panel;
 }
 
+/* ---------- the way there and back ---------- */
+
+// "+ Add transport" on the first and last day, like the meals: it opens the transport form right there, on that day's date
+function ipTransportSlot(doc, dayIndex, label) {
+  const open = !!ipState.transportForm && ipState.transportForm.day === dayIndex;
+  const li = ipNode('li', `ip-mealslot ip-legslot${open ? ' is-open' : ''}`);
+  const dot = ipNode('span', 'ip-dot is-meal');
+  dot.appendChild(ipIcon('plane'));
+  const body = ipNode('div', 'ip-slot');
+  const b = ipNode('button', 'ip-meal');
+  b.type = 'button';
+  b.setAttribute('aria-expanded', String(open));
+  b.append(document.createTextNode(`${open ? '−' : '+'} ${label}`));
+  b.addEventListener('click', () => {
+    Object.assign(ipState, { transportForm: open ? false : { day: dayIndex }, transportError: '', transportWho: [], addMeal: null, adding: null });
+    ipRenderMain();
+  });
+  body.appendChild(b);
+  if (open) body.appendChild(ipTransportForm(doc, dayIndex));
+  li.append(dot, body);
+  return li;
+}
+
 /* ---------- breakfast, lunch and dinner ---------- */
 
 // "+ Add lunch": search real restaurants near the day's places, ask the AI, or type the place (and a Google Maps link, if there is one)
@@ -350,7 +379,7 @@ function ipMealSlot(doc, dayIndex, meal) {
   b.dataset.meal = meal;
   b.setAttribute('aria-expanded', String(open));
   b.append(document.createTextNode(`${open ? '−' : '+'} Add ${meal}`));
-  b.addEventListener('click', () => { ipState.addMeal = open ? null : { day: dayIndex, meal }; ipState.adding = null; ipRenderMain(); });
+  b.addEventListener('click', () => { ipState.addMeal = open ? null : { day: dayIndex, meal }; ipState.adding = null; if (ipState.transportForm && ipState.transportForm.day !== undefined) ipState.transportForm = false; ipRenderMain(); });
   body.appendChild(b);
   if (open) body.appendChild(ipMealPanel(doc, dayIndex, meal));
   li.append(dot, body);

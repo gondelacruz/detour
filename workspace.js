@@ -15,7 +15,7 @@ const IP_KIND = {
 const IP_DAY_COLOURS = ['#d8695d', '#dca03f', '#5aa079', '#4a91b5', '#7e6fc4', '#c4689a', '#6d8896', '#a98253'];
 
 // What the page is showing. `day` is 'overview' or a day's index; `stop` is the place whose photo is shown.
-const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, transportForm: false, transportError: '', transportMode: 'plane', placing: '', editing: null, myMaps: false, find: null, shown: '', addMeal: null };
+const ipState = { trip: null, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, busy: null, error: '', confirm: false, hotelEdit: null, transportForm: false, transportError: '', transportMode: 'plane', transportWho: [], placing: '', editing: null, myMaps: false, find: null, shown: '', addMeal: null };
 let ipItem = null;
 const ipUi = {};
 const ipMapState = { map: null, layer: null, route: null, pins: new Map(), centres: new Map() };
@@ -95,7 +95,7 @@ function showItinerary(sub) {
     return;
   }
   if (ipState.trip !== item.id) {
-    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, transportForm: false, transportError: '', transportMode: 'plane', editing: null, myMaps: false, find: null, addMeal: null });
+    Object.assign(ipState, { trip: item.id, day: 'overview', edit: false, adding: null, map: false, stop: 0, undo: null, error: '', confirm: false, hotelEdit: null, transportForm: false, transportError: '', transportMode: 'plane', transportWho: [], editing: null, myMaps: false, find: null, addMeal: null });
   }
   ipItem = item;
   ipBuild(host);

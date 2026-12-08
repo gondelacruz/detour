@@ -9,7 +9,8 @@ const trk = {
   modal: null, draft: null, check: null, busy: false, spans: {},
 };
 const TRK_SEEN = 'detour.trackSeen';
-const TRK_SPANS = [['1D', 1], ['1W', 7], ['1M', 30], ['All', 0]];
+const TRK_SPANS = [['1D', 1], ['1W', 7], ['1M', 30], ['History', -1]];
+const TRK_ANY_HOURS = 25;      // the slider's last stop: any length
 
 /* ---------- the bar ---------- */
 
@@ -44,10 +45,38 @@ function trkBuild() {
     cal.show(trk.range.from ? parseIso(trk.range.from) : new Date());
     setTimeout(trk.picker.fit, 0);
   });
+  // the filters: direct flights only, and the longest a flight may take
+  const fBtn = $('track-filter-btn');
+  const fPop = $('track-filter-pop');
+  const fOpen = makePopover($('track-filter-wrap'), fBtn, fPop, trkFilterLabel);
+  $('track-hours').addEventListener('input', trkFilterLabel);
+  $('track-direct').addEventListener('change', trkFilterLabel);
+  $('track-filter-done').addEventListener('click', () => fOpen(false));
+  trkFilterLabel();
   $('track-form').addEventListener('submit', (event) => {
     event.preventDefault();
     trkOpenReview(trkSpecFromBar());
   });
+}
+
+function trkFilters() {
+  const hours = Number($('track-hours').value);
+  return { direct: $('track-direct').checked, max_hours: hours >= TRK_ANY_HOURS ? null : hours };
+}
+
+function trkFilterLabel() {
+  const f = trkFilters();
+  $('track-hours-text').textContent = f.max_hours ? `Up to ${f.max_hours} h` : 'Any length';
+  const n = (f.direct ? 1 : 0) + (f.max_hours ? 1 : 0);
+  const count = $('track-filter-count');
+  count.hidden = !n;
+  count.textContent = String(n);
+  $('track-filter-btn').classList.toggle('is-on', n > 0);
+}
+
+function trkFiltersText(f) {
+  if (!f || (!f.direct && !f.max_hours)) return 'None';
+  return [f.direct ? 'Direct flights only' : '', f.max_hours ? `Up to ${f.max_hours} h a flight` : ''].filter(Boolean).join(' · ');
 }
 
 // The search on the bar, as the server keeps it
@@ -62,7 +91,7 @@ function trkSpecFromBar() {
   } else {
     dates = { mode: 'set', depart: trk.range.from, return: trk.range.to || null };
   }
-  return { passengers, destination: $('track-to').value.trim(), dates, target_eur: null };
+  return { passengers, destination: $('track-to').value.trim(), dates, target_eur: null, filters: trkFilters() };
 }
 
 // Puts a draft back on the bar, so the bar and the pop-up always say the same
@@ -76,6 +105,11 @@ function trkFillBar(draft) {
     });
   }
   if (typeof draft.destination === 'string') $('track-to').value = draft.destination;
+  if (draft.filters) {
+    $('track-direct').checked = !!draft.filters.direct;
+    $('track-hours').value = String(draft.filters.max_hours || TRK_ANY_HOURS);
+    trkFilterLabel();
+  }
   const d = draft.dates || {};
   if (d.mode === 'dynamic') {
     trk.range.from = d.from || null;
@@ -165,6 +199,7 @@ function trkDrawReview(check) {
   row('Who', trkWhoRows(draft));
   row('To', el('span', draft.destination || 'where to?'));
   row('Dates', el('span', trkDraftDates(draft.dates)));
+  row('Filters', el('span', trkFiltersText(draft.filters)));
 
   // the buy price: let the AI find the moment, or a price of their own (for everyone)
   const buy = el('div');
@@ -313,16 +348,22 @@ function trkStamp(iso) {
   return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
-// The price line, drawn like a stock's: the area under it, the person's own price as a dashed line, and a reading under the pointer
-function trkChart(points, target, days) {
+// The price line, drawn like a stock's: the area under it, the person's own price as a dashed line, and a reading under the pointer.
+// days -1 is History: what the price did before the watch began (dashed), then the watch's own checks.
+function trkChart(points, target, days, history) {
   const wrap = el('div');
   wrap.className = 'track-chart';
-  const cut = days ? Date.now() - days * 86400000 : -Infinity;
-  let shown = points.filter((p) => new Date(p.at).getTime() >= cut);
-  if (shown.length < 2) shown = points.slice(-2);
+  const past = days === -1 && history && history.points.length
+    ? history.points.map((p) => ({ at: `${p.day}T12:00:00Z`, total_eur: p.total_eur, past: true })).filter((p) => !points.length || p.at < points[0].at)
+    : [];
+  const cut = days > 0 ? Date.now() - days * 86400000 : -Infinity;
+  let live = points.filter((p) => new Date(p.at).getTime() >= cut);
+  if (live.length < 2) live = points.slice(-2);
+  const shown = past.concat(live);
   if (shown.length < 2) {
     wrap.classList.add('is-empty');
     wrap.append(el('span', points.length ? 'The line starts at the next check.' : 'No fare found yet.'));
+    if (days === -1) wrap.append(el('small', 'No price history for these flights yet.'));
     return wrap;
   }
   const w = 320;
@@ -337,23 +378,39 @@ function trkChart(points, target, days) {
   const t1 = new Date(shown[shown.length - 1].at).getTime();
   const x = (p) => ((new Date(p.at).getTime() - t0) / Math.max(1, t1 - t0)) * w;
   const y = (v) => h - ((v - lo) / (hi - lo)) * h;
+  const path = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p.total_eur).toFixed(1)}`).join(' ');
   const up = prices[prices.length - 1] > prices[0];
-  const line = shown.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p.total_eur).toFixed(1)}`).join(' ');
   const id = `tg${Math.random().toString(36).slice(2, 8)}`;
   const goal = target ? `<line class="track-goal" x1="0" x2="${w}" y1="${y(target).toFixed(1)}" y2="${y(target).toFixed(1)}"/>` : '';
+  const pastLine = past.length ? `<path class="track-past" d="${path(live.length ? past.concat(live[0]) : past)}"/>` : '';
+  const liveLine = live.length > 1 ? `<path class="track-line" d="${path(live)}"/>` : '';
+  const start = past.length && live.length ? `<line class="track-start" x1="${x(live[0]).toFixed(1)}" x2="${x(live[0]).toFixed(1)}" y1="0" y2="${h}"/>` : '';
   wrap.classList.toggle('is-up', up);
   wrap.innerHTML =
     `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">` +
     `<defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="track-fill-top"/><stop offset="1" class="track-fill-bottom"/></linearGradient></defs>` +
-    `<path d="${line} L${w} ${h} L0 ${h} Z" fill="url(#${id})"/>${goal}<path class="track-line" d="${line}"/>` +
+    `<path d="${path(shown)} L${w} ${h} L0 ${h} Z" fill="url(#${id})"/>${goal}${start}${pastLine}${liveLine}` +
     `<line class="track-cross" x1="0" x2="0" y1="0" y2="${h}" hidden/><circle class="track-dot" r="4" cx="${x(shown[shown.length - 1]).toFixed(1)}" cy="${y(prices[prices.length - 1]).toFixed(1)}"/></svg>`;
   const tip = el('div');
   tip.className = 'track-tip';
   tip.hidden = true;
+  const stamp = (p) => (p.past ? new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : trkStamp(p.at));
   const scale = el('div');
   scale.className = 'track-scale';
-  scale.append(el('span', trkStamp(shown[0].at)), el('span', `Low ${money(Math.min(...prices))} · High ${money(Math.max(...prices))}`), el('span', trkStamp(shown[shown.length - 1].at)));
+  scale.append(el('span', stamp(shown[0])), el('span', `Low ${money(Math.min(...prices))} · High ${money(Math.max(...prices))}`), el('span', stamp(shown[shown.length - 1])));
   wrap.append(tip, scale);
+  if (days === -1) {
+    const key = el('p');
+    key.className = 'track-key';
+    if (past.length) {
+      key.append(el('i'), document.createTextNode(history.source === 'google'
+        ? 'Before you started watching: Google Flights’ price history for these flights.'
+        : 'Before you started watching: the cheapest fares Detour found on these routes each week.'));
+    } else {
+      key.textContent = 'No price history for these flights yet. It fills in as Detour records fares on these routes.';
+    }
+    wrap.appendChild(key);
+  }
   const svg = wrap.querySelector('svg');
   const cross = wrap.querySelector('.track-cross');
   const dot = wrap.querySelector('.track-dot');
@@ -366,8 +423,8 @@ function trkChart(points, target, days) {
     cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.hidden = false;
     dot.setAttribute('cx', px); dot.setAttribute('cy', y(best.total_eur));
     tip.hidden = false;
-    tip.textContent = `${money(best.total_eur)} · ${trkStamp(best.at)}`;
-    tip.style.left = `${Math.min(Math.max((px / w) * 100, 12), 88)}%`;
+    tip.textContent = `${money(best.total_eur)} · ${stamp(best)}${best.past ? ' · before' : ''}`;
+    tip.style.left = `${Math.min(Math.max((px / w) * 100, 14), 86)}%`;
   };
   svg.addEventListener('pointermove', read);
   svg.addEventListener('pointerleave', () => {
@@ -459,7 +516,8 @@ function trkCard(w) {
   card.appendChild(priceRow);
 
   // the time span of the line, like a stock app
-  const span = trk.spans[w.id] !== undefined ? trk.spans[w.id] : 0;
+  const hasHistory = !!(w.history && w.history.points.length);
+  const span = trk.spans[w.id] !== undefined ? trk.spans[w.id] : hasHistory ? -1 : 30;
   const tabs = el('div');
   tabs.className = 'track-spans';
   tabs.setAttribute('role', 'group');
@@ -471,7 +529,7 @@ function trkCard(w) {
     b.addEventListener('click', () => { trk.spans[w.id] = days; card.replaceWith(trkCard(w)); });
     tabs.appendChild(b);
   });
-  card.append(tabs, trkChart(w.points, w.target_eur, span));
+  card.append(tabs, trkChart(w.points, w.target_eur, span, w.history));
   card.appendChild(trkAdvice(w));
 
   if (now) {

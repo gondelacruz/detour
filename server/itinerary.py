@@ -199,7 +199,17 @@ def clean_flight(raw):
     flight_id = raw.get("id") if isinstance(raw.get("id"), str) and ITEM_ID_RE.match(raw["id"]) else new_id("f")
     return {"id": flight_id, "mode": mode, "code": code, "from": places["from"], "to": places["to"], "date": day,
             "dep": times["dep"], "arr": times["arr"], "arr_days": _whole(raw.get("arr_days"), 0, 2, 0),
-            "note": plain(raw.get("note"), 120)}
+            "note": plain(raw.get("note"), 120), **({"who": who} if (who := clean_who(raw.get("who"))) else {})}
+
+
+def clean_who(raw):
+    """Who takes a leg, by name, when not everyone does: unique names, at most 30. An empty list is everyone."""
+    out = []
+    for name in raw if isinstance(raw, list) else []:
+        name = plain(name, 40)
+        if name and name not in out:
+            out.append(name)
+    return out[:30]
 
 
 def clean_pool_item(raw):

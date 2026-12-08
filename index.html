@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=161">
+  <link rel="stylesheet" href="styles.css?v=164">
 </head>
 <body>
 
@@ -623,9 +623,27 @@
                   <div id="track-cal"></div>
                 </div>
               </div>
+              <div class="sbar-seg track-filter-seg" id="track-filter-wrap">
+                <button class="track-filter-btn" id="track-filter-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Filters" title="Filters">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+                  <span class="track-filter-count" id="track-filter-count" hidden></span>
+                </button>
+                <div class="pop track-filter-pop" id="track-filter-pop" role="dialog" aria-label="Filters" hidden>
+                  <span class="pop-title">Filters</span>
+                  <label class="track-switch">
+                    <span>Direct flights only</span>
+                    <input type="checkbox" id="track-direct" role="switch">
+                  </label>
+                  <div class="track-range">
+                    <div class="track-range-head"><span>Longest flight</span><strong id="track-hours-text">Any length</strong></div>
+                    <input type="range" id="track-hours" min="1" max="25" step="1" value="25" aria-label="Longest flight, in hours">
+                    <div class="track-range-ends"><span>1 h</span><span>Any</span></div>
+                  </div>
+                  <button class="pill solid" type="button" id="track-filter-done">Done</button>
+                </div>
+              </div>
               <button class="search-btn" type="submit">Review</button>
             </form>
-            <p class="track-hint" id="track-hint">Pick who flies, where to and when, or type it in the bar at the bottom: "track flights to Amman in March for me and Hannah".</p>
             <div class="track-board">
               <div class="track-board-head">
                 <h3>Watching</h3>
@@ -839,16 +857,16 @@
   <script src="planner.js?v=146"></script>
   <script src="planner-cards.js?v=123"></script>
   <script src="review.js?v=122"></script>
-  <script src="tracker.js?v=2"></script>
+  <script src="tracker.js?v=3"></script>
   <script src="itinerary.js?v=120"></script>
   <script src="pictures.js?v=119"></script>
-  <script src="itinerary-store.js?v=121"></script>
+  <script src="itinerary-store.js?v=122"></script>
   <script src="itinerary-ai.js?v=121"></script>
-  <script src="workspace.js?v=121"></script>
-  <script src="workspace-days.js?v=120"></script>
-  <script src="workspace-day.js?v=119"></script>
+  <script src="workspace.js?v=122"></script>
+  <script src="workspace-days.js?v=121"></script>
+  <script src="workspace-day.js?v=120"></script>
   <script src="workspace-peek.js?v=119"></script>
-  <script src="workspace-trip.js?v=121"></script>
+  <script src="workspace-trip.js?v=122"></script>
   <script src="workspace-find.js?v=119"></script>
   <script src="workspace-chat.js?v=122"></script>
   <script src="collab.js?v=119"></script>

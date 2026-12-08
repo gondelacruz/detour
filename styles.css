@@ -8005,7 +8005,7 @@ body.book-docked #meet-float { display: none !important; }
 .track-chart .track-goal { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; opacity: .5; vector-effect: non-scaling-stroke; }
 .track-chart .track-cross { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .track-chart .track-dot { fill: var(--ink); stroke: #fff; stroke-width: 2; }
-.track-chart.is-empty { place-items: center; height: 120px; padding-top: 0; border-radius: 14px; background: #faf9f6; font: 400 13px var(--body); color: var(--mute); }
+.track-chart.is-empty { place-items: center; align-content: center; height: 120px; padding-top: 0; border-radius: 14px; background: #faf9f6; font: 400 13px var(--body); color: var(--mute); }
 .track-tip { position: absolute; top: 0; transform: translateX(-50%); padding: 4px 8px; border-radius: 8px; background: var(--ink); color: #fff; font: 500 11.5px var(--mono); white-space: nowrap; pointer-events: none; }
 .track-scale { display: flex; justify-content: space-between; gap: 8px; font: 400 11px var(--mono); color: #a3a198; }
 .track-advice { display: grid; gap: 6px; padding: 14px; border-radius: 16px; background: #faf9f6; }
@@ -8052,3 +8052,36 @@ body.book-docked #meet-float { display: none !important; }
 .track-review-foot { display: flex; justify-content: flex-end; gap: 10px; }
 .track-review-foot .pill.solid:disabled { opacity: .45; cursor: default; }
 body.has-track-review .helper-float { z-index: 70; }
+
+.track-filter-seg { display: grid; place-items: center; padding: 8px 10px; }
+.track-filter-btn { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; color: var(--ink); cursor: pointer; }
+.track-filter-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.track-filter-btn.is-on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.track-filter-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--ink); color: #fff; font: 600 11px/18px var(--mono); }
+.track-filter-pop { width: min(300px, 92vw); }
+.track-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 500 14px var(--body); color: var(--ink); cursor: pointer; }
+.track-switch input { appearance: none; -webkit-appearance: none; position: relative; width: 40px; height: 24px; margin: 0; border-radius: 999px; background: var(--rule); cursor: pointer; transition: background .15s ease; }
+.track-switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform .15s ease; }
+.track-switch input:checked { background: var(--ink); }
+.track-switch input:checked::after { transform: translateX(16px); }
+.track-range { display: grid; gap: 8px; }
+.track-range-head { display: flex; justify-content: space-between; font: 500 14px var(--body); color: var(--ink); }
+.track-range-head strong { font: 600 13px var(--mono); }
+.track-range input { width: 100%; accent-color: var(--ink); }
+.track-range-ends { display: flex; justify-content: space-between; font: 400 11px var(--mono); color: var(--mute); }
+.track-filter-pop .pill.solid { justify-self: end; }
+.track-chart .track-past { fill: none; stroke: var(--mute); stroke-width: 1.6; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.track-chart .track-start { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.track-chart.is-empty small { font-size: 11.5px; }
+.track-key { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 11.5px/1.35 var(--body); color: var(--mute); }
+.track-key i { flex: none; width: 18px; border-top: 2px dashed var(--mute); }
+
+.ip-who { display: grid; gap: 6px; grid-column: 1 / -1; }
+.ip-who-label { font: 500 12px var(--body); color: var(--mute); }
+.ip-who-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ip-who-chip { padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; background: #fff; font: 500 13px var(--body); color: var(--ink); cursor: pointer; }
+.ip-who-chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.ip-legslot .ip-form { margin-top: 10px; }
+.sbar-flight > .track-filter-seg, .sbar-track .track-filter-seg { flex: 0 0 auto; width: auto; min-width: 0; padding: 8px 14px; overflow: visible; }
+.track-filter-count { top: -7px; right: -7px; z-index: 1; }
+.track-filter-count { top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 10px; line-height: 15px; }

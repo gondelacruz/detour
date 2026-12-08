@@ -13,9 +13,13 @@ def iso(n):
 
 def fares(table):
     """table: {(from, to): {day offset: euros}} -> offers_for. Codes as Aviasales has them (DXB, AMM, LON...)."""
-    def offers_for(o, d, month):
-        return [{"price": eur, "departs_on": iso(n), "currency": "eur"} for n, eur in (table.get((o, d)) or {}).items()
-                if iso(n).startswith(month)]
+    def offers_for(o, d, month, direct=False):
+        out = []
+        for n, fare in (table.get((o, d)) or {}).items():
+            eur, transfers, minutes = fare if isinstance(fare, tuple) else (fare, 0, None)
+            if iso(n).startswith(month):
+                out.append({"price": eur, "departs_on": iso(n), "currency": "eur", "transfers": transfers, "minutes": minutes})
+        return out
     return offers_for
 
 
@@ -192,3 +196,59 @@ class Draft(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Filters(Base):
+    def test_direct_only_and_longest_flight(self):
+        table = {("DXB", "AMM"): {40: (90, 1, 500), 41: (150, 0, 200)}, ("AMM", "DXB"): {47: (140, 0, 210)}}
+        plain = flightwatch.clean_spec(self.conn, spec(passengers=[{"name": "", "from": "Dubai"}],
+                                                       dates={"mode": "dynamic", "from": iso(39), "to": iso(48), "min_nights": 3}), TODAY)
+        self.assertEqual(flightwatch.price(self.conn, plain, fares(table), TODAY)["depart"], iso(40))
+        direct = dict(plain, filters={"direct": True, "max_hours": None})
+        self.assertEqual(flightwatch.price(self.conn, direct, fares(table), TODAY)["depart"], iso(41))
+        short = dict(plain, filters={"direct": False, "max_hours": 6})
+        self.assertEqual(flightwatch.price(self.conn, short, fares(table), TODAY)["total_eur"], 290)
+        self.assertIn("direct flights only", flightwatch.describe(direct))
+        self.assertIn("up to 6 hours", flightwatch.describe(short))
+
+    def test_filters_are_cleaned(self):
+        s = flightwatch.clean_spec(self.conn, spec(filters={"direct": 1, "max_hours": 99}), TODAY)
+        self.assertEqual(s["filters"], {"direct": True, "max_hours": None})
+
+
+class History(Base):
+    def setUp(self):
+        super().setUp()
+        self.conn.execute("DELETE FROM fare_history")
+        self.conn.commit()
+
+    def ids(self, name):
+        return self.conn.execute("SELECT id FROM places WHERE name = ?", (name,)).fetchone()["id"]
+
+    def test_route_history_adds_both_ways_week_by_week(self):
+        dxb, amm = self.ids("Dubai"), self.ids("Amman")
+        month = iso(40)[:7]
+        for day, out, back in (("2026-11-02", 120, 110), ("2026-11-04", 100, 115), ("2026-11-10", 130, 120)):
+            self.conn.execute("INSERT INTO fare_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (dxb, amm, month, day, out, None, "t", day))
+            self.conn.execute("INSERT INTO fare_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (amm, dxb, iso(47)[:7], day, back, None, "t", day))
+        s = flightwatch.clean_spec(self.conn, spec(passengers=[{"name": "", "from": "Dubai"}] * 2), TODAY)
+        got = flightwatch.route_history(self.conn, s, TODAY)
+        # week of 2 Nov: cheapest out 100 + cheapest back 110, for two people
+        self.assertEqual(got, [{"day": "2026-11-02", "total_eur": 420}, {"day": "2026-11-09", "total_eur": 500}])
+
+    def test_google_history_for_the_whole_group(self):
+        def search(conn, o, d, depart, ret):
+            base = {"DXB": 300, "LHR,LGW,STN,LTN,LCY": 400}[o]
+            return {"insights": {"history": [(1767225600, base), (1767312000, base - 20)]}}      # 1 and 2 Jan 2026
+        s = flightwatch.clean_spec(self.conn, spec(), TODAY)
+        got = flightwatch.google_history(self.conn, s, iso(40), iso(47), search)
+        self.assertEqual(got, [{"day": "2026-01-01", "total_eur": 700}, {"day": "2026-01-02", "total_eur": 660}])
+
+    def test_listed_with_the_watch(self):
+        def search(conn, o, d, depart, ret):
+            return {"insights": {"history": [(1767225600, 200)]}}
+        wid = flightwatch.add_watch(self.conn, self.user, spec(), fares(Watches.table), "test", today=TODAY,
+                                    now="2027-01-10T00:00:00+00:00", search=search)
+        got = flightwatch.list_watches(self.conn, self.user)[0]
+        self.assertEqual(got["id"], wid)
+        self.assertEqual(got["history"], {"source": "google", "points": [{"day": "2026-01-01", "total_eur": 400}]})

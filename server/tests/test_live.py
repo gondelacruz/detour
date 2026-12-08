@@ -47,7 +47,7 @@ class Parse(unittest.TestCase):
         self.assertEqual((stop["stops"], stop["hubs"], stop["carrier"]), (1, ["IST"], "Turkish Airlines + AZAL"))
         self.assertEqual(stop["arrive"], 24 * 60 + 7 * 60 + 20)
         self.assertEqual((stop["segments"][0]["layover"], stop["segments"][1]["layover"]), (140, 0))
-        self.assertEqual(res["insights"], {"level": "high", "lowest": 301, "typical_low": 240, "typical_high": 310})
+        self.assertEqual(res["insights"], {"level": "high", "lowest": 301, "typical_low": 240, "typical_high": 310, "history": []})
 
     def test_empty_and_errors(self):
         self.assertEqual(live.parse({"best_flights": [], "other_flights": []})["options"], [])

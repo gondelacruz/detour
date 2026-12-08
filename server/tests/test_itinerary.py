@@ -165,3 +165,10 @@ class StayKinds(unittest.TestCase):
         self.assertEqual(hotels[1]["kind"], "friend")
         self.assertNotIn("link", hotels[1])
         self.assertNotIn("kind", hotels[2])           # an unknown kind is a hotel
+
+
+class TransportWho(unittest.TestCase):
+    def test_who_is_kept_only_when_not_everyone(self):
+        leg = itinerary.clean_flight({"code": "EK 924", "date": "2027-03-30", "who": ["Natalie", " Natalie ", "Hannah", 3, "<b>"]})
+        self.assertEqual(leg["who"], ["Natalie", "Hannah", "b"])
+        self.assertNotIn("who", itinerary.clean_flight({"code": "EK 924", "date": "2027-03-30", "who": []}))

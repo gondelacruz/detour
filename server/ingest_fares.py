@@ -51,12 +51,13 @@ class RateLimited(Exception):
     pass
 
 
-def aviasales_cheapest(token, origin, destination, month):
+def aviasales_cheapest(token, origin, destination, month, direct=False):
     """The cheapest cached one-way prices for a route in a month, cheapest first, up to 30 tickets: a list of dicts
-    with price, currency, departs_on, transfers (empty when nothing is cached).
+    with price, currency, departs_on, transfers, minutes (time in the air and between flights; None when not given) (empty when
+    nothing is cached). direct asks for non-stop tickets only.
     Raises RuntimeError on a real failure, RateLimited on HTTP 429."""
     params = {"origin": origin, "destination": destination, "departure_at": month, "one_way": "true",
-              "unique": "false", "sorting": "price", "direct": "false", "limit": "30", "page": "1",
+              "unique": "false", "sorting": "price", "direct": "true" if direct else "false", "limit": "30", "page": "1",
               "cy": "eur", "currency": "eur"}
     request = urllib.request.Request(f"{API}/aviasales/v3/prices_for_dates?{urllib.parse.urlencode(params)}")
     request.add_header("X-Access-Token", token)
@@ -74,7 +75,9 @@ def aviasales_cheapest(token, origin, destination, month):
     rows = [r for r in (data if isinstance(data, list) else []) if isinstance(r.get("price"), (int, float))]
     currency = str(payload.get("currency", "eur")).lower()
     return [{"price": r["price"], "currency": currency, "departs_on": str(r.get("departure_at", ""))[:10] or None,
-             "transfers": r.get("transfers")} for r in sorted(rows, key=lambda r: r["price"])]
+             "transfers": r.get("transfers"),
+             "minutes": next((r[k] for k in ("duration_to", "duration") if isinstance(r.get(k), (int, float)) and r[k] > 0), None)}
+            for r in sorted(rows, key=lambda r: r["price"])]
 
 
 def months_from(start, count=1):

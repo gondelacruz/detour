@@ -290,6 +290,51 @@ const IP_TRANSPORT_FORM = {
   other: { code: ['Name (optional)', 'Night ferry', 30], from: ['From', 'Pier 4', 40], to: ['To', 'Island', 40], next: 'Arrives the next day' },
 };
 
+// The people on the trip, by name: the travellers saved with it, then "Traveller 2", "Traveller 3" up to its number of people
+function ipTravellerNames() {
+  const trip = ipItem && ipItem.trip;
+  const named = ((trip && trip.travellers) || []).map((t) => (t && t.name ? String(t.name).trim() : '')).filter(Boolean);
+  const out = [...new Set(named)];
+  const count = Math.max(1, (ipItem && ipItem.people) || 1, out.length);
+  for (let i = out.length; i < count; i += 1) out.push(`Traveller ${i + 1}`);
+  return out;
+}
+
+// "Natalie, Hannah", or "" when everyone takes it
+function ipWhoText(f) {
+  return f.who && f.who.length ? f.who.join(', ') : '';
+}
+
+// Who takes this leg: Everyone (the default), or the people picked
+function ipWhoPicker() {
+  const names = ipTravellerNames();
+  const wrap = ipNode('div', 'ip-who');
+  if (names.length < 2) return null;
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', 'Who takes it');
+  wrap.appendChild(ipNode('span', 'ip-who-label', 'Who'));
+  const chips = ipNode('div', 'ip-who-chips');
+  const buttons = [];
+  const paint = () => buttons.forEach(([b, name]) => b.setAttribute('aria-pressed', String(name === null ? !ipState.transportWho.length : ipState.transportWho.includes(name))));
+  [null].concat(names).forEach((name) => {
+    const b = ipNode('button', 'ip-who-chip', name === null ? 'Everyone' : name);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (name === null) ipState.transportWho = [];
+      else {
+        const picked = ipState.transportWho.includes(name) ? ipState.transportWho.filter((n) => n !== name) : ipState.transportWho.concat([name]);
+        ipState.transportWho = picked.length === names.length ? [] : picked;
+      }
+      paint();
+    });
+    buttons.push([b, name]);
+    chips.appendChild(b);
+  });
+  paint();
+  wrap.appendChild(chips);
+  return wrap;
+}
+
 function ipTransportCard(doc, f) {
   const card = ipNode('article', 'ip-flight');
   const mode = itinModeOf(f);
@@ -309,7 +354,7 @@ function ipTransportCard(doc, f) {
   const when = parseIso(f.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const dayAt = doc.depart ? Math.round((parseIso(f.date) - parseIso(doc.depart)) / 86400000) : -1;
   const onTrip = dayAt >= 0 && dayAt < doc.days.length ? ` · on day ${dayAt + 1}` : '';
-  route.append(line, ipNode('p', 'ip-flight-date', `${when}${onTrip}`));
+  route.append(line, ipNode('p', 'ip-flight-date', `${when}${onTrip}${ipWhoText(f) ? ` · ${ipWhoText(f)}` : ''}`));
   const remove = ipNode('button', 'ip-textbtn is-remove', 'Remove');
   remove.type = 'button';
   remove.setAttribute('aria-label', `Remove ${itinModeName(mode)} ${f.code || `${f.from} to ${f.to}`.trim()}`.trim());
@@ -318,7 +363,8 @@ function ipTransportCard(doc, f) {
   return card;
 }
 
-function ipTransportForm(doc) {
+function ipTransportForm(doc, dayIndex = null) {
+  if (!Array.isArray(ipState.transportWho)) ipState.transportWho = [];
   const form = ipNode('form', 'ip-form ip-flightform');
   const mode = ITIN_MODES.some((m) => m[0] === ipState.transportMode) ? ipState.transportMode : 'plane';
   const words = IP_TRANSPORT_FORM[mode];
@@ -343,13 +389,16 @@ function ipTransportForm(doc) {
   kind.addEventListener('change', () => { ipState.transportMode = kind.value; ipState.transportError = ''; ipRenderMain(); });
   kindWrap.append(ipNode('span', '', 'How'), kind);
   form.appendChild(kindWrap);
-  const lastDay = doc.flights.length ? doc.flights[doc.flights.length - 1].date : (doc.depart || '');
+  const dayDate = dayIndex !== null && itinDayDate(doc, dayIndex) ? isoDay(itinDayDate(doc, dayIndex)) : '';
+  const lastDay = dayDate || (doc.flights.length ? doc.flights[doc.flights.length - 1].date : (doc.depart || ''));
   const code = field(words.code[0], { type: 'text', placeholder: words.code[1], maxLength: words.code[2], name: 'code' });
   const date = field('Date', { type: 'date', value: lastDay, name: 'date' });
   const from = field(words.from[0], { type: 'text', placeholder: words.from[1], maxLength: words.from[2], name: 'from' });
   const to = field(words.to[0], { type: 'text', placeholder: words.to[1], maxLength: words.to[2], name: 'to' });
   const dep = field('Departs', { type: 'time', name: 'dep' });
   const arr = field('Arrives', { type: 'time', name: 'arr' });
+  const who = ipWhoPicker();
+  if (who) form.appendChild(who);
   const nextDay = ipNode('label', 'ip-check');
   const box = el('input');
   box.type = 'checkbox';
@@ -364,13 +413,13 @@ function ipTransportForm(doc) {
   add.type = 'submit';
   const cancel = ipNode('button', 'ip-ghost', 'Cancel');
   cancel.type = 'button';
-  cancel.addEventListener('click', () => { Object.assign(ipState, { transportForm: false, transportError: '', transportMode: 'plane' }); ipRenderMain(); });
+  cancel.addEventListener('click', () => { Object.assign(ipState, { transportForm: false, transportError: '', transportMode: 'plane', transportWho: [] }); ipRenderMain(); });
   form.append(add, cancel);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const made = itinAddTransport(doc, { mode, code: code.value, date: date.value, from: from.value, to: to.value, dep: dep.value, arr: arr.value, arr_days: box.checked ? 1 : 0 });
+    const made = itinAddTransport(doc, { mode, code: code.value, date: date.value, from: from.value, to: to.value, dep: dep.value, arr: arr.value, arr_days: box.checked ? 1 : 0, who: ipState.transportWho });
     if (made.error) { ipState.transportError = made.error; ipRenderMain(); return; }
-    Object.assign(ipState, { transportForm: false, transportError: '', transportMode: 'plane' });
+    Object.assign(ipState, { transportForm: false, transportError: '', transportMode: 'plane', transportWho: [] });
     ipChange(made.doc);
   });
   return form;
@@ -382,10 +431,10 @@ function ipTransport(doc) {
     const list = ipNode('div', 'ip-flights');
     doc.flights.forEach((f) => list.appendChild(ipTransportCard(doc, f)));
     sec.appendChild(list);
-  } else if (!ipState.transportForm) {
+  } else if (ipState.transportForm !== true) {
     sec.appendChild(ipNode('p', 'ip-nothing', 'No transport added yet.'));
   }
-  if (ipState.transportForm) {
+  if (ipState.transportForm === true) {
     sec.appendChild(ipTransportForm(doc));
   } else if (doc.flights.length < ITIN_MAX_TRANSPORT) {
     const add = ipNode('button', 'ip-plus is-slim');
