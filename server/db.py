@@ -3,6 +3,7 @@
 The rest of the code talks to a small wrapper, so it uses one style on both: ? placeholders and rows read by column name.
 """
 import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -79,9 +80,29 @@ def connect(path=None, url=None):
     return Conn(raw, "sqlite")
 
 
+def _postgres_up_to_date(conn, script):
+    """True when every table, places column and index the script makes is already there. Then nothing is run: ALTER TABLE takes
+    an exclusive lock on the table even when the column exists, and during a deploy the old instance can hold a transaction on it,
+    so the new one would wait for ever before it opens its port."""
+    tables = {r["table_name"] for r in conn.execute(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()")}
+    columns = {r["column_name"] for r in conn.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'places'")}
+    indexes = {r["indexname"] for r in conn.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
+    conn.commit()
+    return (set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", script)) <= tables
+            and set(re.findall(r"ALTER TABLE places ADD COLUMN IF NOT EXISTS (\w+)", script)) <= columns
+            and set(re.findall(r"CREATE INDEX IF NOT EXISTS (\w+)", script)) <= indexes)
+
+
 def create_schema(conn):
     name = "schema.postgres.sql" if conn.kind == "postgres" else "schema.sqlite.sql"
-    conn.executescript((HERE / name).read_text())
+    script = (HERE / name).read_text()
+    if conn.kind == "postgres":
+        if _postgres_up_to_date(conn, script):
+            return
+        conn.execute("SET lock_timeout = '20s'")      # a change that has to wait for another instance fails instead of hanging
+    conn.executescript(script)
     if conn.kind == "sqlite":
         have = {r["name"] for r in conn.execute("PRAGMA table_info(fares)")}
         for column, ddl in NEW_FARE_COLUMNS.items():
