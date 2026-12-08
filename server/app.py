@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import threading
 from pathlib import Path
 import time
 from datetime import date
@@ -46,9 +47,23 @@ def startup():
     create_schema(conn)
     if conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"] == 0:
         seed(conn)
+    elif conn.kind == "postgres":
+        # Updating the airports of a database made by an older version takes a while over the network. The host
+        # waits for the port to open (Render gives up after a few minutes), so it is done in the background.
+        threading.Thread(target=_ensure_airports, daemon=True).start()
     else:
         airports.ensure(conn)   # a database made before airports existed gets them now
     conn.close()
+
+
+def _ensure_airports():
+    conn = connect()
+    try:
+        airports.ensure(conn)
+    except Exception:
+        logging.getLogger("uvicorn.error").exception("Could not bring the airports up to date")
+    finally:
+        conn.close()
 
 
 class Traveller(BaseModel):
