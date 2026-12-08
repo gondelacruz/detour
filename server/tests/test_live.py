@@ -170,7 +170,7 @@ class Api(unittest.TestCase):
         self.assertEqual(body["return"], self.back)
         self.assertTrue(body["options"][0]["google_url"].startswith("https://www.google.com/travel/flights/search?tfs="))
         sent = fetch.call_args[0][0]
-        self.assertEqual((sent["departure_id"], sent["arrival_id"]), ("DXB", "GYD"))   # Aviasales says BAK (a city); Google wants the airport
+        self.assertEqual((sent["departure_id"], sent["arrival_id"]), ("DXB,DWC", "GYD"))   # every airport of Dubai; Aviasales says BAK (a city), Google wants the airport
 
     def test_not_configured_is_a_clear_503(self):
         with mock.patch.dict(os.environ, {}, clear=True):

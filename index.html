@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=148">
+  <link rel="stylesheet" href="styles.css?v=149">
 </head>
 <body>
 
@@ -159,7 +159,12 @@
           <!-- Dashboard: empty for now -->
           <div class="tool plan-dashboard" data-tool-panel="dashboard" hidden>
             <div class="plan-head dash-head">
-              <h2 class="title">Dashboard</h2>
+              <div class="dash-title-row">
+                <h2 class="title">Dashboard</h2>
+                <button class="dash-edit" id="dash-edit" type="button" aria-pressed="false" aria-label="Edit the dashboard" title="Edit the dashboard">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
+                </button>
+              </div>
               <div class="dash-tools">
                 <div class="dash-where" id="dash-where">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6-5.4 6-10.5a6 6 0 1 0-12 0C6 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>
@@ -769,25 +774,25 @@
   <script src="countries.js?v=119"></script>
   <script src="cities.js?v=119"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="ui.js?v=141"></script>
-  <script src="dyndates.js?v=130"></script>
-  <script src="dynpicker.js?v=5"></script>
-  <script src="api.js?v=130"></script>
-  <script src="helper.js?v=120"></script>
+  <script src="ui.js?v=142"></script>
+  <script src="dyndates.js?v=131"></script>
+  <script src="dynpicker.js?v=6"></script>
+  <script src="api.js?v=131"></script>
+  <script src="helper.js?v=121"></script>
   <script src="costs.js?v=119"></script>
   <script src="auth.js?v=119"></script>
   <script src="map.js?v=141"></script>
   <script src="visa-data.js?v=119"></script>
   <script src="visa.js?v=119"></script>
-  <script src="plan.js?v=141"></script>
-  <script src="group-maps.js?v=142"></script>
-  <script src="explore.js?v=130"></script>
+  <script src="plan.js?v=142"></script>
+  <script src="group-maps.js?v=143"></script>
+  <script src="explore.js?v=131"></script>
     <script src="regions.js?v=119"></script>
-    <script src="dashboard.js?v=119"></script>
-  <script src="account.js?v=119"></script>
+    <script src="dashboard.js?v=120"></script>
+  <script src="account.js?v=120"></script>
   <script src="visited.js?v=119"></script>
   <script src="planner.js?v=142"></script>
-  <script src="planner-cards.js?v=119"></script>
+  <script src="planner-cards.js?v=120"></script>
   <script src="review.js?v=119"></script>
   <script src="itinerary.js?v=119"></script>
   <script src="pictures.js?v=119"></script>
@@ -805,8 +810,8 @@
   <script src="stopflights.js?v=119"></script>
   <script src="deck.js?v=141"></script>
   <script src="destrank.js?v=119"></script>
-  <script src="app.js?v=142"></script>
-  <script src="bookflights.js?v=141"></script>
+  <script src="app.js?v=143"></script>
+  <script src="bookflights.js?v=142"></script>
   <script src="maptools.js?v=141"></script>
   <script src="mobile.js?v=119"></script>
 </body>

@@ -171,8 +171,9 @@ const flightTravellers = setupTravellers(flightForm.querySelector('[data-picker=
   onChange: () => {
     const input = document.getElementById('from-input');
     let first = null;
-    try { first = flightTravellers.origins()[0]; } catch (e) { return; }   // the picker is still being built
+    try { first = flightTravellers.origins().find(Boolean); } catch (e) { return; }   // the picker is still being built
     if (input) input.value = first ? first.name : '';
+    if (first) markFlightMissing(flightForm.querySelector('[data-picker="travellers"]'), false);
   },
 });
 const tripSelect = $('trip-select');
@@ -855,9 +856,49 @@ function showResult(title, lines, note) {
   flightArt.hidden = true;
 }
 
+// The bar checks itself: the browser's own check stopped every search without a word when the hidden From field was empty
+// (which it was whenever the saved default passenger was put on the bar before this file had finished loading)
+flightForm.noValidate = true;
+function syncFlightFrom() {
+  const first = flightTravellers.origins().find(Boolean);
+  $('from-input').value = first ? first.name : '';
+}
+syncFlightFrom();
+
+// What is missing for a search gets a red border, and stays red until it is changed
+function markFlightMissing(seg, missing) {
+  if (!seg) return;
+  seg.classList.toggle('is-missing', missing);
+  if (missing) seg.setAttribute('aria-invalid', 'true'); else seg.removeAttribute('aria-invalid');
+}
+function checkFlightBar() {
+  const problems = [];
+  const paxSeg = flightForm.querySelector('[data-picker="travellers"]');
+  const origins = flightTravellers.origins();
+  const noOrigin = !origins.some(Boolean);
+  markFlightMissing(paxSeg, noOrigin);
+  if (noOrigin) problems.push('where you fly from (in Passengers)');
+  const toText = $('to-input').value.trim();
+  const unknownTo = !!toText && !cityNamed(toText) && !findPlaceIn(toText);
+  markFlightMissing($('to-wrap'), unknownTo);
+  if (unknownTo) problems.push('a destination from the list');
+  return problems;
+}
+flightForm.addEventListener('click', (event) => {
+  const seg = event.target.closest('.sbar-seg.is-missing');
+  if (seg && seg.matches('[data-picker="travellers"]')) markFlightMissing(seg, false);
+});
+$('to-input').addEventListener('input', () => markFlightMissing($('to-wrap'), false));
+
 flightForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   flightTravellers.seedYou();
+  syncFlightFrom();
+  const problems = checkFlightBar();
+  if (problems.length) {
+    if (typeof bookToast === 'function') bookToast(`Add ${problems.join(' and ')} to search.`);
+    return;
+  }
 
   const data = new FormData(flightForm);
   const from = (data.get('from') || '').trim();

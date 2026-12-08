@@ -1402,3 +1402,40 @@ function attachTravellerSuggest(input, onPick, taken = () => []) {
   input.addEventListener('blur', () => setTimeout(close, 120));
   input.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
 }
+
+/* Places used to be one per airport, called "Beijing (PEK)". A city is now one place ("Beijing", which covers PEK and PKX),
+   so names kept in this browser or in the account under the old form are swapped, once, for the city they belong to. */
+const OLD_AIRPORT_NAME = /^\s*(.*?)\s*\(([A-Z]{3})\)\s*$/;
+async function migrateAirportNames() {
+  const acc = accountData;
+  const names = new Set(FOUND_PLACES.map((p) => p.name));
+  if (acc) [acc.profile && acc.profile.city, ...(acc.travellers || []).map((t) => t.origin)].forEach((n) => n && names.add(n));
+  const old = [...names].filter((n) => OLD_AIRPORT_NAME.test(n));
+  if (!old.length) return;
+  const renamed = {};
+  await Promise.all(old.map(async (name) => {
+    const code = OLD_AIRPORT_NAME.exec(name)[2];
+    const found = (await searchPlaces(code)).find((r) => r.iata === code || (r.airports || []).some((a) => a.iata === code));
+    if (found && found.name !== name) renamed[name] = found;
+  }));
+  if (!Object.keys(renamed).length) return;
+  // the browser's remembered places: the old entry goes, the city comes in its place
+  Object.entries(renamed).forEach(([name, found]) => {
+    const at = FOUND_PLACES.findIndex((p) => p.name === name);
+    if (at >= 0) {
+      const dropped = FOUND_PLACES.splice(at, 1)[0];
+      const inPlaces = PLACES.indexOf(dropped);
+      if (inPlaces >= 0) PLACES.splice(inPlaces, 1);
+    }
+    rememberPlace(found);
+  });
+  writeStore(FOUND_KEY, FOUND_PLACES);
+  if (acc) {
+    if (acc.profile && renamed[acc.profile.city]) acc.profile.city = renamed[acc.profile.city].name;
+    (acc.travellers || []).forEach((t) => { if (renamed[t.origin]) t.origin = renamed[t.origin].name; });
+    keepAccountPlaces(acc);
+    saveAccounts();
+    liveTravellers = acc.travellers.map(travellerFromSaved);
+  }
+}
+setTimeout(() => { migrateAirportNames().catch(() => {}); }, 1500);

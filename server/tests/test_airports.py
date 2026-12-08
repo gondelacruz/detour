@@ -74,17 +74,44 @@ class Importing(unittest.TestCase):
         self.assertEqual(tokyo, {"HND", "NRT"})
 
     def test_a_country_does_not_swallow_its_hub(self):
-        self.assertIsNotNone(row(self.conn, "New Delhi (DEL)"))     # India starts from DEL, and DEL is a place too
+        self.assertIsNotNone(row(self.conn, "New Delhi"))     # India starts from DEL, and DEL is a place too
         self.assertEqual(row(self.conn, "India")["iata"], "DEL")
 
-    def test_other_airports_of_a_curated_city_are_places_of_their_own(self):
-        self.assertIsNotNone(row(self.conn, "Dubai (DWC)"))   # DWC is not Dubai's DXB
+    def test_other_airports_of_a_curated_city_belong_to_it(self):
+        # a city is one place: Dubai covers DWC too, and no "Dubai (DWC)" place is made
+        self.assertIsNone(row(self.conn, "Dubai (DWC)"))
+        owner = self.conn.execute("SELECT p.name FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = 'DWC'").fetchone()
+        self.assertEqual(owner["name"], "Dubai")
 
-    def test_airport_places_are_named_with_their_code_and_stay_out_of_the_pool(self):
+    def test_a_city_with_two_airports_is_one_place_named_after_the_city(self):
+        beijing = row(self.conn, "Beijing")
+        self.assertIsNotNone(beijing)
+        codes = {r["iata"] for r in self.conn.execute("SELECT iata FROM airports WHERE place_id = ?", (beijing["id"],))}
+        self.assertEqual(codes, {"PEK", "PKX"})
+        self.assertEqual(set(airports.place_airports(self.conn, beijing).split(",")), {"PEK", "PKX"})
+        self.assertIsNone(row(self.conn, "Beijing (PEK)"))
+        # the old names still find the city (saved trips keep them)
+        self.assertEqual(optimizer._place(self.conn, "Beijing (PKX)")["name"], "Beijing")
+
+    def test_towns_with_the_same_name_far_apart_stay_apart(self):
+        groups = airports.city_groups([
+            {"iata": "CMH", "name": "John Glenn", "city": "Columbus", "country": "US", "lat": 39.99, "lon": -82.89, "size": "L"},
+            {"iata": "LCK", "name": "Rickenbacker", "city": "Columbus", "country": "US", "lat": 39.81, "lon": -82.93, "size": "M"},
+            {"iata": "CSG", "name": "Columbus Metropolitan", "city": "Columbus", "country": "US", "lat": 32.52, "lon": -84.94, "size": "M"},
+        ])
+        self.assertEqual(sorted(sorted(a["iata"] for a in g) for g in groups), [["CMH", "LCK"], ["CSG"]])
+        names = airports.group_names(groups, {"US": "United States"})
+        self.assertIn("Columbus", names)
+        self.assertEqual(len(set(names)), 2)
+
+    def test_airport_places_are_named_after_their_town_and_stay_out_of_the_pool(self):
+        names = set()
         for r in self.conn.execute("SELECT name, iata, is_destination, kind, airport_type FROM places "
                                    "WHERE airport_type IS NOT NULL"):
-            self.assertTrue(r["name"].endswith(f"({r['iata']})"), r["name"])
+            self.assertNotIn(r["name"], names)
+            names.add(r["name"])
             self.assertEqual((r["is_destination"], r["kind"]), (0, "city"))
+        self.assertIn("Katowice", names)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS n FROM places WHERE is_destination = 1").fetchone()["n"], 32)
 
     def test_countries_that_were_missing_are_added(self):
@@ -146,8 +173,8 @@ class Searching(unittest.TestCase):
         self.assertEqual(self.names("krakow")[0], "Kraków")
         self.assertEqual(self.names("KRK")[0], "Kraków")
         self.assertEqual(self.names("john paul")[0], "Kraków")
-        self.assertEqual(self.names("katowice")[0], "Katowice (KTW)")
-        self.assertEqual(self.names("ktw")[0], "Katowice (KTW)")
+        self.assertEqual(self.names("katowice")[0], "Katowice")
+        self.assertEqual(self.names("ktw")[0], "Katowice")
 
     def test_a_curated_city_is_found_by_any_of_its_airports(self):
         for q in ("heathrow", "lgw", "Gatwick", "stansted"):
@@ -161,7 +188,7 @@ class Searching(unittest.TestCase):
 
     def test_accents_do_not_matter_either_way(self):
         self.assertEqual(self.names("zurich")[0], self.names("Zürich")[0])
-        self.assertIn("São Paulo (GRU)", self.names("sao paulo"))
+        self.assertIn("São Paulo", self.names("sao paulo"))
 
     def test_a_country_lists_its_places_curated_first(self):
         found = airports.search(self.conn, "poland", 8)
@@ -197,19 +224,19 @@ class Fares(unittest.TestCase):
         cls.conn = seeded()
 
     def test_an_airport_prices_every_destination_in_the_pool(self):
-        out = optimizer.fares_from(self.conn, "Katowice (KTW)", nights=5)
-        pool = self.conn.execute(f"SELECT COUNT(*) AS n FROM places WHERE {airports.POOL} AND name != 'Katowice (KTW)'").fetchone()["n"]
+        out = optimizer.fares_from(self.conn, "Katowice", nights=5)
+        pool = self.conn.execute(f"SELECT COUNT(*) AS n FROM places WHERE {airports.POOL} AND name != 'Katowice'").fetchone()["n"]
         self.assertEqual(len(out["fares"]), pool)
         self.assertGreater(pool, 1000)
-        self.assertIn("Cape Town (CPT)", out["fares"])
-        self.assertEqual(len(optimizer.fares_from(self.conn, "Katowice (KTW)", nights=5, pool=False)["fares"]), 32)
+        self.assertIn("Cape Town", out["fares"])
+        self.assertEqual(len(optimizer.fares_from(self.conn, "Katowice", nights=5, pool=False)["fares"]), 32)
         self.assertTrue(all(f["kind"] == "estimate" for f in out["fares"].values()))
         self.assertTrue(out["prices"]["is_estimate"])
         self.assertTrue(all(f["flight"] > 0 and f["stay"] > 0 for f in out["fares"].values()))
         self.assertNotIn("Kraków", {n for n, f in out["fares"].items() if f["flight"] < 0})
 
     def test_a_far_airport_costs_more_than_a_near_one(self):
-        out = optimizer.fares_from(self.conn, "Katowice (KTW)")["fares"]
+        out = optimizer.fares_from(self.conn, "Katowice")["fares"]
         self.assertLess(out["Kraków"]["flight"], out["Dubai"]["flight"])
         self.assertLess(out["Berlin"]["flight"], out["Tokyo"]["flight"])
 
@@ -221,15 +248,15 @@ class Fares(unittest.TestCase):
             self.assertEqual(model_flight_eur(row(self.conn, a), row(self.conn, b)), stored, (a, b))
 
     def test_two_airports_next_to_each_other_have_no_fare(self):
-        self.assertIsNone(model_flight_eur(row(self.conn, "Dubai"), row(self.conn, "Dubai (DWC)")))
+        self.assertIsNone(model_flight_eur(row(self.conn, "Dubai"), row(self.conn, "Sharjah")))
 
     def test_the_search_works_from_an_airport(self):
-        res = optimizer.search(self.conn, [{"name": "A", "passports": ["ES"], "origin": "Katowice (KTW)"}], nights=3, limit=5)
+        res = optimizer.search(self.conn, [{"name": "A", "passports": ["ES"], "origin": "Katowice"}], nights=3, limit=5)
         self.assertEqual(len(res["results"]), 5)
-        self.assertEqual(res["results"][0]["travellers"][0]["origin"], "Katowice (KTW)")
+        self.assertEqual(res["results"][0]["travellers"][0]["origin"], "Katowice")
 
     def test_a_stop_between_two_airports(self):
-        out = optimizer.layover_options(self.conn, "Katowice (KTW)", "Hobart (HBA)", nights=1)
+        out = optimizer.layover_options(self.conn, "Katowice", "Hobart", nights=1)
         self.assertIsNotNone(out["direct"])
         self.assertEqual(out["direct"]["kind"], "estimate")
         self.assertGreater(len(out["hubs"]), 0)
@@ -237,7 +264,7 @@ class Fares(unittest.TestCase):
             self.assertEqual(hub["priced_on"], "estimate")
 
     def test_a_trip_to_an_airport_has_a_cost(self):
-        out = optimizer.trip_cost(self.conn, [{"name": "Katowice (KTW)", "nights": 3}], {"eur": 100, "basis": "estimate"})
+        out = optimizer.trip_cost(self.conn, [{"name": "Katowice", "nights": 3}], {"eur": 100, "basis": "estimate"})
         self.assertGreater(out["total_eur"], 100)
 
 
@@ -254,7 +281,7 @@ class InternationalPool(unittest.TestCase):
         codes = airports.international_codes()
         self.assertGreater(len(codes), 1000)
         self.assertIn("CPT", codes)
-        self.assertIn("Cape Town (CPT)", self.pool_names())
+        self.assertIn("Cape Town", self.pool_names())
 
     def test_curated_cities_stay_and_the_pool_is_bigger(self):
         names = self.pool_names()
@@ -270,12 +297,12 @@ class InternationalPool(unittest.TestCase):
     def test_ensure_international_follows_the_list(self):
         self.assertEqual(airports.ensure_international(self.conn, ["CPT", "KTW"]), 2)
         self.assertEqual(self.pool_names() - {r["name"] for r in self.conn.execute("SELECT name FROM places WHERE is_destination = 1")},
-                         {"Cape Town (CPT)", "Katowice (KTW)"})
+                         {"Cape Town", "Katowice"})
         self.assertEqual(airports.ensure_international(self.conn, ["CPT", "KTW"]), 2)      # again: nothing to do
         airports.ensure_international(self.conn, ["CPT"])
-        self.assertNotIn("Katowice (KTW)", self.pool_names())
+        self.assertNotIn("Katowice", self.pool_names())
         airports.ensure_international(self.conn)                                           # back to the file
-        self.assertIn("Katowice (KTW)", self.pool_names())
+        self.assertIn("Katowice", self.pool_names())
 
     def test_search_ranks_over_the_pool_and_stays_quick(self):
         import time
@@ -298,7 +325,7 @@ class Codes(unittest.TestCase):
 
     def test_curated_places_keep_their_codes_and_airports_use_their_own(self):
         self.assertEqual(place_code(row(self.conn, "London")), "LON")
-        self.assertEqual(place_code(row(self.conn, "Katowice (KTW)")), "KTW")
+        self.assertEqual(place_code(row(self.conn, "Katowice")), "KTW")
         self.assertEqual(place_code({"name": "Nowhere"}), None)
 
     def test_tracking_works_between_airports(self):
@@ -306,7 +333,7 @@ class Codes(unittest.TestCase):
         conn.execute("INSERT INTO users (email, name, password_hash, created_at) VALUES ('a@b.c', 'A', 'x', 'now')")
         user = conn.execute("SELECT id FROM users").fetchone()["id"]
         month = (date.today().replace(day=1) + timedelta(days=40)).strftime("%Y-%m")
-        rid = tracking.add_route(conn, user, "Katowice (KTW)", "Hobart (HBA)", month)
+        rid = tracking.add_route(conn, user, "Katowice", "Hobart", month)
         self.assertEqual(tracking.list_routes(conn, user)[0]["id"], rid)
         with self.assertRaises(ValueError):
             tracking.add_route(conn, user, "Dubai", "Spain", month)       # a country is somewhere to start, not to track
@@ -343,28 +370,28 @@ class Api(unittest.TestCase):
         self.assertEqual(self.client.get("/api/places/search", params={"q": "x" * 61}).status_code, 422)
 
     def test_fares_from_an_airport(self):
-        body = self.client.get("/api/fares", params={"origin": "Katowice (KTW)", "nights": 4}).json()
+        body = self.client.get("/api/fares", params={"origin": "Katowice", "nights": 4}).json()
         self.assertGreater(len(body["fares"]), 1000)
-        body = self.client.get("/api/fares", params={"origin": "Katowice (KTW)", "nights": 4, "scope": "curated"}).json()
+        body = self.client.get("/api/fares", params={"origin": "Katowice", "nights": 4, "scope": "curated"}).json()
         self.assertEqual(len(body["fares"]), 32)
 
     def test_destinations_lists_the_pool_compactly(self):
         body = self.client.get("/api/destinations").json()
         self.assertEqual(body["count"], len(body["places"]))
         names = {p[0]: p for p in body["places"]}
-        self.assertEqual(names["Cape Town (CPT)"][5], 0)
+        self.assertEqual(names["Cape Town"][5], 0)
         self.assertEqual(names["Berlin"][5], 1)
         self.assertEqual(sum(p[5] for p in body["places"]), 32)
 
     def test_a_flight_link_between_two_airports(self):
         tomorrow = (date.today() + timedelta(days=30)).isoformat()
-        body = self.client.get("/api/book/flight", params={"origin": "Katowice (KTW)", "destination": "Hobart (HBA)",
+        body = self.client.get("/api/book/flight", params={"origin": "Katowice", "destination": "Hobart",
                                                           "depart": tomorrow}).json()
         self.assertIn("KTW", body["url"])
         self.assertIn("HBA", body["url"])
 
     def test_a_stay_search_for_an_airport_place_names_its_country(self):
-        body = self.client.get("/api/book/stay", params={"city": "Katowice (KTW)", "checkin": "2027-03-01", "checkout": "2027-03-04"}).json()
+        body = self.client.get("/api/book/stay", params={"city": "Katowice", "checkin": "2027-03-01", "checkout": "2027-03-04"}).json()
         self.assertIn("ss=Katowice%2C%20Poland", body["url"])
         body = self.client.get("/api/book/stay", params={"city": "Dubai", "checkin": "2027-03-01", "checkout": "2027-03-04"}).json()
         self.assertIn("ss=Dubai&", body["url"])

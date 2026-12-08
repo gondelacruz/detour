@@ -242,7 +242,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -343,14 +343,14 @@ class Conversation(WithDb):
 
     def test_naming_places_compares_exactly_those_and_says_which_detour_does_not_have(self):
         people = self.people(ANA, SAM)
-        args = {"nights": 3, "travellers": GOING, "evidence": EVIDENCE, "places": ["Vienna", "prague", "Strasbourg", "Krakow"]}
+        args = {"nights": 3, "travellers": GOING, "evidence": EVIDENCE, "places": ["Vienna", "prague", "Hallstatt", "Krakow"]}
         summary, card = planner.run_tool(self.conn, "find_destinations", {**args, "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
                                          said=["Ana and Sam are going for 3 nights"])
         self.assertEqual(sorted(i["name"] for i in card["items"]), ["Kraków", "Prague", "Vienna"])
-        self.assertEqual(summary["not_known_to_detour"], ["Strasbourg"])
+        self.assertEqual(summary["not_known_to_detour"], ["Hallstatt"])
         self.assertEqual([p["name"] for p in summary["places"]], [i["name"] for i in card["items"]])
         with self.assertRaises(ValueError) as caught:
-            planner.run_tool(self.conn, "find_destinations", {**args, "places": ["Strasbourg"], "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
+            planner.run_tool(self.conn, "find_destinations", {**args, "places": ["Hallstatt"], "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
                              said=["Ana and Sam are going for 3 nights"])
         self.assertIn("list of places Detour can price", str(caught.exception))
 
@@ -618,11 +618,11 @@ class SixthRound(WithDb):
     """Doing what the person asks: an itinerary, a full comparison, the person using the app priced alone, and what was already shown."""
 
     def test_compare_trips_prices_every_line_for_each_place(self):
-        said = ["Compare Prague, Vienna and Strasbourg for me, 3 nights"]
-        summary, card = planner.run_tool(self.conn, "compare_trips", {"places": ["Prague", "Vienna", "Strasbourg"], "nights": 3}, self.people(ME), said=said)
+        said = ["Compare Prague, Vienna and Hallstatt for me, 3 nights"]
+        summary, card = planner.run_tool(self.conn, "compare_trips", {"places": ["Prague", "Vienna", "Hallstatt"], "nights": 3}, self.people(ME), said=said)
         self.assertEqual(card["type"], "compare")
         self.assertEqual([c["stops"][0]["name"] for c in card["items"]], ["Prague", "Vienna"])
-        self.assertEqual(card["not_known"], ["Strasbourg"])
+        self.assertEqual(card["not_known"], ["Hallstatt"])
         totals = {c["stops"][0]["name"]: c["cost"]["total_eur"] for c in card["items"]}
         self.assertEqual(card["cheapest"], min(totals, key=totals.get))
         self.assertTrue(all(c["cost"]["lines"] for c in card["items"]))
@@ -673,9 +673,9 @@ class SixthRound(WithDb):
 
     def test_a_place_detour_has_no_guide_for_needs_written_days_and_has_no_price(self):
         with self.assertRaises(ValueError) as err:
-            planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Salzburg", "nights": 2}]}, self.people(ME), said=["x"])
+            planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Hallstatt", "nights": 2}]}, self.people(ME), said=["x"])
         self.assertIn("write the days yourself", str(err.exception))
-        _, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Salzburg", "nights": 1}], "days": [{"title": "Old town", "places": [{"name": "Hohensalzburg Fortress", "when": "Morning", "kind": "sight"}]}]}, self.people(ME), said=["x"])
+        _, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Hallstatt", "nights": 1}], "days": [{"title": "Old town", "places": [{"name": "Hohensalzburg Fortress", "when": "Morning", "kind": "sight"}]}]}, self.people(ME), said=["x"])
         self.assertIsNone(card["trip"])
         self.assertFalse(card["stops"][0]["known"])
 
@@ -779,7 +779,7 @@ class EighthRound(WithDb):
 
     def test_buttons_to_any_screen(self):
         _, card = planner.run_tool(self.conn, "open_in_app", {"screens": ["visa_map", "flight_tracker", "nonsense"]}, [])
-        self.assertEqual([(i["hash"], i["label"]) for i in card["items"]], [("plan/visa", "Open the visa map"), ("review/tracker", "Open the flight tracker")])
+        self.assertEqual([(i["hash"], i["label"]) for i in card["items"]], [("plan/visa", "Open Explore the map"), ("review/tracker", "Open the flight tracker")])
 
     def test_the_prompt_says_it_can_do_everything(self):
         model = Scripted(answer(block_text("Sure.")))
@@ -948,3 +948,46 @@ class Variety(unittest.TestCase):
         self.assertEqual([r["group"]["avg_total_pp_eur"] for r in one], sorted(r["group"]["avg_total_pp_eur"] for r in one))
         others = {tuple(r["destination"]["name"] for r in planner._spread(results, 4, f"chat {n}")) for n in range(8)}
         self.assertGreater(len(others), 1)
+
+
+class FlightDates(unittest.TestCase):
+    """flight_dates: the best real flights over a stretch of time, for each destination and each traveller's city."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    def test_the_cheapest_pair_wins_and_the_searches_stay_within_the_limit(self):
+        from datetime import date as _date
+        calls = []
+
+        def search(conn, a, b, leave, back, **kw):
+            calls.append((a, b, leave, back))
+            price = 300 - (leave.toordinal() % 7) * 10
+            return {"options": [{"price": price, "carrier": "Air", "stops": 0, "minutes": 400, "depart": 600, "arrive": 1000,
+                                 "hubs": [], "segments": [{"from": "DXB", "to": "HAN", "number": "AA 1", "airline": "Air"}]}],
+                    "google_url": "https://www.google.com/travel/flights"}
+        people = [{"label": "Gonzalo", "you": True, "origin": {"name": "Dubai"}, "codes": []}]
+        summary, card = planner._flight_dates(self.conn, {"destinations": ["Hanoi", "Madrid"], "origins": ["Dubai", "Beijing"],
+                                                          "nights": 3, "weekend": True},
+                                              people, today=_date(2027, 1, 4), search=search)
+        self.assertLessEqual(len(calls), planner.FLIGHT_DATES_SEARCHES)
+        self.assertEqual(card["type"], "flight_dates")
+        self.assertEqual({i["destination"] for i in card["items"]}, {"Hanoi", "Madrid"})
+        for item in card["items"]:
+            self.assertEqual({r["origin"] for r in item["per_person"]}, {"Dubai", "Beijing"})
+            for r in item["per_person"]:
+                leave, back = _date.fromisoformat(r["depart"]), _date.fromisoformat(r["return"])
+                self.assertEqual((back - leave).days, 3)
+                self.assertTrue({5, 6} <= {_date.fromordinal(leave.toordinal() + k).weekday() for k in range(4)})      # a whole weekend
+        # Beijing searches every one of its airports
+        self.assertTrue(any("PEK" in a and "PKX" in a for a, *_ in calls))
+
+    def test_the_planner_is_told_to_use_it_for_flights_over_the_coming_months(self):
+        self.assertIn("flight_dates", planner.TOOL_NAMES)
+        self.assertIn("never answer that with compare_trips", planner.SYSTEM)
+
+    def test_hanoi_is_a_place_detour_can_price(self):
+        named, missing = planner._named_places(self.conn, ["Hanoi", "Hanoi (HAN)", "HAN"])
+        self.assertEqual((named, missing), (["Hanoi"], []))

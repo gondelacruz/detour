@@ -13,6 +13,7 @@ const exploreState = {
 };
 
 const PRICE_GREEN = '#0f7a45';
+const EXPLORE_BLUE = '#3b82f6';
 const exploreRegions = () => Object.keys(typeof REGION_COUNTRIES === 'undefined' ? {} : REGION_COUNTRIES);
 
 /* ---------- the bar ---------- */
@@ -50,6 +51,9 @@ function exploreRemove(traveller) {
 
 function exploreDatesText() {
   const r = exploreState.range;
+  // a month the AI bar set: "Next month", or the month's name
+  const m = exploreState.monthRange;
+  if (m && r.from === m.from && r.to === m.to && !(exploreState.dyn && exploreState.dyn.on)) return m.label;
   if (exploreState.dyn && exploreState.dyn.on) return r.from && r.to ? dynWindowText(r, formatDate) : 'Any day';
   if (!r.from) return 'Any dates';
   if (!r.to) return `${formatDate(r.from)} · one way`;
@@ -190,6 +194,10 @@ function exploreStyle(feature) {
   const name = feature.properties.name;
   const mark = exploreInDestination(name);
   const base = { color: mark ? '#1f1f1d' : '#f7f6f2', weight: mark ? 2 : 0.8, fillOpacity: 1 };
+  // countries the AI bar suggested are blue, over any layer
+  if (exploreState.suggest && exploreState.suggest.countries.has(outlineName(name))) {
+    return { ...base, fillColor: EXPLORE_BLUE, fillOpacity: 1, color: '#1f1f1d', weight: 1.2 };
+  }
   if (exploreState.layer === 'none') return { ...base, fillColor: VISA_BASE };
   if (exploreState.layer === 'price') {
     const table = explorePrices();
@@ -204,7 +212,25 @@ function exploreStyle(feature) {
 }
 
 // The legend that goes with the layer: small, above the squares. Prices show only the two ends of the scale.
+// The legend, with a chip for the countries the AI bar marked in blue (its cross puts them away)
 function exploreLegend() {
+  exploreLegendLayer();
+  const box = $('visa-legend');
+  box.classList.toggle('has-suggest', !!exploreState.suggest);
+  if (!exploreState.suggest) return;
+  const chip = el('span');
+  chip.className = 'legend-suggest';
+  const dot = el('i');
+  dot.style.background = EXPLORE_BLUE;
+  const clear = el('button', '×');
+  clear.type = 'button';
+  clear.setAttribute('aria-label', 'Clear the suggestions');
+  clear.addEventListener('click', exploreClearSuggest);
+  chip.append(dot, el('span', 'Suggested'), clear);
+  box.prepend(chip);
+}
+
+function exploreLegendLayer() {
   const box = $('visa-legend');
   box.dataset.layer = exploreState.layer;
   if (exploreState.layer === 'none') { box.replaceChildren(); return; }
@@ -293,7 +319,13 @@ async function exploreFacts(country) {
 
 // The one place of a country the card talks about: the cheapest city to fly to, or the hand-written city of that country
 function exploreWhere(country, price) {
-  return price ? price.cheapest : (CITIES.find((c) => c.country === country) || destinationPool().find((c) => c.country === country) || null);
+  if (price) return price.cheapest;
+  const facts = exploreState.facts.get(country);
+  const named = facts && facts.best_place ? facts.best_place.name : '';
+  const pool = destinationPool().filter((c) => c.country === country);
+  // the best destination the server named, else a hand-written city, else the best-connected airport city (Moscow, not Archangelsk)
+  return pool.find((c) => c.name === named) || CITIES.find((c) => c.country === country)
+    || pool.slice().sort((a, b) => (b.reach || 0) - (a.reach || 0))[0] || null;
 }
 
 // A line to sell the trip: what there is to do in the city, in one breath
@@ -309,8 +341,22 @@ function exploreMonths(climate) {
   return climate && climate.best_months && climate.best_months.length ? climate.best_months.map((m) => m.slice(0, 3)).join(', ') : '';
 }
 
-// What the card says besides the visa answer: the line that sells the trip, the cheapest flight, the best months, the best place to go,
-// a sample itinerary in one line, other cities and the typical weather. The picture is the city's, not the country's flag.
+// A city's name without an old airport code ("Beijing (PKX)" is Beijing)
+function exploreCityName(name) { return String(name || '').replace(/\s*\([A-Z]{3}\)\s*$/, '').trim(); }
+
+// The flight to one city, per person, for everyone who has an origin: the average of their fares, or null when one is missing
+function exploreFareTo(cityName) {
+  const people = visaState.travellers.filter((t) => t.origin);
+  if (!people.length || !cityName) return null;
+  const flights = people.map((t) => (t.origin.name === cityName ? 0 : (faresFrom(t.origin).get(cityName) || {}).flight));
+  if (flights.some((f) => typeof f !== 'number')) return null;
+  return flights.reduce((a, b) => a + b, 0) / flights.length;
+}
+
+const EXPLORE_SAFETY = ['is-safe', 'is-caution', 'is-unsafe'];
+
+// What the card says besides the visa answer: a line that sells the trip, two prices (the cheapest flight, and the flight to the best
+// destination), a safety chip, the best time to go and the weather, the country's facts, the daily costs and other cities.
 function exploreFactsBox(feature, price) {
   const country = outlineName(feature.properties.name);
   const box = el('div');
@@ -324,8 +370,18 @@ function exploreFactsBox(feature, price) {
   };
   const draw = (facts) => {
     box.replaceChildren();
-    const best = facts && facts.places && facts.places.length ? facts.places[0] : null;
-    const spot = best && best.highlights.length ? best : where;
+    const curated = facts && facts.places && facts.places.length ? facts.places[0] : null;
+    const bestName = facts && facts.best_place ? facts.best_place.name : (curated ? curated.name : (where ? where.name : ''));
+    const spot = curated && curated.highlights.length ? curated : (CITIES.find((c) => c.name === bestName) || where);
+    if (facts && facts.safety) {
+      const chip = el('a', facts.safety.label);
+      chip.className = `explore-safety ${EXPLORE_SAFETY[facts.safety.level] || ''}`;
+      chip.href = facts.safety.advice_url;
+      chip.target = '_blank';
+      chip.rel = 'noopener';
+      chip.title = 'A general guide only. Press for official travel advice, and check your own government\'s advice before booking.';
+      box.appendChild(chip);
+    }
     const sell = explorePunchline(spot);
     if (sell) {
       const p = el('p', sell);
@@ -333,32 +389,72 @@ function exploreFactsBox(feature, price) {
       box.appendChild(p);
     }
     const stats = [];
-    if (price) stats.push([`Cheapest flight (${price.cheapest.name})`, euro(price.cheapestPerPerson)]);
-    const c = facts && facts.climate;
-    if (c && c.best_months.length) stats.push(['Best months', exploreMonths(c)]);
-    if (price && price.count > 1) stats.push([`Group of ${price.count}`, euro(price.cheapestTotal)]);
+    if (price) stats.push([`Cheapest flight · ${exploreCityName(price.cheapest.name)}`, euro(price.cheapestPerPerson)]);
+    const bestFare = exploreFareTo(bestName);
+    if (bestName && (!price || exploreCityName(price.cheapest.name) !== exploreCityName(bestName))) {
+      if (bestFare !== null || price) stats.push([`Best destination · ${exploreCityName(bestName)}`, bestFare !== null ? euro(bestFare) : 'No price yet']);
+      else box.appendChild(line('Best destination:', exploreCityName(bestName)));
+    } else if (bestName && price) {
+      stats[0][0] = `Cheapest and best · ${exploreCityName(bestName)}`;
+    }
     if (stats.length) {
       const row = el('div');
       row.className = 'pop-stats';
       stats.forEach(([label, value]) => row.appendChild(statBox(label, value)));
       box.appendChild(row);
     }
+    if (price && price.count > 1) box.appendChild(line(`Group of ${price.count}:`, `${euro(price.cheapestTotal)} in all for the cheapest flight`));
+    const c = facts && facts.climate;
+    if (c && c.best_months && c.best_months.length) box.appendChild(line('Best time to visit:', `${c.best_months.join(', ')}${c.rough ? ' (a rough guess)' : ''}`));
+    if (c && c.month) {
+      box.appendChild(line(`${c.month.name}:`, `${c.month.high}° by day, ${c.month.low}° at night, about ${c.month.rain_mm} mm of rain in ${exploreCityName(c.place)}`));
+    } else if (c && c.months && month) {
+      const m = c.months[month - 1];
+      box.appendChild(line(`${MONTH_NAMES_FULL[month - 1]}:`, `${m.high}° by day, ${m.low}° at night in ${exploreCityName(c.place)}`));
+    }
+    if (c && c.months) box.appendChild(exploreWeatherStrip(c.months, month));
     if (spot) {
       const things = (spot.highlights || []).slice(0, 3);
-      box.appendChild(line('Best place to visit', things.length ? `${spot.name}: ${things.join(' · ')}` : spot.name));
       if (things.length >= 2) box.appendChild(line(`${things.length}-day sample:`, things.join(' → ')));
     }
-    if (facts && facts.cities.length > 1) box.appendChild(line('Also try', facts.cities.filter((n) => !spot || n !== spot.name).join(', ')));
-    if (c) {
-      if (month && c.month && c.month.name === MONTH_NAMES_FULL[month - 1]) {
-        box.appendChild(line(`${c.month.name}:`, `${c.month.high}° by day, ${c.month.low}° at night, about ${c.month.rain_mm} mm of rain in ${c.place}`));
-      }
-      box.appendChild(el('small', 'Typical weather, not a forecast'));
+    if (facts && facts.facts) {
+      const f = facts.facts;
+      box.appendChild(line('Capital:', f.capital));
+      box.appendChild(line('Money and language:', `${f.currency} · ${f.languages}`));
+      box.appendChild(line('Plugs:', `type ${f.plugs} · drives on the ${f.drives}`));
     }
+    if (facts && facts.costs) {
+      const k = facts.costs;
+      box.appendChild(line('A day there:', `about ${euro(k.stay + k.food + k.transport)} per person (${euro(k.stay)} a bed, ${euro(k.food)} food, ${euro(k.transport)} getting around)`));
+    }
+    const others = facts && facts.dots ? facts.dots.map((d) => exploreCityName(d.name)).filter((n) => n !== exploreCityName(bestName)).slice(0, 4) : [];
+    if (others.length) box.appendChild(line('Also try:', others.join(', ')));
+    if (c) box.appendChild(el('small', c.rough ? 'Best months are a rough guess from the latitude' : 'Typical weather, not a forecast'));
+    if (facts && facts.safety) box.appendChild(el('small', 'Safety is a general guide, not official advice'));
   };
   draw(exploreState.facts.get(country) || null);
   if (!exploreState.facts.has(country)) exploreFacts(country).then((facts) => { if (box.isConnected || facts) draw(facts); });
   return box;
+}
+
+// Twelve small bars, one per month: the height is the daytime high, the chosen month is darker
+function exploreWeatherStrip(months, month) {
+  const strip = el('div');
+  strip.className = 'explore-weather';
+  strip.setAttribute('aria-label', 'Daytime highs month by month');
+  const highs = months.map((m) => m.high);
+  const lo = Math.min(...highs);
+  const hi = Math.max(...highs);
+  months.forEach((m, i) => {
+    const col = el('span');
+    col.className = 'explore-weather-month' + (month === i + 1 ? ' is-on' : '');
+    col.title = `${m.name}: ${m.high}° by day, ${m.rain_mm} mm of rain`;
+    const bar = el('i');
+    bar.style.height = `${8 + Math.round(((m.high - lo) / Math.max(1, hi - lo)) * 22)}px`;
+    col.append(el('b', `${m.high}°`), bar, el('em', m.name.slice(0, 1)));
+    strip.appendChild(col);
+  });
+  return strip;
 }
 
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -392,4 +488,184 @@ function exploreButtons(feature, price) {
     bookToDestinations(first.origin.name, exploreState.range);
   });
   return row;
+}
+
+/* ---------- A country up close: zoom in, a white dot on each city worth flying to, a card for each city ---------- */
+
+const exploreDots = { layer: null, country: '' };
+
+function exploreClearDots() {
+  if (exploreDots.layer) exploreDots.layer.remove();
+  exploreDots.layer = null;
+  exploreDots.country = '';
+}
+
+// Zooms into a pressed country (to its cities, so Russia or the United States do not zoom out over the date line) and puts the dots on
+async function exploreZoomTo(feature, layer) {
+  const map = visaState.map;
+  if (!map) return;
+  const country = outlineName(feature.properties.name);
+  exploreClearDots();
+  exploreDots.country = country;
+  exploreDots.outline = feature.properties.name;
+  const facts = await exploreFacts(country);
+  if (exploreDots.country !== country) return;    // another country was pressed meanwhile
+  const dots = facts && Array.isArray(facts.dots) ? facts.dots.filter((d) => typeof d.lat === 'number' && typeof d.lon === 'number') : [];
+  // the pinned card covers the right of the map: keep the country clear of it
+  const pad = { paddingTopLeft: [60, 150], paddingBottomRight: [Math.min(400, map.getSize().x / 3), 110], maxZoom: 6 };
+  if (dots.length > 1) map.flyToBounds(dots.map((d) => [d.lat, d.lon]), { ...pad, duration: 0.6 });
+  else if (dots.length === 1) map.flyTo([dots[0].lat, dots[0].lon], 5, { duration: 0.6 });
+  else if (layer && layer.getBounds) map.flyToBounds(layer.getBounds(), { ...pad, maxZoom: 5, duration: 0.6 });
+  if (!map.getPane('exploreDots')) {
+    map.createPane('exploreDots');
+    map.getPane('exploreDots').style.zIndex = 450;
+  }
+  const group = L.layerGroup();
+  dots.forEach((d, i) => {
+    const dot = L.circleMarker([d.lat, d.lon], {
+      pane: 'exploreDots', radius: i === 0 ? 7 : 5, color: '#1f1f1d', weight: 1.5, fillColor: '#ffffff', fillOpacity: 1, className: 'explore-dot',
+    });
+    dot.bindTooltip(exploreCityName(d.name), { direction: 'top', offset: [0, -6], className: 'explore-dot-tip' });
+    dot.on('click', (event) => {
+      L.DomEvent.stopPropagation(event);
+      exploreCityCard(d, event.originalEvent);
+    });
+    group.addLayer(dot);
+  });
+  group.addTo(map);
+  exploreDots.layer = group;
+}
+
+// The card for one city: its picture, the flight there, safety, the best months and weather, what to do and a day's costs
+function exploreCityCard(dot, domEvent) {
+  const name = exploreCityName(dot.name);
+  const own = CITIES.find((c) => c.name === name) || destinationPool().find((c) => exploreCityName(c.name) === name) || null;
+  const month = exploreState.range.from ? Number(exploreState.range.from.slice(5, 7)) : null;
+  const body = el('div');
+  body.className = 'explore-facts';
+  body.appendChild(el('small', 'Loading…'));
+  const fare = exploreFareTo(dot.name);
+  const actions = el('div');
+  actions.className = 'explore-actions';
+  const first = visaState.travellers.find((t) => t.origin);
+  const book = el('button', 'Book flights');
+  book.type = 'button';
+  book.className = 'pill solid';
+  book.disabled = !first;
+  book.addEventListener('click', () => {
+    closeCountryCard();
+    bookBarFill({ travellers: visaState.travellers, to: name, range: exploreState.range });
+    location.hash = '#plan/flights';
+  });
+  actions.appendChild(book);
+  const extra = [body, actions];
+  if (own) extra.push(itineraryButton({ stops: [own], nights: 4 }));
+  const card = makeCard({
+    wiki: (own && own.wiki) || dot.wiki || name,
+    title: name,
+    subtitle: `${exploreDots.country}${fare !== null ? ` · from ${euro(fare)}` : ''}`,
+    extra,
+    onClose: closeCountryCard,
+  });
+  openCornerCard(card, 'visa-map', domEvent);
+  if (exploreDots.outline && typeof pickCountry === 'function') pickCountry(exploreDots.outline);   // the country stays marked
+  const line = (label, text) => {
+    const p = el('p');
+    p.append(el('strong', label), ` ${text}`);
+    return p;
+  };
+  fetch(`/api/explore/city?${new URLSearchParams({ name: dot.name, ...(month ? { month } : {}) })}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((info) => {
+      body.replaceChildren();
+      if (!info) { body.appendChild(el('small', 'No more details for this city right now.')); return; }
+      if (info.safety) {
+        const chip = el('span', info.safety.label);
+        chip.className = `explore-safety ${EXPLORE_SAFETY[info.safety.level] || ''}`;
+        body.appendChild(chip);
+      }
+      const highlights = info.highlights.length ? info.highlights : ((own && own.highlights) || []);
+      const sell = explorePunchline({ name, highlights });
+      if (sell) { const p = el('p', sell); p.className = 'explore-punch'; body.appendChild(p); }
+      if (fare !== null) {
+        const row = el('div');
+        row.className = 'pop-stats';
+        row.appendChild(statBox('Flight, per person', euro(fare)));
+        body.appendChild(row);
+      }
+      if (info.airports.length > 1) body.appendChild(line('Airports:', info.airports.join(', ')));
+      const c = info.climate;
+      if (c && c.best_months.length) body.appendChild(line('Best time to visit:', `${c.best_months.join(', ')}${c.rough ? ' (a rough guess)' : ''}`));
+      if (c && c.month) body.appendChild(line(`${c.month.name}:`, `${c.month.high}° by day, ${c.month.low}° at night, about ${c.month.rain_mm} mm of rain`));
+      if (c && c.months) body.appendChild(exploreWeatherStrip(c.months, month));
+      if (info.costs) {
+        const k = info.costs;
+        body.appendChild(line('A day there:', `about ${euro(k.stay + k.food + k.transport)} per person`));
+      }
+      if (c) body.appendChild(el('small', c.rough ? 'Best months are a rough guess from the latitude' : 'Typical weather, not a forecast'));
+    });
+}
+
+/* ---------- The AI bar: "best countries in January", "a beach holiday" ---------- */
+
+// Sets the bar's dates to a whole month (the next one with that number): shown as "Next month" when it is next month
+function exploreSetMonth(month) {
+  const today = new Date();
+  let year = today.getFullYear();
+  if (month < today.getMonth() + 1) year += 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = (n) => String(n).padStart(2, '0');
+  let from = `${year}-${pad(month)}-01`;
+  const todayIso = today.toISOString().slice(0, 10);
+  if (from < todayIso) from = todayIso;                    // this month: from today
+  const to = `${year}-${pad(month)}-${pad(last)}`;
+  const next = (today.getMonth() + 1) % 12 + 1;
+  const label = month === next ? 'Next month' : (month === today.getMonth() + 1 ? 'This month' : `${MONTH_NAMES_FULL[month - 1]} ${year}`);
+  exploreState.range.from = from;
+  exploreState.range.to = to;
+  exploreState.monthRange = { from, to, label };
+  exploreState.facts = new Map();                          // the weather on the cards is for the new month
+  $('explore-dates-summary').textContent = exploreDatesText();
+}
+
+function exploreClearSuggest() {
+  exploreState.suggest = null;
+  if (visaState.layer) visaState.layer.setStyle(visaStyle);
+  exploreLegend();
+}
+
+// Asks the server which countries answer the question, marks them in blue, fits the map to them and sets the month. Resolves to the
+// sentence to show, or null when the answer names no countries (the usual helper then answers).
+async function exploreAsk(text) {
+  const origins = visaState.travellers.filter((t) => t.origin).map((t) => t.origin.name);
+  const month = exploreState.range.from ? Number(exploreState.range.from.slice(5, 7)) : null;
+  let got = null;
+  try {
+    const response = await fetch('/api/explore/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, origins, ...(month ? { month } : {}) }),
+    });
+    if (response.ok) got = await response.json();
+  } catch (error) {
+    got = null;
+  }
+  if (!got || !Array.isArray(got.countries) || !got.countries.length) return null;
+  exploreState.suggest = { countries: new Set(got.countries), list: got.countries, question: text };
+  if (got.month) exploreSetMonth(got.month);
+  if (visaState.layer) {
+    visaState.layer.setStyle(visaStyle);
+    const bounds = [];
+    visaState.layer.eachLayer((l) => {
+      if (!exploreState.suggest.countries.has(outlineName(l.feature.properties.name))) return;
+      // the middle of the country, not its bounds: a country over the date line would stretch the view round the world
+      const c = l.getBounds().getCenter();
+      bounds.push([c.lat, c.lng]);
+    });
+    if (bounds.length > 1) visaState.map.flyToBounds(bounds, { paddingTopLeft: [80, 160], paddingBottomRight: [80, 120], maxZoom: 4, duration: 0.6 });
+  }
+  exploreClearDots();
+  exploreLegend();
+  return got.say || `Marked in blue: ${got.countries.slice(0, 5).join(', ')}.`;
 }

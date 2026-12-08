@@ -382,7 +382,7 @@ function visaMapCard(feature, withBook, inList = false) {
   return makeCard({
     wiki: picture,
     title: name,
-    subtitle: where ? `${where.name}${price ? ` · from ${euro(price.cheapestPerPerson)}` : ''}` : null,
+    subtitle: where ? `${String(where.name).replace(/\s*\([A-Z]{3}\)\s*$/, "")}${price ? ` · from ${euro(price.cheapestPerPerson)}` : ''}` : null,
     extra,
     onClose: withBook && !inList ? closeCountryCard : null,
   });
@@ -410,10 +410,25 @@ function closeCountryCard() {
 
 // A pinned card ends above the AI bar, never over it
 function cornerCardMax(top) {
-  const bar = document.querySelector('.helper-float');
-  const r = bar ? bar.getBoundingClientRect() : null;
-  const limit = r && r.height > 0 && r.top > top ? r.top : window.innerHeight - 24;
+  // the bar of the map's own panel (.ai-dock) or the floating one, whichever is on screen
+  let limit = window.innerHeight - 24;
+  document.querySelectorAll('.helper-float, [data-tool-panel]:not([hidden]) .ai-dock').forEach((bar) => {
+    const r = bar.getBoundingClientRect();
+    if (r.height > 0 && r.width > 0 && r.top > top) limit = Math.min(limit, r.top);
+  });
   return Math.max(160, limit - 14 - top);
+}
+
+// Keeps a pinned corner card above the AI bar when the window or the bar changes size (an answer opening above the bar)
+function refitCornerCard() {
+  const card = countryCard.node;
+  if (!card || !card.isConnected) return;
+  card.style.maxHeight = `${cornerCardMax(parseFloat(card.style.top) || 0)}px`;
+}
+window.addEventListener('resize', refitCornerCard);
+if (typeof ResizeObserver === 'function') {
+  const dockWatch = new ResizeObserver(refitCornerCard);
+  document.querySelectorAll('.ai-dock').forEach((dock) => dockWatch.observe(dock));
 }
 
 function openCountryCard(feature, domEvent) {
@@ -556,12 +571,18 @@ function ensureVisaMap() {
     visaState.map.on('movestart', () => {
       hideHoverCard();
     });
+    visaState.map.on('zoomend', () => {
+      if (visaState.map.getZoom() < 3 && typeof exploreClearDots === 'function') exploreClearDots();
+    });
     buildVisaPanel();
     loadOutlines().then((data) => {
       visaState.layer = L.geoJSON(data, {
         style: visaStyle,
         onEachFeature: (feature, layer) => {
-          layer.on('click', (event) => openCountryCard(feature, event.originalEvent));
+          layer.on('click', (event) => {
+            openCountryCard(feature, event.originalEvent);
+            if (typeof exploreZoomTo === 'function') exploreZoomTo(feature, layer);
+          });
           layer.on('mouseover', (event) => {
             layer.setStyle({ color: '#1f1f1d', weight: 1.2 });
             showHoverCard(feature, event.originalEvent);

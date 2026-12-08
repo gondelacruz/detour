@@ -192,7 +192,7 @@ const REGION_OF = {
 };
 
 function regionOf(city) {
-  return REGION_OF[city.name] || 'Other';
+  return REGION_OF[city.name] || city.region || 'Other';
 }
 
 // Random fares from an origin to each city, for now. Real fares come with the flight data source.
@@ -463,11 +463,12 @@ const PLACE_SEARCH_DELAY_MS = 180;
 const PLACE_ROWS = 8;
 
 // The grey line under a place: its country, and for an airport the airport's name
+// Under a place in a list: its country, and how many airports a city has when it has more than one (a city covers all of them,
+// so an airport is never named: "Beijing · China · 2 airports")
 function placeNote(place) {
   if (place.kind === 'country' || (!place.country && !place.airport)) return place.country || 'Country';
-  const first = Array.isArray(place.airports) && place.airports[0] ? place.airports[0].name : '';
-  const airport = place.is_airport || place.found ? place.airport || first : '';
-  return [place.country, airport].filter(Boolean).join(' · ');
+  const count = Array.isArray(place.airports) ? place.airports.length : 0;
+  return [place.country, count > 1 ? `${count} airports` : ''].filter(Boolean).join(' · ');
 }
 
 function setupPlaceCombo(wrap, input, menu, places = PLACES, onPick = null) {

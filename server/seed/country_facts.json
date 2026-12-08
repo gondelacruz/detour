@@ -1,0 +1,1581 @@
+{
+"note": "A general guide, written by hand in December 2026 from public sources (capital, currency, languages, plug types, the side of the road) and, for safety, from the broad picture of government travel advice: 0 = normal care, 1 = take extra care or avoid parts, 2 = governments advise against travel. Always check your own government's current advice before booking.",
+"countries": {
+"AF": {
+"capital": "Kabul",
+"currency": "AFN",
+"languages": "Dari, Pashto",
+"safety": 2,
+"plugs": "C, F",
+"drives": "right"
+},
+"AL": {
+"capital": "Tirana",
+"currency": "ALL",
+"languages": "Albanian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"DZ": {
+"capital": "Algiers",
+"currency": "DZD",
+"languages": "Arabic, Berber, French",
+"safety": 1,
+"plugs": "C, F",
+"drives": "right"
+},
+"AD": {
+"capital": "Andorra la Vella",
+"currency": "EUR",
+"languages": "Catalan, Spanish, French",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"AO": {
+"capital": "Luanda",
+"currency": "AOA",
+"languages": "Portuguese",
+"safety": 1,
+"plugs": "C",
+"drives": "right"
+},
+"AG": {
+"capital": "St. John's",
+"currency": "XCD",
+"languages": "English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "left"
+},
+"AR": {
+"capital": "Buenos Aires",
+"currency": "ARS",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "C, I",
+"drives": "right"
+},
+"AM": {
+"capital": "Yerevan",
+"currency": "AMD",
+"languages": "Armenian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"AU": {
+"capital": "Canberra",
+"currency": "AUD",
+"languages": "English",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"AT": {
+"capital": "Vienna",
+"currency": "EUR",
+"languages": "German",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"AZ": {
+"capital": "Baku",
+"currency": "AZN",
+"languages": "Azerbaijani",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"BS": {
+"capital": "Nassau",
+"currency": "BSD",
+"languages": "English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "left"
+},
+"BH": {
+"capital": "Manama",
+"currency": "BHD",
+"languages": "Arabic, English",
+"safety": 0,
+"plugs": "G",
+"drives": "right"
+},
+"BD": {
+"capital": "Dhaka",
+"currency": "BDT",
+"languages": "Bengali",
+"safety": 1,
+"plugs": "C, D, G, K",
+"drives": "left"
+},
+"BB": {
+"capital": "Bridgetown",
+"currency": "BBD",
+"languages": "English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "left"
+},
+"BY": {
+"capital": "Minsk",
+"currency": "BYN",
+"languages": "Belarusian, Russian",
+"safety": 2,
+"plugs": "C, F",
+"drives": "right"
+},
+"BE": {
+"capital": "Brussels",
+"currency": "EUR",
+"languages": "Dutch, French, German",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"BZ": {
+"capital": "Belmopan",
+"currency": "BZD",
+"languages": "English, Spanish",
+"safety": 1,
+"plugs": "A, B, G",
+"drives": "right"
+},
+"BJ": {
+"capital": "Porto-Novo",
+"currency": "XOF",
+"languages": "French",
+"safety": 1,
+"plugs": "C, E",
+"drives": "right"
+},
+"BT": {
+"capital": "Thimphu",
+"currency": "BTN",
+"languages": "Dzongkha",
+"safety": 0,
+"plugs": "C, D, G",
+"drives": "left"
+},
+"BO": {
+"capital": "Sucre",
+"currency": "BOB",
+"languages": "Spanish, Quechua, Aymara",
+"safety": 0,
+"plugs": "A, C",
+"drives": "right"
+},
+"BA": {
+"capital": "Sarajevo",
+"currency": "BAM",
+"languages": "Bosnian, Croatian, Serbian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"BW": {
+"capital": "Gaborone",
+"currency": "BWP",
+"languages": "English, Setswana",
+"safety": 0,
+"plugs": "D, G, M",
+"drives": "left"
+},
+"BR": {
+"capital": "Brasília",
+"currency": "BRL",
+"languages": "Portuguese",
+"safety": 0,
+"plugs": "C, N",
+"drives": "right"
+},
+"BN": {
+"capital": "Bandar Seri Begawan",
+"currency": "BND",
+"languages": "Malay, English",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"BG": {
+"capital": "Sofia",
+"currency": "BGN",
+"languages": "Bulgarian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"BF": {
+"capital": "Ouagadougou",
+"currency": "XOF",
+"languages": "French",
+"safety": 2,
+"plugs": "C, E",
+"drives": "right"
+},
+"BI": {
+"capital": "Gitega",
+"currency": "BIF",
+"languages": "Kirundi, French",
+"safety": 1,
+"plugs": "C, E",
+"drives": "right"
+},
+"CV": {
+"capital": "Praia",
+"currency": "CVE",
+"languages": "Portuguese",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"KH": {
+"capital": "Phnom Penh",
+"currency": "KHR",
+"languages": "Khmer",
+"safety": 0,
+"plugs": "A, C, G",
+"drives": "right"
+},
+"CM": {
+"capital": "Yaoundé",
+"currency": "XAF",
+"languages": "French, English",
+"safety": 1,
+"plugs": "C, E",
+"drives": "right"
+},
+"CA": {
+"capital": "Ottawa",
+"currency": "CAD",
+"languages": "English, French",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"CF": {
+"capital": "Bangui",
+"currency": "XAF",
+"languages": "French, Sango",
+"safety": 2,
+"plugs": "C, E",
+"drives": "right"
+},
+"TD": {
+"capital": "N'Djamena",
+"currency": "XAF",
+"languages": "French, Arabic",
+"safety": 1,
+"plugs": "C, D, E, F",
+"drives": "right"
+},
+"CL": {
+"capital": "Santiago",
+"currency": "CLP",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "C, L",
+"drives": "right"
+},
+"CN": {
+"capital": "Beijing",
+"currency": "CNY",
+"languages": "Mandarin",
+"safety": 0,
+"plugs": "A, C, I",
+"drives": "right"
+},
+"CO": {
+"capital": "Bogotá",
+"currency": "COP",
+"languages": "Spanish",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"KM": {
+"capital": "Moroni",
+"currency": "KMF",
+"languages": "Comorian, Arabic, French",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"CG": {
+"capital": "Brazzaville",
+"currency": "XAF",
+"languages": "French",
+"safety": 1,
+"plugs": "C, E",
+"drives": "right"
+},
+"CD": {
+"capital": "Kinshasa",
+"currency": "CDF",
+"languages": "French",
+"safety": 1,
+"plugs": "C, D, E",
+"drives": "right"
+},
+"CR": {
+"capital": "San José",
+"currency": "CRC",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"CI": {
+"capital": "Yamoussoukro",
+"currency": "XOF",
+"languages": "French",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"HR": {
+"capital": "Zagreb",
+"currency": "EUR",
+"languages": "Croatian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"CU": {
+"capital": "Havana",
+"currency": "CUP",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "A, B, C, L",
+"drives": "right"
+},
+"CY": {
+"capital": "Nicosia",
+"currency": "EUR",
+"languages": "Greek, Turkish",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"CZ": {
+"capital": "Prague",
+"currency": "CZK",
+"languages": "Czech",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"DK": {
+"capital": "Copenhagen",
+"currency": "DKK",
+"languages": "Danish",
+"safety": 0,
+"plugs": "C, E, F, K",
+"drives": "right"
+},
+"DJ": {
+"capital": "Djibouti",
+"currency": "DJF",
+"languages": "French, Arabic",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"DM": {
+"capital": "Roseau",
+"currency": "XCD",
+"languages": "English",
+"safety": 0,
+"plugs": "D, G",
+"drives": "left"
+},
+"DO": {
+"capital": "Santo Domingo",
+"currency": "DOP",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"EC": {
+"capital": "Quito",
+"currency": "USD",
+"languages": "Spanish",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"EG": {
+"capital": "Cairo",
+"currency": "EGP",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"SV": {
+"capital": "San Salvador",
+"currency": "USD",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"GQ": {
+"capital": "Malabo",
+"currency": "XAF",
+"languages": "Spanish, French, Portuguese",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"ER": {
+"capital": "Asmara",
+"currency": "ERN",
+"languages": "Tigrinya, Arabic, English",
+"safety": 1,
+"plugs": "C, L",
+"drives": "right"
+},
+"EE": {
+"capital": "Tallinn",
+"currency": "EUR",
+"languages": "Estonian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"SZ": {
+"capital": "Mbabane",
+"currency": "SZL",
+"languages": "Swazi, English",
+"safety": 0,
+"plugs": "M",
+"drives": "left"
+},
+"ET": {
+"capital": "Addis Ababa",
+"currency": "ETB",
+"languages": "Amharic",
+"safety": 1,
+"plugs": "C, E, F, L",
+"drives": "right"
+},
+"FJ": {
+"capital": "Suva",
+"currency": "FJD",
+"languages": "English, Fijian, Hindi",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"FI": {
+"capital": "Helsinki",
+"currency": "EUR",
+"languages": "Finnish, Swedish",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"FR": {
+"capital": "Paris",
+"currency": "EUR",
+"languages": "French",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"GA": {
+"capital": "Libreville",
+"currency": "XAF",
+"languages": "French",
+"safety": 0,
+"plugs": "C",
+"drives": "right"
+},
+"GM": {
+"capital": "Banjul",
+"currency": "GMD",
+"languages": "English",
+"safety": 0,
+"plugs": "G",
+"drives": "right"
+},
+"GE": {
+"capital": "Tbilisi",
+"currency": "GEL",
+"languages": "Georgian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"DE": {
+"capital": "Berlin",
+"currency": "EUR",
+"languages": "German",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"GH": {
+"capital": "Accra",
+"currency": "GHS",
+"languages": "English",
+"safety": 0,
+"plugs": "D, G",
+"drives": "right"
+},
+"GR": {
+"capital": "Athens",
+"currency": "EUR",
+"languages": "Greek",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"GD": {
+"capital": "St. George's",
+"currency": "XCD",
+"languages": "English",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"GT": {
+"capital": "Guatemala City",
+"currency": "GTQ",
+"languages": "Spanish",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"GN": {
+"capital": "Conakry",
+"currency": "GNF",
+"languages": "French",
+"safety": 1,
+"plugs": "C, F, K",
+"drives": "right"
+},
+"GW": {
+"capital": "Bissau",
+"currency": "XOF",
+"languages": "Portuguese",
+"safety": 1,
+"plugs": "C",
+"drives": "right"
+},
+"GY": {
+"capital": "Georgetown",
+"currency": "GYD",
+"languages": "English",
+"safety": 1,
+"plugs": "A, B, D, G",
+"drives": "left"
+},
+"HT": {
+"capital": "Port-au-Prince",
+"currency": "HTG",
+"languages": "Haitian Creole, French",
+"safety": 2,
+"plugs": "A, B",
+"drives": "right"
+},
+"HN": {
+"capital": "Tegucigalpa",
+"currency": "HNL",
+"languages": "Spanish",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"HU": {
+"capital": "Budapest",
+"currency": "HUF",
+"languages": "Hungarian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"IS": {
+"capital": "Reykjavík",
+"currency": "ISK",
+"languages": "Icelandic",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"IN": {
+"capital": "New Delhi",
+"currency": "INR",
+"languages": "Hindi, English",
+"safety": 0,
+"plugs": "C, D, M",
+"drives": "left"
+},
+"ID": {
+"capital": "Jakarta",
+"currency": "IDR",
+"languages": "Indonesian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "left"
+},
+"IR": {
+"capital": "Tehran",
+"currency": "IRR",
+"languages": "Persian",
+"safety": 2,
+"plugs": "C, F",
+"drives": "right"
+},
+"IQ": {
+"capital": "Baghdad",
+"currency": "IQD",
+"languages": "Arabic, Kurdish",
+"safety": 2,
+"plugs": "C, D, G",
+"drives": "right"
+},
+"IE": {
+"capital": "Dublin",
+"currency": "EUR",
+"languages": "English, Irish",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"IL": {
+"capital": "Jerusalem",
+"currency": "ILS",
+"languages": "Hebrew, Arabic",
+"safety": 1,
+"plugs": "C, H",
+"drives": "right"
+},
+"IT": {
+"capital": "Rome",
+"currency": "EUR",
+"languages": "Italian",
+"safety": 0,
+"plugs": "C, F, L",
+"drives": "right"
+},
+"JM": {
+"capital": "Kingston",
+"currency": "JMD",
+"languages": "English",
+"safety": 1,
+"plugs": "A, B",
+"drives": "left"
+},
+"JP": {
+"capital": "Tokyo",
+"currency": "JPY",
+"languages": "Japanese",
+"safety": 0,
+"plugs": "A, B",
+"drives": "left"
+},
+"JO": {
+"capital": "Amman",
+"currency": "JOD",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "B, C, D, F, G, J",
+"drives": "right"
+},
+"KZ": {
+"capital": "Astana",
+"currency": "KZT",
+"languages": "Kazakh, Russian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"KE": {
+"capital": "Nairobi",
+"currency": "KES",
+"languages": "English, Swahili",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"KI": {
+"capital": "South Tarawa",
+"currency": "AUD",
+"languages": "English, Gilbertese",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"XK": {
+"capital": "Pristina",
+"currency": "EUR",
+"languages": "Albanian, Serbian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"KW": {
+"capital": "Kuwait City",
+"currency": "KWD",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "C, G",
+"drives": "right"
+},
+"KG": {
+"capital": "Bishkek",
+"currency": "KGS",
+"languages": "Kyrgyz, Russian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"LA": {
+"capital": "Vientiane",
+"currency": "LAK",
+"languages": "Lao",
+"safety": 0,
+"plugs": "A, B, C, E, F",
+"drives": "right"
+},
+"LV": {
+"capital": "Riga",
+"currency": "EUR",
+"languages": "Latvian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"LB": {
+"capital": "Beirut",
+"currency": "LBP",
+"languages": "Arabic, French",
+"safety": 2,
+"plugs": "A, B, C, D, G",
+"drives": "right"
+},
+"LS": {
+"capital": "Maseru",
+"currency": "LSL",
+"languages": "Sesotho, English",
+"safety": 0,
+"plugs": "M",
+"drives": "left"
+},
+"LR": {
+"capital": "Monrovia",
+"currency": "LRD",
+"languages": "English",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"LY": {
+"capital": "Tripoli",
+"currency": "LYD",
+"languages": "Arabic",
+"safety": 2,
+"plugs": "C, L",
+"drives": "right"
+},
+"LI": {
+"capital": "Vaduz",
+"currency": "CHF",
+"languages": "German",
+"safety": 0,
+"plugs": "C, J",
+"drives": "right"
+},
+"LT": {
+"capital": "Vilnius",
+"currency": "EUR",
+"languages": "Lithuanian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"LU": {
+"capital": "Luxembourg",
+"currency": "EUR",
+"languages": "Luxembourgish, French, German",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"MG": {
+"capital": "Antananarivo",
+"currency": "MGA",
+"languages": "Malagasy, French",
+"safety": 0,
+"plugs": "C, D, E, J, K",
+"drives": "right"
+},
+"MW": {
+"capital": "Lilongwe",
+"currency": "MWK",
+"languages": "English, Chichewa",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"MY": {
+"capital": "Kuala Lumpur",
+"currency": "MYR",
+"languages": "Malay",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"MV": {
+"capital": "Malé",
+"currency": "MVR",
+"languages": "Dhivehi",
+"safety": 0,
+"plugs": "C, D, G, J, K, L",
+"drives": "left"
+},
+"ML": {
+"capital": "Bamako",
+"currency": "XOF",
+"languages": "Bambara, French",
+"safety": 2,
+"plugs": "C, E",
+"drives": "right"
+},
+"MT": {
+"capital": "Valletta",
+"currency": "EUR",
+"languages": "Maltese, English",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"MH": {
+"capital": "Majuro",
+"currency": "USD",
+"languages": "Marshallese, English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"MR": {
+"capital": "Nouakchott",
+"currency": "MRU",
+"languages": "Arabic",
+"safety": 1,
+"plugs": "C",
+"drives": "right"
+},
+"MU": {
+"capital": "Port Louis",
+"currency": "MUR",
+"languages": "English, French, Creole",
+"safety": 0,
+"plugs": "C, G",
+"drives": "left"
+},
+"MX": {
+"capital": "Mexico City",
+"currency": "MXN",
+"languages": "Spanish",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"FM": {
+"capital": "Palikir",
+"currency": "USD",
+"languages": "English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"MD": {
+"capital": "Chișinău",
+"currency": "MDL",
+"languages": "Romanian",
+"safety": 1,
+"plugs": "C, F",
+"drives": "right"
+},
+"MC": {
+"capital": "Monaco",
+"currency": "EUR",
+"languages": "French",
+"safety": 0,
+"plugs": "C, D, E, F",
+"drives": "right"
+},
+"MN": {
+"capital": "Ulaanbaatar",
+"currency": "MNT",
+"languages": "Mongolian",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"ME": {
+"capital": "Podgorica",
+"currency": "EUR",
+"languages": "Montenegrin",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"MA": {
+"capital": "Rabat",
+"currency": "MAD",
+"languages": "Arabic, Berber, French",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"MZ": {
+"capital": "Maputo",
+"currency": "MZN",
+"languages": "Portuguese",
+"safety": 1,
+"plugs": "C, F, M",
+"drives": "left"
+},
+"MM": {
+"capital": "Naypyidaw",
+"currency": "MMK",
+"languages": "Burmese",
+"safety": 2,
+"plugs": "C, D, F, G",
+"drives": "right"
+},
+"NA": {
+"capital": "Windhoek",
+"currency": "NAD",
+"languages": "English",
+"safety": 0,
+"plugs": "D, M",
+"drives": "left"
+},
+"NR": {
+"capital": "Yaren",
+"currency": "AUD",
+"languages": "Nauruan, English",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"NP": {
+"capital": "Kathmandu",
+"currency": "NPR",
+"languages": "Nepali",
+"safety": 0,
+"plugs": "C, D, M",
+"drives": "left"
+},
+"NL": {
+"capital": "Amsterdam",
+"currency": "EUR",
+"languages": "Dutch",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"NZ": {
+"capital": "Wellington",
+"currency": "NZD",
+"languages": "English, Māori",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"NI": {
+"capital": "Managua",
+"currency": "NIO",
+"languages": "Spanish",
+"safety": 1,
+"plugs": "A, B",
+"drives": "right"
+},
+"NE": {
+"capital": "Niamey",
+"currency": "XOF",
+"languages": "French",
+"safety": 2,
+"plugs": "A, B, C, D, E, F",
+"drives": "right"
+},
+"NG": {
+"capital": "Abuja",
+"currency": "NGN",
+"languages": "English",
+"safety": 1,
+"plugs": "D, G",
+"drives": "right"
+},
+"KP": {
+"capital": "Pyongyang",
+"currency": "KPW",
+"languages": "Korean",
+"safety": 2,
+"plugs": "A, C",
+"drives": "right"
+},
+"MK": {
+"capital": "Skopje",
+"currency": "MKD",
+"languages": "Macedonian, Albanian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"NO": {
+"capital": "Oslo",
+"currency": "NOK",
+"languages": "Norwegian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"OM": {
+"capital": "Muscat",
+"currency": "OMR",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "C, G",
+"drives": "right"
+},
+"PK": {
+"capital": "Islamabad",
+"currency": "PKR",
+"languages": "Urdu, English",
+"safety": 1,
+"plugs": "C, D",
+"drives": "left"
+},
+"PW": {
+"capital": "Ngerulmud",
+"currency": "USD",
+"languages": "Palauan, English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"PS": {
+"capital": "Ramallah",
+"currency": "ILS",
+"languages": "Arabic",
+"safety": 2,
+"plugs": "C, H",
+"drives": "right"
+},
+"PA": {
+"capital": "Panama City",
+"currency": "PAB",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"PG": {
+"capital": "Port Moresby",
+"currency": "PGK",
+"languages": "English, Tok Pisin",
+"safety": 1,
+"plugs": "I",
+"drives": "left"
+},
+"PY": {
+"capital": "Asunción",
+"currency": "PYG",
+"languages": "Spanish, Guaraní",
+"safety": 0,
+"plugs": "C",
+"drives": "right"
+},
+"PE": {
+"capital": "Lima",
+"currency": "PEN",
+"languages": "Spanish, Quechua",
+"safety": 0,
+"plugs": "A, C",
+"drives": "right"
+},
+"PH": {
+"capital": "Manila",
+"currency": "PHP",
+"languages": "Filipino, English",
+"safety": 0,
+"plugs": "A, B, C",
+"drives": "right"
+},
+"PL": {
+"capital": "Warsaw",
+"currency": "PLN",
+"languages": "Polish",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"PT": {
+"capital": "Lisbon",
+"currency": "EUR",
+"languages": "Portuguese",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"QA": {
+"capital": "Doha",
+"currency": "QAR",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "D, G",
+"drives": "right"
+},
+"RO": {
+"capital": "Bucharest",
+"currency": "RON",
+"languages": "Romanian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"RU": {
+"capital": "Moscow",
+"currency": "RUB",
+"languages": "Russian",
+"safety": 2,
+"plugs": "C, F",
+"drives": "right"
+},
+"RW": {
+"capital": "Kigali",
+"currency": "RWF",
+"languages": "Kinyarwanda, English, French",
+"safety": 0,
+"plugs": "C, J",
+"drives": "right"
+},
+"KN": {
+"capital": "Basseterre",
+"currency": "XCD",
+"languages": "English",
+"safety": 0,
+"plugs": "D, G",
+"drives": "left"
+},
+"LC": {
+"capital": "Castries",
+"currency": "XCD",
+"languages": "English",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"VC": {
+"capital": "Kingstown",
+"currency": "XCD",
+"languages": "English",
+"safety": 0,
+"plugs": "A, C, E, G, I, K",
+"drives": "left"
+},
+"WS": {
+"capital": "Apia",
+"currency": "WST",
+"languages": "Samoan, English",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"SM": {
+"capital": "San Marino",
+"currency": "EUR",
+"languages": "Italian",
+"safety": 0,
+"plugs": "C, F, L",
+"drives": "right"
+},
+"ST": {
+"capital": "São Tomé",
+"currency": "STN",
+"languages": "Portuguese",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"SA": {
+"capital": "Riyadh",
+"currency": "SAR",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "A, B, G",
+"drives": "right"
+},
+"SN": {
+"capital": "Dakar",
+"currency": "XOF",
+"languages": "French, Wolof",
+"safety": 0,
+"plugs": "C, D, E, K",
+"drives": "right"
+},
+"RS": {
+"capital": "Belgrade",
+"currency": "RSD",
+"languages": "Serbian",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"SC": {
+"capital": "Victoria",
+"currency": "SCR",
+"languages": "English, French, Creole",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"SL": {
+"capital": "Freetown",
+"currency": "SLE",
+"languages": "English",
+"safety": 1,
+"plugs": "D, G",
+"drives": "right"
+},
+"SG": {
+"capital": "Singapore",
+"currency": "SGD",
+"languages": "English, Malay, Mandarin, Tamil",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"SK": {
+"capital": "Bratislava",
+"currency": "EUR",
+"languages": "Slovak",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"SI": {
+"capital": "Ljubljana",
+"currency": "EUR",
+"languages": "Slovene",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"SB": {
+"capital": "Honiara",
+"currency": "SBD",
+"languages": "English",
+"safety": 0,
+"plugs": "G, I",
+"drives": "left"
+},
+"SO": {
+"capital": "Mogadishu",
+"currency": "SOS",
+"languages": "Somali, Arabic",
+"safety": 2,
+"plugs": "C",
+"drives": "right"
+},
+"ZA": {
+"capital": "Pretoria",
+"currency": "ZAR",
+"languages": "English, Zulu, Xhosa, Afrikaans",
+"safety": 1,
+"plugs": "C, D, M, N",
+"drives": "left"
+},
+"KR": {
+"capital": "Seoul",
+"currency": "KRW",
+"languages": "Korean",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"SS": {
+"capital": "Juba",
+"currency": "SSP",
+"languages": "English",
+"safety": 2,
+"plugs": "C, D",
+"drives": "right"
+},
+"ES": {
+"capital": "Madrid",
+"currency": "EUR",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"LK": {
+"capital": "Sri Jayawardenepura Kotte",
+"currency": "LKR",
+"languages": "Sinhala, Tamil",
+"safety": 0,
+"plugs": "D, G, M",
+"drives": "left"
+},
+"SD": {
+"capital": "Khartoum",
+"currency": "SDG",
+"languages": "Arabic, English",
+"safety": 2,
+"plugs": "C, D",
+"drives": "right"
+},
+"SR": {
+"capital": "Paramaribo",
+"currency": "SRD",
+"languages": "Dutch",
+"safety": 0,
+"plugs": "C, F",
+"drives": "left"
+},
+"SE": {
+"capital": "Stockholm",
+"currency": "SEK",
+"languages": "Swedish",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"CH": {
+"capital": "Bern",
+"currency": "CHF",
+"languages": "German, French, Italian",
+"safety": 0,
+"plugs": "C, J",
+"drives": "right"
+},
+"SY": {
+"capital": "Damascus",
+"currency": "SYP",
+"languages": "Arabic",
+"safety": 2,
+"plugs": "C, E, L",
+"drives": "right"
+},
+"TW": {
+"capital": "Taipei",
+"currency": "TWD",
+"languages": "Mandarin",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"TJ": {
+"capital": "Dushanbe",
+"currency": "TJS",
+"languages": "Tajik",
+"safety": 1,
+"plugs": "C, F",
+"drives": "right"
+},
+"TZ": {
+"capital": "Dodoma",
+"currency": "TZS",
+"languages": "Swahili, English",
+"safety": 0,
+"plugs": "D, G",
+"drives": "left"
+},
+"TH": {
+"capital": "Bangkok",
+"currency": "THB",
+"languages": "Thai",
+"safety": 0,
+"plugs": "A, B, C, O",
+"drives": "left"
+},
+"TL": {
+"capital": "Dili",
+"currency": "USD",
+"languages": "Tetum, Portuguese",
+"safety": 0,
+"plugs": "C, E, F, I",
+"drives": "left"
+},
+"TG": {
+"capital": "Lomé",
+"currency": "XOF",
+"languages": "French",
+"safety": 0,
+"plugs": "C",
+"drives": "right"
+},
+"TO": {
+"capital": "Nukuʻalofa",
+"currency": "TOP",
+"languages": "Tongan, English",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"TT": {
+"capital": "Port of Spain",
+"currency": "TTD",
+"languages": "English",
+"safety": 1,
+"plugs": "A, B",
+"drives": "left"
+},
+"TN": {
+"capital": "Tunis",
+"currency": "TND",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "C, E",
+"drives": "right"
+},
+"TR": {
+"capital": "Ankara",
+"currency": "TRY",
+"languages": "Turkish",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"TM": {
+"capital": "Ashgabat",
+"currency": "TMT",
+"languages": "Turkmen",
+"safety": 1,
+"plugs": "B, C, F",
+"drives": "right"
+},
+"TV": {
+"capital": "Funafuti",
+"currency": "AUD",
+"languages": "Tuvaluan, English",
+"safety": 0,
+"plugs": "I",
+"drives": "left"
+},
+"UG": {
+"capital": "Kampala",
+"currency": "UGX",
+"languages": "English, Swahili",
+"safety": 1,
+"plugs": "G",
+"drives": "left"
+},
+"UA": {
+"capital": "Kyiv",
+"currency": "UAH",
+"languages": "Ukrainian",
+"safety": 2,
+"plugs": "C, F",
+"drives": "right"
+},
+"AE": {
+"capital": "Abu Dhabi",
+"currency": "AED",
+"languages": "Arabic",
+"safety": 0,
+"plugs": "C, D, G",
+"drives": "right"
+},
+"GB": {
+"capital": "London",
+"currency": "GBP",
+"languages": "English",
+"safety": 0,
+"plugs": "G",
+"drives": "left"
+},
+"US": {
+"capital": "Washington, D.C.",
+"currency": "USD",
+"languages": "English",
+"safety": 0,
+"plugs": "A, B",
+"drives": "right"
+},
+"UY": {
+"capital": "Montevideo",
+"currency": "UYU",
+"languages": "Spanish",
+"safety": 0,
+"plugs": "C, F, I, L",
+"drives": "right"
+},
+"UZ": {
+"capital": "Tashkent",
+"currency": "UZS",
+"languages": "Uzbek",
+"safety": 0,
+"plugs": "C, F",
+"drives": "right"
+},
+"VU": {
+"capital": "Port Vila",
+"currency": "VUV",
+"languages": "Bislama, English, French",
+"safety": 0,
+"plugs": "C, G, I",
+"drives": "right"
+},
+"VA": {
+"capital": "Vatican City",
+"currency": "EUR",
+"languages": "Italian, Latin",
+"safety": 0,
+"plugs": "C, F, L",
+"drives": "right"
+},
+"VE": {
+"capital": "Caracas",
+"currency": "VES",
+"languages": "Spanish",
+"safety": 2,
+"plugs": "A, B",
+"drives": "right"
+},
+"VN": {
+"capital": "Hanoi",
+"currency": "VND",
+"languages": "Vietnamese",
+"safety": 0,
+"plugs": "A, C, D",
+"drives": "right"
+},
+"YE": {
+"capital": "Sanaa",
+"currency": "YER",
+"languages": "Arabic",
+"safety": 2,
+"plugs": "A, D, G",
+"drives": "right"
+},
+"ZM": {
+"capital": "Lusaka",
+"currency": "ZMW",
+"languages": "English",
+"safety": 0,
+"plugs": "C, D, G",
+"drives": "left"
+},
+"ZW": {
+"capital": "Harare",
+"currency": "ZWG",
+"languages": "English, Shona, Ndebele",
+"safety": 0,
+"plugs": "D, G",
+"drives": "left"
+}
+}
+}

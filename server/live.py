@@ -190,13 +190,16 @@ def record_search(conn, today=None):
 
 # ---- the search ----
 
-def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None):
+def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None, return_hours=None):
     """Live options for one route and dates, for one adult, in euros. `depart` and `ret` are dates.
+    `return_hours` (from, to), whole hours 0-24, keeps only round trips whose flight back leaves in those hours.
     Raises NotConfigured, OverBudget or Upstream. Returns the parsed answer plus checked_at, cached and spent."""
     if not configured() and fetcher is None:
         raise NotConfigured("Live prices are not set up on this server yet.")
     now = now or time.time()
-    key = (origin_ids, dest_ids, depart.isoformat(), ret.isoformat() if ret else None)
+    if return_hours is not None and (not ret or tuple(return_hours) == (0, 24)):
+        return_hours = None
+    key = (origin_ids, dest_ids, depart.isoformat(), ret.isoformat() if ret else None, tuple(return_hours or ()))
     ttl = 60 * float(os.environ.get("SERPAPI_CACHE_MINUTES", "15"))
     hit = _cache.get(key)
     if hit and now - hit[0] < ttl:
@@ -208,6 +211,9 @@ def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None)
               "adults": 1, "deep_search": "true" if os.environ.get("SERPAPI_DEEP_SEARCH", "1") != "0" else "false"}
     if ret:
         params["return_date"] = ret.isoformat()
+    if return_hours:
+        # Google Flights takes the hours a flight may leave in as "from,to" (0-23); 24 means "until the end of the day"
+        params["return_times"] = f"{int(return_hours[0])},{min(23, int(return_hours[1]))}"
     payload = (fetcher or fetch)(params)
     result = parse(payload)
     record_search(conn)
