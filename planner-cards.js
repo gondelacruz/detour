@@ -1087,3 +1087,123 @@ function plTripNext(card) {
 PLANNER_CARDS.push('trip_next');
 PLANNER_NEEDS.trip_next = (c) => c.action === 'save' || c.action === 'book';
 PLANNER_DRAW.trip_next = plTripNext;
+
+/* ---------- research: what people usually do (from the model's web searches), and a travel day compared ---------- */
+
+const PL_VERDICT = { 'worth it': 'free', 'only with more nights': 'electronic', skip: 'visa' };
+
+function plSourceLink(source) {
+  const a = plNode('a', 'pl-source', source.site || source.title);
+  a.href = source.url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.title = source.title || source.url;
+  return a;
+}
+
+function plResearch(card) {
+  const box = plNode('section', 'pl-card pl-research');
+  const from = card.basis === 'web' ? `From ${card.sources.length} ${card.sources.length === 1 ? 'page' : 'pages'}: travel guides, blogs and forums` : 'From general knowledge';
+  box.appendChild(plCardHead(`What travellers do in ${card.place}`, from));
+  if (card.stay) {
+    const stay = plNode('div', 'pl-rs-stay');
+    stay.append(plNode('small', '', 'How long people stay'), plNode('strong', '', card.stay.days));
+    if (card.stay.why) stay.appendChild(plNode('p', '', card.stay.why));
+    box.appendChild(stay);
+  }
+  if (card.route) {
+    const route = plNode('div', 'pl-rs-route');
+    route.appendChild(plNode('small', '', 'The classic route'));
+    const line = plNode('div', 'pl-rs-line');
+    card.route.split(/\s*(?:→|->|>)\s*/).filter(Boolean).forEach((stop, i) => {
+      if (i) line.appendChild(plNode('span', 'pl-rs-arrow', '→'));
+      line.appendChild(plNode('span', 'pl-rs-stop', stop));
+    });
+    route.appendChild(line);
+    box.appendChild(route);
+  }
+  if (card.findings && card.findings.length) {
+    const list = plNode('ul', 'pl-rs-findings');
+    card.findings.forEach((f) => {
+      const li = plNode('li');
+      if (f.title) li.appendChild(plNode('strong', '', f.title));
+      li.appendChild(plNode('p', '', f.text));
+      if (f.source) li.appendChild(plSourceLink(f.source));
+      list.appendChild(li);
+    });
+    box.appendChild(list);
+  }
+  if (card.nearby && card.nearby.length) {
+    const near = plNode('div', 'pl-rs-near');
+    near.appendChild(plNode('small', '', 'Close by'));
+    const list = plNode('ul');
+    card.nearby.forEach((n) => {
+      const li = plNode('li');
+      const head = plNode('div', 'pl-rs-near-head');
+      head.append(plNode('strong', '', n.name), plChip(n.kind, 'electronic'));
+      if (n.how) head.appendChild(plNode('span', 'pl-rs-how', n.how));
+      li.appendChild(head);
+      if (n.why) li.appendChild(plNode('p', '', n.why));
+      list.appendChild(li);
+    });
+    near.appendChild(list);
+    box.appendChild(near);
+  }
+  if (card.add_city) {
+    const add = plNode('div', 'pl-rs-add');
+    const head = plNode('div', 'pl-rs-near-head');
+    head.append(plNode('strong', '', `Adding ${card.add_city.city}?`), plChip(card.add_city.verdict, PL_VERDICT[card.add_city.verdict] || 'electronic'));
+    add.appendChild(head);
+    if (card.add_city.why) add.appendChild(plNode('p', '', card.add_city.why));
+    box.appendChild(add);
+  }
+  const linked = new Set((card.findings || []).filter((f) => f.source).map((f) => f.source.url));
+  const more = (card.sources || []).filter((s) => !linked.has(s.url));
+  if (more.length) {
+    const foot = plNode('div', 'pl-rs-sources');
+    foot.appendChild(plNode('small', '', 'Also read'));
+    more.forEach((s) => foot.appendChild(plSourceLink(s)));
+    box.appendChild(foot);
+  }
+  return box;
+}
+
+function plLegs(card) {
+  const box = plNode('section', 'pl-card pl-flights pl-legs');
+  box.appendChild(plCardHead(`From ${card.origin}: the best way on`, `${plDay(card.day)} · one way · one adult · live from Google Flights`));
+  const list = plNode('ul', 'pl-legs-list');
+  card.items.forEach((item) => {
+    const li = plNode('li', `pl-leg${item.best ? ' is-best' : ''}`);
+    const name = plNode('div', 'pl-leg-name');
+    name.append(plNode('strong', '', `→ ${item.name}`), plNode('small', '', [item.country, item.km ? plDistance(item.km) : ''].filter(Boolean).join(' · ')));
+    if (item.note) name.appendChild(plNode('span', 'pl-leg-note', item.note));
+    li.appendChild(name);
+    if (!item.cheapest) {
+      li.appendChild(plNode('p', 'pl-leg-none', 'No flights found that day'));
+      list.appendChild(li);
+      return;
+    }
+    const facts = plNode('div', 'pl-leg-facts');
+    facts.append(
+      plNode('span', '', `${plLength(item.cheapest.minutes)} · ${item.cheapest.carrier}${item.cheapest.stops ? ` · ${item.cheapest.stops} ${item.cheapest.stops === 1 ? 'stop' : 'stops'}` : ' · direct'}`),
+      plNode('small', '', `${item.direct ? `${item.direct} direct` : 'no direct'} of ${item.options} found${item.fastest && item.fastest.minutes < item.cheapest.minutes ? ` · fastest ${plLength(item.fastest.minutes)} for ${plEuro(item.fastest.price)}` : ''}`));
+    const tags = plNode('div', 'pl-chips');
+    if (item.best) tags.appendChild(plChip('Best value', 'free'));
+    const price = plNode('div', 'pl-flight-price');
+    price.append(plNode('strong', '', plEuro(item.cheapest.price)), item.cheapest.google_url ? plLink('Book', item.cheapest.google_url, 'is-small is-primary') : plNode('span'));
+    li.append(facts, tags, price);
+    list.appendChild(li);
+  });
+  box.append(list, plNode('p', 'pl-note', 'The cheapest flight to each place that day. A ferry or a transfer in a note is extra. Prices change quickly.'));
+  return box;
+}
+
+function plDistance(km) {
+  return typeof dist === 'function' ? dist(km) : `${km} km`;
+}
+
+PLANNER_CARDS.push('research', 'legs');
+PLANNER_NEEDS.research = (c) => typeof c.place === 'string' && Array.isArray(c.sources);
+PLANNER_NEEDS.legs = (c) => Array.isArray(c.items) && c.items.length > 0 && c.items.some((i) => i && i.cheapest);
+PLANNER_DRAW.research = plResearch;
+PLANNER_DRAW.legs = plLegs;

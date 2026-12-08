@@ -242,7 +242,8 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "trip_next", "climate", "climate_picks", "edit_itinerary"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "trip_next", "climate", "climate_picks", "edit_itinerary", "research_notes", "compare_legs", "web_search"])
+        self.assertEqual(sent["tools"][-1], planner.WEB_SEARCH_TOOL)
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -1052,3 +1053,97 @@ class EditAndBookATrip(unittest.TestCase):
             self.assertEqual(card, {"type": "trip_next", "action": action})
         with self.assertRaises(ValueError):
             planner.run_tool(self.conn, "trip_next", {"action": "delete"}, [])
+
+
+class Research(unittest.TestCase):
+    """The research edge: web pages found by the model's searches, the research card made from them, and travel days compared live."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    SEARCHED = {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": [
+        {"type": "web_search_result", "url": "https://wikivoyage.org/wiki/Bangkok", "title": "Bangkok – Wikivoyage", "encrypted_content": "x"},
+        {"type": "web_search_result", "url": "https://www.reddit.com/r/ThailandTourism/x", "title": "How long in Bangkok?", "encrypted_content": "y"}]}
+
+    def test_the_pages_a_search_returned_are_kept(self):
+        found = planner.web_sources([self.SEARCHED, {"type": "text", "text": "x", "citations": [{"url": "https://example.org/a", "title": "A"}]},
+                                     {"type": "text", "text": "y", "citations": [{"url": "javascript:alert(1)"}]}], {})
+        self.assertEqual(set(found), {"https://wikivoyage.org/wiki/Bangkok", "https://www.reddit.com/r/ThailandTourism/x", "https://example.org/a"})
+
+    def test_the_research_card_keeps_only_sources_that_were_searched_and_no_invented_prices(self):
+        sources = planner.web_sources([self.SEARCHED], {})
+        summary, card = planner.research_notes({
+            "place": "Bangkok", "stay": {"days": "3 to 4 days", "why": "Enough for the temples, a market and a day trip."},
+            "route": "Bangkok → Chiang Mai → Krabi",
+            "findings": [{"title": "Most stay 3 days", "text": "Most travellers spend three days before heading north.", "source": "https://www.reddit.com/r/ThailandTourism/x"},
+                         {"title": "Invented", "text": "A guide said so.", "source": "https://made-up.example/page"},
+                         {"title": "Cheap", "text": "Street food costs €2 a plate."}],
+            "nearby": [{"name": "Ayutthaya", "kind": "day trip", "how": "1.5 h by train"}, {"name": "", "kind": "road trip"}],
+            "add_city": {"city": "Pattaya", "verdict": "skip", "why": "It adds a travel day for little."}}, sources)
+        self.assertEqual(card["type"], "research")
+        self.assertEqual(card["basis"], "web")
+        self.assertEqual(card["findings"][0]["source"]["url"], "https://www.reddit.com/r/ThailandTourism/x")
+        self.assertNotIn("source", card["findings"][1])                       # a page the search did not return is not linked
+        self.assertEqual(len(card["findings"]), 2)                             # the finding with an invented price is dropped
+        self.assertEqual([n["name"] for n in card["nearby"]], ["Ayutthaya"])
+        self.assertEqual(card["add_city"]["verdict"], "skip")
+        self.assertEqual([s["url"] for s in card["sources"]], ["https://www.reddit.com/r/ThailandTourism/x"])
+        with self.assertRaises(ValueError):
+            planner.research_notes({"place": "Bangkok"}, sources)
+
+    def test_a_research_card_without_searches_says_it_is_general_knowledge(self):
+        _, card = planner.research_notes({"place": "Lisbon", "stay": {"days": "3 days"}}, {})
+        self.assertEqual((card["basis"], card["sources"]), ("knowledge", []))
+
+    def test_a_travel_day_compares_each_option_live(self):
+        def search(conn, a, b, leave, back, **kw):
+            price = {"HKT": 45, "USM": 160}.get(str(b).split(",")[0], 30)
+            return {"options": [{"price": price, "carrier": "Air", "stops": 0, "minutes": 80, "depart": 600, "arrive": 680, "hubs": [],
+                                 "segments": [{"from": "BKK", "to": "HKT", "number": "AA 1", "airline": "Air"}]},
+                                {"price": price + 40, "carrier": "Fast", "stops": 0, "minutes": 65, "depart": 700, "arrive": 765, "hubs": [],
+                                 "segments": [{"from": "BKK", "to": "HKT", "number": "AA 2", "airline": "Fast"}]}],
+                    "google_url": "https://www.google.com/travel/flights"}
+        summary, card = planner._compare_legs(self.conn, {"from": "Bangkok", "day": "2027-01-12", "options": [
+            {"to": "Phuket"}, {"to": "Koh Samui"}, {"to": "Surat Thani", "note": "then the ferry to Koh Samui"}, {"to": "Bangkok"}]},
+            [], today=date(2026, 12, 8), search=search)
+        self.assertEqual(card["type"], "legs")
+        self.assertEqual([i["name"] for i in card["items"]], ["Phuket", "Koh Samui", "Surat Thani"])     # where the day starts is not an option
+        phuket = card["items"][0]
+        self.assertEqual((phuket["cheapest"]["price"], phuket["fastest"]["minutes"]), (45, 65))
+        self.assertTrue(phuket["km"] > 400)
+        self.assertEqual(card["items"][2]["note"], "then the ferry to Koh Samui")
+        self.assertEqual(summary["best_value"], "Surat Thani")
+        with self.assertRaises(ValueError):
+            planner._compare_legs(self.conn, {"from": "Bangkok", "day": "2020-01-01", "options": [{"to": "Phuket"}]}, [], today=date(2026, 12, 8), search=search)
+
+    def test_the_conversation_resumes_a_paused_search_and_shows_the_research_card(self):
+        model = Scripted(
+            answer(block_text("Let me look that up."), {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "days in Bangkok"}}, stop="pause_turn"),
+            answer(self.SEARCHED, block_use("research_notes", {"place": "Bangkok", "stay": {"days": "3 days"},
+                                                               "findings": [{"text": "Three days is the usual.", "source": "https://wikivoyage.org/wiki/Bangkok"}]}), stop="tool_use"),
+            answer(block_text("Three days suits Bangkok, then head north or to the islands."), stop="end_turn"))
+        model.answers[0]["container"] = {"id": "container_1"}
+        got = planner.reply(self.conn, [{"role": "user", "text": "How long should I spend in Bangkok?"}], [], call=model)
+        self.assertEqual(got["say"], "Three days suits Bangkok, then head north or to the islands.")
+        self.assertEqual(got["cards"][0]["type"], "research")
+        self.assertEqual(got["cards"][0]["findings"][0]["source"]["url"], "https://wikivoyage.org/wiki/Bangkok")
+        self.assertEqual(model.requests[1]["messages"][-1]["role"], "assistant")          # the paused turn was sent back as it was
+        self.assertEqual(model.requests[1]["options"]["container"], "container_1")
+
+    def test_without_web_search_allowed_the_planner_still_answers(self):
+        class NoWeb(Scripted):
+            def __call__(self, messages, tools, system, **options):
+                if any(t.get("type", "").startswith("web_search") for t in tools):
+                    raise planner.ai_content.Refused("The AI service answered 400: web_search is not enabled for this organization")
+                return super().__call__(messages, tools, system, **options)
+        model = NoWeb(answer(block_text("Three days is plenty for Bangkok.")))
+        got = planner.reply(self.conn, [{"role": "user", "text": "How long in Bangkok?"}], [], call=model)
+        self.assertEqual(got["say"], "Three days is plenty for Bangkok.")
+
+    def test_web_search_can_be_switched_off(self):
+        model = Scripted(answer(block_text("Sure.")))
+        with mock.patch.dict(os.environ, {"DETOUR_AI_WEB_SEARCH": "off"}):
+            planner.reply(self.conn, [{"role": "user", "text": "Hi"}], [], call=model)
+        self.assertNotIn("web_search", [t["name"] for t in model.requests[0]["tools"]])

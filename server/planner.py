@@ -21,7 +21,7 @@ import time
 import unicodedata
 from datetime import date, timedelta
 
-from . import ai_content, airports, climate, codes, costs, deck, gflights, itinerary as itinerary_doc, itinerary_chat, live, optimizer, places as finder, publicdays, stopovers
+from . import ai_content, airports, climate, codes, costs, deck, geo, gflights, itinerary as itinerary_doc, itinerary_chat, live, optimizer, places as finder, publicdays, stopovers
 from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
 
 MAX_TEXT = 1500            # one message
@@ -33,6 +33,7 @@ ME_WORDS = {"me", "i", "myself", "you", "us", "we"}
 MAX_CARDS = 2             # a message shows at most two cards
 MAX_CHOICES = 5
 MAX_PLACES = 4
+MAX_LEGS = 4               # the places a travel day is compared between
 MAX_ITIN_NIGHTS = 14       # an itinerary in the chat
 APP_SCREENS = {
     "plan_my_trip": ("plan/plan-my-trip", "Open Plan my trip"), "find_destinations": ("plan/destinations", "Open Find destinations"),
@@ -43,8 +44,8 @@ APP_SCREENS = {
 }
 MAX_SAY = 700              # a message is short
 LONG_SAY = 560             # longer than this is sent back once to be shortened
-STEP_SECONDS = 45          # one request to the model
-TOTAL_SECONDS = 95         # all of them for one message
+STEP_SECONDS = 60          # one request to the model
+TOTAL_SECONDS = 100        # all of them for one message
 
 
 def planner_model():
@@ -86,6 +87,12 @@ DO WHAT THEY ASK
 - Do not repeat yourself: never reuse the opening or closing sentence of an earlier message, and do not recite the same list of places again unless asked. Name what is different or notable this time.
 - Vary how you end. Do not end every message with the same question, and often no question is needed. When you offer a next step, offer the one that fits this moment (after an itinerary: a slower pace, a theme, pictures, the price of the trip; after prices: a comparison, an itinerary, a visa check).
 
+PLAN LIKE AN EXPERT
+- You can search the web (web_search). Research before you shape a trip, like the best travel agent would: when the person is planning a place, a country or a route, look up in good travel guides, travel blogs, Wikivoyage and Reddit how many days people usually spend in each city and why, the classic routes people actually do there (Thailand: Bangkok, then the north or the islands), the day trips and road trips close by that people rave about, and what is on in their month. Then show it with research_notes (with the pages you used), next to the trip card or before it. Search once or twice with precise words; do not search for what you already know well. Never take prices, visa rules or weather from the web: those come from Detour's tools.
+- Judge the route. Each extra city costs a travel day, so a city needs at least two nights (three or more for a big city) unless it is a one-night stop on the way. When the nights are too few for the cities, say so and suggest dropping one or adding nights; when there are spare nights, suggest the city or road trip people usually pair with it. Say plainly when adding a city does not make sense, and why (research_notes add_city).
+- Travel days between cities: when the trip moves on (Bangkok to the islands on day 3), offer to find the best way with compare_legs, with the real alternatives: the place they named and the one people choose instead (Phuket or Koh Samui; Surat Thani with the ferry to Koh Samui in its note). With the date of that day, call it; without, ask for it. After the card, say which way you recommend and why.
+- Make every suggestion make sense for these people: their budget, their pace, their month. A good plan has fewer, better places.
+
 HOW YOU WRITE
 - Two to four short sentences, the way a friend texts back. No lists, no headings, no markdown, no links, no emoji. At most one question mark.
 - When a card is shown, do not repeat what is on it; say in one sentence what stands out or why it fits what they asked.
@@ -94,7 +101,7 @@ HOW YOU WRITE
 - Answer in the language the person writes in. Never invent hotel names, restaurant names or clock times: name only hotels and restaurants a tool returned. You do not book anything: the person saves a trip with the button on its card.
 
 THE TOOLS
-- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, flight_dates, meet_halfway, climate, climate_picks, edit_itinerary). open_in_app can go with any of them.
+- Use at most ONE card-making tool in a message (find_destinations, price_trip, compare_trips, plan_itinerary, check_visa, find_layover, show_pictures, find_hotels, find_restaurants, live_flights, flight_dates, meet_halfway, climate, climate_picks, edit_itinerary, compare_legs). open_in_app and research_notes can go with any of them.
 - NEVER ask for a name. A name is only a label on the card: "my friend from Berlin" is a traveller {"origin": "Berlin"} with no name, and "me" is the person you are talking to. To price someone you need only the city they start from.
 - find_hotels, find_restaurants, live_flights and flight_dates use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
 - Prices (price_trip, find_destinations, compare_trips) need only the city each traveller starts from; passports only for visa answers (offer a visa check after prices). When the person said who is going, quote their exact words in evidence.who and give the travellers. When they have not, leave evidence.who out: the tool prices the person you are talking to alone (when their city is saved) and you say so in a few words, offering to add people. evidence.nights only when they said how long; otherwise choose a length and say it is your suggestion. Detour's prices are typical fares, not tied to exact dates.
@@ -308,6 +315,43 @@ TOOLS += [
          "itinerary_id": {"type": "string", "description": "The id of the saved itinerary (default: the newest)"},
          "day": {"type": "integer", "minimum": 1, "maximum": 30, "description": "The day they are talking about, counted from 1"}},
          "required": ["request"]}},
+]
+TOOLS += [
+    {"name": "research_notes",
+     "description": ("Show what you found out about a place or a route as a research card: how many days people usually spend there and why, the "
+                     "classic route people do, a few findings (each with the page it came from: one your web search returned), day trips and road trips "
+                     "close by, and whether adding another city makes sense. Use it after researching with web_search, next to the trip card or "
+                     "before it. It does not count as a card: it can go with one card-making tool."),
+     "input_schema": {"type": "object", "properties": {
+         "place": {"type": "string", "description": "The city, country or route it is about, for example Bangkok or Thailand in two weeks"},
+         "stay": {"type": "object", "description": "How long people usually spend there", "properties": {
+             "days": {"type": "string", "description": "For example 3 to 4 days"}, "why": {"type": "string", "description": "One sentence: why that long"}}},
+         "route": {"type": "string", "description": "The classic route people do, in order, for example Bangkok → Chiang Mai → Krabi → Koh Phangan"},
+         "findings": {"type": "array", "maxItems": 5, "items": {"type": "object", "properties": {
+             "title": {"type": "string", "description": "A few words"}, "text": {"type": "string", "description": "One or two sentences, no prices"},
+             "source": {"type": "string", "description": "The URL of the page it came from, exactly as your web search returned it"}},
+             "required": ["text"]}},
+         "nearby": {"type": "array", "maxItems": 4, "items": {"type": "object", "properties": {
+             "name": {"type": "string"}, "kind": {"type": "string", "enum": ["day trip", "road trip", "overnight", "weekend", "stopover"]},
+             "how": {"type": "string", "description": "How far, for example 2 h by car or 1 h by ferry"}, "why": {"type": "string"}},
+             "required": ["name"]}},
+         "add_city": {"type": "object", "description": "Whether adding a city the person asked about (or you suggest) makes sense", "properties": {
+             "city": {"type": "string"}, "verdict": {"type": "string", "enum": ["worth it", "only with more nights", "skip"]},
+             "why": {"type": "string"}}},
+         "sources": {"type": "array", "maxItems": 6, "items": {"type": "string"}, "description": "Other pages you used, as URLs your web search returned"}},
+         "required": ["place"]}},
+    {"name": "compare_legs",
+     "description": ("A travel day between two places in a trip: live one-way flights from Google Flights to each option on that day, for example "
+                     "Bangkok to Phuket or to Koh Samui, or to Surat Thani with the ferry to Koh Samui in its note. For each option it finds the cheapest "
+                     "and the fastest flight, the number of direct flights and the distance. Shows a card that compares them."),
+     "input_schema": {"type": "object", "properties": {
+         "from": {"type": "string", "description": "Where the travel day starts"},
+         "day": {"type": "string", "description": "YYYY-MM-DD, the travel day"},
+         "options": {"type": "array", "minItems": 1, "maxItems": MAX_LEGS, "items": {"type": "object", "properties": {
+             "to": {"type": "string", "description": "A city with an airport"},
+             "note": {"type": "string", "description": "What else that way takes, for example then a 2 h ferry to Koh Samui"}},
+             "required": ["to"]}}},
+         "required": ["from", "day", "options"]}},
 ]
 TOOL_NAMES = [t["name"] for t in TOOLS]
 
@@ -1579,7 +1623,164 @@ def _edit_itinerary(conn, args, people, said=None, today=None, itins=None):
     return summary, card
 
 
-_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "trip_next": _trip_next, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+# ---------------------------------------------------------------- research: what people do, and the travel days between cities
+
+WEB_SEARCHES = 5            # web searches the model may make for one message
+
+
+def web_search_on():
+    return os.environ.get("DETOUR_AI_WEB_SEARCH", "on").strip().lower() not in ("off", "0", "no", "false")
+
+
+WEB_SEARCH_TOOL = {"type": "web_search_20260318", "name": "web_search", "max_uses": WEB_SEARCHES}
+_RESEARCH_KINDS = ("day trip", "road trip", "overnight", "weekend", "stopover")
+_VERDICTS = ("worth it", "only with more nights", "skip")
+
+
+def web_sources(content, into):
+    """Adds {url: title} for every page the web search returned (or a citation names) in an answer's blocks."""
+    for b in content:
+        found = []
+        if b.get("type") == "web_search_tool_result" and isinstance(b.get("content"), list):
+            found = [r for r in b["content"] if isinstance(r, dict)]
+        elif b.get("type") == "text" and isinstance(b.get("citations"), list):
+            found = [c for c in b["citations"] if isinstance(c, dict)]
+        for r in found:
+            url = str(r.get("url") or "")
+            if re.match(r"https://[^\s<>\"']+$", url) and len(url) <= 400:
+                into.setdefault(url, _plain(r.get("title") or "", 120) or url)
+    return into
+
+
+def _site(url):
+    host = re.sub(r"^https://(www\.)?", "", url).split("/")[0]
+    return host[:60]
+
+
+def _research_text(value, limit, allowed):
+    text = tidy(_plain(value, limit * 2))[:limit].strip()
+    return without_unsupported(text, allowed) if text else ""
+
+
+def research_notes(args, sources, allowed=frozenset()):
+    """The research card the model shows from what it found on the web: how long people stay, the classic route, findings with their
+    sources, nearby trips and whether another city is worth adding. A source must be a page the web search returned in this message."""
+    if not isinstance(args, dict):
+        raise ValueError("The tool's input must be an object.")
+    place = tidy(_plain(args.get("place"), 80))
+    if not place:
+        raise ValueError("Say which place or trip the research is about (place).")
+    card = {"type": "research", "place": place}
+    stay = args.get("stay") if isinstance(args.get("stay"), dict) else {}
+    days = tidy(_plain(stay.get("days"), 30))
+    if days:
+        card["stay"] = {"days": days, "why": _research_text(stay.get("why"), 220, allowed)}
+    route = _research_text(args.get("route"), 200, allowed)
+    if route:
+        card["route"] = route
+    findings = []
+    for f in (args.get("findings") if isinstance(args.get("findings"), list) else [])[:5]:
+        if not isinstance(f, dict):
+            continue
+        text = _research_text(f.get("text"), 260, allowed)
+        if not text:
+            continue
+        item = {"title": tidy(_plain(f.get("title"), 60)), "text": text}
+        url = str(f.get("source") or "")
+        if url in sources:
+            item["source"] = {"url": url, "title": sources[url], "site": _site(url)}
+        findings.append(item)
+    if findings:
+        card["findings"] = findings
+    nearby = []
+    for n in (args.get("nearby") if isinstance(args.get("nearby"), list) else [])[:4]:
+        if not isinstance(n, dict) or not tidy(_plain(n.get("name"), 60)):
+            continue
+        kind = n.get("kind") if n.get("kind") in _RESEARCH_KINDS else "day trip"
+        nearby.append({"name": tidy(_plain(n.get("name"), 60)), "kind": kind, "how": tidy(_plain(n.get("how"), 60)),
+                       "why": _research_text(n.get("why"), 140, allowed)})
+    if nearby:
+        card["nearby"] = nearby
+    add = args.get("add_city") if isinstance(args.get("add_city"), dict) else {}
+    if tidy(_plain(add.get("city"), 60)) and add.get("verdict") in _VERDICTS:
+        card["add_city"] = {"city": tidy(_plain(add.get("city"), 60)), "verdict": add["verdict"], "why": _research_text(add.get("why"), 220, allowed)}
+    if len(card) <= 2:
+        raise ValueError("Nothing to show: give at least the stay, the route, a finding or a nearby trip.")
+    listed = {f["source"]["url"] for f in findings if f.get("source")}
+    extra = [u for u in (args.get("sources") if isinstance(args.get("sources"), list) else []) if u in sources and u not in listed]
+    card["sources"] = [{"url": u, "title": sources[u], "site": _site(u)} for u in ([f["source"]["url"] for f in findings if f.get("source")] + extra)[:6]]
+    card["basis"] = "web" if card["sources"] else "knowledge"
+    summary = {"shown": "a research card", "sources": len(card["sources"]),
+               "note": "The card holds the detail: do not repeat it. Say in one or two sentences what matters most for their plan and offer the next step."}
+    if not card["sources"]:
+        summary["note"] += " No source was a page your web search returned, so the card says it is from general knowledge."
+    return summary, card
+
+
+
+def _compare_legs(conn, args, people, said=None, today=None, search=None):
+    """A travel day between two places: live one-way flights to each option (Phuket or Koh Samui), cheapest and fastest of each."""
+    today = today or date.today()
+    start = dict(_city(conn, args.get("from")))
+    day = _day(args.get("day"), "day")
+    if day < today:
+        raise ValueError("Pick a travel day in the future.")
+    raw = args.get("options")
+    if not isinstance(raw, list) or len(raw) < 1:
+        raise ValueError("Give the places to compare in options (two to four).")
+    options = []
+    for o in raw[:MAX_LEGS]:
+        o = o if isinstance(o, dict) else {"to": o}
+        place = dict(_city(conn, o.get("to")))
+        if place["id"] == start["id"] or any(x["place"]["id"] == place["id"] for x in options):
+            continue
+        options.append({"place": place, "note": tidy(_plain(o.get("note"), 120))})
+    if not options:
+        raise ValueError("Each option must be a different place from where the day starts.")
+    jobs = [(airports.place_airports(conn, start), airports.place_airports(conn, o["place"]), day, None) for o in options]
+    answers = live_many(conn, jobs, search)
+    items, failed = [], None
+    for o, found in zip(options, answers):
+        place = o["place"]
+        km = None
+        if start.get("lat") is not None and place.get("lat") is not None:
+            km = round(geo.km_between((start["lat"], start["lon"]), (place["lat"], place["lon"])))
+        item = {"name": place["name"], "country": _country_name(conn, place.get("country_code")) if place.get("country_code") else "",
+                "wiki": place.get("wiki"), "note": o["note"], "km": km, "options": 0}
+        if isinstance(found, live.LiveError) or not found:
+            failed = found or failed
+            items.append(item)
+            continue
+        flights = found["options"][:8]
+        item["options"] = len(flights)
+        item["google_url"] = found.get("google_url")
+        if flights:
+            pick = lambda f: {"price": f["price"], "carrier": f["carrier"], "stops": f["stops"], "minutes": f["minutes"], "depart": f["depart"],
+                              "arrive": f["arrive"], "google_url": gflights.option_url(f, day, None, 1) or found.get("google_url")}
+            item["cheapest"] = pick(min(flights, key=lambda f: (f["price"], f["minutes"])))
+            item["fastest"] = pick(min(flights, key=lambda f: (f["minutes"], f["price"])))
+            item["direct"] = sum(1 for f in flights if not f["stops"])
+        items.append(item)
+    if not any(i.get("cheapest") for i in items):
+        if isinstance(failed, live.LiveError):
+            raise _search_failed(failed, "live flight")
+        raise ValueError("Google returned no flights for that day to any of those places. Say so and suggest another day or the way by land or sea.")
+    best = min((i for i in items if i.get("cheapest")), key=lambda i: i["cheapest"]["price"] + i["cheapest"]["minutes"] / 60 * 4)
+    best["best"] = True
+    card = {"type": "legs", "origin": start["name"], "day": day.isoformat(), "items": items}
+    summary = {"from": start["name"], "day": day.isoformat(), "per": "one adult, one way, euros, live from Google Flights",
+               "options": [{"to": i["name"], "note": i["note"] or None, "km": i["km"],
+                            "cheapest_eur": i["cheapest"]["price"] if i.get("cheapest") else None,
+                            "cheapest_hours": round(i["cheapest"]["minutes"] / 60, 1) if i.get("cheapest") else None,
+                            "fastest_hours": round(i["fastest"]["minutes"] / 60, 1) if i.get("fastest") else None,
+                            "direct_flights": i.get("direct", 0), "flights_found": i["options"]} for i in items],
+               "best_value": best["name"],
+               "note": "Shown as a card. Say which way you recommend for that day and why in one or two sentences: the price, the time, and what "
+                       "the note adds (a ferry or a transfer). Do not list the flights or write clock times."}
+    return summary, card
+
+
+_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "trip_next": _trip_next, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover, "compare_legs": _compare_legs}
 
 
 def clean_choices(raw, allowed=None):
@@ -1676,7 +1877,7 @@ def without_unsupported(text, allowed):
 
 # ---------------------------------------------------------------- the conversation
 
-CARD_TOOLS = ("find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "find_layover", "show_pictures", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "climate", "climate_picks", "edit_itinerary")
+CARD_TOOLS = ("compare_legs", "find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "find_layover", "show_pictures", "find_hotels", "find_restaurants", "live_flights", "meet_halfway", "climate", "climate_picks", "edit_itinerary")
 
 
 def _sentences(text):
@@ -1713,6 +1914,12 @@ def fix(text, allowed):
             size += len(x) + 1
         sentences = kept + ([ask] if ask else [])
     return " ".join(sentences)[:MAX_SAY]
+
+def answer_text(content):
+    """The words of an answer: its text blocks after the last web search result (what came before was "let me look that up")."""
+    last = max((i for i, b in enumerate(content) if b.get("type") in ("web_search_tool_result", "server_tool_use")), default=-1)
+    return "".join(b.get("text", "") for b in content[last + 1:] if b.get("type") == "text")
+
 
 def _ask_again(convo, content, note):
     """Adds `note` for the model's next try. An empty answer cannot be sent back, and two messages from the person in a row are joined."""
@@ -1755,18 +1962,33 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
             numbers_in(t["text"], allowed)
     said = [t["text"] for t in turns if t["role"] == "user"]
     cards, seen, corrected, choices, carded = [], set(), False, [], False
+    tools = TOOLS + ([WEB_SEARCH_TOOL] if web_search_on() else [])
+    sources, container = {}, None          # the pages the web search returned in this message; the server's container for its searches
     spoken, nudged = "", False             # what the model wrote beside its tool calls, and whether it was asked once to write something
     started = time.monotonic()
     for _ in range(MAX_ROUNDS):
         left = TOTAL_SECONDS - (time.monotonic() - started)
         if left < 5:
             break
-        data = call(convo, TOOLS, system, timeout=min(STEP_SECONDS, left), max_tokens=6000, model_name=planner_model(), effort=planner_effort())
+        extra = {"container": container} if container else {}
+        try:
+            data = call(convo, tools, system, timeout=min(STEP_SECONDS, left), max_tokens=8000, model_name=planner_model(), effort=planner_effort(), **extra)
+        except ai_content.Refused as err:
+            if WEB_SEARCH_TOOL not in tools or "web" not in str(err).lower():
+                raise
+            tools = TOOLS                  # web search is not allowed for this account: plan without it
+            continue
         content = [b for b in (data.get("content") or []) if isinstance(b, dict)]
+        web_sources(content, sources)
+        if isinstance(data.get("container"), dict) and data["container"].get("id"):
+            container = data["container"]["id"]
+        if data.get("stop_reason") == "pause_turn":
+            convo.append({"role": "assistant", "content": content})       # the server paused its searches: sending it back resumes them
+            continue
         uses = [b for b in content if b.get("type") == "tool_use"]
         if uses:
             convo.append({"role": "assistant", "content": content})       # unchanged, thinking blocks included
-            beside = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text"))
+            beside = tidy(answer_text(content))
             if beside:
                 spoken = beside                                           # it often says its answer in the same turn as a tool call
             results = []
@@ -1776,6 +1998,15 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
                     choices = clean_choices(given, allowed)
                     results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "Shown as buttons." if choices else "Not shown: give two to five short answers.",
                                     **({} if choices else {"is_error": True})})
+                    continue
+                if use.get("name") == "research_notes":
+                    try:
+                        summary, card = research_notes(use.get("input"), sources, allowed)
+                        if len(cards) < MAX_CARDS:
+                            cards.append(card)
+                        results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": json.dumps(summary, separators=(",", ":"))})
+                    except ValueError as err:
+                        results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": str(err), "is_error": True})
                     continue
                 if use.get("name") in CARD_TOOLS and carded:
                     results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "One card per message: do this in your next message, after the person has answered.", "is_error": True})
@@ -1796,7 +2027,7 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
                 results.append({"type": "tool_result", "tool_use_id": use.get("id"), "content": "Too many tools at once: ask again.", "is_error": True})
             convo.append({"role": "user", "content": results})
             continue
-        text = tidy("".join(b.get("text", "") for b in content if b.get("type") == "text")) or spoken
+        text = tidy(answer_text(content)) or spoken
         if not text:
             if not nudged:                                    # nothing written (only thinking, or the words went with a tool call): ask once
                 nudged = True
