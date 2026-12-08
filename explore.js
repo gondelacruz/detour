@@ -407,10 +407,10 @@ function exploreFactsBox(feature, price) {
     const c = facts && facts.climate;
     if (c && c.best_months && c.best_months.length) box.appendChild(line('Best time to visit:', `${c.best_months.join(', ')}${c.rough ? ' (a rough guess)' : ''}`));
     if (c && c.month) {
-      box.appendChild(line(`${c.month.name}:`, `${c.month.high}° by day, ${c.month.low}° at night, about ${c.month.rain_mm} mm of rain in ${exploreCityName(c.place)}`));
+      box.appendChild(line(`${c.month.name}:`, `${deg(c.month.high)} by day, ${deg(c.month.low)} at night, about ${c.month.rain_mm} mm of rain in ${exploreCityName(c.place)}`));
     } else if (c && c.months && month) {
       const m = c.months[month - 1];
-      box.appendChild(line(`${MONTH_NAMES_FULL[month - 1]}:`, `${m.high}° by day, ${m.low}° at night in ${exploreCityName(c.place)}`));
+      box.appendChild(line(`${MONTH_NAMES_FULL[month - 1]}:`, `${deg(m.high)} by day, ${deg(m.low)} at night in ${exploreCityName(c.place)}`));
     }
     if (c && c.months) box.appendChild(exploreWeatherStrip(c.months, month));
     if (spot) {
@@ -448,10 +448,10 @@ function exploreWeatherStrip(months, month) {
   months.forEach((m, i) => {
     const col = el('span');
     col.className = 'explore-weather-month' + (month === i + 1 ? ' is-on' : '');
-    col.title = `${m.name}: ${m.high}° by day, ${m.rain_mm} mm of rain`;
+    col.title = `${m.name}: ${deg(m.high)} by day, ${m.rain_mm} mm of rain`;
     const bar = el('i');
     bar.style.height = `${8 + Math.round(((m.high - lo) / Math.max(1, hi - lo)) * 22)}px`;
-    col.append(el('b', `${m.high}°`), bar, el('em', m.name.slice(0, 1)));
+    col.append(el('b', deg(m.high, true)), bar, el('em', m.name.slice(0, 1)));
     strip.appendChild(col);
   });
   return strip;
@@ -463,7 +463,8 @@ const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June'
 function exploreButtons(feature, price) {
   const country = outlineName(feature.properties.name);
   const first = visaState.travellers.find((t) => t.origin);
-  const where = price ? price.cheapest : destinationPool().find((c) => c.country === country);
+  // the country's best destination (Madrid for Spain, not the cheapest small airport), else the cheapest city
+  const where = exploreWhere(country, null) || (price ? price.cheapest : null);
   const row = el('div');
   row.className = 'explore-actions';
   const make = (label, run) => {
@@ -597,7 +598,7 @@ function exploreCityCard(dot, domEvent) {
       if (info.airports.length > 1) body.appendChild(line('Airports:', info.airports.join(', ')));
       const c = info.climate;
       if (c && c.best_months.length) body.appendChild(line('Best time to visit:', `${c.best_months.join(', ')}${c.rough ? ' (a rough guess)' : ''}`));
-      if (c && c.month) body.appendChild(line(`${c.month.name}:`, `${c.month.high}° by day, ${c.month.low}° at night, about ${c.month.rain_mm} mm of rain`));
+      if (c && c.month) body.appendChild(line(`${c.month.name}:`, `${deg(c.month.high)} by day, ${deg(c.month.low)} at night, about ${c.month.rain_mm} mm of rain`));
       if (c && c.months) body.appendChild(exploreWeatherStrip(c.months, month));
       if (info.costs) {
         const k = info.costs;

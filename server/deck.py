@@ -98,16 +98,52 @@ def _fill(pool, first_when):
     return slots
 
 
-def _free_day(stop):
-    return [{"when": "All day", "name": "Free day", "area": stop, "kind": "free", "hours": 0,
-             "note": "Go back to a favourite, rest, or follow a local tip."}]
+SLOW_DAYS = (
+    ("A slow day", "Slow morning and a long lunch", "Sleep in, find a café you like, and take your time over lunch somewhere local."),
+    ("Neighbourhoods", "Wander a neighbourhood off the main sights", "Pick an area you have not seen yet and walk it without a plan: side streets, small shops, a park."),
+    ("Markets and parks", "A market in the morning, a park in the afternoon", "Browse a local market, then take a picnic or a book to a park."),
+    ("Back to a favourite", "Go back to a favourite", "Return to the place you liked most so far, or try a cooking class or a spa."),
+)
+
+
+def _slow_day(stop, k):
+    """A day with nothing left in the guide: something calm to do, never an empty "free day"."""
+    _, name, note = SLOW_DAYS[k % len(SLOW_DAYS)]
+    return [{"when": "All day", "name": name, "area": stop, "kind": "relax", "hours": 0, "note": note}]
+
+
+def _slow_title(stop, k):
+    return f"{SLOW_DAYS[k % len(SLOW_DAYS)][0]} in {stop}"
+
+
+def spare_advice(days, stops, content=None):
+    """Sentences for places where the plan ran out of things to do: there are too many nights there for what the guide has.
+    One slow day is a welcome break; two or more means the stay is long for the place."""
+    content = {} if content is None else content
+    spare = {}
+    for d in days:
+        if any(sl.get("kind") == "relax" and sl.get("area") == d["stop"] and sl.get("when") == "All day" for sl in d["slots"]):
+            spare[d["stop"]] = spare.get(d["stop"], 0) + 1
+    out = []
+    for s in stops:
+        n = spare.pop(s["name"], 0)
+        if n < 2:
+            continue
+        country = s.get("country")
+        if not content.get(s["name"], {}).get("items"):
+            out.append(f"Detour has no guide for {s['name']} yet, so {n} days there are only slow-day ideas: ask the AI to write the days.")
+        else:
+            elsewhere = f"another city in {country}" if country else "another city nearby"
+            out.append(f"There is not that much to do in {s['name']} for {s['nights']} nights: think about adding {elsewhere}, "
+                       f"or making the stay shorter. The {n} spare days are planned as slow days.")
+    return out
 
 
 def plan_days(stops, depart=None, content=None):
     """The days of a trip, in order: [{n, date, stop, title, slots: [{when, name, area, kind, hours, note}]}].
 
     stops: [{"name", "nights"}]. The first day is arrival, the first day in each later place is a travel day,
-    and one extra day at the end is departure. A place with no guide gets free days.
+    and one extra day at the end is departure. A place with nothing left in its guide gets slow days (see spare_advice).
     content: {place name: guide}; the guides in things.json when not given."""
     content = things() if content is None else content
     total_nights = sum(s["nights"] for s in stops)
@@ -121,7 +157,7 @@ def plan_days(stops, depart=None, content=None):
     if total_nights == 0:
         stop = stops[-1]["name"]
         pool = [dict(i) for i in content.get(stop, {}).get("items", [])]
-        add(stop, f"A day in {stop}", _fill(pool, "Morning") or _free_day(stop))
+        add(stop, f"A day in {stop}", _fill(pool, "Morning") or _slow_day(stop, 0))
         return days
 
     for index, stop in enumerate(stops):
@@ -148,8 +184,10 @@ def plan_days(stops, depart=None, content=None):
         if meal:
             slots.append(_slot("Evening", meal))
         if not slots:
-            slots = _free_day(name)
+            slots = [{"when": "Afternoon", "name": f"Settle in and walk around {name}", "area": name, "kind": "walk", "hours": 2,
+                      "note": "Drop the bags, get your bearings and find somewhere for dinner nearby."}]
         add(name, title, slots)
+        slow = 0
         for k in range(full_days):
             if trip and k == full_days - 1:
                 add(name, trip["name"], [_slot("All day", trip)])
@@ -158,7 +196,8 @@ def plan_days(stops, depart=None, content=None):
             if slots:
                 add(name, slots[0]["name"], slots)
             else:
-                add(name, f"Free day in {name}", _free_day(name))
+                add(name, _slow_title(name, slow), _slow_day(name, slow))
+                slow += 1
 
     last = next(s["name"] for s in reversed(stops) if s["nights"] > 0)
     add(last, "Departure day", [{"when": "Morning", "name": "Check out and head to the airport", "area": "", "kind": "travel",
@@ -351,6 +390,7 @@ def build_itinerary(conn, trip, guides=None):
     content = ai_content.guides_for(conn, stops) if guides is None else guides
     guide = guide_summary(stops, content)
     days = plan_days(stops, trip.get("depart"), content)
+    advice = spare_advice(days, stops, content)
     tips, stay, pool = {}, [], {}
     for s in stops:
         entry = content.get(s["name"], {})
@@ -363,7 +403,8 @@ def build_itinerary(conn, trip, guides=None):
     return {"title": " → ".join(s["name"] for s in stops), "nights": sum(s["nights"] for s in stops), "days": days, "tips": tips,
             "stay": stay, "pool": pool,
             "guide": {k: guide[k] for k in ("ai", "curated", "none", "model", "generated_at")},
-            "note": f"{ASK_NOTE} {guide['note']}".strip()}
+            "advice": advice,
+            "note": " ".join([*advice, ASK_NOTE, guide["note"]]).strip()}
 
 
 def build_deck(conn, trip, guides=None):

@@ -746,10 +746,10 @@ DASH_DATES_PER_HOUR = int(os.environ.get("DETOUR_DASH_DATES_PER_HOUR", "20"))
 @app.get("/api/dashboard/cheapest-dates")
 def dashboard_cheapest_dates(request: Request, origin: str = Query(max_length=80), destination: str = Query(max_length=80),
                              nights: int = Query(default=3, ge=1, le=21), weekend: bool = False,
-                             months: int = Query(default=3, ge=1, le=11), conn=Depends(get_conn)):
+                             months: int = Query(default=3, ge=1, le=11), live: bool = True, conn=Depends(get_conn)):
     """The cheapest dates on one route for the dashboard's cheapest_dates card: live searches over a spread of dates when live
     prices are set up (a few per visitor an hour), else the usual fare for the route marked as an estimate."""
-    use_live = _within_limit(_dash_dates_hits, request, DASH_DATES_PER_HOUR)
+    use_live = live and _within_limit(_dash_dates_hits, request, DASH_DATES_PER_HOUR)
     try:
         return dashcards.cheapest_dates(conn, origin, destination, nights, weekend, months, use_live=use_live)
     except ValueError as err:
@@ -854,6 +854,7 @@ class PlannerRequest(BaseModel):
     messages: List[PlannerTurn] = Field(min_length=1, max_length=40)
     travellers: List[PlannerTraveller] = Field(default_factory=list, max_length=planner.MAX_TRAVELLERS)
     itineraries: List[dict] = Field(default_factory=list, max_length=planner.MAX_ITINERARIES)     # the saved itineraries (newest first) the chat may change
+    units: Optional[dict] = None     # {"temp": "C" | "F", "dist": "km" | "mi"}: how the person reads temperatures and distances
 
 
 _planner_hits = {}   # client address -> times of its recent planner messages
@@ -913,7 +914,7 @@ def planner_reply(body: PlannerRequest, request: Request, conn=Depends(get_conn)
     ai_content._count(conn, 1, "planner")      # counted when asked, so a failing request cannot be retried without limit
     conn.commit()
     try:
-        return planner.reply(conn, messages, travellers, itineraries=body.itineraries)
+        return planner.reply(conn, messages, travellers, itineraries=body.itineraries, **({"units": body.units} if body.units else {}))
     except ValueError as err:
         raise HTTPException(400, {"code": "bad_request", "message": str(err)})
     except ai_content.NotConfigured as err:

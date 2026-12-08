@@ -146,11 +146,26 @@ function loadPhoto(title) {
       title,
       fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`)
         .then((response) => (response.ok ? response.json() : null))
-        .then((data) => (data && data.thumbnail ? data.thumbnail.source : null))
+        // a page that only lists meanings ("Split") has no picture of the place
+        .then((data) => (data && data.type !== 'disambiguation' && data.thumbnail ? data.thumbnail.source : null))
         .catch(() => null)
     );
   }
   return photoCache.get(title);
+}
+
+// A place's picture: its own article when it has one, else the town's name, then the town with its country
+// (places found from the airport list have no article of their own)
+function loadPlacePhoto(wiki, name, country) {
+  if (wiki) return loadPhoto(wiki);
+  const town = placeLabel(name);
+  if (!town) return Promise.resolve(null);
+  return loadPhoto(town).then((url) => url || (country ? loadPhoto(`${town}, ${country}`) : null));
+}
+
+// A place's name as people say it: never with an airport code ("Brazzaville (BZV)" is Brazzaville)
+function placeLabel(name) {
+  return String(name || '').replace(/\s*\([A-Z0-9]{3}\)\s*$/, '');
 }
 
 // The card that appears beside a dot: photo, title, figures and any extra sections.
@@ -161,7 +176,7 @@ function makeCard({ wiki, title, subtitle, stats = [], note, chips = [], extra =
   const photo = el('div');
   photo.className = 'pop-photo';
   box.appendChild(photo);
-  loadPhoto(wiki).then((url) => {
+  loadPlacePhoto(wiki, title, subtitle).then((url) => {
     if (url) photo.style.backgroundImage = `url("${url}")`;
   });
 
@@ -282,8 +297,10 @@ function createTripMap(container, stage) {
     // A picked card goes to the top right, under the search bar, with its picture on top (as on Find destinations)
     if (card.classList.contains('is-corner')) {
       const tool = stage.closest('.tool') || stage.parentElement;
-      const bar = tool.querySelector('.sbar-dest');
-      const right = bar ? bar.getBoundingClientRect().right : Math.min(box.right, window.innerWidth) - 16;
+      // the search bar shown on this screen (a hidden one measures 0 and would put the card off the page)
+      const bar = [...tool.querySelectorAll('.sbar-dest, .sbar')].find((b) => b.getBoundingClientRect().width > 0);
+      const edge = Math.min(box.right, window.innerWidth) - 16;
+      const right = bar ? Math.min(bar.getBoundingClientRect().right, edge) : edge;
       const top = Math.max(controlsBottom(box), 8);
       const w = Math.min(320, box.width - 24);
       Object.assign(card.style, {

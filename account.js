@@ -218,6 +218,34 @@ function currencyPicker(onPick = () => {}) {
   return grid;
 }
 
+// Temperature and distance: two small switches, °C or °F and km or miles
+function unitsPicker(onPick = () => {}) {
+  const box = el('div');
+  box.className = 'units-picker';
+  const draw = () => {
+    box.replaceChildren();
+    [['temp', 'Temperature', [['C', '°C'], ['F', '°F']]], ['dist', 'Distance', [['km', 'km'], ['mi', 'miles']]]].forEach(([key, label, options]) => {
+      const row = el('div');
+      row.className = 'units-row';
+      const group = el('div');
+      group.className = 'units-seg';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', label);
+      options.forEach(([value, text]) => {
+        const b = el('button', text);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(units[key] === value));
+        b.addEventListener('click', () => { setUnits({ [key]: value }); draw(); onPick(); });
+        group.appendChild(b);
+      });
+      row.append(el('span', label), group);
+      box.appendChild(row);
+    });
+  };
+  draw();
+  return box;
+}
+
 /* ---------- the account icon and its log-in popover ---------- */
 
 let accountPop = null;
@@ -391,7 +419,7 @@ function renderAccountPop() {
   footHead.append(el('span', 'Currency'), shown);
   foot.append(footHead, currencyPicker(() => {
     shown.textContent = `Prices in ${currency.name.toLowerCase()}`;
-  }));
+  }), unitsPicker());
 
   accountPop.replaceChildren(head, form, foot);
 }
@@ -874,6 +902,10 @@ function renderProfile(flash) {
     currencyHint.textContent = `Every price in Detour is shown in ${currency.name.toLowerCase()}.`;
   }));
   currencyCard.classList.add('acc-currency');
+  // the units sit right below the currencies
+  const unitsHead = el('h4', 'Units');
+  unitsHead.className = 'acc-units-head';
+  currencyCard.append(unitsHead, unitsPicker());
 
   // Password
   const current = accInput('', '••••', 'password');

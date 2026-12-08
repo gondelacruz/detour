@@ -301,7 +301,7 @@ function plItinerary(card) {
       if (PL_PEEK_KINDS.includes(it.kind)) plPeekWire(row, place);
       list.appendChild(row);
     });
-    if (!list.childElementCount) list.appendChild(plNode('li', 'pl-it-free', 'A free day: nothing planned.'));
+    if (!list.childElementCount) list.appendChild(plNode('li', 'pl-it-free', 'A slow day: nothing planned yet. Ask the AI for calm ideas.'));
     const tip = (doc.tips || []).find((t) => t.stop === town);
     const parts = [head, list];
     if (tip && days.findIndex((d) => d.stop === town) === current) {
@@ -500,13 +500,14 @@ function plTripCard(card) {
   const banner = plNode('header', 'pl-itin-banner pl-trip-banner');
   const shade = plNode('div', 'pl-itin-shade');
   const left = plNode('div', 'pl-trip-what');
-  left.append(plNode('span', 'pl-itin-kicker', `Trip · ${card.nights} ${card.nights === 1 ? 'night' : 'nights'} · ${card.people ? `${card.people} ${card.people === 1 ? 'traveller' : 'travellers'}` : 'no flights priced'}`),
-    plNode('h3', 'pl-itin-title', names.join(' → ')));
+  const when = card.depart ? ` · ${plDay(card.depart)} to ${plDay(card.return)}` : '';
+  left.append(plNode('span', 'pl-itin-kicker', `Trip · ${card.nights} ${card.nights === 1 ? 'night' : 'nights'}${when} · ${card.people ? `${card.people} ${card.people === 1 ? 'traveller' : 'travellers'}` : 'no flights priced'}`),
+    plNode('h3', 'pl-itin-title', card.stops.length > 1 ? card.stops.map((st) => `${st.name} (${st.nights})`).join(' → ') : names.join(' → ')));
   const right = plNode('div', 'pl-trip-total');
   right.append(plNode('strong', '', plEuro(card.cost.total_eur)), plNode('small', '', card.cost.complete ? 'per person, all in' : 'per person, so far'));
   shade.append(left, right);
   banner.appendChild(shade);
-  if (typeof loadPhoto === 'function') loadPhoto(card.stops[0].wiki).then((url) => { if (url) banner.style.backgroundImage = `url("${url}")`; });
+  if (typeof loadPlacePhoto === 'function') loadPlacePhoto(card.stops[0].wiki, card.stops[0].name, card.stops[0].country).then((url) => { if (url) banner.style.backgroundImage = `url("${url}")`; });
   box.appendChild(banner);
 
   const inner = plNode('div', 'pl-trip-body');
@@ -550,8 +551,9 @@ function plTripCard(card) {
 
   const actions = plNode('div', 'pl-actions');
   const saved = plannerSavedTrip(card);
-  if (saved) actions.appendChild(plAction('Saved in My trips', () => go('review/trips'), 'is-done'));
-  else actions.appendChild(plAction('Save to My trips', () => { plannerSaveTrip(card); plannerRender(); }, 'is-primary'));
+  if (saved) actions.appendChild(plAction('Saved in Review my plans', () => go('review/trips'), 'is-done'));
+  else actions.appendChild(plAction('Save for later', () => { plannerSaveTrip(card); plannerRender(); }));
+  actions.appendChild(plAction('Book this trip', () => plannerBookTrip(card), 'is-primary'));
   actions.appendChild(plAction('Plan the days', () => plannerSend(`Make me a day-by-day itinerary for this trip: ${card.stops.map((s) => `${s.name}, ${s.nights} nights`).join('; ')}.`)));
   actions.appendChild(plAction('Live flight prices', () => runAction({ spec: HELPER_ACTIONS.book_flights, place: { name: card.stops[0].name } })));
   inner.append(actions, plNode('p', 'pl-note', 'Flights are cached fares or estimates; stay, food and transport are typical daily costs. The live price is one click away in Book flights.'));
@@ -911,7 +913,7 @@ function plClimate(card) {
   const pick = (k) => {
     const m = card.months[k];
     cols.forEach((c, i) => c.classList.toggle('is-on', i === k));
-    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${m.high}° by day, ${m.low}° at night, about ${m.rain_mm} mm of rain`));
+    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${deg(m.high)} by day, ${deg(m.low)} at night, about ${m.rain_mm} mm of rain`));
   };
   card.months.forEach((m, k) => {
     const col = plNode('button', 'pl-clim-col');
@@ -950,11 +952,11 @@ function plClimatePicks(card) {
     const who = plNode('div', 'pl-who-row');
     who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
     const chips = plNode('div', 'pl-chips');
-    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`), plNode('span', 'pl-chip is-night', `${item.low}° at night`));
+    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`), plNode('span', 'pl-chip is-night', `${deg(item.low)} at night`));
     body.append(who, chips);
     const side = plNode('div', 'pl-tile-side');
     const temp = plNode('div', 'pl-price');
-    temp.append(plNode('strong', '', `${item.high}°`), plNode('small', '', 'by day, usually'));
+    temp.append(plNode('strong', '', deg(item.high)), plNode('small', '', 'by day, usually'));
     side.append(temp, plAction('Price it', () => plannerSend(`How much would ${item.name} cost?`), 'is-primary'));
     row.append(cover, body, side);
     list.appendChild(row);
@@ -1035,3 +1037,53 @@ PLANNER_NEEDS.itin_edit = (c) => typeof c.id === 'string' && Array.isArray(c.ops
 PLANNER_DRAW.climate = plClimate;
 PLANNER_DRAW.climate_picks = plClimatePicks;
 PLANNER_DRAW.itin_edit = plEdit;
+
+/* ---------- several cities' usual weather side by side ---------- */
+
+function plClimateCompare(card) {
+  const box = plNode('section', 'pl-card pl-clim-compare');
+  box.appendChild(plCardHead(`Weather in ${card.month_names.join(' and ')}`, `Typical weather, not a forecast · ${card.source || 'NASA climate averages'}`));
+  const table = plNode('table', 'pl-clim-table');
+  const head = plNode('tr');
+  head.appendChild(plNode('th', '', ''));
+  card.month_names.forEach((m) => head.appendChild(plNode('th', '', card.month_names.length > 4 ? m.slice(0, 3) : m)));
+  table.appendChild(head);
+  // the warmest daytime high of each month is marked
+  const best = card.months.map((_, k) => Math.max(...card.items.map((i) => i.months[k].high)));
+  card.items.forEach((item) => {
+    const row = plNode('tr');
+    const name = plNode('th', '');
+    name.append(plNode('strong', '', item.name), plNode('small', '', item.country));
+    row.appendChild(name);
+    item.months.forEach((m, k) => {
+      const cell = plNode('td', m.high === best[k] ? 'is-warmest' : '');
+      cell.append(plNode('strong', '', deg(m.high)), plNode('small', '', `${deg(m.low, true)} at night · ${m.rain_mm} mm`));
+      row.appendChild(cell);
+    });
+    table.appendChild(row);
+  });
+  const wrap = plNode('div', 'pl-clim-scroll');
+  wrap.appendChild(table);
+  box.appendChild(wrap);
+  return box;
+}
+
+PLANNER_CARDS.push('climate_compare');
+PLANNER_NEEDS.climate_compare = (c) => Array.isArray(c.items) && c.items.length > 0 && Array.isArray(c.months) && c.items.every((i) => Array.isArray(i.months) && i.months.length === c.months.length);
+PLANNER_DRAW.climate_compare = plClimateCompare;
+
+/* "Save it" / "book it" said to the AI: done when the answer arrived (planner.js); the card is the receipt with a way back to it */
+function plTripNext(card) {
+  const box = plNode('section', 'pl-card pl-next');
+  if (card.action === 'save') {
+    box.append(plNode('p', 'pl-note', 'Saved in Review my plans: book it whenever you are ready.'), plAction('Open Review my plans', () => go('review/trips'), 'is-primary'));
+  } else {
+    const trip = plannerLatestTrip();
+    box.append(plNode('p', 'pl-note', 'The booking page lists every flight and stay for the trip, with your dates.'));
+    if (trip) box.appendChild(plAction('Open the booking page', () => plannerBookTrip(trip), 'is-primary'));
+  }
+  return box;
+}
+PLANNER_CARDS.push('trip_next');
+PLANNER_NEEDS.trip_next = (c) => c.action === 'save' || c.action === 'book';
+PLANNER_DRAW.trip_next = plTripNext;

@@ -15,6 +15,7 @@ const SYNC_KEYS = {
   'detour.saved': 'saved',
   'detour.booked': 'booked',
   'detour.currency': 'currency',
+  'detour.units': 'units',
   'detour.itineraries': 'itineraries',
 };
 const AUTH_TIMEOUT_MS = 20000;   // the free server can need a minute to wake up

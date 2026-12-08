@@ -94,7 +94,7 @@ class DayTests(unittest.TestCase):
 
     def test_nothing_is_used_twice(self):
         days = self.plan([{"name": "A", "nights": 6}])
-        names = [s["name"] for d in days for s in d["slots"] if s["kind"] not in ("free", "travel")]
+        names = [s["name"] for d in days for s in d["slots"] if s["kind"] not in ("free", "relax", "travel")]
         self.assertEqual(len(names), len(set(names)))
 
     def test_the_day_trip_gets_a_whole_day_and_only_on_a_long_stay(self):
@@ -105,9 +105,20 @@ class DayTests(unittest.TestCase):
         short = self.plan([{"name": "A", "nights": 2}])
         self.assertFalse(any(s["kind"] == "trip" for d in short for s in d["slots"]))
 
-    def test_running_out_of_places_gives_free_days_not_repeats(self):
+    def test_running_out_of_places_gives_slow_days_not_repeats_or_free_days(self):
         days = self.plan([{"name": "B", "nights": 5}])
-        self.assertTrue(any(d["title"].startswith("Free day") for d in days))
+        slow = [d for d in days if d["slots"][0]["kind"] == "relax"]
+        self.assertTrue(slow)
+        self.assertFalse(any("free day" in d["title"].lower() or d["slots"][0]["name"] == "Free day" for d in days))
+        self.assertEqual(len({d["title"] for d in slow}), len(slow))   # each slow day is a different idea
+
+    def test_too_long_a_stay_is_said_in_a_sentence(self):
+        days = self.plan([{"name": "B", "nights": 6}])
+        advice = deck.spare_advice(days, [{"name": "B", "nights": 6, "country": "China"}], {"B": {"items": [1]}})
+        self.assertEqual(len(advice), 1)
+        self.assertIn("not that much to do in B for 6 nights", advice[0])
+        self.assertIn("another city in China", advice[0])
+        self.assertEqual(deck.spare_advice(self.plan([{"name": "A", "nights": 2}]), [{"name": "A", "nights": 2}], {"A": {"items": [1]}}), [])
 
     def test_second_place_starts_with_a_travel_day(self):
         days = self.plan([{"name": "A", "nights": 2}, {"name": "B", "nights": 2}])
@@ -126,9 +137,10 @@ class DayTests(unittest.TestCase):
         self.assertEqual([d["date"] for d in days], ["2027-03-30", "2027-03-31", "2027-04-01"])
         self.assertTrue(all(d["date"] is None for d in self.plan([{"name": "A", "nights": 2}])))
 
-    def test_a_place_without_content_gets_free_days(self):
+    def test_a_place_without_content_gets_slow_days(self):
         days = self.plan([{"name": "Nowhere", "nights": 3}])
-        self.assertEqual(days[0]["slots"][0]["kind"], "free")
+        self.assertEqual(days[0]["slots"][0]["kind"], "walk")
+        self.assertEqual(days[1]["slots"][0]["kind"], "relax")
         self.assertEqual(len(days), 4)
 
     def test_no_nights_at_all_is_a_day_trip(self):

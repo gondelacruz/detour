@@ -242,7 +242,7 @@ class Conversation(WithDb):
         model = Scripted(answer(block_text("Tell me how many nights.")))
         self.run_chat(model, travellers=[ANA, SAM, {"name": "Lost", "origin": "Nowhere", "passports": ["Spain"]}])
         sent = model.requests[0]
-        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "climate", "climate_picks", "edit_itinerary"])
+        self.assertEqual([t["name"] for t in sent["tools"]], ["find_destinations", "price_trip", "compare_trips", "plan_itinerary", "check_visa", "public_holidays", "show_pictures", "offer_choices", "find_layover", "find_hotels", "find_restaurants", "live_flights", "flight_dates", "meet_halfway", "open_in_app", "trip_next", "climate", "climate_picks", "edit_itinerary"])
         for needle in ("Ana, starts from Madrid", "Sam, starts from Dubai", "Lost", "Today is ", "options to offer", "DO WHAT THEY ASK", "Always write something"):
             self.assertIn(needle, sent["system"])
         for secret in ("Spain", "Algeria", "passport: "):
@@ -468,8 +468,9 @@ class Conversation(WithDb):
 
     def test_a_model_that_never_stops_asking_gives_up(self):
         loop = [answer(block_use("check_visa", {"destination": "Japan", "travellers": GOING}, f"id{i}"), stop="tool_use") for i in range(planner.MAX_ROUNDS + 2)]
-        with self.assertRaises(ai_content.AiError):
-            self.run_chat(Scripted(*loop))
+        got = self.run_chat(Scripted(*loop))          # out of rounds: the card it made is still shown, not an error
+        self.assertTrue(got["cards"])
+        self.assertTrue(got["say"])
 
     def test_an_empty_answer_is_asked_again_once_then_an_error_and_markup_is_cleaned(self):
         empty = answer({"type": "thinking", "thinking": "", "signature": "s"})
@@ -991,3 +992,63 @@ class FlightDates(unittest.TestCase):
     def test_hanoi_is_a_place_detour_can_price(self):
         named, missing = planner._named_places(self.conn, ["Hanoi", "Hanoi (HAN)", "HAN"])
         self.assertEqual((named, missing), (["Hanoi"], []))
+
+
+class WeatherAndNames(unittest.TestCase):
+    """Weather compared across cities, the warmest places of one region, other names of cities and no airport codes."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    @staticmethod
+    def fake_many(conn, points, fetcher=None, now=None, fetch_missing=True):
+        # warmer the further south: the latitude decides the daytime high
+        return [{"months": [{"high": round(40 - abs(lat) / 2 + m), "low": 5, "rain_mm": 20} for m in range(12)], "fetched_at": "2026-12-01"}
+                for lat, lon in points]
+
+    def test_several_cities_compared_in_one_card(self):
+        with mock.patch.object(climate, "many", side_effect=self.fake_many):
+            summary, card = planner.run_tool(self.conn, "climate", {"places": ["Sevilla", "Athens", "Valencia", "Faro"], "months": [1, 2]}, [])
+        self.assertEqual(card["type"], "climate_compare")
+        self.assertEqual([i["name"] for i in card["items"]], ["Seville", "Athens", "Valencia, Spain", "Faro"])
+        self.assertEqual(card["month_names"], ["January", "February"])
+        self.assertNotIn("not_found", summary)
+
+    def test_warmest_in_europe_stays_in_europe(self):
+        with mock.patch.object(climate, "many", side_effect=self.fake_many):
+            summary, card = planner.run_tool(self.conn, "climate_picks", {"month": 1, "region": "Europe"}, [])
+        regions = {r["region"] for r in self.conn.execute("SELECT region FROM places WHERE name IN (%s)" % ",".join("?" * len(card["items"])),
+                                                          [i["name"] for i in card["items"]])}
+        self.assertEqual(regions, {"Europe"})
+        self.assertIn("in Europe", card["what"])
+
+    def test_answers_never_show_airport_codes(self):
+        self.assertEqual(planner.tidy("Brazzaville (BZV) and Beijing (PEK, PKX) are cheap."), "Brazzaville and Beijing are cheap.")
+
+
+class EditAndBookATrip(unittest.TestCase):
+    """A liked trip from Plan my trip taken to the AI: its dates go on the card, and "save" or "book" is done by the app."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    def test_the_dates_said_go_on_the_trip_card(self):
+        _, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}, {"name": "Madrid", "nights": 2}], "depart": "2027-06-03", "travellers": [ANA]},
+                                   [], today=date(2026, 12, 8))
+        self.assertEqual((card["depart"], card["return"]), ("2027-06-03", "2027-06-08"))
+
+    def test_a_past_or_unreadable_date_is_left_off(self):
+        for depart in ("2025-01-01", "soon"):
+            _, card = planner.run_tool(self.conn, "price_trip", {"stops": [{"name": "Lisbon", "nights": 3}], "depart": depart, "travellers": [ANA]}, [], today=date(2026, 12, 8))
+            self.assertNotIn("depart", card)
+
+    def test_save_or_book_is_a_card_the_app_acts_on(self):
+        for action in ("save", "book"):
+            _, card = planner.run_tool(self.conn, "trip_next", {"action": action}, [])
+            self.assertEqual(card, {"type": "trip_next", "action": action})
+        with self.assertRaises(ValueError):
+            planner.run_tool(self.conn, "trip_next", {"action": "delete"}, [])

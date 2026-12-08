@@ -274,11 +274,11 @@ class FromPlan(unittest.TestCase):
         self.assertEqual([s["area"] for s in made["stay"]], ["Old town", "Hill"])
         self.assertTrue(all(s["stop"] == "Lisbon" for s in made["stay"]))
 
-    def test_a_city_without_a_guide_has_free_days_and_nothing_in_its_pool(self):
+    def test_a_city_without_a_guide_has_slow_days_and_nothing_in_its_pool(self):
         _, made = self.make([{"name": "Lisbon", "nights": 3}], {})
         self.assertEqual(made["pool"], {"Lisbon": []})
         self.assertEqual(made["stay"], [])
-        self.assertTrue(any(i["kind"] == "free" for d in made["days"] for i in d["items"]))
+        self.assertTrue(any(i["kind"] == "relax" for d in made["days"] for i in d["items"]))
         self.assertIn("no guide", made["note"].lower())
 
     def test_every_id_in_a_new_document_is_unique(self):

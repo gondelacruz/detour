@@ -610,9 +610,11 @@ function renderStage() {
   planResults.hidden = !results;
   planLiked.hidden = !inLiked;
   planCompare.hidden = !inCompare;
-  planBar.hidden = inLiked || inCompare;
+  planBar.hidden = inCompare;
   // on the start screen the bar is the AI assistant's door, like the AI bar on every other screen
-  planText.placeholder = intro ? 'Ask anything about your trip' : PLAN_PLACEHOLDER;
+  const hint = intro ? 'Ask anything about your trip' : inLiked ? 'Ask the AI to change a trip, e.g. Tokyo instead of Osaka' : PLAN_PLACEHOLDER;
+  planText.dataset.longPlaceholder = hint;           // mobile.js keeps this one on a laptop, and the short one on a phone
+  if (!window.matchMedia('(max-width: 760px)').matches) planText.placeholder = hint;
 
   plan.paxRender = null;
 
@@ -738,7 +740,10 @@ function renderStage() {
     case 'results':
       if (plan.built) {
         showDeck();
-      } else if (!plan.building) {
+      } else {
+        showDeckThinking();
+      }
+      if (!plan.built && !plan.building) {
         // The prices come from the server, so the deck is built in the background and shown when it is ready.
         plan.building = true;
         let startedOver = false;
@@ -753,6 +758,17 @@ function renderStage() {
             if (plan.stage !== 'results') return;
             if (plan.built) showDeck();
             else if (startedOver) renderStage(); // the plan was reset while this loaded: build the new one
+            else {
+              const fail = el('div');
+              fail.className = 'swipe-end';
+              fail.appendChild(el('p', 'The trips could not be put together just now: the prices did not load.'));
+              const again = el('button', 'Try again');
+              again.type = 'button';
+              again.className = 'pill solid';
+              again.addEventListener('click', () => renderStage());
+              fail.appendChild(again);
+              planResults.replaceChildren(fail);
+            }
           });
       }
       break;
@@ -996,6 +1012,13 @@ function typed(text) {
   const t = text.trim();
   if (!t) return;
   hideReply();                                           // an older answer is not left hanging over a new question
+
+  // On the liked trips the bar is the AI's: it gets the liked trips with the question, to change one or choose between them
+  if (plan.stage === 'liked') {
+    const list = liked.list.concat(savedStore.list.filter((x) => !liked.list.includes(x))).slice(0, 4);
+    launchPlanAi(list.length ? `${t}\n\nMy liked trips: ${list.map((trip, i) => `${i + 1}) ${tripWords(trip)}`).join('; ')}.` : t);
+    return;
+  }
 
   if (plan.stage === 'results') {
     if (/\b(start|again|restart|change)\b/i.test(t)) {
@@ -1315,8 +1338,8 @@ function hingeSection(title, node) {
 // The pictures of a trip: one per stop, then the route joining the stops with dashed lines
 function tripPictures(trip) {
   return trip.stops
-    .map((s) => ({ title: s.name, subtitle: s.country, wiki: s.wiki }))
-    .concat([{ title: 'Route', subtitle: trip.stops.map((s) => s.name).join(' → '), route: trip.stops }]);
+    .map((s) => ({ title: placeLabel(s.name), subtitle: s.country, wiki: s.wiki }))
+    .concat([{ title: 'Route', subtitle: trip.stops.map((s) => placeLabel(s.name)).join(' → '), route: trip.stops }]);
 }
 
 function showTripPictures(trip) {
@@ -1353,7 +1376,7 @@ function tripCard(trip) {
   grab.className = 'hinge-grab';
   const eyebrow = el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`);
   eyebrow.className = 'hinge-eyebrow';
-  const heading = el('h3', trip.stops.map((s) => s.name).join(' → '));
+  const heading = el('h3', trip.stops.map((s) => placeLabel(s.name)).join(' → '));
   const price = el('div');
   price.className = 'liked-price';
   const people = trip.people === 1 ? '1 person' : `${trip.people} people`;
@@ -1391,7 +1414,7 @@ function tripCard(trip) {
   trip.days.forEach((d) => {
     const row = el('li');
     const label = d.from === d.to ? `Day ${d.from}` : `Days ${d.from}–${d.to}`;
-    row.append(el('strong', `${label} · ${d.city.name}`), el('span', d.city.highlights.join(', ')));
+    row.append(el('strong', `${label} · ${placeLabel(d.city.name)}`), el('span', d.city.highlights.join(', ')));
     days.appendChild(row);
   });
   body.appendChild(hingeSection('Itinerary', days));
@@ -1421,7 +1444,7 @@ function tripCard(trip) {
   // On a phone the card opens on the picture with the name over it; the details are below, from a scroll up
   const hero = el('div');
   hero.className = 'hinge-hero-title';
-  hero.append(el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`), el('h3', trip.stops.map((s) => s.name).join(' → ')));
+  hero.append(el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`), el('h3', trip.stops.map((s) => placeLabel(s.name)).join(' → ')));
   const hint = el('span', 'Scroll for the details');
   hint.className = 'hinge-hero-hint';
   hero.appendChild(hint);
@@ -1471,6 +1494,32 @@ function bindSwipe(card, decide, handle = card) {
 function swipe(like) {
   const top = planResults.querySelector('.hinge-card.is-top');
   if (top && !top.classList.contains('is-gone')) fling(top, like, decideTop);
+}
+
+// While the trips are put together: a note that the AI is at work, with what it is doing, so the page never looks stuck
+const DECK_STEPS = ['Looking at places that fit your answers…', 'Checking fares from everyone’s city…', 'Putting stops together into sensible routes…', 'The AI is checking each route…', 'Almost there: pricing the trips…'];
+function showDeckThinking() {
+  if (planResults.querySelector('.deck-thinking')) return;
+  planResults.replaceChildren();
+  const box = el('div');
+  box.className = 'deck-thinking';
+  box.setAttribute('role', 'status');
+  const head = el('p');
+  head.className = 'deck-thinking-head';
+  head.innerHTML = `${SPARKS_ICON}<span>The AI is planning your trips</span>`;
+  const step = el('p', DECK_STEPS[0]);
+  step.className = 'deck-thinking-step';
+  const dots = el('span');
+  dots.className = 'deck-thinking-dots';
+  dots.innerHTML = '<i></i><i></i><i></i>';
+  box.append(head, dots, step);
+  planResults.appendChild(box);
+  let n = 0;
+  const timer = setInterval(() => {
+    if (!box.isConnected) { clearInterval(timer); return; }
+    n = Math.min(n + 1, DECK_STEPS.length - 1);
+    step.textContent = DECK_STEPS[n];
+  }, 2200);
 }
 
 function showDeck() {
@@ -1570,6 +1619,35 @@ document.addEventListener('keydown', (event) => {
 const SAVED_KEY = 'detour.saved';
 const MAX_COMPARE = 4;
 const STAR_ICON = '<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>';
+const SPARKS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.6 4.9L16.5 9.5l-4.9 1.6L10 16l-1.6-4.9L3.5 9.5l4.9-1.6z"/><path d="M18 14l.8 2.2 2.2.8-2.2.8L18 20l-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
+const COMPARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="15" rx="1.8"/><rect x="13.5" y="4.5" width="7" height="15" rx="1.8"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+// A liked trip in words, as the first message to the AI: places with nights, who flies from where, dates and price
+function tripWords(trip) {
+  const stops = tripStopsWithNights(trip).map((st) => `${placeLabel(st.name)} (${st.nights} ${st.nights === 1 ? 'night' : 'nights'})`).join(' → ');
+  const who = (trip.travellers || []).map((t) => `${t.name} from ${t.origin}`).join(', ') || `from ${trip.origin}`;
+  const when = trip.dates && trip.dates.from ? `${trip.dates.from}${trip.dates.to ? ` to ${trip.dates.to}` : ''}` : 'no dates yet';
+  return `${stops}, ${who}, ${when}, about ${euro(trip.perPerson)} per person`;
+}
+
+// Edit trip / Book this trip: the AI chat opens with the trip as the first message
+function tripToAi(trip, kind) {
+  const text = kind === 'book' ? `Book this trip: ${tripWords(trip)}.` : `Edit this trip: ${tripWords(trip)}.`;
+  launchPlanAi(text);
+}
+
+// Plan itinerary: the trip is kept in Review my plans, and its itinerary page opens
+function planTripItinerary(trip) {
+  if (liked.list.some((t) => t.id === trip.id)) {
+    const index = liked.list.findIndex((t) => t.id === trip.id);
+    liked.list.splice(index, 1);
+    compareStore.picked = compareStore.picked.filter((x) => x !== trip.id);
+  }
+  if (!savedStore.list.some((t) => t.id === trip.id)) savedStore.list.unshift(trip);
+  storeSavedTrips(savedStore.list);
+  go(`itinerary/${encodeURIComponent(trip.id)}`);
+}
 const TRASH_ICON = '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2"/>';
 
 let pendingBooking = null;   // a liked trip chosen for the booking page
@@ -1666,7 +1744,7 @@ function likedCard(trip, starred) {
 
   const info = el('div');
   info.className = 'liked-info';
-  info.appendChild(el('h3', trip.stops.map((s) => s.name).join(' → ')));
+  info.appendChild(el('h3', trip.stops.map((s) => placeLabel(s.name)).join(' → ')));
 
   const route = el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`);
   route.className = 'liked-meta';
@@ -1703,36 +1781,44 @@ function likedCard(trip, starred) {
   trip.days.forEach((d) => {
     const row = el('li');
     const label = d.from === d.to ? `Day ${d.from}` : `Days ${d.from}–${d.to}`;
-    row.append(el('strong', `${label} · ${d.city.name}`), el('span', d.city.highlights.join(', ')));
+    row.append(el('strong', `${label} · ${placeLabel(d.city.name)}`), el('span', d.city.highlights.join(', ')));
     days.appendChild(row);
   });
   info.appendChild(days);
 
   const actions = el('div');
   actions.className = 'opt-row liked-actions';
+  // Edit trip (with the AI), Plan itinerary, Book this trip: the booking is talked through with the AI too (dates, nights in each place)
+  const edit = el('button');
+  edit.type = 'button';
+  edit.className = 'pill liked-edit';
+  edit.innerHTML = `${SPARKS_ICON}<span>Edit trip</span>`;
+  edit.addEventListener('click', () => tripToAi(trip, 'edit'));
+  const itin = el('button', 'Plan itinerary');
+  itin.type = 'button';
+  itin.className = 'pill';
+  itin.addEventListener('click', () => planTripItinerary(trip));
   const book = el('button', 'Book this trip');
   book.type = 'button';
   book.className = 'pill solid';
-  book.addEventListener('click', () => {
-    pendingBooking = trip;
-    go('book');
-  });
-  actions.appendChild(book);
+  book.addEventListener('click', () => tripToAi(trip, 'book'));
+  actions.append(edit, itin, book);
 
   // Only liked trips can be compared; starred ones wait in their own section
   if (!starred) {
-    const pick = el('label');
-    pick.className = 'compare-pick';
-    const box = el('input');
-    box.type = 'checkbox';
-    box.checked = compareStore.picked.includes(trip.id);
-    box.disabled = !box.checked && compareStore.picked.length >= MAX_COMPARE;
-    box.addEventListener('change', () => {
-      if (box.checked) compareStore.picked.push(trip.id);
-      else compareStore.picked = compareStore.picked.filter((x) => x !== trip.id);
+    const on = compareStore.picked.includes(trip.id);
+    const pick = el('button');
+    pick.type = 'button';
+    pick.className = `pill compare-pick${on ? ' is-on' : ''}`;
+    pick.setAttribute('aria-pressed', String(on));
+    pick.disabled = !on && compareStore.picked.length >= MAX_COMPARE;
+    pick.title = pick.disabled ? `Compare up to ${MAX_COMPARE} trips` : 'Pick this trip to compare';
+    pick.innerHTML = `${on ? CHECK_ICON : COMPARE_ICON}<span>${on ? 'Comparing' : 'Compare'}</span>`;
+    pick.addEventListener('click', () => {
+      if (compareStore.picked.includes(trip.id)) compareStore.picked = compareStore.picked.filter((x) => x !== trip.id);
+      else compareStore.picked.push(trip.id);
       renderLikedView();
     });
-    pick.append(box, el('span', 'Compare'));
     actions.appendChild(pick);
   }
 
@@ -1912,10 +1998,7 @@ function renderCompare() {
     const book = el('button', 'Book');
     book.type = 'button';
     book.className = 'pill solid';
-    book.addEventListener('click', () => {
-      pendingBooking = trip;
-      go('book');
-    });
+    book.addEventListener('click', () => tripToAi(trip, 'book'));
     actions.append(save, book);
     box.append(img, name, actions);
     return box;

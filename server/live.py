@@ -221,3 +221,57 @@ def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None,
               "cached": False}
     _cache[key] = (now, result)
     return result
+
+
+def search_many(conn, jobs, fetcher=None, workers=6, now=None):
+    """Several searches side by side: jobs is [(origin_ids, dest_ids, depart, ret)]. Returns one entry per job, in order: the answer
+    search() would give, or the LiveError it would raise. The cache and the budget are read and written here, on this thread; only
+    the requests to the search service run in the workers (the database is never used in them)."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not configured() and fetcher is None:
+        return [NotConfigured("Live prices are not set up on this server yet.") for _ in jobs]
+    now = now or time.time()
+    ttl = 60 * float(os.environ.get("SERPAPI_CACHE_MINUTES", "15"))
+    out = [None] * len(jobs)
+    todo = []
+    for i, (o, d, depart, ret) in enumerate(jobs):
+        key = (o, d, depart.isoformat(), ret.isoformat() if ret else None, ())
+        hit = _cache.get(key)
+        if hit and now - hit[0] < ttl:
+            out[i] = {**hit[1], "cached": True}
+        else:
+            todo.append((i, key, o, d, depart, ret))
+    room = monthly_limit() - spent_this_month(conn)
+    for n, job in enumerate(todo):
+        if n >= room:
+            out[job[0]] = OverBudget("Live prices are paused until next month to stay inside the search budget.")
+    todo = [j for n, j in enumerate(todo) if n < room]
+    deep = "true" if os.environ.get("SERPAPI_DEEP_SEARCH", "1") != "0" else "false"
+
+    def one(job):
+        _, _, o, d, depart, ret = job
+        params = {"engine": "google_flights", "departure_id": o, "arrival_id": d, "outbound_date": depart.isoformat(),
+                  "type": 1 if ret else 2, "currency": "EUR", "hl": "en", "adults": 1, "deep_search": deep}
+        if ret:
+            params["return_date"] = ret.isoformat()
+        return (fetcher or fetch)(params)
+
+    if todo:
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, len(todo)))) as pool:
+            futures = [(job, pool.submit(one, job)) for job in todo]
+        for job, future in futures:
+            i, key = job[0], job[1]
+            try:
+                result = parse(future.result())
+            except LiveError as err:
+                out[i] = err
+                continue
+            except Exception as err:          # a network error the fetcher did not wrap
+                out[i] = Upstream(f"The live search failed ({err}).")
+                continue
+            record_search(conn)
+            result = {**result, "checked_at": datetime.fromtimestamp(now, timezone.utc).replace(microsecond=0).isoformat(), "cached": False}
+            _cache[key] = (now, result)
+            out[i] = result
+    return out
+

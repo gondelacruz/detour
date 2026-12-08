@@ -223,7 +223,7 @@ class Titles(unittest.TestCase):
     def test_a_day_with_nothing_left_is_a_free_day(self):
         doc = self.titled()
         got = self.ops(doc, {"op": "remove", "id": "i_museum01"}, {"op": "remove", "id": "i_tiles001"})["ops"]
-        self.assertEqual(got[-1], {"op": "title", "day": 2, "title": "Free day"})
+        self.assertEqual(got[-1], {"op": "title", "day": 2, "title": "A slow day"})
 
     def test_a_title_that_names_no_place_is_left_alone(self):
         got = self.ops(make(), {"op": "remove", "id": "i_museum01"})["ops"]

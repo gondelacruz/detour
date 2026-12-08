@@ -119,10 +119,10 @@ function plannerItineraries() {
 
 async function plannerAsk(messages, travellers, itineraries = []) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 100000);
+  const timer = setTimeout(() => controller.abort(), 110000);
   try {
     const response = await fetch('/api/planner/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers, itineraries }), signal: controller.signal,
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers, itineraries, units: typeof units === 'object' ? units : null }), signal: controller.signal,
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -142,7 +142,7 @@ function plannerCardWords(card) {
   const euro = (v) => (Number.isFinite(v) ? `€${Math.round(v)}` : '');
   try {
     switch (card.type) {
-      case 'trip': return `trip card: ${card.stops.map((s) => s.name).join(' → ')}, ${card.nights} nights, ${euro(card.cost.total_eur)} per person`;
+      case 'trip': return `trip card: ${card.stops.map((s) => `${s.name} (${s.nights} nights)`).join(' → ')}, ${card.nights} nights${card.depart ? `, ${card.depart} to ${card.return}` : ', no dates yet'}, ${euro(card.cost.total_eur)} per person, from ${(card.travellers || []).map((t) => `${t.name} in ${t.origin}`).join(', ')}`;
       case 'destinations': return `places card (${card.nights} nights): ${card.items.map((i) => `${i.name} ${euro(i.avg_pp_eur)}`).join(', ')}`;
       case 'compare': return `comparison table (${card.nights} nights, everything included): ${card.items.map((c) => `${c.stops[0].name} ${euro(c.cost.total_eur)}`).join(', ')}`;
       case 'itinerary': return `itinerary card for ${card.stops.map((s) => `${s.name} (${s.nights} nights)`).join(', ')}${card.focus ? `, ${card.focus}` : ''}: ${card.doc.days.map((d, i) => `day ${i + 1} ${d.title}`).join('; ')}`;
@@ -154,9 +154,11 @@ function plannerCardWords(card) {
       case 'flights': return `live flights card ${card.origin} to ${card.destination} on ${card.depart}: ${card.options.map((o) => `${o.carrier} ${euro(o.price)}`).join(', ')}`;
       case 'meet': return `meet half way card (${card.nights} nights): ${card.items.map((i) => `${i.name} most anyone pays ${euro(i.worst_pp_eur)}`).join(', ')}`;
       case 'climate': return `weather card for ${card.place}${card.month ? ` (${card.months && card.month ? 'month ' + card.month : ''})` : ''}`;
-      case 'climate_picks': return `weather picks for ${card.month_name}${card.what ? ` (${card.what})` : ''}: ${card.items.map((i) => `${i.name} ${i.high}°`).join(', ')}`;
+      case 'climate_compare': return `weather compared for ${card.month_names.join(', ')}: ${card.items.map((i) => `${i.name} ${i.months.map((m) => `${m.high}°C`).join('/')}`).join(', ')}`;
+      case 'climate_picks': return `weather picks for ${card.month_name}${card.what ? ` (${card.what})` : ''}: ${card.items.map((i) => `${i.name} ${i.high}°C`).join(', ')}`;
       case 'itin_edit': return `proposed change to the saved itinerary "${card.title}": ${card.summary} (${card.status || 'waiting for the person to accept'})`;
       case 'actions': return `buttons to: ${card.items.map((i) => i.label).join(', ')}`;
+      case 'trip_next': return card.action === 'save' ? 'the trip was saved in Review my plans' : 'the booking page for the trip was opened';
       default: return '';
     }
   } catch (error) {
@@ -191,6 +193,7 @@ async function plannerSend(text) {
     state.messages.push({ role: 'assistant', text: result.say.slice(0, 2000), cards: result.cards, choices: result.choices });
     // a very small change the server marked as such is made at once (the card says so and offers Undo)
     result.cards.forEach((card) => { if (card.type === 'itin_edit' && card.auto && !card.status && typeof plEditApply === 'function') plEditApply(card, true); });
+    result.cards.forEach((card) => { if (card.type === 'trip_next') plannerTripNext(card); });
   } else {
     state.messages.push({ role: 'assistant', text: result.message || PLANNER_ERRORS[result.code] || PLANNER_ERRORS.upstream, error: true });
   }
@@ -308,6 +311,44 @@ function plannerSavedTrip(card) {
 function plannerSaveTrip(card) {
   const found = plannerSavedTrip(card);
   if (found) return found;
+  const trip = plannerTripOf(card);
+  savedStore.list.unshift(trip);
+  storeSavedTrips(savedStore.list);
+  return trip;
+}
+
+// The booking page for a trip card: its flights and stays, with the card's dates (a trip already saved from it is booked as it is)
+function plannerBookTrip(card) {
+  const trip = plannerSavedTrip(card) || plannerTripOf(card);
+  if (card.depart) trip.dates = { from: card.depart, to: card.return || '' };
+  pendingBooking = trip;
+  go('book');
+}
+
+// The latest trip card in the conversation, up to a message
+function plannerLatestTrip(upTo = plannerState.messages.length) {
+  for (let i = Math.min(upTo, plannerState.messages.length) - 1; i >= 0; i -= 1) {
+    const cards = plannerState.messages[i].cards || [];
+    for (let k = cards.length - 1; k >= 0; k -= 1) if (cards[k].type === 'trip') return cards[k];
+  }
+  return null;
+}
+
+// "Save it" or "book it", said to the AI: done with the latest trip card, once, when the answer arrives
+function plannerTripNext(card) {
+  const trip = plannerLatestTrip();
+  if (!trip) return;
+  if (card.action === 'save') {
+    const saved = plannerSaveTrip(trip);
+    if (trip.depart) saved.dates = { from: trip.depart, to: trip.return || '' };
+    storeSavedTrips(savedStore.list);
+    if (typeof bookToast === 'function') bookToast(`Saved ${trip.stops.map((st) => st.name).join(' → ')} in Review my plans.`, [{ label: 'Open Review my plans', run: () => go('review/trips') }]);
+  } else if (card.action === 'book') {
+    setTimeout(() => plannerBookTrip(trip), 900);       // the answer shows for a moment first
+  }
+}
+
+function plannerTripOf(card) {
   const known = new Map(plannerTravellers().map((t) => [t.name, t]));
   const travellers = card.travellers.map((t) => ({ name: t.name, origin: t.origin, passports: (known.get(t.name) || { passports: [] }).passports }));
   const people = Math.max(1, card.people || 0);
@@ -338,8 +379,7 @@ function plannerSaveTrip(card) {
     total: perPerson * people,
     days,
   };
-  savedStore.list.unshift(trip);
-  storeSavedTrips(savedStore.list);
+  if (card.depart) trip.dates = { from: card.depart, to: card.return || '' };
   return trip;
 }
 

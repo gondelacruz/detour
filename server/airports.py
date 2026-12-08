@@ -149,6 +149,31 @@ def ensure_international(conn, codes=None):
 
 CITY_RADIUS_KM = 90   # airports of one town further apart than this are different towns of the same name
 
+# The city an airport serves, where the airport list names the small town it stands in ("Marignane" for Marseille's airport,
+# "Caselle Torinese" for Turin's): people travel to the city, not to the airport's town.
+SERVED_CITY = {
+    "ACE": "Lanzarote", "ADB": "Izmir", "ANU": "St. John's", "ATH": "Athens", "BEM": "Beni Mellal", "BGY": "Bergamo",
+    "BJX": "León", "BNX": "Banja Luka", "BRU": "Brussels", "BSL": "Basel", "BVC": "Boa Vista, Cape Verde", "CAY": "Cayenne",
+    "CEB": "Cebu", "CFU": "Corfu", "CGN": "Cologne", "CHQ": "Chania", "COV": "Adana", "CRK": "Clark", "CXR": "Nha Trang",
+    "DJE": "Djerba", "DPS": "Bali", "DSY": "Dongguan", "EDI": "Edinburgh", "EDO": "Edremit", "EFL": "Kefalonia",
+    "EIS": "Tortola", "EMA": "East Midlands", "FKB": "Baden-Baden", "FLR": "Florence", "FMO": "Münster", "FUE": "Fuerteventura",
+    "GOA": "Genoa", "GOI": "Goa", "GOX": "North Goa", "GRZ": "Graz", "HHN": "Hahn", "ILO": "Iloilo", "ISB": "Islamabad",
+    "JTR": "Santorini", "KGS": "Kos", "KNO": "Medan", "KOS": "Sihanoukville", "KRK": "Kraków", "KSF": "Kassel", "KUL": "Kuala Lumpur",
+    "KUO": "Kuopio", "KUT": "Kutaisi", "LEJ": "Leipzig", "LIL": "Lille", "LIN": "Milan", "LJU": "Ljubljana", "LLW": "Lilongwe",
+    "LPA": "Gran Canaria", "LYS": "Lyon", "MAH": "Menorca", "MCT": "Muscat", "MFM": "Macau", "MRS": "Marseille", "MRU": "Mauritius",
+    "MVD": "Montevideo", "MXP": "Milan", "NAP": "Naples", "NGO": "Nagoya", "OSR": "Ostrava", "OTP": "Bucharest", "OUD": "Oujda",
+    "OUL": "Oulu", "OVD": "Asturias", "PAD": "Paderborn", "PIE": "St. Petersburg-Clearwater", "PMV": "Margarita Island",
+    "PQC": "Phu Quoc", "RMU": "Murcia", "SAW": "Istanbul", "SDJ": "Sendai", "SFS": "Subic Bay", "SID": "Sal", "SKP": "Skopje",
+    "SPX": "Giza", "SZB": "Subang", "TIA": "Tirana", "TRN": "Turin", "TRS": "Trieste", "TZL": "Tuzla", "USM": "Koh Samui",
+    "VCE": "Venice", "VRN": "Verona", "VVO": "Vladivostok", "WMI": "Warsaw", "ZAG": "Zagreb", "BVA": "Beauvais", "ESM": "Esmeraldas",
+    "AVV": "Avalon", "CVG": "Cincinnati", "PVD": "Providence", "TYS": "Knoxville", "LPB": "La Paz", "NTL": "Newcastle, Australia",
+}
+
+
+def served_town(a):
+    """The town an airport is for: the city it serves where SERVED_CITY knows it, else the town in the list, without brackets."""
+    return SERVED_CITY.get(a["iata"]) or re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\)", "", a.get("city") or "")).strip()
+
 
 def _km(a, b):
     lat1, lon1, lat2, lon2 = map(math.radians, (a["lat"], a["lon"], b["lat"], b["lon"]))
@@ -161,7 +186,7 @@ def city_groups(airports):
     within CITY_RADIUS_KM of that town's biggest airport are one city; an airport with no town is a city of its own."""
     by_town = {}
     for a in airports:
-        town_name = re.sub(r"\s*\([^)]*\)", "", a.get("city") or "").strip()
+        town_name = served_town(a)
         key = (fold(town_name), a["country"]) if town_name else ("#" + a["iata"], a["country"])
         by_town.setdefault(key, []).append(a)
     groups = []
@@ -182,7 +207,7 @@ def group_names(groups, country_name, reserved=()):
     towns = []
     for g in groups:
         main = g[0]
-        town_name = re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\)", "", main.get("city") or "")).strip()
+        town_name = served_town(main)
         towns.append(town_name or short_name(main["name"]) or main["iata"])
     count = {}
     for t, g in zip(towns, groups):
@@ -232,8 +257,7 @@ def import_airports(conn, data=None):
     for a in airports:
         if a["iata"] in owner:
             continue
-        town_name = re.sub(r"\s*\([^)]*\)", "", a.get("city") or "").strip()
-        place = curated_by_town.get((fold(town_name), a["country"]))
+        place = curated_by_town.get((fold(served_town(a)), a["country"]))
         if not place:
             continue
         mains = [main_of[i] for i in airport_ids(PLACE_CODES.get(place["name"]) or "").split(",") if i in main_of]
@@ -310,6 +334,13 @@ def ensure(conn):
     """Loads the airports into a database that has none yet (a database made before airports existed)."""
     if conn.execute("SELECT COUNT(*) AS n FROM airports").fetchone()["n"] == 0 and \
             conn.execute("SELECT COUNT(*) AS n FROM places").fetchone()["n"] > 0:
+        return import_airports(conn)
+    # A database made before places were cities ("Brazzaville (BZV)", one place per airport): grouped into cities now, once
+    # (the sign: Beijing's second airport, PKX, still has a place of its own instead of belonging to Beijing)
+    if conn.execute("SELECT 1 FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = 'PKX' AND p.name LIKE '%(PKX)%' LIMIT 1").fetchone():
+        return import_airports(conn)
+    # ...or before airports were named for the city they serve (Turin's airport was "Caselle Torinese")
+    if conn.execute("SELECT 1 FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = 'TRN' AND p.name LIKE 'Caselle%' LIMIT 1").fetchone():
         return import_airports(conn)
     ensure_international(conn)
     return None

@@ -300,7 +300,7 @@ function itinAutoTitle(items) {
     .sort((a, b) => itinWhenOrder(a.item.when) - itinWhenOrder(b.item.when) || a.k - b.k)
     .map((x) => x.item)
     .find((item) => !ITIN_NOT_A_PLACE.includes(item.kind));
-  return first ? first.name.slice(0, 80) : 'Free day';
+  return first ? first.name.slice(0, 80) : 'A slow day';
 }
 
 // `after` is a changed copy of `before`: gives it the new titles that follow from the places that left their days. Returns `after`.

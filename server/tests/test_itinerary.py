@@ -74,11 +74,13 @@ class Plan(unittest.TestCase):
         self.assertEqual(plan["tips"]["Lisbon"], {"text": "Buy a weekly pass.", "ai": True})
         self.assertEqual(plan["tips"]["Madrid"], {"text": "Buy a weekly pass.", "ai": False})
 
-    def test_a_city_with_no_guide_has_free_days_and_says_so(self):
+    def test_a_city_with_no_guide_has_slow_days_and_says_so(self):
         plan = self.build([{"name": "Lisbon", "nights": 3}], guides={})
         self.assertIn("no guide", plan["note"].lower())
         self.assertEqual(plan["tips"], {})
-        self.assertTrue(any(d["title"].startswith("Free day") for d in plan["days"]))
+        self.assertTrue(any(d["title"].startswith("A slow day") for d in plan["days"]))
+        self.assertFalse(any("free day" in d["title"].lower() for d in plan["days"]))
+        self.assertTrue(plan["advice"])
 
     def test_a_day_trip_is_one_day(self):
         plan = self.build([{"name": "Lisbon", "nights": 0}])

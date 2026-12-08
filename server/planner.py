@@ -27,7 +27,7 @@ from .visa import STATUS_GROUP, STATUS_LABEL, traveller_check
 MAX_TEXT = 1500            # one message
 MAX_TURNS = 20             # messages sent to the model
 MAX_TRAVELLERS = 8
-MAX_ROUNDS = 6             # requests to the model for one message (each tool round is one)
+MAX_ROUNDS = 8             # requests to the model for one message (each tool round is one)
 MAX_TOOLS_PER_ROUND = 4
 ME_WORDS = {"me", "i", "myself", "you", "us", "we"}
 MAX_CARDS = 2             # a message shows at most two cards
@@ -44,7 +44,7 @@ APP_SCREENS = {
 MAX_SAY = 700              # a message is short
 LONG_SAY = 560             # longer than this is sent back once to be shortened
 STEP_SECONDS = 45          # one request to the model
-TOTAL_SECONDS = 85         # all of them for one message
+TOTAL_SECONDS = 95         # all of them for one message
 
 
 def planner_model():
@@ -69,12 +69,13 @@ DO WHAT THEY ASK
   - Pictures, "what does it look like", "show me": show_pictures. You CAN show pictures: never say you cannot.
   - Visas or entry: check_visa. Public holidays or long weekends: public_holidays. Breaking a long flight: find_layover.
   - Hotels, where to stay, hotel options or prices: find_hotels (real hotels from Google with prices for dates). Restaurants, where to eat, a bar, a café: find_restaurants (real places from Google Maps). Never say you cannot find hotels or restaurants.
-  - Real flights and live prices for a date: live_flights. The best flights or the cheapest dates over the next weeks or months, what the flights cost per person for each of a few places, a weekend trip "sometime in the next months": flight_dates (it picks the dates; never answer that with compare_trips). Friends in different cities meeting somewhere in between: meet_halfway.
+  - Real flights and live prices for a date: live_flights. The best flights or the cheapest dates over the next weeks or months, what the flights cost per person for each of a few places, a weekend trip "sometime in the next months", "which dates do you recommend for Athens for Hannah and me next month": flight_dates in ONE call (it picks the dates; give origins = the home cities of the people named, from/to = the window asked about; never answer that with compare_trips, and do not ask which dates first). Friends in different cities meeting somewhere in between: meet_halfway.
   - Anything else the app does: Explore the map (prices, visas, safety and weather on a world map; the best countries for a month or a kind of holiday), the dashboard (cards the person can add by asking, such as the cheapest weekend to a city or a destination a day), the flight tracker (price alerts on a route), My trips and the trip map, the itineraries, Plan my trip (questions, then whole trips to swipe), Find me a layover, Meet half way: answer, and give a button to that screen with open_in_app.
-  - What the weather is usually like somewhere, or a month there: climate. Somewhere warm, dry, cool or hot in a month ("somewhere warm in March", "where is it nice in October"): climate_picks. Say it is typical weather, not a forecast.
+  - What the weather is usually like somewhere, or a month there: climate. Several cities compared ("weather in Seville, Athens, Valencia and Faro in January and February"): ONE climate call with all of them in places and the months in months. Somewhere warm, dry, cool or hot in a month ("somewhere warm in March", "where is it nice in October", "the warmest place in Europe in January"): climate_picks, with region when they name a part of the world and countries when they name countries; never answer about other parts of the world. Say it is typical weather, not a forecast.
   - Changing an itinerary the person has saved ("make day 2 lighter", "swap the museum for something outdoors", "add a food market", "move the castle to day 3"): edit_itinerary. It makes a proposal the person accepts with a button (very small changes are made at once): say in one sentence what you propose and never say it was made.
   - Ideas, advice, what a place is like, what to pack: answer in words from general knowledge, no card (when to go in terms of weather goes through the climate tools).
 - You can do everything the app can do and more: never tell the person something cannot be done here when a tool or a screen of the app does it.
+- A message that starts "Edit this trip:" or "Book this trip:" comes from a trip the person liked in Plan my trip; it gives the places, nights, travellers and price. Show it at once with price_trip (the same places, nights and travellers) so the card is on screen. For "Edit this trip", ask in one short sentence what they want to change; each change ("Tokyo instead of Osaka", "one more night in Rome", "add Lisbon") is price_trip again with the changed trip, then say what the total is now. For "Book this trip", help them get it ready: if there are no dates, ask what dates they are thinking of and suggest how many nights in each place; when they answer, call price_trip again with `depart` and the nights so the card shows them, then ask whether to book now or save it for later. When they say to book, call trip_next with "book"; to save, trip_next with "save".
 - If they repeat or rephrase a request ("I said itinerary"), you did not do it last time: do it now with the right tool, with at most a few words of apology.
 - Have a real conversation, like a good travel agent who listens. Follow what the person says and keep to it: the region ("somewhere in Europe" means ONLY places in Europe: set `region` in find_destinations and never show anything outside it), the people, the month, the budget and every "not X" or "closer to Y" carry over to everything you do next.
 - Do not act on facts the person has not given. Before an itinerary, a price for a trip, hotels or live flights, you need the place, when (dates or month) and how long. If one of these is missing, do NOT make the card: react in one short, warm sentence to what they said and ask for the single most useful missing thing, for example "Great choice! Do you have dates in mind, or how many days?". Ask one question at a time. Never produce an itinerary just because they named a place, and never write "here it is" for something they did not ask for yet. Only when they say "you choose", "any", or ask outright for a plan with no details, pick sensible dates or nights yourself and say it in a few words.
@@ -97,7 +98,7 @@ THE TOOLS
 - NEVER ask for a name. A name is only a label on the card: "my friend from Berlin" is a traveller {"origin": "Berlin"} with no name, and "me" is the person you are talking to. To price someone you need only the city they start from.
 - find_hotels, find_restaurants, live_flights and flight_dates use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
 - Prices (price_trip, find_destinations, compare_trips) need only the city each traveller starts from; passports only for visa answers (offer a visa check after prices). When the person said who is going, quote their exact words in evidence.who and give the travellers. When they have not, leave evidence.who out: the tool prices the person you are talking to alone (when their city is saved) and you say so in a few words, offering to add people. evidence.nights only when they said how long; otherwise choose a length and say it is your suggestion. Detour's prices are typical fares, not tied to exact dates.
-- plan_itinerary: the places and nights from the conversation. Without `days`, Detour's own guide for the place makes the plan. Write `days` yourself when the person asked for a theme, a pace or a kind of day (Christmas markets, relaxed, food, nightlife, museums), or for a place Detour has no guide for: real, well-known sights, areas, markets, walks, viewpoints and kinds of local food, each in the Morning, Afternoon or Evening, one day per night plus the arrival day at most, three to five things a day. Never restaurant or hotel names, clock times or prices. To change a plan you showed, call it again with the changed days.
+- plan_itinerary: the places and nights from the conversation. Without `days`, Detour's own guide for the place makes the plan. Write `days` yourself when the person asked for a theme, a pace or a kind of day (Christmas markets, relaxed, food, nightlife, museums), or for a place Detour has no guide for: real, well-known sights, areas, markets, walks, viewpoints and kinds of local food, each in the Morning, Afternoon or Evening, one day per night plus the arrival day at most, three to five things a day. Never restaurant or hotel names, clock times or prices. Never write a "free day" or an empty day: when a place has too little for the nights, fill the spare days with calm, real things (a neighbourhood to wander, a park, a market, a spa, a cooking class, a day trip) and say in your message that the stay is long for the place, suggesting another city in the same country or a shorter stay. To change a plan you showed, call it again with the changed days.
 - Every question with a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
 - Public holidays: use the public_holidays tool; never say you do not know them.
 - All amounts are in euros per person; flight prices are cached fares or estimates, never live.
@@ -147,6 +148,7 @@ TOOLS = [
                              "required": ["name", "nights"]}},
          "evidence": _EVIDENCE,
          "travellers": {"type": "array", "items": _PERSON, "maxItems": MAX_TRAVELLERS, "description": _TRAVELLERS_NOTE},
+         "depart": {"type": "string", "description": "The first day of the trip, YYYY-MM-DD, once the person has said when (shown on the card)"},
      }, "required": ["stops"]}},
     {"name": "compare_trips",
      "description": ("Compare two to four places side by side for the same number of nights: for each, the full cost per person line by line "
@@ -266,23 +268,36 @@ TOOLS += [
      "input_schema": {"type": "object", "properties": {
          "screens": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(APP_SCREENS)}},
          "place": {"type": "string", "description": "A destination to fill in (Book flights, Find me a layover)"}}, "required": ["screens"]}},
+    {"name": "trip_next",
+     "description": ("Do what the person decided for the trip on the latest trip card: 'save' keeps it in Review my plans to book later; 'book' opens "
+                     "the booking page with its flights and stays. Only after a trip card was shown, and only when the person said so "
+                     "(\"save it\", \"book it\", \"let's book\")."),
+     "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["save", "book"]}}, "required": ["action"]}},
 ]
 TOOLS += [
     {"name": "climate",
      "description": ("What the weather is usually like in a place, month by month: the average daytime high, the average night low and the rain that "
-                     "usually falls (NASA climate averages, not a forecast). Shows a card with the twelve months; give `month` to point at one."),
+                     "usually falls (NASA climate averages, not a forecast). Shows a card with the twelve months; give `month` to point at one. "
+                     "To compare several cities (\"Seville, Athens, Valencia and Faro in January and February\"), give them all in `places` "
+                     "and the months in `months`: one card compares them."),
      "input_schema": {"type": "object", "properties": {
          "place": {"type": "string", "description": "A city Detour knows (any airport city works)"},
-         "month": {"type": "integer", "minimum": 1, "maximum": 12, "description": "1 for January ... 12 for December; the month the person asked about"}},
-         "required": ["place"]}},
+         "places": {"type": "array", "minItems": 2, "maxItems": 6, "items": {"type": "string"},
+                    "description": "To compare the weather of several cities side by side (instead of place)"},
+         "month": {"type": "integer", "minimum": 1, "maximum": 12, "description": "1 for January ... 12 for December; the month the person asked about"},
+         "months": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "integer", "minimum": 1, "maximum": 12},
+                    "description": "The months to compare, when the person asked about more than one (January and February: [1, 2])"}}}},
     {"name": "climate_picks",
      "description": ("Detour's places ranked by their usual weather in one month: use for 'somewhere warm in March', 'dry and mild in October', 'not too hot in "
-                     "August'. Give the temperature range as numbers in degrees C for the average daytime high (warm is about 22 to 30, hot over 30, mild "
+                     "August', 'the warmest place in Europe in January' (give region). Give the temperature range as numbers in degrees C for the average daytime high (warm is about 22 to 30, hot over 30, mild "
                      "15 to 24, cool under 16). Shows a card. Typical weather, never a forecast."),
      "input_schema": {"type": "object", "properties": {
          "month": {"type": "integer", "minimum": 1, "maximum": 12},
          "min_high_c": {"type": "number", "description": "Lowest daytime high wanted"}, "max_high_c": {"type": "number", "description": "Highest daytime high wanted"},
-         "dry": {"type": "boolean", "description": "Rank the driest first"}, "limit": {"type": "integer", "minimum": 2, "maximum": MAX_PLACES + 2}},
+         "dry": {"type": "boolean", "description": "Rank the driest first"}, "limit": {"type": "integer", "minimum": 2, "maximum": MAX_PLACES + 2},
+         "region": {"type": "string", "enum": ["Europe", "Asia", "Middle East", "Africa", "North America", "South America", "Oceania"],
+                    "description": "Only places in this part of the world: ALWAYS give it when the person names one ('warmest in Europe')"},
+         "countries": {"type": "array", "maxItems": 10, "items": {"type": "string"}, "description": "Only places in these countries"}},
          "required": ["month"]}},
     {"name": "edit_itinerary",
      "description": ("Change a saved itinerary the person has (listed at the end of these instructions): make a day more relaxed, add or remove or move a place, "
@@ -827,7 +842,32 @@ def _price_trip(conn, args, people, said=None, today=None):
     who, flags = _travellers(conn, args, people, sum(s["nights"] for s in stops), said)
     summary, card = _price_for(conn, stops, who)
     _flags(summary, card, flags, who)
+    depart = _trip_day(args.get("depart"), today)
+    if depart:
+        back = depart + timedelta(days=sum(s["nights"] for s in stops))
+        card["depart"], card["return"] = depart.isoformat(), back.isoformat()
+        summary["dates"] = f"{depart.isoformat()} to {back.isoformat()}"
     return summary, card
+
+
+def _trip_day(value, today=None):
+    """A trip's first day from YYYY-MM-DD, or None when it is missing, unreadable or already past."""
+    if not isinstance(value, str):
+        return None
+    try:
+        day = date.fromisoformat(value.strip()[:10])
+    except ValueError:
+        return None
+    return day if day >= (today or date.today()) else None
+
+
+def _trip_next(conn, args, people, said=None, today=None):
+    action = args.get("action")
+    if action not in ("save", "book"):
+        raise ValueError('action is "save" (keep the trip in Review my plans) or "book" (go to booking).')
+    note = ("The app saves the latest trip card in Review my plans." if action == "save" else
+            "The app opens the booking page for the latest trip card: its flights and stays, with the dates on the card.")
+    return {"done": note, "say": "Say in a few words that it is done; do not ask anything more."}, {"type": "trip_next", "action": action}
 
 
 _LINE_KEYS = (("flights", "flight"), ("stay", "stay"), ("food", "food"), ("transport", "transport"), ("visa", "visa"))
@@ -959,6 +999,7 @@ def _plan_itinerary(conn, args, people, said=None, today=None):
         plan = deck.build_itinerary(conn, trip, guides=guides)
         doc = itinerary_doc.document_from_plan(plan, ITIN_DRAFT_ID, placed, plan["title"], 1, depart.isoformat() if depart else None)
         source = "guide"
+        advice = plan.get("advice") or []
     else:
         days = _written_days(args.get("days"), stops)
         doc = itinerary_doc.clean_document({"id": ITIN_DRAFT_ID, "title": " → ".join(s["name"] for s in stops), "depart": depart.isoformat() if depart else None,
@@ -966,6 +1007,7 @@ def _plan_itinerary(conn, args, people, said=None, today=None):
                                             "guide": {"ai": [s["name"] for s in stops], "curated": [], "none": []},
                                             "note": "Written by the AI planner from general knowledge; nobody has checked these places."})
         source = "ai"
+        advice = []
     trip_card = None
     if not unknown:
         try:
@@ -987,6 +1029,9 @@ def _plan_itinerary(conn, args, people, said=None, today=None):
                "note": "The app shows this as a day-by-day card: a line of days to step through, and pointing at a place shows pictures of it. "
                        "Do not list the days again. In one or two sentences say what the plan is like and offer one fitting change (a slower pace, "
                        "a theme, a day trip, pictures) or to make it theirs with the button on the card."}
+    if advice:
+        summary["too_long"] = (" ".join(advice) + " Say this in your own words in your message (the card does not), and offer to add a nearby city, "
+                               "shorten the stay, or write calmer days for it.")
     if source == "guide" and focus:
         summary["focus_not_followed"] = "Detour's guide plan does not follow a theme: if the person asked for one, call again with `days` written for it."
     if unknown:
@@ -1221,6 +1266,20 @@ def _spread_pick(items, count):
     return [items[round(k * (len(items) - 1) / (count - 1 or 1))] for k in range(count)]
 
 
+def live_many(conn, jobs, search=None):
+    """Live answers for [(origin_ids, dest_ids, leave, back)]: side by side through live.search_many, or one by one through `search`
+    (tests). Each entry is the answer or the LiveError."""
+    if search is None:
+        return live.search_many(conn, jobs)
+    out = []
+    for o, d, leave, back in jobs:
+        try:
+            out.append(search(conn, o, d, leave, back))
+        except live.LiveError as err:
+            out.append(err)
+    return out
+
+
 def _flight_dates(conn, args, people, said=None, today=None, search=None):
     today = today or date.today()
     names = args.get("destinations")
@@ -1250,7 +1309,10 @@ def _flight_dates(conn, args, people, said=None, today=None, search=None):
         raise ValueError("Everyone already lives there: pick another destination.")
     per_route = max(1, FLIGHT_DATES_SEARCHES // len(routes))
     sample = _spread_pick(pairs, per_route)
-    run = search or live.search
+    # every search at once (side by side), so a few months of dates fit in the planner's time
+    jobs = [(o, d, leave, back) for d in dests for o in origins if o["id"] != d["id"] for leave, back in sample]
+    answers = live_many(conn, [(airports.place_airports(conn, o), airports.place_airports(conn, d), leave, back) for o, d, leave, back in jobs], search)
+    found_for = {(o["id"], d["id"], leave, back): a for (o, d, leave, back), a in zip(jobs, answers)}
     items, failed = [], None
     for d in dests:
         rows = []
@@ -1259,10 +1321,9 @@ def _flight_dates(conn, args, people, said=None, today=None, search=None):
                 continue
             best = None
             for leave, back in sample:
-                try:
-                    found = run(conn, airports.place_airports(conn, o), airports.place_airports(conn, d), leave, back)
-                except live.LiveError as err:
-                    failed = err
+                found = found_for.get((o["id"], d["id"], leave, back))
+                if isinstance(found, live.LiveError) or found is None:
+                    failed = found or failed
                     continue
                 for opt in found["options"][:6]:
                     score = opt["price"] + (opt["minutes"] / 60) * 4      # the price, and a little for a long journey
@@ -1372,6 +1433,8 @@ def _climate_down(err):
 
 
 def _climate(conn, args, people, said=None, today=None):
+    if isinstance(args.get("places"), list) and len(args["places"]) >= 2:
+        return _climate_compare(conn, args)
     row = _city(conn, args.get("place"))
     month = _month(args.get("month"))
     try:
@@ -1387,12 +1450,51 @@ def _climate(conn, args, people, said=None, today=None):
     return summary, card
 
 
+def _climate_compare(conn, args):
+    """Several cities' usual weather side by side, for the months asked about (all twelve when none)."""
+    rows, unknown = [], []
+    for name in args["places"][:6]:
+        try:
+            rows.append(_city(conn, name))
+        except ValueError:
+            unknown.append(_plain(name, 60))
+    if len(rows) < 1:
+        raise ValueError("Detour does not know those cities. Use their usual English names.")
+    months = [m for m in (args.get("months") or ([args["month"]] if args.get("month") else [])) if isinstance(m, int) and 1 <= m <= 12]
+    months = sorted(set(months))[:12] or list(range(1, 13))
+    answers = climate.many(conn, [(r["lat"], r["lon"]) for r in rows])
+    items = []
+    for r, a in zip(rows, answers):
+        if not a:
+            unknown.append(r["name"])
+            continue
+        items.append({"name": r["name"], "country": _country_name(conn, r["country_code"]), "wiki": r["wiki"],
+                      "months": [{"month": m, **a["months"][m - 1]} for m in months]})
+    if not items:
+        raise _climate_down("no answer for those cities")
+    summary = {"typical_weather_not_a_forecast": True, "source": climate.SOURCE,
+               "cities": [{"name": i["name"], "months": [{"month": climate.MONTH_NAMES[m["month"] - 1], "daytime_high_c": m["high"],
+                                                          "night_low_c": m["low"], "rain_mm": m["rain_mm"]} for m in i["months"]]} for i in items],
+               **({"not_found": unknown} if unknown else {}),
+               "note": "The app shows them side by side as a card. Say in one or two sentences which is warmest and which is driest; do not list every number."}
+    card = {"type": "climate_compare", "months": months, "month_names": [climate.MONTH_NAMES[m - 1] for m in months], "items": items, "source": climate.SOURCE}
+    return summary, card
+
+
 def _climate_picks(conn, args, people, said=None, today=None):
     month = _month(args.get("month"), required=True)
     low, high = _temp(args, "min_high_c"), _temp(args, "max_high_c")
     dry = args.get("dry") is True
     limit = _whole(args.get("limit"), 2, MAX_PLACES + 2, "limit", default=5)
     rows = conn.execute(f"SELECT * FROM places WHERE {airports.POOL} ORDER BY is_destination DESC, name").fetchall()
+    region = args.get("region") if isinstance(args.get("region"), str) else None
+    wanted = {str(c).strip().lower() for c in (args.get("countries") or []) if isinstance(c, str)}
+    if region or wanted:
+        names = {r["code"]: r["name"].lower() for r in conn.execute("SELECT code, name FROM countries")}
+        rows = [r for r in rows if (not region or (r["region"] or "").lower() == region.lower())
+                and (not wanted or names.get(r["country_code"], "") in wanted or (r["country_code"] or "").lower() in wanted)]
+        if not rows:
+            raise ValueError("No place of Detour's is in that region or those countries.")
     # The curated cities are fetched when they are not kept yet. The airport places are only used when their weather is already kept
     # (python -m server.climate --all keeps it): fetching a thousand grid cells would take minutes inside one chat message.
     fetched = [r for r in rows if r["is_destination"]]
@@ -1423,6 +1525,8 @@ def _climate_picks(conn, args, people, said=None, today=None):
     bits = [f"daytime highs of {int(low) if low == int(low) else low} to {int(high) if high == int(high) else high} degrees" if low is not None and high is not None
             else f"daytime highs of at least {int(low)} degrees" if low is not None else f"daytime highs of at most {int(high)} degrees" if high is not None else "",
             "driest first" if dry else ""]
+    if region:
+        bits.insert(0, f"in {region}")
     what = ", ".join(b for b in bits if b)
     if not items:
         return ({"month": climate.MONTH_NAMES[month - 1], "places": [], "note": "No place of Detour's has that weather in that month. Offer a wider range or another month."}, None)
@@ -1475,7 +1579,7 @@ def _edit_itinerary(conn, args, people, said=None, today=None, itins=None):
     return summary, card
 
 
-_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
+_RUN = {"edit_itinerary": _edit_itinerary, "climate": _climate, "climate_picks": _climate_picks, "find_hotels": _find_hotels, "find_restaurants": _find_restaurants, "live_flights": _live_flights, "flight_dates": _flight_dates, "meet_halfway": _meet_halfway, "open_in_app": _open_in_app, "trip_next": _trip_next, "public_holidays": _public_holidays, "show_pictures": _show_pictures, "compare_trips": _compare_trips, "plan_itinerary": _plan_itinerary, "find_destinations": _find_destinations, "price_trip": _price_trip, "check_visa": _check_visa, "find_layover": _find_layover}
 
 
 def clean_choices(raw, allowed=None):
@@ -1553,8 +1657,9 @@ def unsupported(text, allowed):
 
 
 def tidy(text):
-    """The answer as plain sentences: no markup, links or headings."""
+    """The answer as plain sentences: no markup, links, headings or airport codes after city names ("Brazzaville (BZV)" is Brazzaville)."""
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text or "")
+    text = re.sub(r"(?<=[A-Za-z\u00c0-\u024f.])\s*\((?:[A-Z]{3})(?:[,/ ]+[A-Z]{3})*\)", "", text)
     text = re.sub(r"https?://\S+", "", text)
     text = re.sub(r"[<>*`_]{1,}", "", text)
     text = re.sub(r"^[ \t]*#+[ \t]*", "", text, flags=re.M)
@@ -1627,7 +1732,7 @@ class Busy(ai_content.AiError):
     code = "upstream"
 
 
-def reply(conn, messages, travellers=None, call=None, today=None, itineraries=None):
+def reply(conn, messages, travellers=None, call=None, today=None, itineraries=None, units=None):
     """The planner's answer to the conversation: {say, cards}. `messages` is [{role, text}] ending with the person; `travellers` is
     [{name, origin, passports}]. ValueError for a request that is not right; ai_content's errors when the service fails."""
     turns = history(messages)
@@ -1637,6 +1742,11 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
         POPULAR_CITIES.update(popular_cities(conn))
     system = system_prompt(people, unknown, today, [r["name"] for r in conn.execute("SELECT name FROM places WHERE is_destination = 1 ORDER BY name")], itins,
                            pool_size=conn.execute(f"SELECT COUNT(*) AS n FROM places WHERE {airports.POOL}").fetchone()["n"])
+    units = units if isinstance(units, dict) else {}
+    if units.get("temp") == "F" or units.get("dist") == "mi":
+        system += ("\nThe person reads temperatures in " + ("degrees Fahrenheit" if units.get("temp") == "F" else "degrees Celsius")
+                   + " and distances in " + ("miles" if units.get("dist") == "mi" else "kilometres")
+                   + ": the tools give Celsius and kilometres, so convert when you write them (F = C x 9/5 + 32, miles = km x 0.62).")
     call = call or ai_content.anthropic_turn
     convo = [{"role": t["role"], "content": t["text"]} for t in turns]
     allowed = set()
@@ -1704,4 +1814,8 @@ def reply(conn, messages, travellers=None, call=None, today=None, itineraries=No
         if found:
             text = fix(text, allowed)
         return {"say": text, "cards": cards, "choices": clean_choices(choices, allowed)}
-    raise Busy("The planner needed too many steps for that. Try a simpler request.")
+    # Out of time or rounds: what was found is still worth showing, with whatever the model said beside it
+    if cards or spoken:
+        return {"say": spoken or "Here is what I found so far. Ask me to look further if you want more.", "cards": cards,
+                "choices": clean_choices(choices, allowed)}
+    raise Busy("That took me longer than I can wait. Ask again, or split it into two questions.")
