@@ -1,5 +1,5 @@
-/* Detour: Review my plans. My trips (a calendar of the next six months, or cards), itineraries and
-   the flight tracker. Ideas are the saved trips from Plan my trip; booked trips are kept here. */
+/* Detour: Review my plans. My trips (a calendar of the next six months, or cards), and itineraries.
+   Ideas are the saved trips from Plan my trip; booked trips are kept here. */
 
 const BOOKED_KEY = 'detour.booked';
 const SEEDED_KEY = 'detour.review-seeded';
@@ -141,7 +141,9 @@ function allTrips() {
       perPerson: trip.perPerson,
     };
   };
+  const seen = new Set();
   return [...bookedTrips.map((t) => view(t, true)), ...savedStore.list.map((t) => view(t, false))]
+    .filter((t) => !seen.has(t.id) && seen.add(t.id))         // a trip in both lists (booked, then saved again) shows once
     .sort((a, b) => (a.from ? a.from.getTime() : Infinity) - (b.from ? b.from.getTime() : Infinity));
 }
 
@@ -207,15 +209,20 @@ function setTripStage(item, stage) {
   storeSavedTrips(savedStore.list);
 }
 
+/* Removes a trip everywhere: the calendar, the cards and its itinerary (a trip and its itinerary are one thing). A copy of the same trip
+   kept in the other list, or saved twice from different screens, goes too. */
 function forgetTrip(item) {
-  if (item.booked) {
-    bookedTrips = bookedTrips.filter((t) => t.id !== item.id);
+  const gone = new Set([item.id, ...[...bookedTrips, ...savedStore.list].filter((t) => t.id !== item.id && sameTrip(t, item.trip)).map((t) => t.id)]);
+  if (bookedTrips.some((t) => gone.has(t.id))) {
+    bookedTrips = bookedTrips.filter((t) => !gone.has(t.id));
     writeStore(BOOKED_KEY, bookedTrips);
-  } else {
-    const index = savedStore.list.findIndex((t) => t.id === item.id);
-    if (index >= 0) savedStore.list.splice(index, 1);
+  }
+  if (savedStore.list.some((t) => gone.has(t.id))) {
+    const kept = savedStore.list.filter((t) => !gone.has(t.id));
+    savedStore.list.splice(0, savedStore.list.length, ...kept);    // the same array: other screens hold it
     storeSavedTrips(savedStore.list);
   }
+  gone.forEach((id) => { if (typeof itinRemove === 'function') itinRemove(id); });
 }
 
 /* ---------- shared parts ---------- */
@@ -762,214 +769,12 @@ function renderItineraries() {
   root.appendChild(grid);
 }
 
-/* ---------- Flight tracker ---------- */
-
-function sparkline(points, target) {
-  const w = 260;
-  const h = 64;
-  const lo = Math.min(...points, target || Infinity) * 0.97;
-  const hi = Math.max(...points) * 1.03;
-  const x = (i) => (i / (points.length - 1)) * w;
-  const y = (v) => h - ((v - lo) / (hi - lo)) * h;
-  const line = points.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
-  const area = `${line} L${w} ${h} L0 ${h} Z`;
-  const goal = target ? `<line x1="0" x2="${w}" y1="${y(target).toFixed(1)}" y2="${y(target).toFixed(1)}" class="spark-goal"/>` : '';
-  const last = points[points.length - 1];
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${area}"/>${goal}<path class="spark-line" d="${line}"/><circle class="spark-dot" cx="${w}" cy="${y(last).toFixed(1)}" r="4"/></svg>`;
-}
-
-/* The tracker shows real prices only: the cheapest one other travellers' searches found for the route and month,
-   checked every day by the server (server/tracking.py). Routes live on the server, so it needs an account. */
-
-const trackState = { routes: [], limit: 5, loaded: false };
-
-function trackDay(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
-
-function trackStatusText(route) {
-  const move = route.change_since_last_eur;
-  if (route.status === 'waiting') return 'No real price found yet. We check every day.';
-  if (route.status === 'new') return 'First price found. The line grows as we check each day.';
-  if (route.status === 'flat') return 'Same as the last check';
-  return `${route.status === 'down' ? '↓' : '↑'} ${money(Math.abs(move))} since the last check`;
-}
-
-function routeCard(route, reload) {
-  const latest = route.latest;
-  const points = route.history.map((h) => h.price_eur);
-  const under = route.below_target;
-
-  const card = el('article');
-  card.className = `track-card${under ? ' is-under' : ''}`;
-  const head = el('div');
-  head.className = 'track-head';
-  const route1 = el('div');
-  route1.className = 'track-route';
-  route1.append(el('strong', airportCode(route.origin)), el('i'), el('strong', airportCode(route.destination)));
-  const names = el('p', `${route.origin} to ${route.destination} · ${monthName(new Date(`${route.month}-01T00:00:00`))}`);
-  names.className = 'track-names';
-  const x = el('button', '×');
-  x.type = 'button';
-  x.className = 'acc-coupon-x';
-  x.setAttribute('aria-label', 'Stop tracking');
-  x.addEventListener('click', async () => {
-    await authCall('DELETE', `tracking/${route.id}`);
-    reload();
-  });
-  head.append(route1, x);
-
-  const nowBox = el('div');
-  nowBox.className = 'track-now';
-  const delta = el('span', trackStatusText(route));
-  delta.className = route.status === 'down' ? 'is-down' : route.status === 'up' ? 'is-up' : '';
-  if (latest) nowBox.append(flipPrice(latest.price_eur), delta);
-  else nowBox.append(delta);
-
-  card.append(head, names, nowBox);
-
-  if (points.length > 1) {
-    const chart = el('div');
-    chart.className = 'track-chart';
-    chart.innerHTML = sparkline(points, route.target_eur);
-    const scale = el('div');
-    scale.className = 'track-scale';
-    scale.append(el('span', trackDay(route.history[0].day)), el('span', `Low ${money(route.lowest_eur)}`), el('span', trackDay(latest.day)));
-    card.append(chart, scale);
-  }
-
-  const alert = el('label');
-  alert.className = 'track-alert';
-  const input = el('input');
-  input.type = 'number';
-  input.min = '0';
-  input.step = '5';
-  input.placeholder = 'Your price';
-  if (route.target_eur !== null) input.value = String(Math.round(route.target_eur * currency.rate));
-  input.addEventListener('change', async () => {
-    const value = input.value.trim() === '' ? null : Math.max(0, Number(input.value) || 0) / currency.rate;
-    await authCall('PATCH', `tracking/${route.id}`, { target_eur: value });
-    reload();
-  });
-  alert.append(el('span', `Tell me under ${currency.symbol.trim()}`), input);
-  card.appendChild(alert);
-
-  if (latest && route.target_eur !== null) {
-    const status = el('p', under ? 'Below your price now. A good moment to book.' : `${money(latest.price_eur - route.target_eur)} above your price.`);
-    status.className = 'track-status';
-    card.appendChild(status);
-  }
-  if (latest) {
-    const source = el('p', `Cheapest price found by travellers' searches, checked ${trackDay(latest.day)}. `);
-    source.className = 'track-source';
-    if (latest.link) {
-      const link = el('a', 'See this fare on Aviasales');
-      link.href = latest.link;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      source.appendChild(link);
-    }
-    card.appendChild(source);
-  }
-  return card;
-}
-
-async function renderTracker() {
-  const root = $('review-tracker');
-  root.replaceChildren();
-  const head = el('header');
-  head.className = 'review-head';
-  const text = el('div');
-  text.append(el('h2', 'Flight tracker'), el('p', 'Follow a route and see how its price moves. Set the price you want to pay.'));
-  head.appendChild(text);
-  root.appendChild(head);
-
-  if (!authUser()) {
-    const card = el('section');
-    card.className = 'acc-card track-form-card';
-    const login = reviewButton('Log in or register');
-    login.addEventListener('click', () => openAccountPop());
-    card.append(el('strong', 'Log in to track a route'), el('p', 'We check the price of every route you follow each day and show how it moves. It is free for up to 5 routes.'), login);
-    root.appendChild(card);
-    return;
-  }
-
-  const grid = el('div');
-  grid.className = 'track-grid';
-  const reload = async () => {
-    const result = await authCall('GET', 'tracking');
-    if (result.ok) {
-      trackState.routes = result.data.routes;
-      trackState.limit = result.data.limit;
-      trackState.loaded = true;
-    } else if (result.status === 401) {
-      authForget();
-      return;
-    }
-    drawRoutes();
-  };
-
-  // Add a route
-  const form = el('div');
-  form.className = 'track-form';
-  const from = accPlace('', 'From', () => {});
-  const to = accPlace('', 'To', () => {});
-  const now = today();
-  const months = [];
-  for (let i = 0; i < 12; i += 1) {
-    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-    months.push([monthKey(d), monthName(d)]);
-  }
-  const month = selectOfOptions(months, months[1][0], () => {});
-  month.className = 'rvts-month';
-  const add = reviewButton('Track route');
-  const error = el('p');
-  error.className = 'acc-error';
-  add.addEventListener('click', async () => {
-    const a = from.input.value.trim();
-    const b = to.input.value.trim();
-    if (!a || !b) { error.textContent = 'Add where you fly from and to.'; return; }
-    error.textContent = '';
-    add.disabled = true;
-    const result = await authCall('POST', 'tracking', { origin: a, destination: b, month: month.value });
-    add.disabled = false;
-    if (!result.ok) { error.textContent = authProblem(result, 'That route could not be tracked.'); return; }
-    from.input.value = '';
-    to.input.value = '';
-    reload();
-  });
-  form.append(accField('From', from.wrap), accField('To', to.wrap), accField('Month', month), add);
-  const formCard = el('section');
-  formCard.className = 'acc-card track-form-card';
-  const counter = el('small');
-  counter.className = 'track-count';
-  formCard.append(form, error, counter);
-  root.append(formCard, grid);
-
-  function drawRoutes() {
-    counter.textContent = `${trackState.routes.length} of ${trackState.limit} routes tracked`;
-    grid.replaceChildren();
-    if (!trackState.routes.length) {
-      const empty = el('div');
-      empty.className = 'rvts-empty';
-      empty.append(el('strong', 'No routes tracked'), el('span', 'Add one above to follow its price.'));
-      grid.appendChild(empty);
-    }
-    trackState.routes.forEach((r) => grid.appendChild(routeCard(r, reload)));
-  }
-
-  if (trackState.loaded) drawRoutes();
-  else grid.appendChild(el('p', 'Loading your routes...'));
-  reload();
-}
-
 /* ---------- the section ---------- */
 
 function renderReview(name) {
   closeTripDrawer();
   if (name === 'trips') renderTrips();
   if (name === 'itineraries') renderItineraries();
-  if (name === 'tracker') renderTracker();
 }
 
 window.addEventListener('currencychange', () => {

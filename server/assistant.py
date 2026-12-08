@@ -53,7 +53,7 @@ SCREENS = {
     "visa": ("Visa map", "A world map showing whether each country needs a visa, for the passports the person picks."),
     "trips": ("My trips", "The trips the person has saved or booked."),
     "itineraries": ("Itineraries", "Day-by-day trip decks the person has made."),
-    "tracker": ("Flight tracker", "Routes the person tracks, with their price history and a price alert."),
+    "tracker": ("Flight tracker", "Flights the person watches (who flies from where, where to, set or dynamic dates), each a price line checked every 6 hours with a call on when to book."),
     "account": ("Account", "Profile, common travellers, and loyalty programmes and discounts."),
     "book": ("Book your trip", "For a chosen trip, a button for each flight and each stay that opens the booking site."),
 }

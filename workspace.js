@@ -28,6 +28,7 @@ function ipNode(tag, className, text) {
 
 // An inline icon: the shapes are fixed here, nothing from outside goes into the markup
 const IP_ICONS = {
+  home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/>',
   plane: '<path d="M2.5 13.5 21 4.5l-3.5 15-5-4-3 3.5v-5L2.5 13.5Z"/><path d="m11.5 14 6-6.5"/>',
   train: '<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 11h12M9 20.5l1.5-4M15 20.5l-1.5-4"/><circle cx="9.2" cy="14" r=".7"/><circle cx="14.8" cy="14" r=".7"/>',
   boat: '<path d="M3 16h18l-2.5 4h-13L3 16Z"/><path d="M12 3v13M12 4.5 18 14h-6M10.5 7 6 14h4.5"/>',

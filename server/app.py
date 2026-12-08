@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -310,6 +310,84 @@ def retarget(route_id: int, body: TargetRequest, user=Depends(current_user), con
 def untrack(route_id: int, user=Depends(current_user), conn=Depends(get_conn)):
     if not tracking.remove_route(conn, user["id"], route_id):
         raise HTTPException(404, "No such tracked route")
+    return {"ok": True}
+
+
+class WatchRequest(BaseModel):
+    spec: dict
+
+
+class WatchDraftRequest(BaseModel):
+    draft: dict = Field(default_factory=dict)
+    text: str = Field(max_length=600)
+
+
+def _advise_later(watch_id):
+    """The AI's call on a new watch, read after the answer was sent (it reads the news, so it takes a while)."""
+    from .db import connect
+    conn = connect()
+    try:
+        flightwatch.refresh_advice(conn, watch_id)
+    except Exception as err:          # a background call must never take the server down
+        print(f"[flightwatch] advice for watch {watch_id} failed: {err}")
+    finally:
+        conn.close()
+
+
+@app.get("/api/watches")
+def watches(user=Depends(current_user), conn=Depends(get_conn)):
+    return {"limit": flightwatch.MAX_WATCHES, "every_hours": flightwatch.CHECK_HOURS,
+            "ai": ai_content.configured(), "watches": flightwatch.list_watches(conn, user["id"])}
+
+
+@app.post("/api/watches", status_code=201)
+def watch(body: WatchRequest, background: BackgroundTasks, user=Depends(current_user), conn=Depends(get_conn)):
+    try:
+        watch_id = flightwatch.add_watch(conn, user["id"], body.spec)
+    except flightwatch.LimitReached as err:
+        raise HTTPException(403, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if ai_content.configured():
+        background.add_task(_advise_later, watch_id)
+    return {"id": watch_id}
+
+
+@app.post("/api/watches/check")
+def check_watch(body: WatchRequest, conn=Depends(get_conn)):
+    """Is this watch complete? {ok, problem, summary}: the review pop-up shows it before the person says OK."""
+    try:
+        spec = flightwatch.clean_spec(conn, body.spec)
+    except ValueError as err:
+        return {"ok": False, "problem": str(err), "summary": None}
+    return {"ok": True, "problem": None, "summary": flightwatch.describe(spec), "spec": spec}
+
+
+@app.post("/api/watches/draft")
+def watch_draft(body: WatchDraftRequest):
+    try:
+        return flightwatch.edit_draft(body.draft, body.text)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    except ai_content.AiError as err:
+        raise HTTPException(503, str(err) or "The AI is not available right now.")
+
+
+@app.patch("/api/watches/{watch_id}")
+def rewatch(watch_id: int, body: TargetRequest, user=Depends(current_user), conn=Depends(get_conn)):
+    try:
+        found = flightwatch.set_target(conn, user["id"], watch_id, body.target_eur)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if not found:
+        raise HTTPException(404, "No such watch")
+    return {"ok": True}
+
+
+@app.delete("/api/watches/{watch_id}")
+def unwatch(watch_id: int, user=Depends(current_user), conn=Depends(get_conn)):
+    if not flightwatch.remove_watch(conn, user["id"], watch_id):
+        raise HTTPException(404, "No such watch")
     return {"ok": True}
 
 

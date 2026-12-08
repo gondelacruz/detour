@@ -7,7 +7,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from server import ai_content, db, deck, seed
+from server import ai_content, db, deck, itinerary, seed
 
 
 def item(name, area="Centre", kind="sight", hours=2, note="A place"):
@@ -149,3 +149,19 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(self.post(stops=[{"name": "Lisbon", "nights": 99}]).status_code, 422)
         self.assertEqual(self.post(stops=[{"name": "Lisbon", "nights": 1}] * 9).status_code, 422)
         self.assertEqual(self.post(depart="not a date").status_code, 422)
+
+
+class StayKinds(unittest.TestCase):
+    """Where someone sleeps need not be a hotel: an Airbnb with its link, a friend's place, their own home."""
+
+    def test_a_stay_keeps_its_kind_and_a_safe_link(self):
+        doc = {"id": "trip-1", "stops": [{"name": "Dubai", "nights": 3}], "days": [], "hotels": [
+            {"stop": "Dubai", "name": "Airbnb in Jumeirah", "kind": "rental", "link": "https://www.airbnb.com/rooms/123"},
+            {"stop": "Oman", "name": "Natalie's flat", "kind": "friend", "link": "javascript:alert(1)"},
+            {"stop": "Muscat", "name": "Somewhere", "kind": "castle"}]}
+        hotels = itinerary.clean_document(doc)["hotels"]
+        self.assertEqual(hotels[0]["kind"], "rental")
+        self.assertEqual(hotels[0]["link"], "https://www.airbnb.com/rooms/123")
+        self.assertEqual(hotels[1]["kind"], "friend")
+        self.assertNotIn("link", hotels[1])
+        self.assertNotIn("kind", hotels[2])           # an unknown kind is a hotel

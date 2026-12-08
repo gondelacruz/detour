@@ -5278,37 +5278,9 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
 /* Itineraries */
 
 /* Flight tracker */
-.track-form-card { padding: 18px 20px; }
-.track-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 14px; align-items: end; }
-.track-form .rvts-month { width: 100%; height: 46px; background-color: #faf9f6; }
-.track-form .acc-btn { height: 46px; }
-.track-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-.track-card { position: relative; display: grid; gap: 10px; padding: 20px; border-radius: 22px; background: #fff; border: 1px solid var(--dim); }
-.track-card.is-under { border-color: #3f7d62; box-shadow: 0 0 0 1px #3f7d62; }
-.track-head { display: flex; align-items: center; justify-content: space-between; }
-.track-route { display: flex; align-items: center; gap: 10px; }
-.track-route strong { font: 600 22px var(--mono); letter-spacing: .04em; }
-.track-route i { position: relative; width: 46px; height: 2px; background: #cfcdc4; }
-.track-route i::after { content: '✈'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); padding: 0 4px; background: #fff; color: var(--board); font-size: 13px; font-style: normal; }
-.track-head .acc-coupon-x { position: static; }
-.track-names { margin: -4px 0 0; font: 400 13.5px var(--body); color: var(--mute); }
-.track-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.track-now > span { font: 600 13px var(--body); }
-.track-now .is-down { color: #3f7d62; }
-.track-now .is-up { color: #b0546b; }
-.track-chart svg { display: block; width: 100%; height: 70px; overflow: visible; }
-.track-chart .spark-line { fill: none; stroke: var(--board); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.track-chart .spark-area { fill: rgba(159, 211, 232, .3); }
-.track-chart .spark-goal { stroke: #3f7d62; stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.track-chart .spark-dot { fill: #b0546b; stroke: #fff; stroke-width: 2; }
-.track-scale { display: flex; justify-content: space-between; font: 400 11.5px var(--mono); color: #a3a198; }
-.track-alert { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #faf9f6; font: 500 13.5px var(--body); }
-.track-alert input { width: 100px; height: 36px; padding: 0 10px; border: 1px solid #e3e1d9; border-radius: 10px; background: #fff; font: 500 14px var(--mono); text-align: right; box-sizing: border-box; }
-.track-status { margin: 0; font: 500 13px var(--body); color: var(--mute); }
-.track-card.is-under .track-status { color: #3f7d62; }
 
 @media (max-width: 1180px) { .rvc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .rvc-grid { grid-template-columns: minmax(0, 1fr); } .track-form { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) { .rvc-grid { grid-template-columns: minmax(0, 1fr); } }
 .rvc-bar span { color: #fff; font: 600 12px/1 var(--body); text-transform: none; letter-spacing: 0; }
 .rvt-card { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .rvt-card-foot { flex-wrap: wrap; }
@@ -5627,9 +5599,6 @@ body.has-helper-float .view:has(.planner-tool:not([hidden])) { padding-bottom: 0
 
 .dash-source { margin: 14px 4px 0; font-size: 12px; color: #7a7468; }
 
-.track-count { display: block; margin-top: 10px; color: #7a7468; font-size: 12px; }
-.track-source { margin: 10px 0 0; font-size: 12px; color: #7a7468; }
-.track-source a { color: inherit; text-decoration: underline; }
 
 /* ---------- Book flights: loader, links ---------- */
 .fl-loading { display: grid; gap: 12px; margin-top: 4px; }
@@ -7989,3 +7958,97 @@ body.book-docked #meet-float { display: none !important; }
   .pl-leg { grid-template-columns: minmax(0, 1fr) auto; }
   .pl-leg .pl-chips, .pl-leg-facts { grid-column: 1 / -1; }
 }
+
+/* where you sleep: the kind of place */
+.ip-staykinds { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.ip-staykind { border: 1px solid rgba(31, 31, 29, .14); background: transparent; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ip-staykind[aria-checked="true"] { background: var(--ink, #1f1f1d); color: #fff; border-color: transparent; }
+.ip-staytag { font-style: normal; font-size: 12px; color: var(--mute); padding: 2px 8px; border-radius: 999px; background: rgba(31, 31, 29, .06); }
+.ip-hotelform .ip-problem { width: 100%; margin: 0; }
+
+
+/* ---------- Flight tracker (tracker.js): the bar, the review pop-up and the board of watches ---------- */
+.track-tool .sbar-track { margin-top: 18px; }
+.track-hint { margin: 12px 4px 0; font: 400 13px/1.45 var(--body); color: var(--mute); }
+.track-board { margin-top: 30px; }
+.track-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 14px; }
+.track-board-head h3 { margin: 0; font: 500 24px/1.1 var(--display); color: var(--ink); }
+.track-board-note { font: 500 11px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.track-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.side-dot { display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: #3f7d62; vertical-align: 2px; }
+
+.track-card { gap: 12px; }
+.track-card.is-buy { border-color: #3f7d62; box-shadow: 0 0 0 1px #3f7d62, 0 12px 30px rgba(31, 31, 29, .06); }
+.track-card.is-fresh { animation: track-glow 1.6s ease-out 2; }
+.track-card.is-new { animation: track-glow 1.6s ease-out 1; }
+@keyframes track-glow { 0% { box-shadow: 0 0 0 0 rgba(63, 125, 98, .45); } 100% { box-shadow: 0 0 0 14px rgba(63, 125, 98, 0); } }
+.track-x { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--mute); font-size: 20px; line-height: 1; cursor: pointer; }
+.track-x:hover { background: var(--dim); color: var(--ink); }
+.track-card .dash-tag { padding-right: 34px; }
+.track-price { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.track-price-main { display: grid; gap: 4px; }
+.track-price-main small { font: 400 12px var(--body); color: var(--mute); }
+.track-chip { padding: 5px 10px; border-radius: 999px; background: var(--dim); font: 600 12px var(--mono); color: var(--mute); white-space: nowrap; }
+.track-chip.is-down { background: #e3f0e9; color: #2f6b52; }
+.track-chip.is-up { background: #f5e4e8; color: #9b4359; }
+.track-spans { display: flex; gap: 4px; }
+.track-spans button { padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; font: 600 11.5px var(--mono); color: var(--mute); cursor: pointer; }
+.track-spans button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.track-chart { position: relative; display: grid; gap: 6px; padding-top: 26px; }
+.track-chart svg { display: block; width: 100%; height: 120px; overflow: visible; touch-action: none; cursor: crosshair; }
+.track-chart .track-line { fill: none; stroke: #2f6b52; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track-chart .track-fill-top { stop-color: #3f7d62; stop-opacity: .22; }
+.track-chart .track-fill-bottom { stop-color: #3f7d62; stop-opacity: 0; }
+.track-chart.is-up .track-line { stroke: #9b4359; }
+.track-chart.is-up .track-fill-top { stop-color: #b0546b; }
+.track-chart.is-up .track-fill-bottom { stop-color: #b0546b; }
+.track-chart .track-goal { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; opacity: .5; vector-effect: non-scaling-stroke; }
+.track-chart .track-cross { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.track-chart .track-dot { fill: var(--ink); stroke: #fff; stroke-width: 2; }
+.track-chart.is-empty { place-items: center; height: 120px; padding-top: 0; border-radius: 14px; background: #faf9f6; font: 400 13px var(--body); color: var(--mute); }
+.track-tip { position: absolute; top: 0; transform: translateX(-50%); padding: 4px 8px; border-radius: 8px; background: var(--ink); color: #fff; font: 500 11.5px var(--mono); white-space: nowrap; pointer-events: none; }
+.track-scale { display: flex; justify-content: space-between; gap: 8px; font: 400 11px var(--mono); color: #a3a198; }
+.track-advice { display: grid; gap: 6px; padding: 14px; border-radius: 16px; background: #faf9f6; }
+.track-advice p { margin: 0; font: 400 13.5px/1.45 var(--body); color: var(--ink); }
+.track-advice.is-buy { background: #e9f3ee; }
+.track-advice.is-wait { background: #fbf3e6; }
+.track-advice-top { display: flex; align-items: center; gap: 10px; }
+.track-advice-top strong { font: 600 14px/1.3 var(--body); color: var(--ink); }
+.track-badge { flex: none; padding: 4px 9px; border-radius: 999px; background: var(--ink); color: #fff; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.track-advice.is-buy .track-badge { background: #2f6b52; }
+.track-advice.is-wait .track-badge { background: #a8752a; }
+.track-factors { margin: 0; padding-left: 18px; display: grid; gap: 3px; font: 400 12.5px/1.4 var(--body); color: var(--ink); }
+.track-factors a { color: var(--mute); text-decoration: underline; }
+.track-by { font: 400 11px var(--mono); color: var(--mute); }
+.track-legs { display: grid; gap: 2px; font: 400 13px/1.4 var(--body); color: var(--mute); }
+.track-legs strong { color: var(--ink); font-weight: 600; }
+.track-legs p { margin: 0; }
+.track-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.track-target { display: flex; align-items: center; gap: 8px; font: 500 12.5px var(--body); color: var(--mute); }
+.track-target input { width: 110px; height: 36px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; font: 500 14px var(--mono); text-align: right; box-sizing: border-box; }
+.track-foot .pill.solid { text-decoration: none; }
+.track-source { margin: 0; font: 400 11.5px/1.4 var(--body); color: #8c8a80; }
+.track-empty { min-height: 200px; }
+
+.track-review-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px 16px 110px; background: rgba(31, 31, 29, .28); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); overflow-y: auto; }
+.track-review { position: relative; display: grid; gap: 14px; width: min(560px, 100%); padding: 26px; border-radius: 24px; background: var(--card); box-shadow: 0 24px 60px rgba(31, 31, 29, .2); }
+.track-review h3 { margin: 0; font: 500 30px/1.1 var(--display); color: var(--ink); }
+.track-review-x { position: absolute; top: 16px; right: 16px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--mute); font-size: 22px; cursor: pointer; }
+.track-review-x:hover { background: var(--dim); color: var(--ink); }
+.track-review-said { margin: 0; font: 400 16px/1.45 var(--body); color: var(--ink); }
+.track-review-grid { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px 14px; margin: 0; padding: 14px 16px; border-radius: 16px; background: #faf9f6; }
+.track-review-grid dt { font: 500 11px/1.9 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.track-review-grid dd { margin: 0; font: 400 14px/1.5 var(--body); color: var(--ink); }
+.track-review-who { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.track-review-who li { display: flex; gap: 6px; }
+.track-review-who span { color: var(--mute); }
+.track-review-who li.is-missing span { color: #b0546b; }
+.track-review-buy { display: grid; gap: 8px; }
+.track-buy-opt { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; text-align: left; font: 400 13px/1.35 var(--body); color: var(--mute); cursor: pointer; }
+.track-buy-opt strong { font-weight: 600; font-size: 14px; color: var(--ink); }
+.track-buy-opt[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.track-buy-input { justify-self: start; width: 130px; height: 38px; margin-top: 6px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 10px; font: 500 15px var(--mono); }
+.track-review-hint { margin: 0; font: 400 12.5px/1.4 var(--body); color: var(--mute); }
+.track-review-foot { display: flex; justify-content: flex-end; gap: 10px; }
+.track-review-foot .pill.solid:disabled { opacity: .45; cursor: default; }
+body.has-track-review .helper-float { z-index: 70; }

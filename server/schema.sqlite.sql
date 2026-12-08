@@ -128,6 +128,32 @@ CREATE TABLE IF NOT EXISTS tracked_routes (
   UNIQUE (user_id, origin_id, destination_id, month)
 );
 
+-- Flights a person asked Detour to watch (server/flightwatch.py): spec is the search as JSON, advice the latest call (JSON).
+CREATE TABLE IF NOT EXISTS flight_watches (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  spec TEXT NOT NULL,
+  target_eur REAL,
+  created_at TEXT NOT NULL,
+  checked_at TEXT,
+  advice TEXT,
+  notified_at TEXT,
+  notified_eur REAL
+);
+
+-- One point per check of a watch: the cheapest price for the whole group, and the dates and legs behind it.
+CREATE TABLE IF NOT EXISTS watch_prices (
+  watch_id INTEGER NOT NULL REFERENCES flight_watches(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  total_eur REAL NOT NULL,
+  depart TEXT,
+  ret TEXT,
+  legs TEXT NOT NULL,
+  source TEXT NOT NULL,
+  PRIMARY KEY (watch_id, at)
+);
+CREATE INDEX IF NOT EXISTS flight_watches_user ON flight_watches (user_id);
+
 -- How many live flight searches were paid for each day (keeps the monthly budget across restarts).
 CREATE TABLE IF NOT EXISTS live_usage (
   day TEXT PRIMARY KEY,             -- YYYY-MM-DD

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=157">
+  <link rel="stylesheet" href="styles.css?v=161">
 </head>
 <body>
 
@@ -148,6 +148,7 @@
             <li><button class="side-item" type="button" data-tool="plan-my-trip" data-also="ai-planner">Plan my trip</button></li>
             <li><button class="side-item" type="button" data-tool="flights" data-also="destinations layover meet">Book flights</button></li>
             <li><button class="side-item" type="button" data-tool="visa">Explore the map</button></li>
+            <li><button class="side-item" type="button" data-tool="tracker">Flight tracker<span class="side-dot" id="track-dot" hidden></span></button></li>
           </ul>
           <button class="sidebar-toggle" type="button" aria-expanded="true" aria-label="Hide menu" title="Hide menu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
@@ -587,6 +588,52 @@
               </form>
             </div>
           </div>
+          <!-- Flight tracker: a search kept and checked every few hours, one card per watch -->
+          <div class="tool track-tool" data-tool-panel="tracker" hidden>
+            <h2 class="title">Flight tracker</h2>
+            <form class="sbar sbar-flight sbar-track" id="track-form" autocomplete="off">
+              <div class="sbar-seg sbar-pax-seg" data-picker="travellers" data-origins="true" id="track-pax">
+                <span class="sbar-label">Passengers</span>
+                <button class="sbar-trigger" type="button" data-role="trigger" aria-haspopup="dialog" aria-expanded="false">
+                  <span class="sbar-value" data-role="summary">1 passenger</span>
+                </button>
+                <div class="pop align-left" data-role="pop" role="dialog" aria-label="Passengers" hidden>
+                  <div class="pop-head">
+                    <span class="pop-title">Passengers</span>
+                    <span class="pop-count" data-role="count">1</span>
+                  </div>
+                  <ol class="pass-list" data-role="list"></ol>
+                  <div class="pop-foot">
+                    <button class="pill" type="button" data-role="add">+ Add passenger</button>
+                    <button class="pill solid" type="button" data-role="done">Done</button>
+                  </div>
+                </div>
+              </div>
+              <div class="sbar-seg" id="track-to-wrap">
+                <span class="sbar-label">Destination</span>
+                <input id="track-to" type="text" placeholder="City" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="track-to-list" aria-autocomplete="list">
+                <div class="pop pop-menu align-left" id="track-to-list" role="listbox" aria-label="Cities" hidden></div>
+              </div>
+              <div class="sbar-seg" id="track-dates-wrap">
+                <span class="sbar-label">Dates</span>
+                <button class="sbar-trigger" id="track-dates-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+                  <span class="sbar-value" id="track-dates-summary">Pick dates</span>
+                </button>
+                <div class="pop pop-cal align-left" id="track-dates-pop" role="dialog" aria-label="Choose dates" hidden>
+                  <div id="track-cal"></div>
+                </div>
+              </div>
+              <button class="search-btn" type="submit">Review</button>
+            </form>
+            <p class="track-hint" id="track-hint">Pick who flies, where to and when, or type it in the bar at the bottom: "track flights to Amman in March for me and Hannah".</p>
+            <div class="track-board">
+              <div class="track-board-head">
+                <h3>Watching</h3>
+                <span class="track-board-note" id="track-board-note"></span>
+              </div>
+              <div class="dash-grid track-grid" id="track-grid"></div>
+            </div>
+          </div>
           <div class="tool plan-tool planner-tool" data-tool-panel="ai-planner" id="planner-root" hidden></div>
           <div class="tool has-map" data-tool-panel="visa" hidden>
             <div class="dest-stage"><div class="dest-map" id="visa-map"></div></div>
@@ -679,7 +726,6 @@
           <ul class="side-list">
             <li><button class="side-item" type="button" data-review="trips">My trips</button></li>
             <li><button class="side-item" type="button" data-review="itineraries">Itineraries</button></li>
-            <li><button class="side-item" type="button" data-review="tracker">Flight tracker</button></li>
           </ul>
           <button class="sidebar-toggle" type="button" aria-expanded="true" aria-label="Hide menu" title="Hide menu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
@@ -689,7 +735,6 @@
         <div class="panel">
           <div data-review-panel="trips" hidden><div id="review-trips"></div></div>
           <div data-review-panel="itineraries" hidden><div id="review-itineraries"></div></div>
-          <div data-review-panel="tracker" hidden><div id="review-tracker"></div></div>
         </div>
       </div>
     </section>
@@ -778,31 +823,32 @@
   <script src="dyndates.js?v=131"></script>
   <script src="dynpicker.js?v=6"></script>
   <script src="api.js?v=134"></script>
-  <script src="helper.js?v=124"></script>
+  <script src="helper.js?v=125"></script>
   <script src="costs.js?v=119"></script>
   <script src="auth.js?v=119"></script>
   <script src="map.js?v=142"></script>
   <script src="visa-data.js?v=119"></script>
   <script src="visa.js?v=119"></script>
-  <script src="plan.js?v=145"></script>
+  <script src="plan.js?v=146"></script>
   <script src="group-maps.js?v=143"></script>
   <script src="explore.js?v=134"></script>
     <script src="regions.js?v=119"></script>
     <script src="dashboard.js?v=120"></script>
   <script src="account.js?v=120"></script>
   <script src="visited.js?v=119"></script>
-  <script src="planner.js?v=145"></script>
+  <script src="planner.js?v=146"></script>
   <script src="planner-cards.js?v=123"></script>
-  <script src="review.js?v=120"></script>
+  <script src="review.js?v=122"></script>
+  <script src="tracker.js?v=2"></script>
   <script src="itinerary.js?v=120"></script>
   <script src="pictures.js?v=119"></script>
-  <script src="itinerary-store.js?v=120"></script>
+  <script src="itinerary-store.js?v=121"></script>
   <script src="itinerary-ai.js?v=121"></script>
-  <script src="workspace.js?v=120"></script>
+  <script src="workspace.js?v=121"></script>
   <script src="workspace-days.js?v=120"></script>
   <script src="workspace-day.js?v=119"></script>
   <script src="workspace-peek.js?v=119"></script>
-  <script src="workspace-trip.js?v=120"></script>
+  <script src="workspace-trip.js?v=121"></script>
   <script src="workspace-find.js?v=119"></script>
   <script src="workspace-chat.js?v=122"></script>
   <script src="collab.js?v=119"></script>
@@ -810,7 +856,7 @@
   <script src="stopflights.js?v=119"></script>
   <script src="deck.js?v=141"></script>
   <script src="destrank.js?v=119"></script>
-  <script src="app.js?v=145"></script>
+  <script src="app.js?v=146"></script>
   <script src="bookflights.js?v=142"></script>
   <script src="maptools.js?v=141"></script>
   <script src="mobile.js?v=119"></script>

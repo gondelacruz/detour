@@ -314,6 +314,8 @@ function plannerSaveTrip(card) {
   const found = plannerSavedTrip(card);
   if (found) return found;
   const trip = plannerTripOf(card);
+  const same = findSameTrip(trip);
+  if (same) return same;
   savedStore.list.unshift(trip);
   storeSavedTrips(savedStore.list);
   return trip;
