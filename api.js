@@ -71,6 +71,7 @@ function loadPool() {
         if (!place || POOL_BY_NAME.has(place.name.toLowerCase())) return;
         place.pool = true;
         place.reach = reach;
+        if (at('region') >= 0 && row[at('region')]) place.region = String(row[at('region')]);
         POOL_EXTRA.push(place);
         POOL_BY_NAME.set(place.name.toLowerCase(), place);
       });

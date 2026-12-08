@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, assistant, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
+from . import ai_content, airports, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -335,17 +335,17 @@ def places(destinations_only: bool = False, with_airports: bool = False, conn=De
 @app.get("/api/destinations")
 def destinations(response: Response, conn=Depends(get_conn)):
     """Every place Find destinations and the AI planner choose between: the curated cities and every airport with scheduled flights to
-    another country. Compact on purpose (about 1,300 rows): each place is [name, country, lat, lon, iata, curated, reach], curated is 1
+    another country. Compact on purpose (about 1,300 rows): each place is [name, country, lat, lon, iata, curated, reach, region], curated is 1
     for the hand-picked cities (which have photos and guides) and 0 for an airport place, and reach is how many other countries the airport
     flies to (how well connected, and so how much there is to choose from; 0 when unknown). See server/airports.py (POOL)."""
     rows = conn.execute(
-        "SELECT p.name, c.name AS country, p.lat, p.lon, p.iata, p.is_destination FROM places p JOIN countries c ON c.code = p.country_code "
+        "SELECT p.name, c.name AS country, p.lat, p.lon, p.iata, p.is_destination, p.region FROM places p JOIN countries c ON c.code = p.country_code "
         f"WHERE {airports.pool_where('p')} ORDER BY p.is_destination DESC, p.name").fetchall()
     response.headers["Cache-Control"] = "public, max-age=3600"
     reach = airports.reach_by_iata()
-    return {"count": len(rows), "fields": ["name", "country", "lat", "lon", "iata", "curated", "reach"],
+    return {"count": len(rows), "fields": ["name", "country", "lat", "lon", "iata", "curated", "reach", "region"],
             "places": [[r["name"], r["country"], r["lat"], r["lon"], r["iata"], 1 if r["is_destination"] else 0,
-                        reach.get(r["iata"] or "", 0)] for r in rows]}
+                        reach.get(r["iata"] or "", 0), r["region"] or ""] for r in rows]}
 
 
 @app.get("/api/places/search")
@@ -604,6 +604,27 @@ def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_con
         raise HTTPException(503, {"code": err.code, "message": err.message})
     except ai_content.AiError as err:
         raise HTTPException(502, {"code": err.code, "message": err.message})
+
+
+class RouteCheckRequest(BaseModel):
+    origin: Optional[str] = Field(default=None, max_length=80)
+    routes: List[List[Annotated[str, StringConstraints(max_length=80)]]] = Field(max_length=16)
+
+
+_route_hits = {}   # client address -> times of its recent route checks
+ROUTE_CHECK_PER_HOUR = int(os.environ.get("DETOUR_ROUTE_CHECK_PER_HOUR", "60"))
+
+
+@app.post("/api/plan/route-check")
+def route_check(body: RouteCheckRequest, request: Request, conn=Depends(get_conn)):
+    """A second look at Plan my trip's multi-stop routes: distance rules always, and the AI when it is set up and today's
+    helper budget allows. Returns {checked_by_ai, verdicts: [{ok, reason}]}, one verdict per route."""
+    use_ai = ai_content.configured() and _within_limit(_route_hits, request, ROUTE_CHECK_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if use_ai:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    return routecheck.review(conn, body.origin, body.routes, use_ai=use_ai)
 
 
 class ItineraryChatTurn(BaseModel):

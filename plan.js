@@ -1059,17 +1059,126 @@ function shuffled(list) {
   return list.slice().sort(() => Math.random() - 0.5);
 }
 
+/* ---------- routes that make sense ---------- */
+
+const ROUTE_MAX_HOP_KM = 1500;    // the longest leg between two stops of one trip (about a 2 hour flight)
+const ROUTE_MAX_SPAN_KM = 2800;   // the furthest apart any two stops of one trip may be
+const ROUTE_MIN_FROM_HOME_KM = 250;   // nearer than this to someone's home is not somewhere to fly to
+const ROUTE_MIN_REACH = 20;       // a city beyond the hand-picked ones joins multi-stop trips when its airport reaches this many countries
+
+function routeKm(a, b) {
+  return kmBetween(a, b);
+}
+
+// The stops in the order that travels least: start with the one nearest home, then always the nearest one left
+function orderStops(stops, home) {
+  if (stops.length < 3 && !(home && Number.isFinite(home.lat))) return stops.slice();
+  const left = stops.slice();
+  const out = [];
+  let at = home && Number.isFinite(home.lat) ? home : left[0];
+  while (left.length) {
+    left.sort((a, b) => routeKm(at, a) - routeKm(at, b));
+    at = left.shift();
+    out.push(at);
+  }
+  return out;
+}
+
+// Why a route makes no sense ('' when it does): a leg that is too long, or stops too far apart
+function routeProblem(stops) {
+  for (let i = 1; i < stops.length; i += 1) {
+    const km = routeKm(stops[i - 1], stops[i]);
+    if (km > ROUTE_MAX_HOP_KM) return `${stops[i - 1].name} to ${stops[i].name} is ${Math.round(km)} km`;
+  }
+  for (let i = 0; i < stops.length; i += 1) {
+    for (let j = i + 1; j < stops.length; j += 1) {
+      if (routeKm(stops[i], stops[j]) > ROUTE_MAX_SPAN_KM) return `${stops[i].name} and ${stops[j].name} are too far apart`;
+    }
+  }
+  return '';
+}
+
+/* Up to `count` routes of `size` stops from the pool, each in a different country. A route grows from a starting city by
+   adding the nearest city that keeps every leg short; when no city is close enough the route stays shorter (one stop is
+   always a route). The anchor (a place the person named) starts every route. */
+function sensibleRoutes(pool, size, count, anchor = null, home = null) {
+  const routes = [];
+  const starts = anchor ? [anchor] : shuffled(pool);
+  const tries = anchor ? Math.max(count, 12) : starts.length;
+  for (let n = 0; n < tries && routes.length < count; n += 1) {
+    const start = starts[n % starts.length];
+    const stops = [start];
+    const countries = new Set([start.country]);
+    while (stops.length < size) {
+      const near = pool
+        .filter((c) => !stops.includes(c) && !countries.has(c.country))
+        .map((c) => ({ c, km: Math.min(...stops.map((s) => routeKm(s, c))) }))
+        .filter(({ c, km }) => km <= ROUTE_MAX_HOP_KM && !routeProblem(orderStops(stops.concat(c), home)))
+        .sort((a, b) => a.km - b.km);
+      if (!near.length) break;
+      // a little variety among the nearest few, so two routes from the same start differ
+      const pick = near[Math.min(near.length - 1, Math.floor(Math.random() * Math.min(3, near.length)))].c;
+      stops.push(pick);
+      countries.add(pick.country);
+    }
+    routes.push(orderStops(stops, home));
+  }
+  // full-length routes first, the shorter ones (not enough places close together) after
+  return routes.sort((a, b) => b.length - a.length);
+}
+
+// The server looks at every route again (the distance rules, and the AI when it is set up). Never throws: on any problem the
+// trips are kept as they are. Returns the trips it agrees with, each with the reason it gave.
+async function reviewRoutes(trips, home) {
+  const multi = trips.filter((t) => t.stops.length > 1);
+  if (!multi.length) return trips;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    const response = await fetch('/api/plan/route-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ origin: home ? home.name : null, routes: multi.map((t) => t.stops.map((s) => s.name)) }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!response.ok) return trips;
+    const data = await response.json();
+    const verdicts = Array.isArray(data.verdicts) ? data.verdicts : [];
+    const bad = new Set(multi.filter((t, i) => verdicts[i] && verdicts[i].ok === false).map((t) => t.id));
+    multi.forEach((t, i) => { if (verdicts[i] && verdicts[i].reason) t.routeReason = verdicts[i].reason; });
+    const kept = trips.filter((t) => !bad.has(t.id));
+    return kept.length ? kept : trips;
+  } catch (error) {
+    return trips;
+  }
+}
+
+// One leg between two stops, by the same distance model the server uses for an estimated one-way fare
+function legFare(a, b) {
+  const km = routeKm(a, b);
+  if (km < 50) return 0;
+  return Math.round((70 + km * 0.09) / 5) * 5;
+}
+
 // Each passenger pays their own flights from their own city; the stays are shared.
 function makeTrip(travellers, stops, nights, faresBy, stayFares) {
   const per = Math.max(1, Math.round(nights / stops.length));
   const stays = stops.reduce((sum, c) => sum + nightlyAllIn(stayFares.get(c.name)) * per, 0);
-  const origins = travellers.map((t) => ({
-    name: t.origin.name,
-    flights: stops.reduce((sum, c) => sum + faresBy.get(t.origin.name).get(c.name).flight, 0),
-  }));
+  // The flights follow the route: home to the first stop, from stop to stop, and from the last stop home
+  // (the fare to the last stop stands for the one back from it)
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const between = stops.slice(1).reduce((sum, c, i) => sum + legFare(stops[i], c), 0);
+  const origins = travellers.map((t) => {
+    const fares = faresBy.get(t.origin.name);
+    const there = fares.get(first.name).flight;
+    const back = stops.length > 1 ? fares.get(last.name).flight : 0;
+    return { name: t.origin.name, flights: stops.length > 1 ? Math.round((there + back) / 2 + between) : there };
+  });
   const flights = origins.reduce((sum, o) => sum + o.flights, 0);
   // How the flights were priced: a real cached fare for every leg, or at least one estimate
-  const legFares = origins.flatMap((o) => stops.map((c) => faresBy.get(o.name).get(c.name)));
+  const legFares = origins.flatMap((o) => [first, last].map((c) => faresBy.get(o.name).get(c.name)));
   const flightBasis = legFares.every((f) => f.kind === 'real' || f.kind === 'via_hub') ? 'cached' : 'estimate';
   const flightsAsOf = legFares.map((f) => f.snapshot_at).filter(Boolean).sort()[0] || null;
   const people = travellers.length;
@@ -1129,7 +1238,14 @@ async function buildDeck() {
   };
 
   const avoid = plan.avoid.map((n) => n.toLowerCase());
-  let pool = CITIES.filter((c) => !originNames.includes(c.name) && hasFares(c) && !avoid.includes(String(c.country).toLowerCase()));
+  // A trip of several countries needs places close together: the well-connected cities beyond the hand-picked ones
+  // (Hanoi, Seoul, Split...) join the choice then, so a region with few hand-picked cities still makes real routes
+  if (plan.countries > 1) await loadPool();
+  if (token !== plan.buildToken) return false;
+  const extra = plan.countries > 1 ? POOL_EXTRA.filter((c) => (c.reach || 0) >= ROUTE_MIN_REACH) : [];
+  // a place an hour's drive from someone's home is not a trip (Abu Dhabi from Dubai)
+  const tooClose = (c) => origins.some((o) => Number.isFinite(o.lat) && Number.isFinite(c.lat) && routeKm(o, c) < ROUTE_MIN_FROM_HOME_KM);
+  let pool = CITIES.concat(extra).filter((c) => !originNames.includes(c.name) && hasFares(c) && !tooClose(c) && !avoid.includes(String(c.country).toLowerCase()));
   let anchor = null;
   if (plan.place) {
     if (plan.place.country) {
@@ -1148,24 +1264,29 @@ async function buildDeck() {
     if (inRegion.length) pool = inRegion;
   }
 
+  // Trips of several stops are built as real routes: the stops are close to each other (no Tokyo + Almaty, no Paris → Bangkok
+  // → Morocco), in one sensible order, and each is checked again (by the AI, when it is set up) before it is shown.
   const trips = [];
   const seen = new Set();
   const wanted = plan.cheaperFor ? 30 : 8;
-  for (let t = 0; t < wanted; t += 1) {
-    const stops = anchor ? [anchor] : [];
-    const usedCountries = new Set(stops.map((c) => c.country));
-    shuffled(pool).forEach((city) => {
-      if (stops.length >= plan.countries) return;
-      if (stops.includes(city) || usedCountries.has(city.country)) return;
-      stops.push(city);
-      usedCountries.add(city.country);
-    });
+  const home = origins[0];
+  const routes = sensibleRoutes(pool, plan.countries, wanted * 3, anchor, home);
+  for (const stops of routes) {
+    if (trips.length >= wanted) break;
     const key = stops.map((c) => c.name).sort().join('|');
-    if (stops.length && !seen.has(key)) {
-      seen.add(key);
-      trips.push(makeTrip(travellers, stops, plan.nights, faresBy, stayFares));
-    }
+    if (!stops.length || seen.has(key)) continue;
+    seen.add(key);
+    trips.push(makeTrip(travellers, stops, plan.nights, faresBy, stayFares));
   }
+  if (plan.countries > 1 && trips.some((t) => t.stops.length < plan.countries)) {
+    plan.routeNote = `Some trips have fewer than ${plan.countries} countries: there were not enough places close enough together to make a sensible route.`;
+  } else {
+    plan.routeNote = '';
+  }
+  // A second opinion on each route (server: the same distance rules, and the AI when it is set up); a route it rejects is dropped
+  const reviewed = await reviewRoutes(trips, home);
+  if (token !== plan.buildToken) return false;
+  if (reviewed.length) trips.splice(0, trips.length, ...reviewed);
 
   // "Find something cheaper for Natalie": the trips that cost her the least come first
   if (plan.cheaperFor) {
@@ -1358,6 +1479,7 @@ function showDeck() {
 
   const count = el('p', plan.deck.length ? `${plan.deck.length} ${plan.deck.length === 1 ? 'trip' : 'trips'} to go` : 'No trips left');
   count.className = 'deck-count';
+  if (plan.routeNote && plan.deck.length) count.title = plan.routeNote;
   planResults.appendChild(count);
 
   if (!plan.deck.length) {
@@ -1482,10 +1604,15 @@ function starTrip(id) {
   const index = liked.list.findIndex((t) => t.id === id);
   if (index < 0) return;
   const [trip] = liked.list.splice(index, 1);
-  savedStore.list.unshift(trip);
+  if (!savedStore.list.some((t) => t.id === trip.id)) savedStore.list.unshift(trip);
   storeSavedTrips(savedStore.list);
   compareStore.picked = compareStore.picked.filter((x) => x !== id);
   refreshLikedViews();
+  if (typeof bookToast === 'function') {
+    bookToast(`Starred ${trip.stops.map((s) => s.name).join(' → ')}: it is in Review my plans now.`, [
+      { label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } },
+    ]);
+  }
 }
 
 function unstarTrip(id) {
@@ -1527,7 +1654,7 @@ function likedCard(trip, starred) {
   tools.className = 'liked-tools';
   tools.append(
     iconButton(
-      starred ? 'Move back to liked trips' : 'Star this trip',
+      starred ? 'Move back to liked trips' : 'Star this trip: keep it in Review my plans',
       STAR_ICON,
       starred ? 'is-on' : '',
       () => (starred ? unstarTrip(trip.id) : starTrip(trip.id))
@@ -1650,8 +1777,8 @@ function renderLikedView() {
   top.append(back, compareBtn);
   planLiked.appendChild(top);
 
-  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like wait here. Tick two or more to compare them.'));
-  planLiked.appendChild(likedSection('Starred', savedStore.list, true, 'Star a liked trip to move it into this section.'));
+  // Only the trips liked for this search: a starred trip leaves this list for Review my plans (its map and calendar)
+  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like for this search wait here. Tick two or more to compare them, or star one to keep it in Review my plans.'));
 }
 
 // Simple pros and cons, drawn from the numbers in the trip.

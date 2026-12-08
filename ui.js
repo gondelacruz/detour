@@ -192,7 +192,7 @@ const REGION_OF = {
 };
 
 function regionOf(city) {
-  return REGION_OF[city.name] || 'Other';
+  return REGION_OF[city.name] || city.region || 'Other';
 }
 
 // Random fares from an origin to each city, for now. Real fares come with the flight data source.
