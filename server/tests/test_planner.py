@@ -468,8 +468,9 @@ class Conversation(WithDb):
 
     def test_a_model_that_never_stops_asking_gives_up(self):
         loop = [answer(block_use("check_visa", {"destination": "Japan", "travellers": GOING}, f"id{i}"), stop="tool_use") for i in range(planner.MAX_ROUNDS + 2)]
-        with self.assertRaises(ai_content.AiError):
-            self.run_chat(Scripted(*loop))
+        got = self.run_chat(Scripted(*loop))          # out of rounds: the card it made is still shown, not an error
+        self.assertTrue(got["cards"])
+        self.assertTrue(got["say"])
 
     def test_an_empty_answer_is_asked_again_once_then_an_error_and_markup_is_cleaned(self):
         empty = answer({"type": "thinking", "thinking": "", "signature": "s"})
@@ -991,3 +992,37 @@ class FlightDates(unittest.TestCase):
     def test_hanoi_is_a_place_detour_can_price(self):
         named, missing = planner._named_places(self.conn, ["Hanoi", "Hanoi (HAN)", "HAN"])
         self.assertEqual((named, missing), (["Hanoi"], []))
+
+
+class WeatherAndNames(unittest.TestCase):
+    """Weather compared across cities, the warmest places of one region, other names of cities and no airport codes."""
+
+    @classmethod
+    def setUpClass(cls):
+        from server.tests.test_airports import seeded
+        cls.conn = seeded()
+
+    @staticmethod
+    def fake_many(conn, points, fetcher=None, now=None, fetch_missing=True):
+        # warmer the further south: the latitude decides the daytime high
+        return [{"months": [{"high": round(40 - abs(lat) / 2 + m), "low": 5, "rain_mm": 20} for m in range(12)], "fetched_at": "2026-12-01"}
+                for lat, lon in points]
+
+    def test_several_cities_compared_in_one_card(self):
+        with mock.patch.object(climate, "many", side_effect=self.fake_many):
+            summary, card = planner.run_tool(self.conn, "climate", {"places": ["Sevilla", "Athens", "Valencia", "Faro"], "months": [1, 2]}, [])
+        self.assertEqual(card["type"], "climate_compare")
+        self.assertEqual([i["name"] for i in card["items"]], ["Seville", "Athens", "Valencia, Spain", "Faro"])
+        self.assertEqual(card["month_names"], ["January", "February"])
+        self.assertNotIn("not_found", summary)
+
+    def test_warmest_in_europe_stays_in_europe(self):
+        with mock.patch.object(climate, "many", side_effect=self.fake_many):
+            summary, card = planner.run_tool(self.conn, "climate_picks", {"month": 1, "region": "Europe"}, [])
+        regions = {r["region"] for r in self.conn.execute("SELECT region FROM places WHERE name IN (%s)" % ",".join("?" * len(card["items"])),
+                                                          [i["name"] for i in card["items"]])}
+        self.assertEqual(regions, {"Europe"})
+        self.assertIn("in Europe", card["what"])
+
+    def test_answers_never_show_airport_codes(self):
+        self.assertEqual(planner.tidy("Brazzaville (BZV) and Beijing (PEK, PKX) are cheap."), "Brazzaville and Beijing are cheap.")

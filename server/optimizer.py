@@ -34,9 +34,47 @@ def _place(conn, name):
         if match:
             row = conn.execute("SELECT p.* FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = ?",
                                (match.group(2).upper(),)).fetchone()
+    if not row and name and name.strip():
+        row = _place_by_other_name(conn, name.strip())
     if not row:
         raise ValueError(f"Unknown origin: {name}")
     return row
+
+
+# Other names people use for a city: its own language's name, an older name or a common spelling
+CITY_ALIASES = {
+    "sevilla": "Seville", "lisboa": "Lisbon", "münchen": "Munich", "muenchen": "Munich", "roma": "Rome", "firenze": "Florence",
+    "venezia": "Venice", "napoli": "Naples", "milano": "Milan", "torino": "Turin", "praha": "Prague", "wien": "Vienna",
+    "köln": "Cologne", "koeln": "Cologne", "bruxelles": "Brussels", "brussel": "Brussels", "moskva": "Moscow", "kiev": "Kyiv",
+    "bombay": "Mumbai", "calcutta": "Kolkata", "madras": "Chennai", "peking": "Beijing", "saigon": "Ho Chi Minh City",
+    "den haag": "The Hague", "genève": "Geneva", "geneve": "Geneva", "athina": "Athens", "warszawa": "Warsaw",
+    "kraków": "Krakow", "göteborg": "Gothenburg", "goteborg": "Gothenburg", "københavn": "Copenhagen", "kobenhavn": "Copenhagen",
+    "zürich": "Zurich", "porto": "Porto", "oporto": "Porto", "istanbul": "Istanbul", "constantinople": "Istanbul",
+    "new york city": "New York", "nyc": "New York", "la": "Los Angeles", "sf": "San Francisco", "dubrovnik": "Dubrovnik",
+    "bangkok": "Bangkok", "krung thep": "Bangkok", "rangoon": "Yangon", "mexico df": "Mexico City", "ciudad de mexico": "Mexico City",
+}
+
+
+def _place_by_other_name(conn, name):
+    """A city asked for by another name: a known alias, then the best search match whose name starts with what was asked
+    ("Valencia" is "Valencia, Spain", "Malaga" is "Málaga")."""
+    from . import airports
+    alias = CITY_ALIASES.get(name.lower())
+    if alias and alias.lower() != name.lower():
+        row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (alias,)).fetchone()
+        if row:
+            return row
+    fold = lambda t: re.sub(r"[^a-z0-9 ]", "", airports.fold(t) if hasattr(airports, "fold") else t.lower()).strip()
+    asked = fold(alias or name)
+    if len(asked) < 3:
+        return None
+    for hit in airports.search(conn, alias or name, 3):
+        if hit.get("kind") not in (None, "city"):
+            continue
+        town = fold(hit["name"].split(",")[0])
+        if town == asked:
+            return conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (hit["name"],)).fetchone()
+    return None
 
 
 def _rules(conn, passports):

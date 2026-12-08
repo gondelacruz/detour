@@ -87,6 +87,30 @@ function setCurrency(code) {
   window.dispatchEvent(new Event('currencychange'));
 }
 
+/* ---------- units: temperatures in °C or °F, distances in km or miles ---------- */
+let units = { temp: 'C', dist: 'km', ...(readStore('detour.units', {}) || {}) };
+
+function setUnits(patch) {
+  const next = { ...units, ...patch };
+  if (next.temp === units.temp && next.dist === units.dist) return;
+  units = next;
+  writeStore('detour.units', units);
+  window.dispatchEvent(new Event('unitschange'));
+  window.dispatchEvent(new Event('currencychange'));     // the screens that redraw for a new currency redraw for new units too
+}
+
+// A temperature worked out in °C, in the chosen unit: "24°C" or "75°F"; short gives "24°"
+function deg(c, short = false) {
+  const value = units.temp === 'F' ? Math.round((c * 9) / 5 + 32) : Math.round(c);
+  return short ? `${value}°` : `${value}°${units.temp}`;
+}
+
+// A distance worked out in km, in the chosen unit: "1,764 km" or "1,096 mi"
+function dist(km) {
+  const value = units.dist === 'mi' ? km * 0.621371 : km;
+  return `${Math.round(value).toLocaleString('en-GB')} ${units.dist === 'mi' ? 'mi' : 'km'}`;
+}
+
 // A price in euros, written in the chosen currency
 function money(n) {
   return `${currency.symbol}${Math.round(n * currency.rate).toLocaleString('en-GB')}`;

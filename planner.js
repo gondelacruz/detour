@@ -119,10 +119,10 @@ function plannerItineraries() {
 
 async function plannerAsk(messages, travellers, itineraries = []) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 100000);
+  const timer = setTimeout(() => controller.abort(), 110000);
   try {
     const response = await fetch('/api/planner/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers, itineraries }), signal: controller.signal,
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers, itineraries, units: typeof units === 'object' ? units : null }), signal: controller.signal,
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -154,7 +154,8 @@ function plannerCardWords(card) {
       case 'flights': return `live flights card ${card.origin} to ${card.destination} on ${card.depart}: ${card.options.map((o) => `${o.carrier} ${euro(o.price)}`).join(', ')}`;
       case 'meet': return `meet half way card (${card.nights} nights): ${card.items.map((i) => `${i.name} most anyone pays ${euro(i.worst_pp_eur)}`).join(', ')}`;
       case 'climate': return `weather card for ${card.place}${card.month ? ` (${card.months && card.month ? 'month ' + card.month : ''})` : ''}`;
-      case 'climate_picks': return `weather picks for ${card.month_name}${card.what ? ` (${card.what})` : ''}: ${card.items.map((i) => `${i.name} ${i.high}°`).join(', ')}`;
+      case 'climate_compare': return `weather compared for ${card.month_names.join(', ')}: ${card.items.map((i) => `${i.name} ${i.months.map((m) => `${m.high}°C`).join('/')}`).join(', ')}`;
+      case 'climate_picks': return `weather picks for ${card.month_name}${card.what ? ` (${card.what})` : ''}: ${card.items.map((i) => `${i.name} ${i.high}°C`).join(', ')}`;
       case 'itin_edit': return `proposed change to the saved itinerary "${card.title}": ${card.summary} (${card.status || 'waiting for the person to accept'})`;
       case 'actions': return `buttons to: ${card.items.map((i) => i.label).join(', ')}`;
       default: return '';

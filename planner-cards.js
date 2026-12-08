@@ -911,7 +911,7 @@ function plClimate(card) {
   const pick = (k) => {
     const m = card.months[k];
     cols.forEach((c, i) => c.classList.toggle('is-on', i === k));
-    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${m.high}° by day, ${m.low}° at night, about ${m.rain_mm} mm of rain`));
+    detail.replaceChildren(plNode('strong', '', PL_MONTHS[k]), document.createTextNode(` · usually ${deg(m.high)} by day, ${deg(m.low)} at night, about ${m.rain_mm} mm of rain`));
   };
   card.months.forEach((m, k) => {
     const col = plNode('button', 'pl-clim-col');
@@ -950,11 +950,11 @@ function plClimatePicks(card) {
     const who = plNode('div', 'pl-who-row');
     who.append(plNode('strong', '', item.name), plNode('small', '', item.country));
     const chips = plNode('div', 'pl-chips');
-    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`), plNode('span', 'pl-chip is-night', `${item.low}° at night`));
+    chips.append(plNode('span', 'pl-chip is-rain', `${item.rain_mm} mm rain`), plNode('span', 'pl-chip is-night', `${deg(item.low)} at night`));
     body.append(who, chips);
     const side = plNode('div', 'pl-tile-side');
     const temp = plNode('div', 'pl-price');
-    temp.append(plNode('strong', '', `${item.high}°`), plNode('small', '', 'by day, usually'));
+    temp.append(plNode('strong', '', deg(item.high)), plNode('small', '', 'by day, usually'));
     side.append(temp, plAction('Price it', () => plannerSend(`How much would ${item.name} cost?`), 'is-primary'));
     row.append(cover, body, side);
     list.appendChild(row);
@@ -1035,3 +1035,37 @@ PLANNER_NEEDS.itin_edit = (c) => typeof c.id === 'string' && Array.isArray(c.ops
 PLANNER_DRAW.climate = plClimate;
 PLANNER_DRAW.climate_picks = plClimatePicks;
 PLANNER_DRAW.itin_edit = plEdit;
+
+/* ---------- several cities' usual weather side by side ---------- */
+
+function plClimateCompare(card) {
+  const box = plNode('section', 'pl-card pl-clim-compare');
+  box.appendChild(plCardHead(`Weather in ${card.month_names.join(' and ')}`, `Typical weather, not a forecast · ${card.source || 'NASA climate averages'}`));
+  const table = plNode('table', 'pl-clim-table');
+  const head = plNode('tr');
+  head.appendChild(plNode('th', '', ''));
+  card.month_names.forEach((m) => head.appendChild(plNode('th', '', card.month_names.length > 4 ? m.slice(0, 3) : m)));
+  table.appendChild(head);
+  // the warmest daytime high of each month is marked
+  const best = card.months.map((_, k) => Math.max(...card.items.map((i) => i.months[k].high)));
+  card.items.forEach((item) => {
+    const row = plNode('tr');
+    const name = plNode('th', '');
+    name.append(plNode('strong', '', item.name), plNode('small', '', item.country));
+    row.appendChild(name);
+    item.months.forEach((m, k) => {
+      const cell = plNode('td', m.high === best[k] ? 'is-warmest' : '');
+      cell.append(plNode('strong', '', deg(m.high)), plNode('small', '', `${deg(m.low, true)} at night · ${m.rain_mm} mm`));
+      row.appendChild(cell);
+    });
+    table.appendChild(row);
+  });
+  const wrap = plNode('div', 'pl-clim-scroll');
+  wrap.appendChild(table);
+  box.appendChild(wrap);
+  return box;
+}
+
+PLANNER_CARDS.push('climate_compare');
+PLANNER_NEEDS.climate_compare = (c) => Array.isArray(c.items) && c.items.length > 0 && Array.isArray(c.months) && c.items.every((i) => Array.isArray(i.months) && i.months.length === c.months.length);
+PLANNER_DRAW.climate_compare = plClimateCompare;

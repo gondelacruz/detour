@@ -273,7 +273,7 @@ function dashRoutesCard(origin, maxKm = 4000) {
     const figs = el('div');
     figs.className = 'dash-route-figs';
     figs.append(
-      el('span', `${Math.round(km).toLocaleString('en-GB')} km`),
+      el('span', dist(km)),
       dashPrice(() => euro(dashFlight(origin, city)), 'dash-small')
     );
     head.append(name, figs);
@@ -289,8 +289,8 @@ function dashRoutesCard(origin, maxKm = 4000) {
   const card = dashCard('dash-routes');
   card.append(
     dashTag('Short trips'),
-    el('h3', `Within ${maxKm.toLocaleString('en-GB')} km`),
-    dashSub(`From ${origin.name}, at least 500 km away`),
+    el('h3', `Within ${dist(maxKm)}`),
+    dashSub(`From ${origin.name}, at least ${dist(500)} away`),
     list,
     dashButton('Find destinations', () => {
       location.hash = '#plan/destinations';

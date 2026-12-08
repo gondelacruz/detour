@@ -267,12 +267,12 @@ def cheapest_dates(conn, origin, destination, nights, weekend, months, today=Non
         raise ValueError("No dates fit: make the window longer or the stay shorter.")
     out = {"origin": o["name"], "destination": d["name"], "nights": nights, "weekend": weekend, "months": months, "live": False, "items": []}
     if use_live:
-        run = search or live.search
-        for leave, back in spread(pairs, DATE_SEARCHES):
-            try:
-                found = run(conn, airports.place_airports(conn, o), airports.place_airports(conn, d), leave, back)
-            except live.LiveError:
-                break
+        from .planner import live_many
+        picked = spread(pairs, DATE_SEARCHES)
+        answers = live_many(conn, [(airports.place_airports(conn, o), airports.place_airports(conn, d), a, b) for a, b in picked], search)
+        for (leave, back), found in zip(picked, answers):
+            if isinstance(found, live.LiveError) or not found:
+                continue
             options = found.get("options") or []
             if not options:
                 continue
