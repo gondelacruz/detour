@@ -3,6 +3,7 @@
 For every destination it prices each traveller from their own origin, checks each traveller's visa,
 and takes the strictest visa answer as the group's. Meet-halfway is the same call with different origins.
 """
+import re
 from datetime import date, datetime, timedelta, timezone
 
 from . import costs, stopovers
@@ -24,6 +25,15 @@ DISCLAIMER = ("Visa information is a guide, not legal advice. Check with the emb
 
 def _place(conn, name):
     row = conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (name,)).fetchone()
+    if row and row["airport_type"] is not None and not conn.execute(
+            "SELECT 1 FROM airports WHERE place_id = ?", (row["id"],)).fetchone():
+        row = None      # the old place of a city's second airport: the city is what is meant
+    if not row:
+        # An older name of an airport ("Beijing (PKX)", kept in saved trips) is the city that airport belongs to now
+        match = re.fullmatch(r"\s*(.*?)\s*\(([A-Za-z]{3})\)\s*", name or "")
+        if match:
+            row = conn.execute("SELECT p.* FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = ?",
+                               (match.group(2).upper(),)).fetchone()
     if not row:
         raise ValueError(f"Unknown origin: {name}")
     return row

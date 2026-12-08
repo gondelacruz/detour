@@ -70,6 +70,13 @@ function dynTimeOK(leg, depart, minutes) {
   return clock >= leg.from[day] * 60 && clock <= leg.to[day] * 60;
 }
 
+// The hours the flight back may leave in on that day, for the live search ({from, to}; the whole day when none were set)
+function dynBackHours(leg, ret) {
+  if (!leg || !ret) return null;
+  const day = dynWeekday(ret);
+  return { from: leg.from[day], to: leg.to[day] };
+}
+
 // What the window is called on the bar
 function dynWindowText(window, text) {
   return window ? `Any day · ${text(window.from)} – ${text(window.to)}` : 'Any day in the next two months';

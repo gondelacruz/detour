@@ -107,16 +107,24 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
           const show = () => {
             dot.setAttribute('aria-pressed', String(!!leg.days[day]));
             times.hidden = !leg.days[day] || !open;
-            any.hidden = key === 'back' || !leg.days[day] || open;
+            any.hidden = !leg.days[day] || open;
             name.classList.toggle('has-hours', open && !!leg.days[day]);
           };
-          const toggleHours = () => { if (key === 'back' || !leg.days[day]) return; open = !open; show(); api.fit(); };
+          const toggleHours = () => { if (!leg.days[day]) return; open = !open; show(); api.fit(); };
           name.addEventListener('click', toggleHours);
           any.addEventListener('click', toggleHours);
           name.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleHours(); } });
+          // Turning a day off forgets its hours, so turning it on again starts from "Any time"
           dot.addEventListener('click', () => {
             leg.days[day] = !leg.days[day];
+            if (!leg.days[day]) {
+              leg.from[day] = 0; leg.to[day] = 24;
+              from.value = '0'; to.value = '24';
+              open = false;
+              onChange();
+            }
             show();
+            api.fit();
           });
           show();
           row.append(dot, name, any, times);
@@ -127,7 +135,7 @@ function dynPicker({ pop, calBox, range, state, wrap, onChange = () => {}, close
       });
       panel.appendChild(legs);
 
-      const note = el('p', 'Press Any time, or a day name, to set its hours (flight out only).');
+      const note = el('p', 'Press Any time, or a day name, to set the hours a flight may leave.');
       note.className = 'dyn-note';
       panel.appendChild(note);
     },

@@ -1153,7 +1153,7 @@ def _live_flights(conn, args, people, said=None, today=None):
     if not all(pair) or pair[0] == pair[1]:
         raise ValueError("There is no flight to look up between those two places.")
     try:
-        found = live.search(conn, codes.airport_ids(pair[0]), codes.airport_ids(pair[1]), depart, back)
+        found = live.search(conn, airports.place_airports(conn, a), airports.place_airports(conn, b), depart, back)
     except live.LiveError as err:
         raise _search_failed(err, "live flight")
     options = found["options"][:5]

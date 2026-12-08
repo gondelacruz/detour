@@ -12,6 +12,7 @@ Everything that must stay small (the hubs of Find me a layover, the weekly price
 is_destination = 1 alone. POOL is the SQL for the whole pool.
 """
 import json
+import math
 import re
 import unicodedata
 
@@ -62,8 +63,25 @@ def place_name(city, airport_name, iata):
 
 
 def town(name):
-    """The town of a place name: "Katowice (KTW)" is "Katowice"; a curated city's name is already its town."""
+    """The town of a place name: "Katowice (KTW)" (an older name) is "Katowice"; a city's name is already its town."""
     return re.sub(r"\s*\([A-Z]{3}\)$", "", name or "")
+
+
+def place_airports(conn, place):
+    """The airport codes a flight search should use for a place, comma separated: every airport of the city
+    (Beijing is "PEK,PKX", Dubai "DXB,DWC"), the biggest first, or None when the place has no code."""
+    from .codes import place_code
+    code = place_code(place)
+    if not code:
+        return None
+    first = airport_ids(code).split(",")
+    try:
+        place_id = place["id"]
+    except (KeyError, IndexError):
+        return ",".join(first)
+    rows = conn.execute("SELECT iata, size FROM airports WHERE place_id = ?", (place_id,)).fetchall()
+    rest = [r["iata"] for r in sorted(rows, key=lambda r: (SIZE_RANK.get(r["size"], 9), r["iata"])) if r["iata"] not in first]
+    return ",".join((first + rest)[:7])
 
 
 def stay_search_text(conn, place):
@@ -110,21 +128,78 @@ def international_codes(routes=None):
 
 
 def ensure_international(conn, codes=None):
-    """Marks the airport places that fly to another country (places.intl), and unmarks the rest. Cheap when nothing changed, so it
-    runs on every start: a database made before this existed (or with an older list) is brought up to date. Returns how many are marked."""
+    """Marks the airport places (cities) with an airport that flies to another country (places.intl), and unmarks the rest.
+    Cheap when nothing changed, so it runs on every start: a database made before this existed (or with an older list) is
+    brought up to date. Returns how many are marked."""
     codes = international_codes() if codes is None else set(codes)
-    have = {r["iata"] for r in conn.execute("SELECT iata FROM places WHERE airport_type IS NOT NULL AND intl = 1")}
-    airport_codes = {r["iata"] for r in conn.execute("SELECT iata FROM places WHERE airport_type IS NOT NULL")}
-    want = airport_codes & codes
+    have = {r["id"] for r in conn.execute("SELECT id FROM places WHERE airport_type IS NOT NULL AND intl = 1")}
+    want = {r["place_id"] for r in conn.execute(
+        "SELECT a.place_id, a.iata FROM airports a JOIN places p ON p.id = a.place_id WHERE p.airport_type IS NOT NULL")
+        if r["iata"] in codes}
     if have != want:
         conn.execute("UPDATE places SET intl = 0 WHERE intl = 1")
         ordered = sorted(want)
         for start in range(0, len(ordered), 200):       # in batches: one statement with 1,200 parameters is too much for some servers
             batch = ordered[start:start + 200]
             marks = ",".join("?" for _ in batch)
-            conn.execute(f"UPDATE places SET intl = 1 WHERE airport_type IS NOT NULL AND iata IN ({marks})", batch)
+            conn.execute(f"UPDATE places SET intl = 1 WHERE id IN ({marks})", batch)
         conn.commit()
     return len(want)
+
+
+CITY_RADIUS_KM = 90   # airports of one town further apart than this are different towns of the same name
+
+
+def _km(a, b):
+    lat1, lon1, lat2, lon2 = map(math.radians, (a["lat"], a["lon"], b["lat"], b["lon"]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(h))
+
+
+def city_groups(airports):
+    """The airports as cities: lists of airports, the biggest first. Airports with the same town and country that are
+    within CITY_RADIUS_KM of that town's biggest airport are one city; an airport with no town is a city of its own."""
+    by_town = {}
+    for a in airports:
+        town_name = re.sub(r"\s*\([^)]*\)", "", a.get("city") or "").strip()
+        key = (fold(town_name), a["country"]) if town_name else ("#" + a["iata"], a["country"])
+        by_town.setdefault(key, []).append(a)
+    groups = []
+    for members in by_town.values():
+        members = sorted(members, key=lambda a: (SIZE_RANK.get(a["size"], 9), a["iata"]))
+        while members:
+            main = members[0]
+            near = [a for a in members if a is main or _km(main, a) <= CITY_RADIUS_KM]
+            groups.append(near)
+            members = [a for a in members if all(a is not n for n in near)]
+    groups.sort(key=lambda g: g[0]["iata"])
+    return groups
+
+
+def group_names(groups, country_name, reserved=()):
+    """A name for each city: the town alone ("Beijing"). When two cities share a town name, the country is added
+    ("San Jose, Costa Rica"); when that is not enough either, the main airport's code ("Columbus (CMH)")."""
+    towns = []
+    for g in groups:
+        main = g[0]
+        town_name = re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\)", "", main.get("city") or "")).strip()
+        towns.append(town_name or short_name(main["name"]) or main["iata"])
+    count = {}
+    for t, g in zip(towns, groups):
+        count.setdefault(fold(t), set()).add(g[0]["country"])
+    taken = set(reserved)
+    names = [None] * len(groups)
+    # the biggest airport keeps the plain name when two cities in the same country share it
+    order = sorted(range(len(groups)), key=lambda i: (SIZE_RANK.get(groups[i][0]["size"], 9), groups[i][0]["iata"]))
+    for i in order:
+        t, main = towns[i], groups[i][0]
+        country = country_name.get(main["country"], main["country"])
+        tries = [t] if len(count[fold(t)]) == 1 else [f"{t}, {country}"]
+        tries += [f"{t}, {country}", f"{t} ({main['iata']})"]
+        name = next((n for n in tries if fold(n) not in taken), f"{t} ({main['iata']})")
+        taken.add(fold(name))
+        names[i] = name
+    return names
 
 
 def import_airports(conn, data=None):
@@ -151,15 +226,44 @@ def import_airports(conn, data=None):
         if code and place["kind"] == "city":
             for iata in airport_ids(code).split(","):
                 owner.setdefault(iata, place["id"])
-
-    rows = []
+    # ...and every other airport of their town (Dubai also covers DWC): a city is one place
+    curated_by_town = {(fold(p["name"]), p["country_code"]): p for p in curated if p["kind"] == "city"}
+    main_of = {a["iata"]: a for a in airports}
     for a in airports:
         if a["iata"] in owner:
             continue
-        name = place_name(a["city"], a["name"], a["iata"])
-        text = fold(f"{name} {a['city']} {a['name']} {a['iata']} {country_name.get(a['country'], '')}")
-        rows.append((name, "city", a["country"], a["lat"], a["lon"], region_of(a["country"], a["continent"]), None,
-                     "[]", 0, a["iata"], a["size"], fold(name), text))
+        town_name = re.sub(r"\s*\([^)]*\)", "", a.get("city") or "").strip()
+        place = curated_by_town.get((fold(town_name), a["country"]))
+        if not place:
+            continue
+        mains = [main_of[i] for i in airport_ids(PLACE_CODES.get(place["name"]) or "").split(",") if i in main_of]
+        if not mains or any(_km(m, a) <= CITY_RADIUS_KM for m in mains):
+            owner[a["iata"]] = place["id"]
+
+    # A city is one place, whatever number of airports it has: Beijing covers PEK and PKX, and is called "Beijing".
+    # Airports are grouped by town and country, and only when they are close together (two Columbus in the US stay apart).
+    groups = city_groups([a for a in airports if a["iata"] not in owner])
+    reserved = {fold(p["name"]) for p in curated}
+    names = group_names(groups, country_name, reserved)
+
+    # A database made before this has one place per airport, called "Town (IATA)". That row is kept and renamed (fares
+    # and tracked routes point at it), so the main airport's place becomes the city's place.
+    existing = {r["iata"]: r for r in conn.execute(
+        "SELECT id, name, iata FROM places WHERE airport_type IS NOT NULL")}
+    rows, renames = [], []
+    for group, name in zip(groups, names):
+        main = group[0]
+        old = existing.get(main["iata"])
+        if old and old["name"] != name:
+            renames.append((name, old["id"]))
+        words = " ".join(f"{a['city']} {a['name']} {a['iata']}" for a in group)
+        text = fold(f"{name} {words} {country_name.get(main['country'], '')}")
+        rows.append((name, "city", main["country"], main["lat"], main["lon"], region_of(main["country"], main["continent"]),
+                     None, "[]", 0, main["iata"], main["size"], fold(name), text))
+    for name, place_id in renames:
+        clash = conn.execute("SELECT id FROM places WHERE name = ? AND id <> ?", (name, place_id)).fetchone()
+        if clash is None:
+            conn.execute("UPDATE places SET name = ? WHERE id = ?", (name, place_id))
     conn.executemany(
         "INSERT INTO places (name, kind, country_code, lat, lon, region, wiki, highlights, is_destination, iata, "
         "airport_type, norm, search) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
@@ -168,13 +272,21 @@ def import_airports(conn, data=None):
         "norm = excluded.norm, search = excluded.search", rows)
 
     ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM places WHERE airport_type IS NOT NULL")}
+    place_of = {}
+    for group, name in zip(groups, names):
+        for a in group:
+            place_of[a["iata"]] = ids[name]
     conn.executemany(
         "INSERT INTO airports (iata, name, city, country_code, lat, lon, size, place_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT (iata) DO UPDATE SET name = excluded.name, city = excluded.city, "
         "country_code = excluded.country_code, lat = excluded.lat, lon = excluded.lon, size = excluded.size, "
         "place_id = excluded.place_id",
         [(a["iata"], a["name"], a["city"], a["country"], a["lat"], a["lon"], a["size"],
-          owner.get(a["iata"]) or ids[place_name(a["city"], a["name"], a["iata"])]) for a in airports])
+          owner.get(a["iata"]) or place_of[a["iata"]]) for a in airports])
+    # The old place of a second airport (the "Beijing (PKX)" of an older database) owns no airport now: it is kept for the
+    # rows that point at it, but no search or ranking finds it any more.
+    conn.execute("UPDATE places SET search = '', intl = 0 WHERE airport_type IS NOT NULL AND "
+                 "NOT EXISTS (SELECT 1 FROM airports a WHERE a.place_id = places.id)")
 
     # The curated places: their code, and the words a search matches (their airports' names and codes too).
     covered = {}

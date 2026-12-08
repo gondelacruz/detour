@@ -96,7 +96,7 @@ class Reading(unittest.TestCase):
 
 
 class Asking(unittest.TestCase):
-    PLACE = {"name": "Katowice (KTW)", "town": "Katowice", "country": "Poland", "airport": "Katowice Airport"}
+    PLACE = {"name": "Katowice", "town": "Katowice", "country": "Poland", "airport": "Katowice Airport"}
 
     def test_the_request_names_the_town_not_the_code(self):
         text = ai_content.request_text(self.PLACE)
@@ -380,14 +380,14 @@ class Keeping(unittest.TestCase):
         def down(messages):
             raise ai_content.AiError("down")
 
-        got = ai_content.guides_for(self.conn, self.stops("Katowice (KTW)"), call=down)
-        self.assertNotIn("Katowice (KTW)", got)
+        got = ai_content.guides_for(self.conn, self.stops("Katowice"), call=down)
+        self.assertNotIn("Katowice", got)
 
     def test_without_a_key_nothing_is_asked(self):
         os.environ.pop("ANTHROPIC_API_KEY", None)
-        got = ai_content.guides_for(self.conn, self.stops("Lisbon", "Katowice (KTW)"))
+        got = ai_content.guides_for(self.conn, self.stops("Lisbon", "Katowice"))
         self.assertEqual(got["Lisbon"]["source"], "curated")
-        self.assertNotIn("Katowice (KTW)", got)
+        self.assertNotIn("Katowice", got)
         self.assertEqual(ai_content._used_today(self.conn), 0)
 
     def test_the_daily_limit_stops_the_asking(self):
@@ -430,11 +430,11 @@ class Keeping(unittest.TestCase):
         self.assertEqual(ai_content._used_today(self.conn), 1)    # asked, so counted
 
     def test_an_airport_place_is_asked_for_by_its_town(self):
-        ai_content.guides_for(self.conn, self.stops("Katowice (KTW)"), call=self.call)
+        ai_content.guides_for(self.conn, self.stops("Katowice"), call=self.call)
         self.assertIn("Town or city: Katowice\n", self.calls[0])
         self.assertIn("Country: Poland", self.calls[0])
         self.assertIn("Its airport:", self.calls[0])
-        self.assertNotIn("Town or city: Katowice (KTW)", self.calls[0])
+        self.assertIn("Place: Katowice\n", self.calls[0])
 
     def test_two_places_are_asked_together(self):
         got = ai_content.guides_for(self.conn, self.stops("Lisbon", "Madrid", "Lisbon"), call=self.call)
@@ -483,15 +483,15 @@ class InTheDeck(unittest.TestCase):
         self.assertEqual(built["guide"]["curated"], ["Lisbon"])
 
     def test_a_place_with_no_guide_is_said_so_and_has_free_days(self):
-        built = self.build([{"name": "Katowice (KTW)", "nights": 2}], {})
+        built = self.build([{"name": "Katowice", "nights": 2}], {})
         self.assertIn("no guide for Katowice", self.slide(built, "days")["note"])
         days = self.slide(built, "days")["days"]
         self.assertEqual(days[0]["slots"][0]["kind"], "free")
         self.assertFalse(any(s["kind"] in ("sight", "museum", "walk", "view", "food", "trip", "market") for d in days for s in d["slots"]))
-        self.assertEqual(built["guide"]["none"], ["Katowice (KTW)"])
+        self.assertEqual(built["guide"]["none"], ["Katowice"])
 
     def test_photo_searches_use_the_town_not_the_airport_code(self):
-        built = self.build([{"name": "Katowice (KTW)", "nights": 3}], {"Katowice (KTW)": self.ai()})
+        built = self.build([{"name": "Katowice", "nights": 3}], {"Katowice": self.ai()})
         queries = [i["query"] for i in self.slide(built, "photos")["items"]]
         self.assertTrue(queries)
         for q in queries:

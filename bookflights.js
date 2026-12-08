@@ -358,7 +358,7 @@ async function bookDynamicSingle(origin, destination, count) {
       if (token !== dynRun.token) return;
       const pair = batch[i];
       status.textContent = `Checking dates ${i + 1} of ${batch.length}: ${dateLine(pair.depart, pair.ret)}`;
-      const live = await loadLiveFlights(origin.name, destination.name, pair.depart, pair.ret, count);
+      const live = await loadLiveFlights(origin.name, destination.name, pair.depart, pair.ret, count, dynBackHours(BOOK_DYN.back, pair.ret));
       if (token !== dynRun.token) return;
       checked.push(pair);
       if (!live.ok) {
@@ -591,18 +591,29 @@ async function bookGroupFixed(people, destination, depart, back) {
       if (near(index)) tags.push('Fits');
       const wrap = el('div');
       wrap.className = 'fl-pick';
-      wrap.appendChild(flightCard(priceFlightRow(row, people[i].origin.name, destination.name), search, tags));
-      const pick = el('button', chosen[i] === index ? 'Chosen' : 'Choose this flight');
+      const card = flightCard(priceFlightRow(row, people[i].origin.name, destination.name), search, tags);
+      wrap.appendChild(card);
+      // The choice is a round black arrow inside the card, on the same line as the airline, times and price
+      const isChosen = chosen[i] === index;
+      const pick = el('button');
       pick.type = 'button';
-      pick.className = 'pill solid fl-choose';
-      pick.addEventListener('click', () => {
+      pick.className = `fl-choose${isChosen ? ' is-chosen' : ''}`;
+      pick.title = isChosen ? `Chosen for ${people[i].name}` : `Choose this flight for ${people[i].name}`;
+      pick.setAttribute('aria-label', pick.title);
+      pick.setAttribute('aria-pressed', String(isChosen));
+      pick.innerHTML = isChosen
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+      card.classList.add('has-choose');
+      card.appendChild(pick);
+      pick.addEventListener('click', (event) => {
+        event.stopPropagation();
         chosen[i] = index;
         drawChosen();
         const next = people.findIndex((_, k) => chosen[k] === null);
         show(next === -1 ? i : next);
         chosenBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
-      wrap.appendChild(pick);
       return wrap;
     }));
     if (!rows.length) panel.replaceChildren(el('p', `No flights from ${people[i].origin.name} for these dates.`));
@@ -649,7 +660,7 @@ async function bookDynamicGroup(people, destination) {
     for (let i = 0; i < batch.length; i += 1) {
       const pair = batch[i];
       status.textContent = `Checking dates ${i + 1} of ${batch.length}: ${dateLine(pair.depart, pair.ret)}`;
-      const live = await Promise.all(people.map((p) => loadLiveFlights(p.origin.name, destination.name, pair.depart, pair.ret, 1)));
+      const live = await Promise.all(people.map((p) => loadLiveFlights(p.origin.name, destination.name, pair.depart, pair.ret, 1, dynBackHours(BOOK_DYN.back, pair.ret))));
       if (token !== dynRun.token) return;
       checked.push(pair);
       const bad = live.find((r) => !r.ok);

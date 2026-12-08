@@ -191,12 +191,14 @@ function bookingButton(text, kind, params, className = 'book-link') {
    Never throws: { ok: true, data } or { ok: false, code, message }. A deep search can take half a minute. */
 const LIVE_TIMEOUT_MS = 70000;
 
-async function loadLiveFlights(from, to, depart, back, adults = 1) {
+async function loadLiveFlights(from, to, depart, back, adults = 1, backHours = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
   try {
     const params = { origin: from, destination: to, depart, adults };
     if (back) params.return = back;
+    // the hours the flight back may leave in (Dynamic dates), only when they are narrower than the whole day
+    if (back && backHours && (backHours.from > 0 || backHours.to < 24)) { params.return_from = backHours.from; params.return_to = backHours.to; }
     const response = await fetch(`/api/flights/live?${new URLSearchParams(params)}`, { signal: controller.signal });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {

@@ -343,14 +343,14 @@ class Conversation(WithDb):
 
     def test_naming_places_compares_exactly_those_and_says_which_detour_does_not_have(self):
         people = self.people(ANA, SAM)
-        args = {"nights": 3, "travellers": GOING, "evidence": EVIDENCE, "places": ["Vienna", "prague", "Strasbourg", "Krakow"]}
+        args = {"nights": 3, "travellers": GOING, "evidence": EVIDENCE, "places": ["Vienna", "prague", "Hallstatt", "Krakow"]}
         summary, card = planner.run_tool(self.conn, "find_destinations", {**args, "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
                                          said=["Ana and Sam are going for 3 nights"])
         self.assertEqual(sorted(i["name"] for i in card["items"]), ["Kraków", "Prague", "Vienna"])
-        self.assertEqual(summary["not_known_to_detour"], ["Strasbourg"])
+        self.assertEqual(summary["not_known_to_detour"], ["Hallstatt"])
         self.assertEqual([p["name"] for p in summary["places"]], [i["name"] for i in card["items"]])
         with self.assertRaises(ValueError) as caught:
-            planner.run_tool(self.conn, "find_destinations", {**args, "places": ["Strasbourg"], "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
+            planner.run_tool(self.conn, "find_destinations", {**args, "places": ["Hallstatt"], "evidence": {"who": "Ana and Sam", "nights": "3 nights"}}, people,
                              said=["Ana and Sam are going for 3 nights"])
         self.assertIn("list of places Detour can price", str(caught.exception))
 
@@ -618,11 +618,11 @@ class SixthRound(WithDb):
     """Doing what the person asks: an itinerary, a full comparison, the person using the app priced alone, and what was already shown."""
 
     def test_compare_trips_prices_every_line_for_each_place(self):
-        said = ["Compare Prague, Vienna and Strasbourg for me, 3 nights"]
-        summary, card = planner.run_tool(self.conn, "compare_trips", {"places": ["Prague", "Vienna", "Strasbourg"], "nights": 3}, self.people(ME), said=said)
+        said = ["Compare Prague, Vienna and Hallstatt for me, 3 nights"]
+        summary, card = planner.run_tool(self.conn, "compare_trips", {"places": ["Prague", "Vienna", "Hallstatt"], "nights": 3}, self.people(ME), said=said)
         self.assertEqual(card["type"], "compare")
         self.assertEqual([c["stops"][0]["name"] for c in card["items"]], ["Prague", "Vienna"])
-        self.assertEqual(card["not_known"], ["Strasbourg"])
+        self.assertEqual(card["not_known"], ["Hallstatt"])
         totals = {c["stops"][0]["name"]: c["cost"]["total_eur"] for c in card["items"]}
         self.assertEqual(card["cheapest"], min(totals, key=totals.get))
         self.assertTrue(all(c["cost"]["lines"] for c in card["items"]))
@@ -673,9 +673,9 @@ class SixthRound(WithDb):
 
     def test_a_place_detour_has_no_guide_for_needs_written_days_and_has_no_price(self):
         with self.assertRaises(ValueError) as err:
-            planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Salzburg", "nights": 2}]}, self.people(ME), said=["x"])
+            planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Hallstatt", "nights": 2}]}, self.people(ME), said=["x"])
         self.assertIn("write the days yourself", str(err.exception))
-        _, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Salzburg", "nights": 1}], "days": [{"title": "Old town", "places": [{"name": "Hohensalzburg Fortress", "when": "Morning", "kind": "sight"}]}]}, self.people(ME), said=["x"])
+        _, card = planner.run_tool(self.conn, "plan_itinerary", {"stops": [{"name": "Hallstatt", "nights": 1}], "days": [{"title": "Old town", "places": [{"name": "Hohensalzburg Fortress", "when": "Morning", "kind": "sight"}]}]}, self.people(ME), said=["x"])
         self.assertIsNone(card["trip"])
         self.assertFalse(card["stops"][0]["known"])
 

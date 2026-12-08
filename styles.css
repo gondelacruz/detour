@@ -22,6 +22,10 @@
 
 [hidden] { display: none !important; }
 
+/* no scroll bars anywhere: whether a box scrolls is clear from its content, and the bars only added clutter */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
 html, body { margin: 0; min-height: 100%; }
 
 body {
@@ -6833,6 +6837,11 @@ a.pl-act { text-decoration: none; display: inline-flex; align-items: center; }
 .pl-privacy { margin-left: auto; margin-right: 12px; font-size: 13px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; align-self: center; }
 .pl-privacy:hover { color: var(--ink); }
 body[data-screen="plan"] .site-foot, body[data-screen="itinerary"] .site-foot { display: none; }      /* the full-screen pages have their own links */
+/* the home page is exactly one screen on a laptop: the privacy link floats in the bottom corner instead of adding a strip below it (which made the page scroll) */
+@media (min-width: 901px) and (min-height: 561px) {
+  body[data-screen="home"] .site-foot { position: fixed; right: 0; bottom: 0; padding: 0 clamp(16px, 4vw, 40px) 3px; font-size: 11.5px; z-index: 5; pointer-events: none; }
+  body[data-screen="home"] .site-foot a { pointer-events: auto; }
+}
 
 /* ---------- round 30/32: phones ---------- */
 /* On a phone the tabs and every page's side menu live in one drawer, opened by the three-line button left of the logo
@@ -7590,8 +7599,7 @@ body.book-docked #meet-float { display: none !important; }
 .plan-results .hinge-card { box-shadow: 0 18px 48px rgba(31, 31, 29, .14); }
 .hinge-stack > .swipe-actions { position: absolute; right: 18px; bottom: 18px; z-index: 3; gap: 12px; pointer-events: none; }
 .hinge-stack > .swipe-actions .swipe-btn { width: 54px; height: 54px; pointer-events: auto; box-shadow: 0 8px 20px rgba(31, 31, 29, .18); }
-.hinge-body { scrollbar-width: thin; scrollbar-color: transparent transparent; padding-bottom: 92px; }
-.hinge-body:hover { scrollbar-color: var(--rule) transparent; }
+.hinge-body { padding-bottom: 92px; }
 .opt-surprise { width: auto; padding: 0 16px; border-radius: 999px; font-size: 14px; }
 @media (max-width: 760px) {
   .plan-results .hinge-stack { width: 100%; }
@@ -7801,3 +7809,30 @@ body.book-docked #meet-float { display: none !important; }
 .fl-pick { display: grid; gap: 6px; }
 .fl-pick .fl-choose { justify-self: end; }
 .fl-tag.is-fits { background: #e3f4ee; color: #14705a; }
+
+/* ---------- Round 5: Plan my trip fits the screen on a laptop, and the questions sit in the middle of it ---------- */
+/* The start screen used to be a few pixels taller than its box (its bottom padding), so it scrolled straight away.
+   The gaps now shrink with the screen's height, and the route drawing goes on short screens. */
+.plan-tool .plan-intro { padding: 0; overflow-y: auto; justify-content: safe center; }
+.plan-intro .intro-body { gap: clamp(6px, 1.5vh, 14px); }
+.plan-intro .intro-route { max-height: clamp(24px, 6vh, 52px); }
+.plan-intro .intro-divider { margin: clamp(2px, 1.6vh, 20px) 0 0; }
+.plan-intro .intro-ai-heading { margin-top: clamp(2px, 1.6vh, 20px); }
+@media (max-height: 700px) { .plan-intro .intro-route { display: none; } }
+/* one question at a time, centred both ways in the space between the title and the AI bar ("safe" keeps a tall answer from being cut off at the top) */
+.plan-tool .plan-stage { justify-content: safe center; padding: 0; }
+.plan-tool .plan-stage .q-answer { display: flex; flex-direction: column; align-items: center; }
+/* a part of a search bar that is missing for the search to run: a red border until it is changed */
+.sbar-seg.is-missing { box-shadow: inset 0 0 0 2px #d64545; border-radius: 999px; background: rgba(214, 69, 69, .05); }
+.sbar-seg.is-missing .sbar-label { color: #c03a3a; }
+/* Book flights: the title scrolls away with the page; only the search bar stays at the top (the title used to stick there too, behind the bar) */
+.tool[data-tool-panel="flights"] > .title { position: static; margin-top: 0; padding-top: 0; background: none; }
+.tool[data-tool-panel="flights"] > .title::after { content: none; }
+/* Two people, one place: the "choose" arrow sits inside the flight card, as the last item of its row */
+.fl-card.has-choose { display: flex; align-items: center; }
+.fl-card.has-choose > .fl-main { flex: 1 1 auto; min-width: 0; padding-right: 12px; }
+.fl-card.has-choose > .fl-choose { flex: 0 0 auto; justify-self: auto; display: grid; place-items: center; width: 52px; height: 52px; margin-right: 18px; padding: 0; border: 0; border-radius: 50%; background: var(--ink, #1f1f1d); color: #fff; cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.fl-card.has-choose > .fl-choose:hover { transform: translateX(2px); }
+.fl-card.has-choose > .fl-choose svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fl-card.has-choose > .fl-choose.is-chosen { background: #1f9e83; }
+@media (max-width: 760px) { .fl-card.has-choose > .fl-choose { width: 44px; height: 44px; margin-right: 12px; } }

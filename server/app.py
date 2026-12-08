@@ -772,8 +772,11 @@ def _live_allowed(request: Request) -> bool:
 @app.get("/api/flights/live")
 def live_flights(request: Request, origin: str, destination: str, depart: str,
                  ret: Optional[str] = Query(default=None, alias="return"),
-                 adults: int = Query(default=1, ge=1, le=9), conn=Depends(get_conn)):
+                 adults: int = Query(default=1, ge=1, le=9),
+                 return_from: Optional[int] = Query(default=None, ge=0, le=23),
+                 return_to: Optional[int] = Query(default=None, ge=1, le=24), conn=Depends(get_conn)):
     """Real flights and prices for one route and dates (Google Flights through SerpApi), for ONE adult, in euros.
+    `return_from`/`return_to` (whole hours) keep only round trips whose flight back leaves in those hours.
     A return date makes it a round trip: the price is for both ways and the flights listed are the outbound ones.
     `adults` only changes the Google Flights link of each option (the prices are always for one adult)."""
     try:
@@ -795,7 +798,14 @@ def live_flights(request: Request, origin: str, destination: str, depart: str,
     if not _live_allowed(request):
         raise HTTPException(429, {"code": "rate", "message": "Too many live searches from here. Try again in a while."})
     try:
-        found = live.search(conn, airport_ids(codes[0]), airport_ids(codes[1]), start, end)
+        hours = None
+        if end is not None and (return_from is not None or return_to is not None):
+            low, high = return_from or 0, return_to or 24
+            if low >= high:
+                raise HTTPException(400, {"code": "bad_dates", "message": "The return hours must start before they end."})
+            hours = (low, high)
+        found = live.search(conn, airports.place_airports(conn, a), airports.place_airports(conn, b), start, end,
+                            return_hours=hours)
     except live.OverBudget as err:
         raise HTTPException(429, {"code": err.code, "message": err.message})
     except live.LiveError as err:
