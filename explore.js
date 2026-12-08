@@ -490,7 +490,9 @@ function exploreButtons(feature, price) {
     }
   });
   make('Edit with AI', () => editTripWithAi(exploreTripOf([where])));
-  make('Save trip', () => saveIdeaTrip(exploreTripOf([where])));
+  if (first && where) {
+    row.appendChild(saveButton(() => { const t = exploreTripOf([where]); return { stops: t.stops, nights: t.nights, from: t.dates && t.dates.from, to: t.dates && t.dates.to, travellers: t.travellers }; }));
+  }
   make('Find a second destination', () => {
     DEST_FIRST_STOP = where;
     bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
@@ -572,10 +574,7 @@ function exploreCityCard(dot, domEvent) {
     edit.type = 'button';
     edit.className = 'pill';
     edit.addEventListener('click', () => { closeCountryCard(); editTripWithAi(exploreTripOf([own])); });
-    const save = el('button', 'Save trip');
-    save.type = 'button';
-    save.className = 'pill';
-    save.addEventListener('click', () => saveIdeaTrip(exploreTripOf([own])));
+    const save = saveButton(() => { const t = exploreTripOf([own]); return { stops: t.stops, nights: t.nights, from: t.dates && t.dates.from, to: t.dates && t.dates.to, travellers: t.travellers }; });
     actions.append(edit, save);
   }
   const extra = [body, actions];

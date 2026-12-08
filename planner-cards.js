@@ -444,7 +444,7 @@ function plCompare(card) {
     const s = c.stops[0];
     cell.appendChild(plAction('Plan the days', () => plannerSend(`Make me an itinerary for ${s.name}, ${card.nights} nights.`), 'is-primary'));
     const saved = plannerSavedTrip(c);
-    cell.appendChild(saved ? plAction('Saved', () => go('review/trips'), 'is-done') : plAction('Save', () => { plannerSaveTrip(c); plannerRender(); }));
+    cell.appendChild(plSaveAction(c, saved));
     grid.appendChild(cell);
   });
 
@@ -551,8 +551,7 @@ function plTripCard(card) {
 
   const actions = plNode('div', 'pl-actions');
   const saved = plannerSavedTrip(card);
-  if (saved) actions.appendChild(plAction('Saved in Review my plans', () => go('review/trips'), 'is-done'));
-  else actions.appendChild(plAction('Save for later', () => { plannerSaveTrip(card); plannerRender(); }));
+  actions.appendChild(plSaveAction(card, saved));
   actions.appendChild(plAction('Book this trip', () => plannerBookTrip(card), 'is-primary'));
   actions.appendChild(plAction('Plan the days', () => plannerSend(`Make me a day-by-day itinerary for this trip: ${card.stops.map((s) => `${s.name}, ${s.nights} nights`).join('; ')}.`)));
   actions.appendChild(plAction('Live flight prices', () => runAction({ spec: HELPER_ACTIONS.book_flights, place: { name: card.stops[0].name } })));

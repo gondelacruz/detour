@@ -365,7 +365,7 @@ function visaMapCard(feature, withBook, inList = false) {
   const extra = explore ? [exploreFactsBox(feature, price), visa, prices] : [visa, prices];
   if (withBook && typeof exploreButtons === 'function') extra.push(exploreButtons(feature, price));
   const where = explore ? exploreWhere(outlineName(name), price) : (price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name)));
-  if (withBook && where) extra.push(itineraryButton({ stops: [where], nights: 4 }));
+  if (withBook && where) extra.push(tripButtons({ stops: [where], nights: 4, travellers: visaState.travellers }));
   if (withBook) {
     const book = el('button', 'Book');
     book.type = 'button';
@@ -769,7 +769,7 @@ function meetCityCard({ city, parts, total }, pinned) {
   });
 
   const extra = [visa, flights];
-  if (pinned) extra.push(itineraryButton({ stops: [city], nights: meetState.range.from && meetState.range.to ? nightsBetween(meetState.range.from, meetState.range.to) || 3 : 3, from: meetState.range.from || null }));
+  if (pinned) extra.push(tripButtons({ stops: [city], nights: meetState.range.from && meetState.range.to ? nightsBetween(meetState.range.from, meetState.range.to) || 3 : 3, from: meetState.range.from || null, to: meetState.range.to || null, travellers: meetState.travellers }));
   return makeCard({
     wiki: city.wiki,
     title: city.name,
