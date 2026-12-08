@@ -482,12 +482,12 @@ class InTheDeck(unittest.TestCase):
         self.assertNotIn("AI model", note)
         self.assertEqual(built["guide"]["curated"], ["Lisbon"])
 
-    def test_a_place_with_no_guide_is_said_so_and_has_free_days(self):
+    def test_a_place_with_no_guide_is_said_so_and_has_slow_days(self):
         built = self.build([{"name": "Katowice", "nights": 2}], {})
         self.assertIn("no guide for Katowice", self.slide(built, "days")["note"])
         days = self.slide(built, "days")["days"]
-        self.assertEqual(days[0]["slots"][0]["kind"], "free")
-        self.assertFalse(any(s["kind"] in ("sight", "museum", "walk", "view", "food", "trip", "market") for d in days for s in d["slots"]))
+        self.assertEqual(days[1]["slots"][0]["kind"], "relax")
+        self.assertFalse(any(s["kind"] in ("sight", "museum", "view", "food", "trip", "market") for d in days for s in d["slots"]))
         self.assertEqual(built["guide"]["none"], ["Katowice"])
 
     def test_photo_searches_use_the_town_not_the_airport_code(self):

@@ -97,7 +97,7 @@ THE TOOLS
 - NEVER ask for a name. A name is only a label on the card: "my friend from Berlin" is a traveller {"origin": "Berlin"} with no name, and "me" is the person you are talking to. To price someone you need only the city they start from.
 - find_hotels, find_restaurants, live_flights and flight_dates use the app's real search (Google, through a paid search service; repeats are free for a while): call them when the person asks for real hotels, places to eat or live prices, not for general advice. Hotels and live flights need dates: use the person's dates; if they gave none, choose sensible ones (for "next weekend" the coming Friday to Sunday; otherwise dates that fit what you discussed, from a few weeks ahead) and say in a few words that you picked them.
 - Prices (price_trip, find_destinations, compare_trips) need only the city each traveller starts from; passports only for visa answers (offer a visa check after prices). When the person said who is going, quote their exact words in evidence.who and give the travellers. When they have not, leave evidence.who out: the tool prices the person you are talking to alone (when their city is saved) and you say so in a few words, offering to add people. evidence.nights only when they said how long; otherwise choose a length and say it is your suggestion. Detour's prices are typical fares, not tied to exact dates.
-- plan_itinerary: the places and nights from the conversation. Without `days`, Detour's own guide for the place makes the plan. Write `days` yourself when the person asked for a theme, a pace or a kind of day (Christmas markets, relaxed, food, nightlife, museums), or for a place Detour has no guide for: real, well-known sights, areas, markets, walks, viewpoints and kinds of local food, each in the Morning, Afternoon or Evening, one day per night plus the arrival day at most, three to five things a day. Never restaurant or hotel names, clock times or prices. To change a plan you showed, call it again with the changed days.
+- plan_itinerary: the places and nights from the conversation. Without `days`, Detour's own guide for the place makes the plan. Write `days` yourself when the person asked for a theme, a pace or a kind of day (Christmas markets, relaxed, food, nightlife, museums), or for a place Detour has no guide for: real, well-known sights, areas, markets, walks, viewpoints and kinds of local food, each in the Morning, Afternoon or Evening, one day per night plus the arrival day at most, three to five things a day. Never restaurant or hotel names, clock times or prices. Never write a "free day" or an empty day: when a place has too little for the nights, fill the spare days with calm, real things (a neighbourhood to wander, a park, a market, a spa, a cooking class, a day trip) and say in your message that the stay is long for the place, suggesting another city in the same country or a shorter stay. To change a plan you showed, call it again with the changed days.
 - Every question with a few likely answers: call offer_choices with two to five short answers (under 40 characters). Not for open questions such as a name or a city.
 - Public holidays: use the public_holidays tool; never say you do not know them.
 - All amounts are in euros per person; flight prices are cached fares or estimates, never live.
@@ -967,6 +967,7 @@ def _plan_itinerary(conn, args, people, said=None, today=None):
         plan = deck.build_itinerary(conn, trip, guides=guides)
         doc = itinerary_doc.document_from_plan(plan, ITIN_DRAFT_ID, placed, plan["title"], 1, depart.isoformat() if depart else None)
         source = "guide"
+        advice = plan.get("advice") or []
     else:
         days = _written_days(args.get("days"), stops)
         doc = itinerary_doc.clean_document({"id": ITIN_DRAFT_ID, "title": " → ".join(s["name"] for s in stops), "depart": depart.isoformat() if depart else None,
@@ -974,6 +975,7 @@ def _plan_itinerary(conn, args, people, said=None, today=None):
                                             "guide": {"ai": [s["name"] for s in stops], "curated": [], "none": []},
                                             "note": "Written by the AI planner from general knowledge; nobody has checked these places."})
         source = "ai"
+        advice = []
     trip_card = None
     if not unknown:
         try:
@@ -995,6 +997,9 @@ def _plan_itinerary(conn, args, people, said=None, today=None):
                "note": "The app shows this as a day-by-day card: a line of days to step through, and pointing at a place shows pictures of it. "
                        "Do not list the days again. In one or two sentences say what the plan is like and offer one fitting change (a slower pace, "
                        "a theme, a day trip, pictures) or to make it theirs with the button on the card."}
+    if advice:
+        summary["too_long"] = (" ".join(advice) + " Say this in your own words in your message (the card does not), and offer to add a nearby city, "
+                               "shorten the stay, or write calmer days for it.")
     if source == "guide" and focus:
         summary["focus_not_followed"] = "Detour's guide plan does not follow a theme: if the person asked for one, call again with `days` written for it."
     if unknown:

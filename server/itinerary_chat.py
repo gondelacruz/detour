@@ -292,12 +292,12 @@ def _ops(raw, doc):
 
 
 def auto_title(items):
-    """A title for a day from what is in it: its first real place, as the day planner does; "Free day" when there is none."""
+    """A title for a day from what is in it: its first real place, as the day planner does; "A slow day" when there is none."""
     order = {w: n for n, w in enumerate(doc_module.WHENS)}
     for item in sorted(items, key=lambda i: order.get(i.get("when"), 1)):
         if item["kind"] not in NOT_A_PLACE:
             return item["name"][:80]
-    return "Free day"
+    return "A slow day"
 
 
 def follow_titles(doc, days):

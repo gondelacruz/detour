@@ -350,7 +350,7 @@ def document_from_plan(plan, trip_id, stops, title=None, people=1, depart=None):
     days = []
     for d in plan["days"]:
         items = [{"when": slot["when"], "kind": slot["kind"], "name": slot["name"], "area": slot["area"], "hours": slot["hours"],
-                  "note": slot["note"], "source": "guide", "ai": d["stop"] in written_by_model and slot["kind"] not in ("travel", "free")}
+                  "note": slot["note"], "source": "guide", "ai": d["stop"] in written_by_model and slot["kind"] not in ("travel", "free", "relax")}
                  for slot in d["slots"]]
         days.append({"stop": d["stop"], "title": d["title"], "items": items})
     return clean_document({

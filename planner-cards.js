@@ -301,7 +301,7 @@ function plItinerary(card) {
       if (PL_PEEK_KINDS.includes(it.kind)) plPeekWire(row, place);
       list.appendChild(row);
     });
-    if (!list.childElementCount) list.appendChild(plNode('li', 'pl-it-free', 'A free day: nothing planned.'));
+    if (!list.childElementCount) list.appendChild(plNode('li', 'pl-it-free', 'A slow day: nothing planned yet. Ask the AI for calm ideas.'));
     const tip = (doc.tips || []).find((t) => t.stop === town);
     const parts = [head, list];
     if (tip && days.findIndex((d) => d.stop === town) === current) {

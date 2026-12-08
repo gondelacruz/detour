@@ -1059,7 +1059,7 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   const day3 = doc().days[2];
   ok(day3.title === 'Potsdam and Sanssouci' && day3.items.length === 1, 'the example has a day named after its only place');
   const goneDay = w.eval(`itinRemoveItem(itinGet(${JSON.stringify(TRIP)}), 2, ${JSON.stringify(day3.items[0].id)})`);
-  ok(goneDay.days[2].title === 'Free day', 'taking it away leaves a free day, not a day named after a place that is gone');
+  ok(goneDay.days[2].title === 'A slow day', 'taking it away leaves a slow day, not a day named after a place that is gone');
   const day2 = doc().days[1];
   const moved = w.eval(`itinMoveToDay(itinGet(${JSON.stringify(TRIP)}), 1, ${JSON.stringify(day2.items[0].id)}, 2)`);
   ok(moved.days[1].title === day2.items[1].name && moved.days[2].title === 'Potsdam and Sanssouci', 'moving it to another day gives its old day the next place\'s name');
@@ -1073,7 +1073,7 @@ JSDOM.fromFile(path.join(repo, 'index.html'), {
   click(rows()[2]);
   click($$('button').find((b) => /Edit day/.test(text(b))));
   click(d.querySelector('.ip-tools [data-act="remove"]'));
-  ok(titleOf(2) === 'Free day', 'in the page too');
+  ok(titleOf(2) === 'A slow day', 'in the page too');
   click(button('Undo', d.querySelector('.itinerary-view')));
   ok(titleOf(2) === 'Potsdam and Sanssouci', 'and Undo brings the title back');
   click(button('All days'));
