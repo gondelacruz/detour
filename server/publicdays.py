@@ -78,7 +78,11 @@ def _from_package(code, year):
     if _holidays is None:
         return None
     try:
-        found = _holidays.country_holidays(code, years=[year])
+        # in English where the package has it (the UAE's holidays are otherwise in Arabic), else in the country's own language
+        try:
+            found = _holidays.country_holidays(code, years=[year], language="en_US")
+        except (TypeError, ValueError):
+            found = _holidays.country_holidays(code, years=[year])
     except (NotImplementedError, KeyError):
         return None
     out = []
@@ -146,8 +150,21 @@ def ensure(conn, code, today=None, fetch=None):
     today = today or date.today()
     for year in (today.year, today.year + 1):
         row = conn.execute("SELECT source, fetched_at FROM holiday_sync WHERE country = ? AND year = ?", (code, year)).fetchone()
-        if _stale(row, today):
+        if _stale(row, today) or _old_names(conn, code, year, row):
             sync(conn, code, year, fetch)
+
+
+def _old_names(conn, code, year, row):
+    """True when the package's names were stored in another script (before they were asked for in English) and the package now
+    has them in English: they are read again once."""
+    if not row or row["source"] != "package":
+        return False
+    names = [r["name"] for r in conn.execute("SELECT name FROM public_holidays WHERE country = ? AND day >= ? AND day < ?",
+                                             (code, f"{year}-01-01", f"{year + 1}-01-01"))]
+    if not any(re.search(r"[^\x00-\u024f\u2018-\u201d]", n) for n in names):
+        return False
+    fresh = _from_package(code, year) or []
+    return bool(fresh) and {n for _, n, _ in fresh} != set(names)
 
 
 def upcoming(conn, code, today=None, months=12, limit=12, fetch=None):

@@ -7855,3 +7855,45 @@ body.book-docked #meet-float { display: none !important; }
 .legend-suggest button { border: 0; background: transparent; cursor: pointer; font: 600 14px/1 var(--body); padding: 2px 6px; color: var(--mute); }
 .explore-dot { cursor: pointer; }
 #visa-legend.map-legend > .legend-suggest { flex-direction: row; }
+
+/* Dashboard, round 5: the pencil, edit mode, and the cards made on request */
+.dash-title-row { display: flex; align-items: center; gap: 10px; }
+.dash-edit { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--dim); background: var(--card); color: var(--ink); cursor: pointer; transition: background .15s, color .15s; }
+.dash-edit svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dash-edit:hover { background: #ecebe6; }
+.dash-edit[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.dash-grid.is-editing .dash-card {
+  background: transparent !important;
+  background-image: none !important;
+  border: 2px dashed rgba(31, 31, 29, .35);
+  box-shadow: none;
+  color: var(--ink);
+}
+.dash-grid.is-editing .dash-card h3,
+.dash-grid.is-editing .dash-card .dash-tag,
+.dash-grid.is-editing .dash-card .dash-sub { color: var(--ink); }
+.dash-grid.is-editing .dash-photo-caption { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.dash-grid.is-editing .dash-photo-price { display: none; }
+.dash-grid.is-editing .dash-card .pill { pointer-events: none; opacity: .5; }
+.dash-grid.is-editing .dash-add .pill { pointer-events: auto; opacity: 1; }
+.dash-remove {
+  position: absolute; top: 12px; right: 12px; z-index: 3;
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  border: 0; background: var(--ink); color: #fff; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+}
+.dash-remove svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.dash-remove:hover { background: #c62828; }
+.dash-add { min-height: 0; }
+.dash-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.dash-card.is-new { animation: dash-new 1.6s ease; }
+@keyframes dash-new { 0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, .6); } 40% { box-shadow: 0 0 0 8px rgba(59, 130, 246, .25); } 100% { box-shadow: 0 12px 30px rgba(31, 31, 29, .06); } }
+.dash-date-row { cursor: pointer; }
+.dash-date-row:hover strong { text-decoration: underline; }
+.dash-watch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 500 13px/1.3 var(--body); color: var(--mute); }
+.dash-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-chips span { padding: 5px 11px; border-radius: 999px; background: #e8f0fe; color: #1d4ed8; font: 600 13px/1.3 var(--body); }
+.dash-daily { cursor: pointer; }
+.dash-daily-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.dash-daily-next span { padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .18); font: 500 12px/1.4 var(--body); color: #fff; }
+.dash-grid.is-editing .dash-daily-next span { background: rgba(31, 31, 29, .08); color: var(--ink); }

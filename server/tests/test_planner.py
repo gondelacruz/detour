@@ -779,7 +779,7 @@ class EighthRound(WithDb):
 
     def test_buttons_to_any_screen(self):
         _, card = planner.run_tool(self.conn, "open_in_app", {"screens": ["visa_map", "flight_tracker", "nonsense"]}, [])
-        self.assertEqual([(i["hash"], i["label"]) for i in card["items"]], [("plan/visa", "Open the visa map"), ("review/tracker", "Open the flight tracker")])
+        self.assertEqual([(i["hash"], i["label"]) for i in card["items"]], [("plan/visa", "Open Explore the map"), ("review/tracker", "Open the flight tracker")])
 
     def test_the_prompt_says_it_can_do_everything(self):
         model = Scripted(answer(block_text("Sure.")))

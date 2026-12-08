@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -710,6 +710,50 @@ def explore_ask(body: ExploreAskRequest, request: Request, conn=Depends(get_conn
         ai_content._count(conn, 1, "chat")
         conn.commit()
     return exploreask.ask(conn, body.text, body.origins, month_hint=body.month, use_ai=use_ai)
+
+
+@app.get("/api/dashboard/catalogue")
+def dashboard_catalogue():
+    """Every kind of card the dashboard can draw, with the settings each takes (server/dashcards.py)."""
+    return {"cards": dashcards.CATALOGUE}
+
+
+class DashCardRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=400)
+    home: Optional[str] = Field(default=None, max_length=80)
+
+
+_dash_hits = {}
+DASH_CARD_PER_HOUR = int(os.environ.get("DETOUR_DASH_CARD_PER_HOUR", "60"))
+
+
+@app.post("/api/dashboard/card")
+def dashboard_card(body: DashCardRequest, request: Request, conn=Depends(get_conn)):
+    """A dashboard card from a sentence typed in the AI bar: {card: {kind, title, params} or null, say, by_ai}. card is null when
+    the sentence does not ask for a card (the page then lets the usual helper answer)."""
+    use_ai = ai_content.configured() and _within_limit(_dash_hits, request, DASH_CARD_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if use_ai:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    return dashcards.make(conn, body.text, body.home, use_ai=use_ai)
+
+
+_dash_dates_hits = {}
+DASH_DATES_PER_HOUR = int(os.environ.get("DETOUR_DASH_DATES_PER_HOUR", "20"))
+
+
+@app.get("/api/dashboard/cheapest-dates")
+def dashboard_cheapest_dates(request: Request, origin: str = Query(max_length=80), destination: str = Query(max_length=80),
+                             nights: int = Query(default=3, ge=1, le=21), weekend: bool = False,
+                             months: int = Query(default=3, ge=1, le=11), conn=Depends(get_conn)):
+    """The cheapest dates on one route for the dashboard's cheapest_dates card: live searches over a spread of dates when live
+    prices are set up (a few per visitor an hour), else the usual fare for the route marked as an estimate."""
+    use_live = _within_limit(_dash_dates_hits, request, DASH_DATES_PER_HOUR)
+    try:
+        return dashcards.cheapest_dates(conn, origin, destination, nights, weekend, months, use_live=use_live)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
 
 
 class RouteCheckRequest(BaseModel):

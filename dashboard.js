@@ -34,7 +34,7 @@ async function dashLoadHolidays(place) {
 const DASH_CHECK_MS = 60000;
 
 // fares: origin name -> (city name -> fare). live: the price tiles on screen, so a check can roll them.
-const dashState = { origin: null, ready: false, fares: new Map(), live: [], timer: null };
+const dashState = { origin: null, ready: false, fares: new Map(), live: [], timer: null, editing: false };
 
 function dashFares(origin) {
   const fromServer = apiFareCache.get(origin.name);
@@ -254,10 +254,10 @@ function dashHolidayCard(origin) {
 }
 
 // 4. The route list: short trips, with each distance drawn as a bar
-function dashRoutesCard(origin) {
+function dashRoutesCard(origin, maxKm = 4000) {
   const near = CITIES.filter((c) => c.name !== origin.name && dashFares(origin).has(c.name))
     .map((city) => ({ city, km: dashKm(origin, city) }))
-    .filter((x) => x.km <= 4000 && x.km >= (typeof DEST_MIN_KM === 'number' ? DEST_MIN_KM : 0))
+    .filter((x) => x.km <= maxKm && x.km >= (typeof DEST_MIN_KM === 'number' ? DEST_MIN_KM : 0))
     .sort((a, b) => a.km - b.km)
     .slice(0, 6);
 
@@ -280,7 +280,7 @@ function dashRoutesCard(origin) {
     const bar = el('div');
     bar.className = 'dash-bar';
     const fill = el('i');
-    fill.style.width = `${Math.max(6, (km / 4000) * 100)}%`;
+    fill.style.width = `${Math.max(6, (km / maxKm) * 100)}%`;
     bar.appendChild(fill);
     item.append(head, bar);
     list.appendChild(item);
@@ -289,7 +289,7 @@ function dashRoutesCard(origin) {
   const card = dashCard('dash-routes');
   card.append(
     dashTag('Short trips'),
-    el('h3', 'Within 4,000 km'),
+    el('h3', `Within ${maxKm.toLocaleString('en-GB')} km`),
     dashSub(`From ${origin.name}, at least 500 km away`),
     list,
     dashButton('Find destinations', () => {
@@ -301,21 +301,325 @@ function dashRoutesCard(origin) {
 
 /* ---------- drawing and checking ---------- */
 
+/* ---------- the person's cards: which, in what order, kept in this browser ----------
+   Each card is { id, kind, title, params }. kind is one of the catalogue's (server/dashcards.py, GET /api/dashboard/catalogue); the four
+   first cards are the ones the dashboard starts with. Cards are added by asking the AI bar, removed in edit mode (the pencil). */
+
+const DASH_STORE = 'detour.dashCards.v1';
+const DASH_DEFAULT = [
+  { id: 'board', kind: 'board', title: 'Cheapest flights next weekend', params: {} },
+  { id: 'photo', kind: 'photo', title: 'A cheap place a day', params: {} },
+  { id: 'holiday', kind: 'holiday', title: 'Next holiday', params: {} },
+  { id: 'routes', kind: 'routes', title: 'Short trips', params: {} },
+];
+
+function dashCards() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(DASH_STORE) || 'null');
+    if (Array.isArray(kept)) return kept.filter((c) => c && typeof c.kind === 'string' && DASH_KINDS[c.kind]);
+  } catch (error) { /* a broken list: the default */ }
+  return DASH_DEFAULT.map((c) => ({ ...c }));
+}
+
+function dashSaveCards(list) {
+  try { localStorage.setItem(DASH_STORE, JSON.stringify(list)); } catch (error) { /* private mode: kept for this visit only */ }
+}
+
+// How each kind is drawn: (home, params, card) -> element
+const DASH_KINDS = {
+  board: (origin) => dashBoardCard(origin),
+  photo: (origin) => dashExploreCard(origin),
+  holiday: (origin) => dashHolidayCard(origin),
+  routes: (origin, p) => dashRoutesCard(origin, Number(p.max_km) || 4000),
+  cheapest_dates: (origin, p, spec) => dashDatesCard(origin, p, spec),
+  holiday_daily: (origin, p, spec) => dashHolidayDailyCard(origin, p, spec),
+  watch: (origin, p, spec) => dashWatchCard(origin, p, spec),
+  region: (origin, p, spec) => dashRegionCard(origin, p, spec),
+  best_month: (origin, p, spec) => dashBestMonthCard(origin, p, spec),
+};
+
 function dashDraw() {
   dashState.live = [];
-  const cards = [
-    dashBoardCard(dashState.origin),
-    dashExploreCard(dashState.origin),
-    dashHolidayCard(dashState.origin),
-    dashRoutesCard(dashState.origin),
-  ];
+  const specs = dashCards();
+  const cards = specs.map((spec) => {
+    let card;
+    try {
+      card = DASH_KINDS[spec.kind](dashState.origin, spec.params || {}, spec);
+    } catch (error) {
+      card = dashCard('dash-plain');
+      card.append(dashTag(spec.title || 'Card'), dashSub('This card could not be drawn.'));
+    }
+    card.dataset.cardId = spec.id;
+    if (dashState.editing) {
+      const remove = el('button');
+      remove.type = 'button';
+      remove.className = 'dash-remove';
+      remove.setAttribute('aria-label', `Remove ${spec.title || 'this card'}`);
+      remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        dashSaveCards(dashCards().filter((c) => c.id !== spec.id));
+        dashDraw();
+      });
+      card.appendChild(remove);
+    }
+    return card;
+  });
+  if (dashState.editing) cards.push(dashAddCard(specs));
+  if (!cards.length) {
+    const empty = dashCard('dash-plain dash-empty');
+    empty.append(el('h3', 'No cards'), dashSub('Ask the AI bar for one, for example "add a card with the cheapest weekend in Rome".'));
+    cards.push(empty);
+  }
   // Two columns, each stacking its own cards: a card sits right under the one above it,
   // whatever the cards in the other column are like.
   const columns = [el('div'), el('div')];
   columns.forEach((column) => { column.className = 'dash-col'; });
   cards.forEach((card, i) => columns[i % 2].appendChild(card));
-  $('dash-grid').replaceChildren(...columns);
+  const grid = $('dash-grid');
+  grid.classList.toggle('is-editing', !!dashState.editing);
+  grid.replaceChildren(...columns);
   dashNote(dashState.origin);
+}
+
+// In edit mode: the starting cards that were removed can come back, and a hint on asking for new ones
+function dashAddCard(specs) {
+  const card = dashCard('dash-plain dash-add');
+  card.append(dashTag('Add a card'), el('h3', 'Ask for any card'));
+  card.appendChild(dashSub('Type in the AI bar below, for example "create a card with the cheapest 3 day weekend trip to Madrid in the next 6 months" or "put a destination a day for the next holiday".'));
+  const missing = DASH_DEFAULT.filter((d) => !specs.some((s) => s.kind === d.kind && (s.id === d.id || !Object.keys(s.params || {}).length)));
+  if (missing.length) {
+    const row = el('div');
+    row.className = 'dash-add-row';
+    missing.forEach((d) => row.appendChild(dashButton(`+ ${d.title}`, () => {
+      dashSaveCards(dashCards().concat([{ ...d, params: {} }]));
+      dashDraw();
+    })));
+    card.appendChild(row);
+  }
+  return card;
+}
+
+function dashSetEditing(on) {
+  dashState.editing = on;
+  const pencil = $('dash-edit');
+  if (pencil) {
+    pencil.setAttribute('aria-pressed', String(on));
+    pencil.title = on ? 'Done editing' : 'Edit the dashboard';
+  }
+  dashDraw();
+}
+
+// A place by name, for the cards that name one (a destination, or a city other than home)
+function dashPlace(name) {
+  if (!name) return null;
+  return cityNamed(name) || PLACES.find((p) => p.name.toLowerCase() === String(name).toLowerCase()) || null;
+}
+
+// Results the cards fetched, kept for a few hours so opening the dashboard does not search again
+function dashCached(key, hours, load) {
+  const store = `detour.dashData.${key}`;
+  try {
+    const kept = JSON.parse(localStorage.getItem(store) || 'null');
+    if (kept && Date.now() - kept.at < hours * 3600e3) return Promise.resolve(kept.data);
+  } catch (error) { /* fetch again */ }
+  return load().then((data) => {
+    if (data) { try { localStorage.setItem(store, JSON.stringify({ at: Date.now(), data })); } catch (error) { /* full */ } }
+    return data;
+  });
+}
+
+function dashDay(iso) {
+  return parseIso(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+// 5. The cheapest dates on one route over the coming months (live searches on the server when it can)
+function dashDatesCard(origin, p, spec) {
+  const from = p.from || origin.name;
+  const card = dashCard('dash-dates');
+  const list = el('ol');
+  list.className = 'dash-rows';
+  list.appendChild(el('li', 'Checking prices…'));
+  const note = dashSub('');
+  card.append(
+    dashTag(`From ${from} · ${p.nights || 3} nights${p.weekend ? ' over a weekend' : ''} · next ${p.months || 3} months`),
+    el('h3', spec.title || `Cheapest dates to ${p.to}`),
+    list,
+    note,
+  );
+  const params = { origin: from, destination: p.to, nights: p.nights || 3, weekend: !!p.weekend, months: p.months || 3 };
+  const key = Object.values(params).join('|');
+  dashCached(key, 6, () => fetch(`/api/dashboard/cheapest-dates?${new URLSearchParams(params)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
+    .then((data) => {
+      list.replaceChildren();
+      if (!data || !data.items || !data.items.length) { list.appendChild(el('li', 'No prices for this route right now.')); return; }
+      data.items.forEach((item) => {
+        const row = el('li');
+        row.className = 'dash-date-row';
+        const name = el('div');
+        name.className = 'dash-row-name';
+        name.append(el('strong', `${dashDay(item.depart)} – ${dashDay(item.return)}`),
+          el('small', item.carrier ? `${item.carrier}${item.stops === 0 ? ' · direct' : item.stops ? ` · ${item.stops} stop${item.stops > 1 ? 's' : ''}` : ''}` : (data.live ? '' : 'usual fare')));
+        row.append(name, item.price ? flipPrice(item.price, true) : el('span', '–'));
+        row.tabIndex = 0;
+        row.title = 'Search these dates';
+        const go = () => {
+          if (item.google_url) { window.open(item.google_url, '_blank', 'noopener'); return; }
+          $('from-input').value = data.origin;
+          bookBarFill({ travellers: null, to: data.destination, range: { from: item.depart, to: item.return } });
+          location.hash = '#plan/flights';
+        };
+        row.addEventListener('click', go);
+        row.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+        list.appendChild(row);
+      });
+      note.textContent = data.live ? 'Round trip per person, from live searches. Press a date to book.' : (data.note || '');
+    });
+  return card;
+}
+
+// 6. A destination a day until the next holiday: a photo, the price for the holiday's dates, and the places still to come
+function dashHolidayDailyCard(origin, p) {
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const holiday = dashHoliday(today, origin);
+  const card = dashCard('dash-photo dash-daily');
+  if (!holiday) {
+    card.append(dashTag('Next holiday'), el('h3', 'None listed ahead'));
+    return card;
+  }
+  const nights = Number(p.nights) || 3;
+  const days = Math.max(0, Math.round((new Date(`${holiday.date}T00:00:00`) - start) / 864e5));
+  const back = dashIso(new Date(new Date(`${holiday.date}T00:00:00`).getTime() + nights * 864e5));
+  const pool = dashCheapest(origin, Math.max(4, Math.min(days || 1, 10)));
+  if (!pool.length) {
+    card.append(dashTag(holiday.name), el('h3', 'Nothing cheap right now'));
+    return card;
+  }
+  const at = (days ? (pool.length - (days % pool.length)) : 0) % pool.length;     // a new place each day as the holiday comes closer
+  const pick = pool[at];
+  loadPhoto(pick.city.wiki).then((url) => { if (url) card.style.backgroundImage = `url("${url}")`; });
+  const priceBox = el('div');
+  priceBox.className = 'dash-photo-price';
+  const tiles = el('span');
+  tiles.className = 'dash-flaps dash-small';
+  setFlaps(tiles, euro(dashFlight(origin, pick.city)));
+  priceBox.append(el('span', `${shortDate(holiday.date)} – ${shortDate(back)}`), tiles);
+  // the price for the holiday's dates, when the server has one
+  dashCached(`holiday|${origin.name}|${holiday.date}|${nights}`, 6, () => loadFares(origin, nights, holiday.date).then((got) => (got.info.source === 'api' ? Object.fromEntries(got.fares) : null)))
+    .then((fares) => { const f = fares && fares[pick.city.name]; if (f) setFlaps(tiles, euro(f.flight)); });
+  const caption = el('div');
+  caption.className = 'dash-photo-caption';
+  caption.append(
+    dashTag(days === 0 ? `${holiday.name} is today` : `${days} day${days === 1 ? '' : 's'} to ${holiday.name} · today's pick`),
+    el('h3', pick.city.name),
+    dashSub(pick.city.country),
+  );
+  const next = el('div');
+  next.className = 'dash-daily-next';
+  [1, 2, 3].forEach((k) => {
+    const later = pool[(at + k) % pool.length];
+    if (!later || later === pick) return;
+    const chip = el('span', `${k === 1 ? 'Tomorrow' : `In ${k} days`}: ${later.city.name}`);
+    next.appendChild(chip);
+  });
+  caption.appendChild(next);
+  card.append(priceBox, caption);
+  card.addEventListener('click', (event) => {
+    if (dashState.editing || event.target.closest('.dash-remove')) return;
+    $('from-input').value = origin.name;
+    bookBarFill({ travellers: null, to: pick.city.name, range: { from: holiday.date, to: back } });
+    location.hash = '#plan/flights';
+  });
+  return card;
+}
+
+// 7. The fare to one city, checked again with the others
+function dashWatchCard(origin, p, spec) {
+  const from = dashPlace(p.from) || origin;
+  const city = dashPlace(p.to);
+  const card = dashCard('dash-watch');
+  card.append(dashTag(`From ${from.name}`), el('h3', spec.title || `Flights to ${p.to}`));
+  if (!city) { card.appendChild(dashSub(`Detour does not know ${p.to} yet.`)); return card; }
+  if (from !== origin && !apiFareCache.has(from.name)) ensureFares(from).then(() => dashDraw());
+  const row = el('div');
+  row.className = 'dash-watch-row';
+  row.append(el('span', 'Round trip, per person'), dashPrice(() => euro(dashFlight(from, city))));
+  card.append(row, dashButton('Search flights', () => {
+    $('from-input').value = from.name;
+    bookBarFill({ travellers: null, to: city.name, range: null });
+    location.hash = '#plan/flights';
+  }));
+  return card;
+}
+
+// 8. The cheapest places in a region or a country
+function dashRegionCard(origin, p, spec) {
+  const area = String(p.area || '');
+  const fares = dashFares(origin);
+  const lower = area.toLowerCase();
+  const picks = destinationPool()
+    .filter((c) => c.name !== origin.name && fares.has(c.name) && (String(c.country).toLowerCase() === lower || regionOf(c).toLowerCase() === lower))
+    .map((city) => ({ city, flight: fares.get(city.name).flight }))
+    .sort((a, b) => a.flight - b.flight)
+    .slice(0, 5);
+  const card = dashCard('dash-board');
+  card.append(dashTag(`From ${origin.name}`), el('h3', spec.title || `Cheapest in ${area}`));
+  card.appendChild(picks.length ? dashRows(origin, picks) : dashSub(`No fares to ${area} from here yet.`));
+  return card;
+}
+
+// 9. The countries usually at their best in a month (the same answer Explore the map gives), nearest to home first
+function dashBestMonthCard(origin, p, spec) {
+  const month = Number(p.month) || ((new Date().getMonth() + 1) % 12 + 1);
+  const name = MONTH_NAMES_FULL[month - 1];
+  const text = `best countries to visit in ${name}${p.theme ? ` for ${p.theme}` : ''}`;
+  const card = dashCard('dash-best');
+  const chips = el('div');
+  chips.className = 'dash-chips';
+  chips.appendChild(el('span', 'Thinking…'));
+  card.append(dashTag(`From ${origin.name}`), el('h3', spec.title || `Best for ${name}`), chips,
+    dashButton('See them on the map', () => {
+      location.hash = '#plan/visa';
+      setTimeout(() => { if (typeof exploreAsk === 'function') exploreAsk(text); }, 600);
+    }));
+  dashCached(`best|${origin.name}|${month}|${p.theme || ''}`, 24, () => fetch('/api/explore/ask', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, origins: [origin.name], month }),
+  }).then((r) => (r.ok ? r.json() : null)).catch(() => null)).then((got) => {
+    chips.replaceChildren();
+    const list = got && Array.isArray(got.countries) ? got.countries.slice(0, 8) : [];
+    if (!list.length) { chips.appendChild(el('span', 'No answer right now.')); return; }
+    list.forEach((c) => chips.appendChild(el('span', c)));
+  });
+  return card;
+}
+
+// The AI bar on the dashboard: a request for a card adds it. Resolves to the sentence to show, or null when the text does not ask for
+// a card (the usual helper then answers).
+async function dashAsk(text) {
+  let got = null;
+  try {
+    const response = await fetch('/api/dashboard/card', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, home: dashState.origin ? dashState.origin.name : null }),
+    });
+    if (response.ok) got = await response.json();
+  } catch (error) {
+    got = null;
+  }
+  if (!got || !got.card) return null;
+  const spec = { id: `c${Date.now().toString(36)}`, kind: got.card.kind, title: got.card.title, params: got.card.params || {} };
+  if (!DASH_KINDS[spec.kind]) return null;
+  dashSaveCards(dashCards().concat([spec]));
+  dashDraw();
+  const node = document.querySelector(`[data-card-id="${spec.id}"]`);
+  if (node) {
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.classList.add('is-new');
+    setTimeout(() => node.classList.remove('is-new'), 1600);
+  }
+  return got.say || `Added a card: ${spec.title}.`;
 }
 
 // Says where the prices on the board come from, and when they were found
@@ -360,6 +664,8 @@ async function dashSetOrigin(place) {
 // the small icon beside it uses the device's location.
 function dashSetup() {
   dashState.ready = true;
+  const pencil = $('dash-edit');
+  if (pencil) pencil.addEventListener('click', () => dashSetEditing(!dashState.editing));
   const input = $('dash-from');
   const menu = $('dash-from-list');
   const combo = setupPlaceCombo($('dash-where'), input, menu, PLACES);

@@ -169,8 +169,10 @@ function bindHelperBar(form, input, screen, facts) {
     busy = true;
     bubble.show('Thinking…', { thinking: true });
     // Explore the map answers on the map itself: countries marked in blue, and the dates set to the month asked about
-    if (asked === 'visa' && typeof exploreAsk === 'function') {
-      const said = await exploreAsk(text);
+    const onMap = asked === 'visa' && typeof exploreAsk === 'function';
+    const onDash = asked === 'dashboard' && typeof dashAsk === 'function';     // the dashboard: a request for a card adds it
+    if (onMap || onDash) {
+      const said = await (onMap ? exploreAsk(text) : dashAsk(text));
       busy = false;
       if (screenOf() !== asked) return;
       if (said) { bubble.show(said); return; }
