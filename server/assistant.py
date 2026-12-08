@@ -76,6 +76,8 @@ MAX_SAY = 450
 
 SYSTEM = """You are the helper in Detour, a trip planner for students and other budget travellers. A person types a question or a request in the box at the bottom of whichever screen they are on. You are told which screen it is and what it is for. On Plan my trip, which asks one question at a time, you are also shown the question and the typed forms of answer it understands.
 
+You may also be shown the conversation so far on this bar. Use it: the newest message often answers the question you just asked ("Jan 29 to Feb 8" after you asked for dates), so put it together with what the person said before (the names, the place, the dates) and never ask again for something they already told you. Fill "visit" from the whole conversation once the place and the dates are known.
+
 Reply with one JSON object and nothing else: no introduction, no code fence.
 {"answer": "...", "say": "...", "action": null, "tune": null, "visit": null}
 
@@ -112,7 +114,23 @@ def _clean(value, limit, what):
     return value
 
 
-def request_text(stage, text, facts="", region="", extra="", today=None):
+MAX_HISTORY = 12           # earlier messages of the conversation sent with a new one
+MAX_HISTORY_TEXT = 300
+
+
+def clean_history(raw):
+    """The recent conversation on the bar, oldest first: [{role: user|assistant, text}], each short. Anything else is left out."""
+    out = []
+    for m in (raw if isinstance(raw, list) else [])[-MAX_HISTORY:]:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
+            continue
+        text = re.sub(r"\s+", " ", str(m.get("text") or "")).strip()[:MAX_HISTORY_TEXT]
+        if text:
+            out.append({"role": m["role"], "text": text})
+    return out
+
+
+def request_text(stage, text, facts="", region="", extra="", today=None, history=None):
     if stage in SCREENS:
         name, purpose = SCREENS[stage]
         lines = [f"The screen: {name}. {purpose}", "This screen takes no typed answer: leave \"answer\" empty."]
@@ -127,6 +145,10 @@ def request_text(stage, text, facts="", region="", extra="", today=None):
     if extra:
         lines.append(extra)
     lines.append(f"Today is {(today or date.today()).isoformat()}.")
+    said = clean_history(history)
+    if said:
+        lines.append("The conversation so far on this bar, oldest first (the newest message below may answer your last question):")
+        lines.extend(f"{'Person' if m['role'] == 'user' else 'You'}: {m['text']}" for m in said)
     lines.append(f"The person typed: {text}")
     return "\n".join(lines)
 
@@ -218,7 +240,7 @@ def read(raw, today=None):
             "visit": _visit(data.get("visit"), today)}
 
 
-def reply(stage, text, facts="", region="", call=None, extra="", today=None):
+def reply(stage, text, facts="", region="", call=None, extra="", today=None, history=None):
     """What to show for something typed in the bar. Returns {answer, say, action}. Raises ai_content.AiError when the model cannot
     be reached; an unusable reply gives the plain fallback sentence, never an error. `call` replaces the real request in tests."""
     if not known(stage):
@@ -226,7 +248,7 @@ def reply(stage, text, facts="", region="", call=None, extra="", today=None):
     text = re.sub(r"\s+", " ", text or "").strip()[:MAX_TEXT]
     if not text:
         raise ValueError("Type something first.")
-    messages = [{"role": "user", "content": request_text(stage, text, (facts or "")[:200], (region or "")[:40], (extra or "")[:900], today)}]
+    messages = [{"role": "user", "content": request_text(stage, text, (facts or "")[:200], (region or "")[:40], (extra or "")[:900], today, history)}]
     call = call or (lambda m: ai_content.anthropic_call(
         m, timeout=25, system=SYSTEM, max_tokens=2000, model_name=ai_content.chat_model(), effort="low"))
     raw = call(messages)

@@ -374,3 +374,29 @@ class Endpoint(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Remembering(unittest.TestCase):
+    """The bar remembers the recent conversation: an answer to its own question is read with what came before."""
+
+    def test_the_recent_conversation_goes_with_the_new_message(self):
+        sent = []
+        raw = json.dumps({"answer": "", "say": "Lovely! Should I add it to your calendar and plan an itinerary?",
+                          "visit": {"kind": "visit", "place": "Dubai", "from": "2027-01-29", "to": "2027-02-08", "who": ["Hannah", "Natalie"]}})
+        history = [{"role": "user", "text": "Hannah and Natalie are visiting me in Dubai in January"},
+                   {"role": "assistant", "text": "How fun! What dates are they coming?"},
+                   {"role": "robot", "text": "left out"}, {"role": "user", "text": "   "}]
+        got = assistant.reply("trips", "Jan 29 to Feb 8", call=lambda m: sent.append(m) or raw, today=date(2026, 12, 8), history=history)
+        text = sent[0][0]["content"]
+        self.assertIn("Person: Hannah and Natalie are visiting me in Dubai in January", text)
+        self.assertIn("You: How fun! What dates are they coming?", text)
+        self.assertNotIn("left out", text)
+        self.assertLess(text.index("You: How fun"), text.index("The person typed: Jan 29 to Feb 8"))
+        self.assertEqual(got["visit"]["who"], ["Hannah", "Natalie"])
+
+    def test_history_is_kept_short(self):
+        long = [{"role": "user", "text": "x" * 900}] * 30
+        cleaned = assistant.clean_history(long)
+        self.assertEqual(len(cleaned), assistant.MAX_HISTORY)
+        self.assertTrue(all(len(m["text"]) == assistant.MAX_HISTORY_TEXT for m in cleaned))
+        self.assertEqual(assistant.clean_history("nonsense"), [])

@@ -659,6 +659,7 @@ class AssistantRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
     facts: str = Field(default="", max_length=300)
     region: str = Field(default="", max_length=40)
+    history: List[dict] = Field(default_factory=list, max_length=assistant.MAX_HISTORY)    # the recent conversation on the bar, oldest first
 
 
 _chat_hits = {}   # client address -> times of its recent helper questions
@@ -695,7 +696,7 @@ def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_con
     ai_content._count(conn, 1, "chat")        # counted when asked, so a failing request cannot be retried without limit
     conn.commit()
     try:
-        return assistant.reply(body.stage, body.text, body.facts, body.region, extra=publicdays.facts_for(conn, body.text))
+        return assistant.reply(body.stage, body.text, body.facts, body.region, extra=publicdays.facts_for(conn, body.text), history=body.history)
     except ValueError as err:
         raise HTTPException(400, {"code": "bad_request", "message": str(err)})
     except ai_content.NotConfigured as err:

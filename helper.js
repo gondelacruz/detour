@@ -122,6 +122,7 @@ async function helperVisitSave(visit, plan) {
   const stop = place ? { name: place.name, country: place.country, wiki: place.wiki, lat: place.lat, lon: place.lon } : { name: visit.place };
   const trip = saveIdeaTrip({ stops: [stop], nights: Math.max(1, days), dates: { from: visit.from, to: visit.to } });
   if (!trip) return;
+  helperChat.turns = [];               // done: the next thing typed starts a new conversation
   go(plan ? `itinerary/${encodeURIComponent(trip.id)}` : 'review/trips');
   if (!plan) return;
   for (let i = 0; i < 40; i += 1) {       // the itinerary page draws a moment after the address changes
@@ -166,6 +167,23 @@ function helperTextBox(form, box) {
   });
   form.addEventListener('submit', () => setTimeout(grow, 0));       // what was sent has left the box: back to one line
   form.classList.add('has-textarea');
+}
+
+/* The recent conversation on the bars (every screen shares it, so a question asked on one screen can be answered on the next):
+   [{ role, text }], oldest first. It starts again after HELPER_FORGET of quiet, or once a trip it was about is saved. */
+const HELPER_FORGET = 30 * 60 * 1000;
+const helperChat = { turns: [], at: 0 };
+
+function helperRecent() {
+  if (Date.now() - helperChat.at > HELPER_FORGET) helperChat.turns = [];
+  return helperChat.turns.slice(-12);
+}
+
+function helperRemember(asked, said) {
+  helperRecent();
+  helperChat.turns.push({ role: 'user', text: asked.slice(0, 300) }, { role: 'assistant', text: String(said || '').slice(0, 300) });
+  helperChat.turns = helperChat.turns.slice(-12);
+  helperChat.at = Date.now();
 }
 
 /* Makes a bar ask the helper. `screen` is the screen's id (or a function that gives it), `facts` an optional function that
@@ -215,8 +233,9 @@ function bindHelperBar(form, input, screen, facts) {
       if (said) { bubble.show(said); return; }
       busy = true;
     }
-    const result = await askAssistant(asked, text, facts ? facts() : '', '');
+    const result = await askAssistant(asked, text, facts ? facts() : '', '', helperRecent());
     busy = false;
+    if (result.ok) helperRemember(text, result.visit ? helperVisitQuestion(result.visit) : result.say);
     if (screenOf() !== asked) return;                    // the person moved to another screen while it thought
     if (!result.ok) bubble.show(helperProblem(result));
     else if (result.visit) bubble.show(helperVisitQuestion(result.visit), { buttons: helperVisitButtons(result.visit) });
