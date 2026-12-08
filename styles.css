@@ -7914,3 +7914,17 @@ body.book-docked #meet-float { display: none !important; }
 .pl-clim-table th strong, .pl-clim-table td strong { display: block; font-weight: 600; }
 .pl-clim-table small { display: block; color: var(--mute); font-size: 11px; }
 .pl-clim-table td.is-warmest strong { color: #c2410c; }
+/* Dashboard heading: the pencil and the place line up with the title's letters (the serif's line box sits low), the pencil has no circle */
+.dash-edit { background: transparent; border: 0; width: 32px; height: 32px; transform: translateY(-4px); color: var(--mute); }
+.dash-edit:hover { background: rgba(31, 31, 29, .07); color: var(--ink); }
+.dash-edit[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.dash-head .dash-tools { transform: translateY(-5px); }
+.dash-grid.is-editing .dash-card.is-draggable { cursor: grab; touch-action: none; user-select: none; }
+.dash-card.is-dragging { opacity: .35; }
+.dash-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; opacity: 1; cursor: grabbing; box-shadow: 0 18px 40px rgba(0, 0, 0, .18) !important; background: #fff !important; background-image: none !important; color: var(--ink) !important; border: 2px dashed rgba(31, 31, 29, .35); border-radius: 22px; }
+.dash-card.is-drop-before { box-shadow: 0 -4px 0 0 #3b82f6 !important; }
+.dash-card.is-drop-after { box-shadow: 0 4px 0 0 #3b82f6 !important; }
+.dash-ghost .dash-tile { animation: none !important; }
+.dash-ghost h3, .dash-ghost .dash-tag, .dash-ghost .dash-sub { color: var(--ink) !important; }
+.dash-ghost .dash-photo-caption { background: transparent; }
+.dash-waiting { color: var(--mute); font: 500 13px/1.4 var(--body); }

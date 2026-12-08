@@ -379,6 +379,7 @@ function dashDraw() {
   const grid = $('dash-grid');
   grid.classList.toggle('is-editing', !!dashState.editing);
   grid.replaceChildren(...columns);
+  if (dashState.editing) grid.querySelectorAll('[data-card-id]').forEach((card) => dashDraggable(card));
   dashNote(dashState.origin);
 }
 
@@ -398,6 +399,70 @@ function dashAddCard(specs) {
     card.appendChild(row);
   }
   return card;
+}
+
+/* In edit mode a card is moved by pressing and dragging it: a see-through copy follows the pointer, the card it is over shows a line
+   where it will go (above or below), and letting go saves the new order. Works with a mouse, a pen or a finger. */
+function dashDraggable(card) {
+  card.classList.add('is-draggable');
+  card.addEventListener('pointerdown', (down) => {
+    if (down.button !== 0 || down.target.closest('.dash-remove, button, a, input')) return;
+    const id = card.dataset.cardId;
+    const box = card.getBoundingClientRect();
+    const dx = down.clientX - box.left;
+    const dy = down.clientY - box.top;
+    let ghost = null;
+    let target = null;
+    let after = false;
+    const clear = () => document.querySelectorAll('.is-drop-before, .is-drop-after').forEach((n) => n.classList.remove('is-drop-before', 'is-drop-after'));
+    const move = (event) => {
+      if (!ghost) {
+        if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 6) return;   // a click, not a drag yet
+        ghost = card.cloneNode(true);
+        ghost.classList.add('dash-ghost');
+        Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px` });
+        document.body.appendChild(ghost);
+        card.classList.add('is-dragging');
+      }
+      ghost.style.transform = `translate(${event.clientX - dx}px, ${event.clientY - dy}px)`;
+      ghost.hidden = true;
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      ghost.hidden = false;
+      const over = under && under.closest('[data-card-id]');
+      clear();
+      target = over && over !== card ? over : null;
+      if (target) {
+        const r = target.getBoundingClientRect();
+        after = event.clientY > r.top + r.height / 2;
+        target.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+      }
+      // near the top or bottom of the window, the page scrolls along
+      if (event.clientY < 60) window.scrollBy(0, -12);
+      else if (event.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      clear();
+      card.classList.remove('is-dragging');
+      if (ghost) ghost.remove();
+      if (!ghost || !target) return;
+      const list = dashCards();
+      const moving = list.find((c) => c.id === id);
+      if (!moving) return;
+      const rest = list.filter((c) => c.id !== id);
+      let at = rest.findIndex((c) => c.id === target.dataset.cardId);
+      if (at < 0) return;
+      if (after) at += 1;
+      rest.splice(at, 0, moving);
+      dashSaveCards(rest);
+      dashDraw();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  });
 }
 
 function dashSetEditing(on) {
@@ -439,7 +504,16 @@ function dashDatesCard(origin, p, spec) {
   const card = dashCard('dash-dates');
   const list = el('ol');
   list.className = 'dash-rows';
-  list.appendChild(el('li', 'Checking prices…'));
+  // live searches take a while: say what is happening, with the seconds going up, so it never looks stuck
+  const waiting = el('li', 'Searching live prices for 6 dates…');
+  waiting.className = 'dash-waiting';
+  list.appendChild(waiting);
+  const began = Date.now();
+  const tick = setInterval(() => {
+    if (!waiting.isConnected) { clearInterval(tick); return; }
+    const secs = Math.round((Date.now() - began) / 1000);
+    waiting.textContent = `Searching live prices for 6 dates… ${secs}s (this can take up to a minute)`;
+  }, 1000);
   const note = dashSub('');
   card.append(
     dashTag(`From ${from} · ${p.nights || 3} nights${p.weekend ? ' over a weekend' : ''} · next ${p.months || 3} months`),
@@ -448,9 +522,18 @@ function dashDatesCard(origin, p, spec) {
     note,
   );
   const params = { origin: from, destination: p.to, nights: p.nights || 3, weekend: !!p.weekend, months: p.months || 3 };
-  const key = Object.values(params).join('|');
-  dashCached(key, 6, () => fetch(`/api/dashboard/cheapest-dates?${new URLSearchParams(params)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
+  const key = `dates2|${Object.values(params).join('|')}`;
+  const ask = (extra, ms) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    return fetch(`/api/dashboard/cheapest-dates?${new URLSearchParams({ ...params, ...extra })}`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(() => clearTimeout(timer));
+  };
+  // live first; if it is too slow or fails, the usual fare for the route (not kept, so the next visit tries live again)
+  dashCached(key, 6, () => ask({}, 75000).then((data) => (data && data.live ? data : null)))
+    .then((data) => data || ask({ live: 0 }, 15000))
     .then((data) => {
+      clearInterval(tick);
       list.replaceChildren();
       if (!data || !data.items || !data.items.length) { list.appendChild(el('li', 'No prices for this route right now.')); return; }
       data.items.forEach((item) => {
