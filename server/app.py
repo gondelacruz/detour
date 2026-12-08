@@ -26,7 +26,7 @@ from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
 
 ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("detour")
-SITE_SUFFIXES = {".html", ".js", ".css"}
+SITE_SUFFIXES = {".html", ".js", ".css", ".webmanifest"}
 
 app = FastAPI(title="Detour")
 app.add_middleware(GZipMiddleware, minimum_size=1000)     # the fare and destination lists are long and repetitive
@@ -1263,6 +1263,7 @@ def index():
 
 
 app.mount("/data", StaticFiles(directory=ROOT / "data"), name="data")
+app.mount("/icons", StaticFiles(directory=ROOT / "icons"), name="icons")
 
 
 @app.get("/{filename}")
@@ -1270,4 +1271,8 @@ def site_file(filename: str):
     path = ROOT / filename
     if path.parent != ROOT or path.suffix not in SITE_SUFFIXES or not path.is_file():
         raise HTTPException(404)
+    if path.suffix == ".webmanifest":
+        return FileResponse(path, media_type="application/manifest+json")
+    if path.name == "sw.js":     # the service worker: always the latest, so a new version of the app reaches phones at once
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
     return FileResponse(path)
