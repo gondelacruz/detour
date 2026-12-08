@@ -115,7 +115,7 @@ async function askAssistant(stage, text, facts = '', region = '') {
     }
     const offered = body && body.action;
     const action = offered && typeof offered.type === 'string' ? { type: offered.type, place: String(offered.place || '') } : null;
-    return { ok: true, answer: String(body.answer || ''), say: String(body.say || ''), action, tune: body.tune && typeof body.tune === 'object' ? body.tune : null };
+    return { ok: true, answer: String(body.answer || ''), say: String(body.say || ''), action, tune: body.tune && typeof body.tune === 'object' ? body.tune : null, visit: body.visit && typeof body.visit === 'object' ? body.visit : null };
   } catch (error) {
     return { ok: false, code: 'offline', message: '' };
   } finally {

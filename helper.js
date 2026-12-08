@@ -84,6 +84,14 @@ function createReply(root, onClose) {
     root.classList.toggle('is-thinking', !!options.thinking);
     root.hidden = false;
     if (options.action) offer(options.action, mine);
+    for (const spec of options.buttons || []) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ai-reply-action';
+      button.textContent = spec.label;
+      button.addEventListener('click', () => { hide(); spec.run(); });
+      actionsEl.append(button);
+    }
   }
 
   root.querySelector('.ai-reply-close').addEventListener('click', () => {
@@ -91,6 +99,34 @@ function createReply(root, onClose) {
     if (onClose) onClose();
   });
   return { show, hide, root };
+}
+
+/* Friends coming to visit: { place, from, to, who } from the server. The bubble asks whether to put it in the calendar (a saved trip with
+   those dates) and, with the first button, to write the itinerary too. */
+function helperVisitQuestion(visit) {
+  const who = (visit.who || []).join(' and ');
+  return `${who ? `${who} ${(visit.who || []).length > 1 ? 'are' : 'is'} coming to ${visit.place}. ` : ''}Should I add it to your calendar and plan an itinerary?`;
+}
+
+function helperVisitButtons(visit) {
+  return [
+    { label: 'Add to calendar and plan itinerary', run: () => helperVisitSave(visit, true) },
+    { label: 'Calendar only', run: () => helperVisitSave(visit, false) },
+  ];
+}
+
+async function helperVisitSave(visit, plan) {
+  const place = await helperPlace(visit.place);
+  const days = Math.round((new Date(`${visit.to}T12:00:00`) - new Date(`${visit.from}T12:00:00`)) / 86400000);
+  const stop = place ? { name: place.name, country: place.country, wiki: place.wiki, lat: place.lat, lon: place.lon } : { name: visit.place };
+  const trip = saveIdeaTrip({ stops: [stop], nights: Math.max(1, days), dates: { from: visit.from, to: visit.to } });
+  if (!trip) return;
+  go(plan ? `itinerary/${encodeURIComponent(trip.id)}` : 'review/trips');
+  if (!plan) return;
+  for (let i = 0; i < 40; i += 1) {       // the itinerary page draws a moment after the address changes
+    if (typeof ipItem !== 'undefined' && ipItem && ipItem.id === trip.id && typeof ipCreate === 'function') { ipCreate(); return; }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 // What to say when the helper cannot answer.
@@ -182,6 +218,7 @@ function bindHelperBar(form, input, screen, facts) {
     busy = false;
     if (screenOf() !== asked) return;                    // the person moved to another screen while it thought
     if (!result.ok) bubble.show(helperProblem(result));
+    else if (result.visit) bubble.show(helperVisitQuestion(result.visit), { buttons: helperVisitButtons(result.visit) });
     else bubble.show(result.say || 'I did not understand that. Try different words.', { action: result.action });
   });
   input.addEventListener('keydown', (event) => {
