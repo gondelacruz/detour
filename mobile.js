@@ -126,6 +126,44 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setOpen(false); });
   window.addEventListener('hashchange', () => setOpen(false));
   window.matchMedia('(min-width: 761px)').addEventListener('change', () => setOpen(false));
+
+  /* In the installed app (not the browser) a swipe to the right opens this menu, and a swipe to the left closes it, instead of
+     the phone's own go-back-a-page gesture. It starts at the left edge, or anywhere that does not scroll or drag by itself
+     (a map, a picture album, a text box, a row that scrolls sideways). */
+  const installed = () => navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  const phoneNow = () => window.matchMedia('(max-width: 760px)').matches;
+  const EDGE = 28;
+  let swipe = null;
+  const ownsSwipe = (node) => {
+    for (let n = node; n && n !== document.body; n = n.parentElement) {
+      if (n.matches && n.matches('.leaflet-container, .album, input, textarea, select, [contenteditable], .ip-grip, .dash-card[draggable="true"]')) return true;
+      if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+    }
+    return false;
+  };
+  document.addEventListener('touchstart', (event) => {
+    swipe = null;
+    if (!installed() || !phoneNow() || event.touches.length !== 1) return;
+    const t = event.touches[0];
+    const isOpen = nav.classList.contains('is-open');
+    // another pop-up or drawer is open: leave the swipe to it
+    if (!isOpen && document.querySelector(POPUP_SELECTORS)) return;
+    const edge = t.clientX <= EDGE;
+    if (!isOpen && !edge && ownsSwipe(event.target)) return;
+    swipe = { x: t.clientX, y: t.clientY, edge, isOpen, done: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!swipe || swipe.done) return;
+    const t = event.touches[0];
+    const dx = t.clientX - swipe.x;
+    const dy = t.clientY - swipe.y;
+    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }   // scrolling the page
+    // from the edge the phone would go back a page: this takes the gesture over
+    if (swipe.edge && dx > 6 && event.cancelable) event.preventDefault();
+    if (!swipe.isOpen && dx > 56 && dx > Math.abs(dy) * 1.5) { swipe.done = true; setOpen(true); }
+    else if (swipe.isOpen && dx < -56 && -dx > Math.abs(dy) * 1.5) { swipe.done = true; setOpen(false); }
+  }, { passive: false });
+  document.addEventListener('touchend', () => { swipe = null; }, { passive: true });
 })();
 
 /* ---------- on a phone the page-level AI bar is the last thing in the page, like Find destinations' ---------- */
