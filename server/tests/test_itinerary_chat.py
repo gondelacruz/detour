@@ -439,3 +439,29 @@ class Kinds(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnotherPlace(unittest.TestCase):
+    """A road trip to Oman from a Dubai itinerary: those days move to Oman, which becomes a place of the trip."""
+
+    def doc(self):
+        days = [{"id": f"d{n}", "stop": "Dubai", "title": f"Day {n}", "items": [{"id": f"i{n}", "name": f"Sight {n}", "kind": "sight", "when": "Morning"}]}
+                for n in range(1, 7)]
+        return {"title": "Dubai", "people": 2, "stops": [{"name": "Dubai", "nights": 5}], "days": days, "pool": {"Dubai": []},
+                "flights": [], "guide": {}}
+
+    def test_days_move_to_the_new_place_and_can_be_filled(self):
+        ops = chat._ops([{"op": "place", "from": 4, "to": 5, "name": "Oman"},
+                                   {"op": "add", "day": 4, "name": "Jebel Shams canyon", "kind": "view", "when": "All day"},
+                                   {"op": "title", "day": 4, "title": "Road trip to Oman"}], self.doc())
+        self.assertEqual(ops[0], {"op": "place", "from": 4, "to": 5, "name": "Oman"})
+        self.assertEqual(ops[1]["item"]["source"], "ai")              # Oman has no guide here: what is added is the model's own
+
+    def test_a_place_must_be_some_of_the_days(self):
+        for op in ({"op": "place", "from": 1, "to": 6, "name": "Oman"}, {"op": "place", "from": 5, "to": 4, "name": "Oman"},
+                   {"op": "place", "from": 9, "to": 9, "name": "Oman"}, {"op": "place", "from": 2, "to": 3, "name": "Dubai"}):
+            with self.assertRaises(chat.Unclear):
+                chat._ops([op], self.doc())
+
+    def test_a_new_place_is_never_made_without_asking(self):
+        self.assertFalse(chat._small([{}], [{"op": "place", "from": 4, "to": 5, "name": "Oman"}]))

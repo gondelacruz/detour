@@ -291,9 +291,12 @@ function ipDays(doc) {
   const list = ipNode('ol', 'ip-days');
   const stays = itinStayDates(doc);
   const short = (iso) => parseIso(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  let run = -1;
   doc.days.forEach((day, i) => {
     if (i === 0 || doc.days[i - 1].stop !== day.stop) {
-      const info = stays.find((s) => s.name === day.stop);
+      run += 1;
+      // the stays follow the runs of days (Dubai, Oman, back to Dubai); an itinerary whose places were listed otherwise is read by name
+      const info = stays.length === itinStopsOf(doc).length && stays[run] && stays[run].name === day.stop ? stays[run] : stays.find((s) => s.name === day.stop);
       const head = ipNode('li', 'ip-city');
       head.appendChild(el('h3', itinTown(day.stop)));
       const bits = [];

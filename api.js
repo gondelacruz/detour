@@ -98,14 +98,14 @@ function loadPool() {
    { type, place } or null) and, on Plan my trip, to turn a typed sentence into an answer the current question
    understands. `stage` is a Plan my trip question or a screen's id. Never throws: { ok: true, answer, say, action, tune } or
    { ok: false, code, message } (code is the server's: not_configured, rate, budget, upstream, or 'offline'). */
-async function askAssistant(stage, text, facts = '', region = '') {
+async function askAssistant(stage, text, facts = '', region = '', history = []) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
   try {
     const response = await fetch('/api/assistant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stage, text, facts, region }),
+      body: JSON.stringify({ stage, text, facts, region, history: history.slice(-12) }),
       signal: controller.signal,
     });
     const body = await response.json().catch(() => ({}));

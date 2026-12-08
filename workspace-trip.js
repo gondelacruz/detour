@@ -356,6 +356,6 @@ function ipTransport(doc) {
 
 // The one line about AI: places and tips marked AI came from an AI-written city guide
 function ipFootnote(doc) {
-  if (!doc.guide.ai.length && !doc.tips.some((t) => t.ai)) return null;
+  if (!((doc.guide && doc.guide.ai) || []).length && !doc.tips.some((t) => t.ai)) return null;
   return ipNode('p', 'ip-foot', 'Places and tips marked AI were suggested by an AI model and have not been checked by a person. Check that a place is open before you plan around it.');
 }

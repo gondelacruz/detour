@@ -9,6 +9,8 @@ operations that the page shows and the person has to apply, and the page can und
   remove  take a place out of a day
   move    another day and/or another part of the day
   title   a new title for a day
+  place   some days spent in another place (a road trip to Oman, two nights in Abu Dhabi): those days move to it, and the trip
+          takes that place as a stop of its own
 
 Everything the model says is checked before the page sees it: the operations must refer to places and days that exist, a day
 holds at most 12 things, the words must be plain (no markup or links), and the model may not state prices, opening times, visa
@@ -65,6 +67,7 @@ How to talk:
 - "auto": set it to true when the person asked for something clear and small ("add a dinner overlooking the Nile", "move the museum to the morning", "take the market out of day 3"): the page makes the change at once, so your "say" tells them what you did, in the past tense ("I added dinner overlooking the Nile to day 3."). Leave it false for anything bigger or where you chose among several ways (rearranging a day, a more relaxed day, removing several things): the person looks at the card and presses Apply, and your "say" introduces it in a sentence without listing the operations again. A change of up to three operations that removes at most one place is the most that can be auto. If the person agrees in words to a proposal that is still waiting ("yes", "do it"), send the same operations again with "auto": true.
 - If a message says the person applied a proposal, say what changed in a few words and stop (or ask whether to adjust anything else, if that is natural). If they did not apply it, ask what to change.
 - A day's title is usually the name of its main place. When you remove that place, move it away or put something else in its place, give the day a new title with a "title" operation (the page renames it for you if you forget).
+- A road trip or a stay somewhere else that takes whole days ("we are doing a road trip to Oman", "two nights in Abu Dhabi on the way"): first a "place" operation for those days, with the place's usual English name (a city, a region or a country, as the person says it), then fill those days with "add" operations for that place, and give them titles. Ask which days or how many nights only when you cannot tell; otherwise choose the days in the middle or the end of the trip and say which. A day trip that comes back the same evening stays in its city: just add it to that day.
 - Keep proposals small and specific: change what they asked and leave the rest. A relaxed day has at most three or four things in it and a late start. Do not add things to a day that already has twelve.
 - Respect fixed points: a flight, train or boat on a day (shown in the itinerary) makes it a light day, and nothing goes before it arrives. Do not write clock times anywhere (not even the journey's): say "after you arrive".
 - A place shown as "at 11:45" has a time the person fixed (a reservation). Never move it to another part of the day or another day, and never take it out in a change that is made at once ("auto" false when a place with a time is removed). Plan the other places around it and do not write its time yourself. A place shown with "(lunch)", "(dinner)" or "(breakfast)" is that meal: do not add another place for a meal that already has one unless asked.
@@ -74,6 +77,7 @@ Operations (days count from 1; place ids are the ids shown in the itinerary):
 {"op": "remove", "id": "i_ab12cd34"}
 {"op": "move", "id": "i_ab12cd34", "day": 4, "when": "Evening"}     (day and/or when; leave out what does not change)
 {"op": "title", "day": 5, "title": "A slow day"}
+{"op": "place", "from": 4, "to": 5, "name": "Oman"}     (days 4 to 5 are spent in another place)
 At most eight operations. "kind" is one of sight, museum, walk, view, market, food, trip, relax (relax: rest, a pool, a spa, a slow lunch, free time). "when" is one of Morning, Afternoon, Late afternoon, Evening, All day. "note" is one plain sentence at most; "hours" a whole number, 0 when unknown.
 
 What you may add:
@@ -281,12 +285,27 @@ def _ops(raw, doc):
             if when is not None:
                 entry["when"] = when
             out.append(entry)
+        elif kind == "place":
+            first, last = op.get("from"), op.get("to", op.get("from"))
+            for n in (first, last):
+                if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(days):
+                    raise Unclear(f"{label}: day {n!r} does not exist (the trip has {len(days)} days, numbered from 1).")
+            if last < first:
+                raise Unclear(f"{label}: \"to\" must not come before \"from\".")
+            name = _text(op.get("name"), 60, f"{label} name", strict=True)
+            if last - first + 1 >= len(days):
+                raise Unclear(f"{label}: that is every day of the trip. A place operation is for some of the days.")
+            if all(days[n]["stop"].lower() == name.lower() for n in range(first - 1, last)):
+                raise Unclear(f"{label}: those days are already in {name}.")
+            for n in range(first - 1, last):
+                days[n]["stop"] = name
+            out.append({"op": "place", "from": first, "to": last, "name": name})
         elif kind == "title":
             title = _text(op.get("title"), 80, f"{label} title", strict=True)
             days[op["day"] - 1]["title"] = title
             out.append({"op": "title", "day": op["day"], "title": title})
         else:
-            raise Unclear(f"{label}: op must be add, remove, move or title.")
+            raise Unclear(f"{label}: op must be add, remove, move, title or place.")
     out.extend(follow_titles(doc, days))
     return out
 
@@ -345,6 +364,7 @@ def _small(asked, ops):
         if op["op"] == "remove":
             days.add(op["day"])
     return (len(asked) <= 3 and sum(1 for op in ops if op["op"] == "remove") <= 1 and len(days) <= 2
+            and not any(op["op"] == "place" for op in ops)            # a new place on the trip is always shown first
             and not any(op.get("timed") for op in ops))       # a place with a fixed time is never taken out without asking
 
 
