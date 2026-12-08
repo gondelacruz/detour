@@ -337,10 +337,10 @@ def ensure(conn):
         return import_airports(conn)
     # A database made before places were cities ("Brazzaville (BZV)", one place per airport): grouped into cities now, once
     # (the sign: Beijing's second airport, PKX, still has a place of its own instead of belonging to Beijing)
-    if conn.execute("SELECT 1 FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = 'PKX' AND p.name LIKE '%(PKX)%' LIMIT 1").fetchone():
+    if conn.execute("SELECT 1 FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = ? AND p.name LIKE ? LIMIT 1", ("PKX", "%(PKX)%")).fetchone():
         return import_airports(conn)
     # ...or before airports were named for the city they serve (Turin's airport was "Caselle Torinese")
-    if conn.execute("SELECT 1 FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = 'TRN' AND p.name LIKE 'Caselle%' LIMIT 1").fetchone():
+    if conn.execute("SELECT 1 FROM airports a JOIN places p ON p.id = a.place_id WHERE a.iata = ? AND p.name LIKE ? LIMIT 1", ("TRN", "Caselle%")).fetchone():
         return import_airports(conn)
     ensure_international(conn)
     return None
