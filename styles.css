@@ -7928,3 +7928,7 @@ body.book-docked #meet-float { display: none !important; }
 .dash-ghost h3, .dash-ghost .dash-tag, .dash-ghost .dash-sub { color: var(--ink) !important; }
 .dash-ghost .dash-photo-caption { background: transparent; }
 .dash-waiting { color: var(--mute); font: 500 13px/1.4 var(--body); }
+.dest-summary { align-content: start; }
+.dest-summary .sum-actions { align-items: center; }
+.dest-summary .sum-actions .book-link-wrap, .dest-summary .sum-actions > * { flex: 0 0 auto; }
+.sum-hint { margin: 0; font: 500 12px/1.4 var(--body); color: var(--mute); }

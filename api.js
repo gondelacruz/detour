@@ -43,8 +43,18 @@ async function searchPlaces(query) {
   const q = String(query || '').trim();
   if (q.length < 2) return [];
   try {
-    const data = await apiGet('places/search', { q, limit: 8 });
-    return Array.isArray(data.results) ? data.results : [];
+    const data = await apiGet('places/search', { q, limit: 10 });
+    const results = Array.isArray(data.results) ? data.results : [];
+    // Cities and countries only: a place found only through one of its airports' names ("beij" finding Luoyang, whose airport is
+    // "Luoyang Beijiao") is left out. Typing an airport code still finds its city ("PEK" is Beijing).
+    const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const asked = fold(q);
+    const code = /^[a-z]{3}$/i.test(q) ? q.toUpperCase() : '';
+    return results.filter((r) => {
+      const words = `${fold(r.name)} ${fold(r.country)}`;
+      if (words.split(/[\s,()-]+/).some((w) => w.startsWith(asked)) || words.includes(asked)) return true;
+      return !!code && (r.iata === code || (r.airports || []).some((a) => a.iata === code));
+    }).slice(0, 8);
   } catch (error) {
     return [];
   }

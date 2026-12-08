@@ -1181,8 +1181,10 @@ function placeDestSummary() {
   destSummary.style.right = `${Math.max(16, stage.right - bar.right)}px`;
   const top = Math.max(16, bar.bottom - stage.top + 14);
   destSummary.style.top = `${top}px`;
-  // It scrolls when it is taller than the room above the chat bar
-  destSummary.style.maxHeight = `${Math.max(220, window.innerHeight - (stage.top + top) - 130)}px`;
+  // It ends above the chat bar (it scrolls when it is taller than the room there)
+  const dock = document.querySelector('[data-tool-panel]:not([hidden]) .ai-dock, .helper-float:not([hidden])');
+  const dockTop = dock && dock.getBoundingClientRect().height ? dock.getBoundingClientRect().top : window.innerHeight - 24;
+  destSummary.style.maxHeight = `${Math.max(200, dockTop - 14 - (stage.top + top))}px`;
 }
 window.addEventListener('resize', placeDestSummary);
 
@@ -1236,8 +1238,14 @@ function renderDestSummary() {
     });
     actions.appendChild(book);
   }
-  if (actions.childElementCount) children.push(actions);
-  children.push(itineraryButton(() => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null })));
+  // the itinerary button sits on the same row as Undo and Book, so the card stays short
+  actions.appendChild(itineraryButton(() => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null })));
+  children.push(actions);
+  if (!complete) {
+    const hint = el('p', `Pick stop ${DEST.chosen.length + 1} of ${DEST.count} on the map`);
+    hint.className = 'sum-hint';
+    children.push(hint);
+  }
 
   summaryCard(destSummary, children);
 }
@@ -1617,13 +1625,13 @@ layForm.addEventListener('submit', async (event) => {
   button.classList.add('is-busy');
   button.disabled = true;
   renderLay();
-  LAY.map.fit(
-    [
-      [origin.lat, origin.lon],
-      [dest.lat, dest.lon],
-    ],
-    { padding: [80, 80], maxZoom: 4 }
-  );
+  // both ends in view, clear of the search bar above and the AI bar below; once the screen has its size (it may have just opened)
+  const fitEnds = () => {
+    if (LAY.map.leaflet && LAY.map.leaflet.invalidateSize) LAY.map.leaflet.invalidateSize();
+    LAY.map.fit([[origin.lat, origin.lon], [dest.lat, dest.lon]], { paddingTopLeft: [80, 300], paddingBottomRight: [80, 130], maxZoom: 4 });
+  };
+  fitEnds();
+  setTimeout(fitEnds, 60);
 
   // Real prices from the server. Nothing is made up when it cannot be reached.
   let data = null;

@@ -463,7 +463,8 @@ const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June'
 function exploreButtons(feature, price) {
   const country = outlineName(feature.properties.name);
   const first = visaState.travellers.find((t) => t.origin);
-  const where = price ? price.cheapest : destinationPool().find((c) => c.country === country);
+  // the country's best destination (Madrid for Spain, not the cheapest small airport), else the cheapest city
+  const where = exploreWhere(country, null) || (price ? price.cheapest : null);
   const row = el('div');
   row.className = 'explore-actions';
   const make = (label, run) => {
