@@ -4,7 +4,7 @@
    itinerary and what has been said, reading the answer, and applying the operations of a proposal to a document. The server has
    already checked every operation against the itinerary it was sent; the checks here are for an itinerary that changed since. */
 
-const ITIN_AI_OPS = ['add', 'remove', 'move', 'title'];
+const ITIN_AI_OPS = ['add', 'remove', 'move', 'title', 'place'];
 
 // What came back, or why not: { ok: true, say, suggestions, proposal } or { ok: false, code, message }.
 // `messages` is [{ role: 'user' | 'assistant', text }], `day` the open day counted from 1 (null on the overview).
@@ -41,6 +41,7 @@ function itinAiProposal(raw) {
     if (op.op === 'add') return whole(op.day) && op.item && typeof op.item.name === 'string' && op.item.name.trim();
     if (op.op === 'remove') return typeof op.id === 'string' && op.id;
     if (op.op === 'move') return typeof op.id === 'string' && op.id && (whole(op.day) || ITIN_WHENS.includes(op.when));
+    if (op.op === 'place') return whole(op.from) && whole(op.to) && op.to >= op.from && typeof op.name === 'string' && op.name.trim();
     return whole(op.day) && typeof op.title === 'string' && op.title.trim();
   });
   return ops.length ? { summary: String(raw.summary || '').slice(0, 160), ops, auto: raw.auto === true } : null;
@@ -53,6 +54,44 @@ function itinAiSetTitle(doc, dayIndex, title) {
   if (!day || !text) return null;
   day.title = text;
   return next;
+}
+
+/* Some days spent in another place (a road trip to Oman): those days move to it, and the places of the trip follow the days, each with
+   as many nights as it has days (the last place one fewer, so the nights add up as before). Returns the changed copy, or null. */
+function itinAiSetPlace(doc, from, to, name) {
+  const text = itinPlain(name, 60);
+  if (!text || from < 1 || to > doc.days.length || to < from || to - from + 1 >= doc.days.length) return null;
+  const next = itinClone(doc);
+  for (let i = from - 1; i < to; i += 1) next.days[i].stop = text;
+  itinStopsFromDays(doc, next);
+  return next;
+}
+
+// The places of an itinerary worked out again from its days (after a day moved to another place), keeping what was known of each.
+// A place has a night for each of its days, except the last, whose last day is the day home; the nights add up as before.
+function itinStopsFromDays(before, next) {
+  const total = before.stops.reduce((n, s) => n + (s.nights || 0), 0);
+  const runs = itinStopsOf(next);
+  const stops = runs.map((r, k) => {
+    const known = before.stops.find((s) => s.name === r.stop) || { name: r.stop };
+    return { ...known, nights: k === runs.length - 1 ? r.days.length - 1 : r.days.length };
+  });
+  let diff = total - stops.reduce((n, s) => n + s.nights, 0);
+  for (let k = stops.length - 1; k >= 0 && diff !== 0; k -= 1) {
+    const change = diff > 0 ? diff : Math.max(diff, -stops[k].nights);
+    stops[k].nights += change;
+    diff -= change;
+  }
+  next.stops = stops;
+  next.title = itinPlaceNames(stops).join(' · ');
+  return next;
+}
+
+// The different places of an itinerary, in the order they come, each once (Dubai, Oman and back to Dubai is Dubai · Oman)
+function itinPlaceNames(stops) {
+  const names = [];
+  stops.forEach((s) => { if ((s.nights > 0 || stops.length === 1) && !names.includes(itinTown(s.name))) names.push(itinTown(s.name)); });
+  return names.length ? names : [itinTown(stops[0].name)];
 }
 
 // The day (index) a place is in, or -1
@@ -89,6 +128,8 @@ function itinAiApply(doc, ops) {
       }
     } else if (op.op === 'title') {
       changed = itinAiSetTitle(next, op.day - 1, op.title);
+    } else if (op.op === 'place') {
+      changed = itinAiSetPlace(next, op.from, op.to, op.name);
     }
     if (changed) next = changed;
     else skipped += 1;

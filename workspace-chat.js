@@ -263,6 +263,37 @@ function ipChatRefreshPage(added) {
   if (added && added.length && ipState.day !== 'overview') ipFlash(added[0]);
 }
 
+/* The trip follows its itinerary's places: a road trip to Oman added in the chat makes the trip "Dubai · Oman", with its nights, in
+   the title, My trips and the calendar. Only when the places changed; a place Detour knows keeps its picture and position. */
+function ipFollowPlaces(id, doc) {
+  const trip = savedStore.list.find((t) => t.id === id) || (typeof bookedTrips !== 'undefined' ? bookedTrips.find((t) => t.id === id) : null);
+  if (!trip || !doc || !Array.isArray(doc.stops)) return;
+  const names = itinPlaceNames(doc.stops);
+  if (names.join('|') === trip.stops.map((s) => itinTown(s.name)).join('|')) return;
+  trip.stops = names.map((name) => {
+    const had = trip.stops.find((t) => itinTown(t.name) === name);
+    if (had) return had;
+    const known = (typeof cityNamed === 'function' && cityNamed(name)) || (typeof findPlaceIn === 'function' && findPlaceIn(name)) || null;
+    return known ? { name, country: known.country, wiki: known.wiki, lat: known.lat, lon: known.lon } : { name, country: name };
+  });
+  let day = 1;
+  trip.days = [];
+  itinStopsOf(doc).forEach((run, k) => {
+    const nights = doc.stops[k] ? doc.stops[k].nights : run.days.length;
+    if (nights < 1) return;
+    const stop = trip.stops.find((t) => itinTown(t.name) === itinTown(run.stop)) || { name: run.stop };
+    trip.days.push({ from: day, to: day + nights - 1, city: { name: stop.name, wiki: stop.wiki } });
+    day += nights;
+  });
+  if (savedStore.list.includes(trip)) storeSavedTrips(savedStore.list);
+  else writeStore(BOOKED_KEY, bookedTrips);
+  if (ipItem && ipItem.id === id) {
+    ipItem = allTrips().find((t) => t.id === id) || ipItem;
+    ipState.stop = Math.min(ipState.stop, trip.stops.length - 1);
+    ipPaintMedia();
+  }
+}
+
 /* Makes the operations of a proposal message in the saved itinerary. `strict`: only when nothing has changed since the proposal was
    made (a card the person accepts). Returns { undo, skipped, added }, or null when nothing could be made. */
 function ipChatApplyOps(id, message, strict) {
@@ -271,6 +302,7 @@ function ipChatApplyOps(id, message, strict) {
   const result = itinAiApply(doc, message.proposal.ops);
   if (result.doc === doc) return null;
   const saved = itinPut(result.doc, (ipItem && ipItem.sample) || itinMemory.has(id));
+  ipFollowPlaces(id, saved);
   return { undo: { before: doc, appliedRev: saved.rev, state: 'ready', of: message }, skipped: result.skipped, added: result.added };
 }
 
@@ -314,6 +346,7 @@ function ipChatUndo(message) {
   const now = itinGet(id);
   if (now && (now.rev || 0) === undo.appliedRev) {
     itinPut({ ...undo.before, rev: now.rev }, ipItem.sample || itinMemory.has(id));     // the number only goes up, so nothing old looks current
+    ipFollowPlaces(id, undo.before);
     undo.state = 'undone';
     undo.of.status = 'undone';
     ipChatRefreshPage();
@@ -352,6 +385,9 @@ function ipChatOp(op, doc) {
   } else if (op.op === 'move') {
     text.textContent = `Move ${nameOf()}`;
     meta.textContent = [op.day ? `to day ${op.day}` : '', op.when ? `to ${op.when.toLowerCase()}` : ''].filter(Boolean).join(' · ');
+  } else if (op.op === 'place') {
+    text.textContent = `Spend ${op.from === op.to ? `day ${op.from}` : `days ${op.from}–${op.to}`} in ${op.name}`;
+    meta.textContent = 'adds it to the trip';
   } else {
     text.textContent = `Rename day ${op.day}`;
     meta.textContent = `"${op.title}"`;
