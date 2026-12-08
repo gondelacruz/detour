@@ -284,11 +284,13 @@ def anthropic_call(messages, timeout=60, system=None, max_tokens=None, model_nam
     return "".join(parts)
 
 
-def anthropic_turn(messages, tools, system, timeout=60, max_tokens=None, model_name=None, effort=None):
+def anthropic_turn(messages, tools, system, timeout=60, max_tokens=None, model_name=None, effort=None, container=None):
     """One request with tools. Returns the whole answer ({content: [thinking, text and tool_use blocks], stop_reason, ...}): a caller that
     runs the tools must send `content` back unchanged (thinking blocks included) next to its tool results. Tool choice is left to the model."""
-    return _send({"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS, "system": system,
-                  "messages": messages, "tools": tools}, timeout, effort)
+    body = {"model": model_name or model(), "max_tokens": max_tokens or MAX_TOKENS, "system": system, "messages": messages, "tools": tools}
+    if container:
+        body["container"] = container          # the web search's code container, kept for the rest of the message
+    return _send(body, timeout, effort)
 
 
 # ---------------------------------------------------------------- reading an answer

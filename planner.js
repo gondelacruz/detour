@@ -158,6 +158,8 @@ function plannerCardWords(card) {
       case 'climate_picks': return `weather picks for ${card.month_name}${card.what ? ` (${card.what})` : ''}: ${card.items.map((i) => `${i.name} ${i.high}°C`).join(', ')}`;
       case 'itin_edit': return `proposed change to the saved itinerary "${card.title}": ${card.summary} (${card.status || 'waiting for the person to accept'})`;
       case 'actions': return `buttons to: ${card.items.map((i) => i.label).join(', ')}`;
+      case 'research': return `research card on ${card.place}${card.stay ? `: people stay ${card.stay.days}` : ''}${card.route ? `; classic route ${card.route}` : ''}${card.nearby ? `; close by ${card.nearby.map((n) => n.name).join(', ')}` : ''}${card.add_city ? `; adding ${card.add_city.city}: ${card.add_city.verdict}` : ''}`;
+      case 'legs': return `travel day card from ${card.origin} on ${card.day}: ${card.items.map((i) => `${i.name}${i.cheapest ? ` ${euro(i.cheapest.price)}` : ' no flights'}`).join(', ')}`;
       case 'trip_next': return card.action === 'save' ? 'the trip was saved in Review my plans' : 'the booking page for the trip was opened';
       default: return '';
     }
