@@ -733,6 +733,9 @@ setTimeout(pnRedrawDash, 0);
 
 /* A map in a page (Book flights results, Explore the map) is as tall as the space left between its top and the tab bar,
    so it never runs under the bar; in full screen the page's own rules size it */
+// How far the page is scrolled: on phones the body is what scrolls, not the window
+function pnScrolled() { return window.scrollY || document.body.scrollTop || document.documentElement.scrollTop || 0; }
+
 (function pnFitMaps() {
   if (!PN_PHONE.matches) return;
   let queued = false;
@@ -745,7 +748,7 @@ setTimeout(pnRedrawDash, 0);
       const off = tool.hidden || tool.dataset.mv === 'list' || tool.dataset.mapReady === '0' || tool.classList.contains('is-fullscreen');
       let want = '';
       if (!off) {
-        const top = stage.getBoundingClientRect().top + window.scrollY;
+        const top = stage.getBoundingClientRect().top + pnScrolled();
         want = `${Math.max(240, Math.round(bottom - top - 10))}px`;
       }
       stage.style.minHeight = want ? '0px' : '';
@@ -756,7 +759,22 @@ setTimeout(pnRedrawDash, 0);
       }
     });
   };
-  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(fitAll); } };
+  // Trip Match: the trip card fills the space between the title and the tab bar
+  const fitAll = () => {
+    fit();
+    const tabs = document.querySelector('.pn-tabs');
+    const bottom = tabs && getComputedStyle(tabs).display !== 'none' ? tabs.getBoundingClientRect().top : window.innerHeight;
+    document.querySelectorAll('#plan-results:not([hidden]) .hinge-stack').forEach((stack) => {
+      const top = stack.getBoundingClientRect().top + pnScrolled();
+      const want = `${Math.max(300, Math.round(bottom - top - 18))}px`;
+      stack.style.flex = 'none';
+      stack.style.minHeight = '0px';
+      if (stack.style.height !== want) stack.style.height = want;
+    });
+  };
+  const results = document.getElementById('plan-results');
+  if (results) new MutationObserver(queue).observe(results, { childList: true });
   new MutationObserver(queue).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-mv', 'data-map-ready', 'data-form-folded', 'hidden', 'class'] });
   window.addEventListener('resize', queue);
   window.addEventListener('hashchange', () => setTimeout(queue, 60));

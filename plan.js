@@ -2231,9 +2231,10 @@ function renderCompare() {
   row('Flights', price((t) => t.flights), bestOf(trips.map((t) => t.flights), false));
   row('Stay, food, transport', price((t) => t.total - t.flights), bestOf(trips.map((t) => t.total - t.flights), false));
   row('Nights', text((t) => `${t.nights}`), bestOf(trips.map((t) => t.nights), true));
-  row('Stops', text((t) => t.stops.map((s) => s.name).join(' → ')));
+  const small = window.matchMedia('(max-width: 760px)').matches;     // a phone shows a short table: the head already names the stops
+  if (!small) row('Stops', text((t) => t.stops.map((s) => s.name).join(' → ')));
   row('Countries', text((t) => [...new Set(t.stops.map((s) => s.country))].join(' · ')));
-  row('Flies from', text((t) => t.origins.map((o) => o.name).join(', ')));
+  if (!small) row('Flies from', text((t) => t.origins.map((o) => o.name).join(', ')));
   row('Dates', text((t) => (t.dates ? `${formatDate(t.dates.from)} to ${formatDate(t.dates.to)}` : 'No dates set')));
   row('Pros', (t) => list(prosAndCons(t).pros));
   row('Cons', (t) => list(prosAndCons(t).cons));
