@@ -732,7 +732,7 @@ function dockBookBar() {
   }
   if (bookBarForm.parentNode !== wasIn) bookBarForm.classList.remove('is-compact');
   document.body.classList.toggle('book-docked', !!host);
-  if (!host) document.body.classList.remove('book-searched');
+  if (!host) { document.body.classList.remove('book-searched'); bookBarForm.classList.remove('is-compact'); }
   if (typeof placeDestSummary === 'function') requestAnimationFrame(placeDestSummary);
 }
 window.addEventListener('hashchange', dockBookBar);

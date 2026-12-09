@@ -9044,6 +9044,16 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   html.pn-app .pn-plan-icon { display: inline-grid; place-items: center; position: relative; width: 38px; height: 38px; padding: 0; border: 1px solid #e0dfd8; border-radius: 50%; background: var(--card, #fff); color: var(--ink); cursor: pointer; }
   html.pn-app .pn-plan-icon[hidden] { display: none; }
   html.pn-app .pn-plan-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  html.pn-app [data-tool-panel="plan-my-trip"] .plan-top { display: none !important; }
+  html.pn-app [data-tool-panel="plan-my-trip"] { position: relative; }
+  html.pn-app .pn-plan-back { position: absolute; z-index: 30; top: 10px; left: 10px; width: 34px; height: 34px; border: 0; background: rgba(255, 255, 255, .88); box-shadow: 0 2px 8px rgba(31, 31, 29, .14); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  html.pn-app .pn-plan-back svg { width: 18px; height: 18px; stroke-width: 2.2; }
+  html.pn-app [data-tool-panel="plan-my-trip"][data-stage="intro"] .pn-plan-back { display: none; }
+  html.pn-app [data-tool-panel="plan-my-trip"]:not([data-stage="results"]):not([data-stage="intro"]) { padding-top: 42px; }
+  html.pn-app [data-tool-panel="plan-my-trip"][data-stage="results"] .deck-count { display: none; }
+  html.pn-app [data-tool-panel="plan-my-trip"][data-stage="results"] .pn-plan-back { top: 12px; left: 12px; }
+  html.pn-app #plan-liked:not([hidden]) { padding-bottom: calc(var(--pn-tabs-top) + 28px) !important; scroll-padding-bottom: calc(var(--pn-tabs-top) + 28px); }
+  html.pn-app [data-tool-panel="plan-my-trip"]:not([data-stage="results"]) .pn-plan-back { top: 4px; left: 0; box-shadow: none; border: 1px solid #e0dfd8; background: var(--card, #fff); }
   html.pn-app .pn-liked b { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #2f7a55; color: #fff; font: 700 10.5px/17px var(--body); }
   html.pn-app .pn-liked b:empty { display: none; }
   html.pn-app .plan-tool .plan-stage { justify-content: flex-start !important; padding-top: 6px !important; margin-top: 0 !important; }
@@ -9116,4 +9126,47 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   html.pn-app .rvt-drawer-photo { height: 180px; }
   html.pn-app .rvt-drawer-body { overflow: visible; padding-bottom: calc(var(--pn-tabs-top) + 24px); }
   html.pn-app:has(.rvt-drawer:not([hidden])) .pn-tabs { display: flex !important; z-index: 12700; }
+}
+
+/* Full-screen map on a phone: fills the whole screen even while the browser's toolbars come and go; the page under it stays still */
+@media (max-width: 760px) {
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])), html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])) body { overflow: hidden !important; overscroll-behavior: none; }
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])) body { padding-bottom: 0 !important; }
+  html.pn-app .tool.has-map.is-fullscreen { height: 100vh !important; height: 100lvh !important; min-height: 100% !important; }
+  html.pn-app .tool.has-map.is-fullscreen .ai-dock, html.pn-app .tool.has-map.is-fullscreen .map-legend { display: none !important; }
+}
+
+/* Book flights (and every map tool) on a phone, map view: no title, the list/map toggle in the map's top-left corner */
+@media (max-width: 760px) {
+  html.pn-app .tool.mv-toggle-in-map > .mv-title, html.pn-app .tool.mv-toggle-in-map > .map-head { display: none !important; }
+  html.pn-app .tool.mv-toggle-in-map .map-controls { margin-top: 0; }
+}
+
+/* Map pop-ups on a phone (Explore the map and Book flights alike): one floating glass card, a little higher, above the tab bar */
+@media (max-width: 760px) {
+  html.pn-app .float-card.is-pinned,
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) {
+    top: calc(var(--pn-head) - 14px) !important; bottom: calc(var(--pn-tabs-top) + 8px) !important;
+    left: 10px !important; right: 10px !important; height: auto !important; max-height: none !important; transform: none !important;
+  }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) {
+    padding: 0 0 18px !important; overflow-y: auto !important; z-index: 12000 !important;
+    background: rgba(255, 255, 255, .55) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(1.1) !important; backdrop-filter: blur(14px) saturate(1.1) !important;
+    border: 1px solid rgba(255, 255, 255, .7) !important; border-radius: 22px !important;
+    box-shadow: 0 18px 44px rgba(31, 31, 29, .16) !important;
+  }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) .album-frame { border-radius: 22px 22px 0 0; }
+}
+@media (max-width: 760px) {
+  html.pn-app:has(.tool.has-map:not([data-mv="list"]):not([hidden]) .dest-summary:not([hidden])) main.content { z-index: 58; background: transparent !important; }
+}
+
+/* Phones: every screen starts the same distance under the green header as Review does */
+@media (max-width: 760px) {
+  html.pn-app [data-tool-panel="flights"] > .title { margin-top: 0 !important; }
+  html.pn-app [data-tool-panel="visa"]:not([data-mv="list"]) .map-float { margin-top: 2px !important; }
+  html.pn-app #plan-intro:not([hidden]) { justify-content: flex-start !important; align-content: start !important; padding-top: 0 !important; margin-top: 0 !important; }
+  html.pn-app #plan-intro .intro-body { margin-top: 0 !important; padding-top: 0 !important; }
+  html.pn-app #plan-intro .intro-heading { margin-top: 2px !important; }
 }

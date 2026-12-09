@@ -591,8 +591,38 @@ function finishDates() {
   advance('pax');
 }
 
+// The way back: every stage shown, in order, so the back arrow can return to the one before
+const planTrail = [];
+let planShown = null;
+let planGoingBack = false;
+function trackStage(stage) {
+  if (stage === planShown) return;
+  const seen = planTrail.indexOf(stage);
+  if (seen >= 0) planTrail.length = seen;            // back at a stage already passed: what came after it is dropped
+  else if (planShown && !planGoingBack) planTrail.push(planShown);
+  planShown = stage;
+}
+function planBack() {
+  if (!planTrail.length) return;
+  const to = planTrail.pop();
+  if (plan.stage === 'results' && to !== 'liked' && to !== 'compare') {
+    // back to a question from the cards: the next answer builds a fresh deck
+    plan.built = false;
+    plan.deck = [];
+    plan.buildToken = (plan.buildToken || 0) + 1;
+  }
+  planGoingBack = true;
+  plan.stage = to;
+  renderStage();
+  planGoingBack = false;
+}
+window.planBack = planBack;
+
 function renderStage() {
   hideReply();           // an answer belongs to the question it was asked at
+  trackStage(plan.stage);
+  const panelEl = document.querySelector('[data-tool-panel="plan-my-trip"]');
+  if (panelEl) panelEl.dataset.stage = plan.stage;
   // Each stage shows one thing: the intro, one question, the trip cards, the liked trips or the compare table.
   const stage = plan.stage;
   const intro = stage === 'intro';
@@ -2422,6 +2452,8 @@ function renderBookTrip(trip) {
 
 // A fresh plan: back to the intro, with no answers, no trips and no liked trips.
 function startPlan() {
+  planTrail.length = 0;
+  planShown = null;
   plan.stage = 'intro';
   plan.travellers = [];
   plan.range = { from: '', to: '' };

@@ -334,7 +334,7 @@
       if (first && name === 'visa') return;     // Explore the map keeps opening as a map
       tool.dataset.mv = mode;
       tool.querySelectorAll('.mv-toggle button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
-      if (name === 'visa') placeVisaToggle(tool);
+      placeVisaToggle(tool);
       if (mode === 'list') draw(name);
     });
     // a map that was hidden needs to be told how big it is now
@@ -349,11 +349,12 @@
     const title = tool.querySelector('.mv-title');
     if (!toggle || !stage) return;
     const phone = window.matchMedia('(max-width: 760px)').matches;
-    const inMap = phone && tool.dataset.mv !== 'list';
+    const inMap = phone && tool.dataset.mv !== 'list' && tool.dataset.mapReady !== '0';
+    tool.classList.toggle('mv-toggle-in-map', inMap);
     if (inMap && toggle.parentElement !== stage) stage.appendChild(toggle);
     if (!inMap && toggle.parentElement !== tool) tool.insertBefore(toggle, tool.firstChild);
     toggle.classList.toggle('mv-in-map', inMap);
-    if (title) title.textContent = phone && tool.dataset.mv === 'list' ? 'Explore destinations' : 'Explore the map';
+    if (title && tool.dataset.toolPanel === 'visa') title.textContent = phone && tool.dataset.mv === 'list' ? 'Explore destinations' : 'Explore the map';
   }
 
   // Every map of the tools (the ones with their own wrapper and the plain Leaflet ones) is measured again, now and a moment later
@@ -421,8 +422,9 @@
     if (spec.title && !tool.querySelector('.map-head')) {
       tool.insertBefore(node('h2', 'title mv-title', spec.title), toggle.nextSibling);
     }
-    if (name === 'visa') {
+    {
       placeVisaToggle(tool);
+      new MutationObserver(() => placeVisaToggle(tool)).observe(tool, { attributes: true, attributeFilter: ['data-map-ready', 'data-mv'] });
       window.matchMedia('(max-width: 760px)').addEventListener('change', () => placeVisaToggle(tool));
     }
 

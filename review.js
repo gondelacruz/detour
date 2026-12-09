@@ -431,6 +431,12 @@ function openTripDrawer(item) {
 
 /* ---------- My trips: calendar ---------- */
 
+// A trip tapped on the calendar opens straight on its itinerary
+function openTripItinerary(item) {
+  closeTripDrawer();
+  go(`itinerary/${encodeURIComponent(item.id)}`);
+}
+
 // Several trips on the same dates: a list to open each one
 function openDecidingDrawer(group) {
   openTripDrawer(group.trips[0]);
@@ -451,7 +457,7 @@ function openDecidingDrawer(group) {
     row.type = 'button';
     row.className = 'rvt-deciding-row';
     row.appendChild(tripRow(t));
-    row.addEventListener('click', (e) => { e.stopPropagation(); openTripDrawer(t); });
+    row.addEventListener('click', (e) => { e.stopPropagation(); openTripItinerary(t); });
     list.appendChild(row);
   });
   body.replaceChildren(list);
@@ -586,7 +592,7 @@ function monthGrid(first, trips) {
       if (!t.deciding) paintTrip(bar, t, 'rgba(20, 28, 36, .45)');
       // Three days or more show the name; a short stretch (a weekend) shows the initials
       bar.appendChild(el('span', t.deciding ? (c1 - c0 >= 2 ? `Deciding · ${t.trips.length}` : t.short) : c1 - c0 >= 2 ? t.title : tripInitials(t)));
-      bar.addEventListener('click', () => { hideTripTip(); if (t.deciding) openDecidingDrawer(t); else openTripDrawer(t); });
+      bar.addEventListener('click', () => { hideTripTip(); if (t.deciding) openDecidingDrawer(t); else openTripItinerary(t); });
       bar.addEventListener('mouseenter', () => showTripTip(t, bar));
       bar.addEventListener('mouseleave', hideTripTip);
       week.appendChild(bar);

@@ -1954,6 +1954,7 @@ function foldingBar(form, { live = false } = {}) {
     timer = null;
     form.classList.remove('is-compact');
   };
+  window.addEventListener('hashchange', () => { const layout = form.closest('.layout'); if (layout) layout.style.minHeight = ''; });
   const press = () => {
     open();
     showHead();
@@ -1964,6 +1965,8 @@ function foldingBar(form, { live = false } = {}) {
   const filled = () => [...form.querySelectorAll('input')].some((i) => i.type !== 'hidden' && i.type !== 'checkbox' && i.value.trim());
   const foldLater = (now = false) => {
     if (!searched || timer || form.classList.contains('is-compact')) return;
+    // Book flights before a search (its first screen): the bar stays open however the page is scrolled
+    if (form.id === 'flight-form' && !document.body.classList.contains('book-searched')) return;
     if (phoneNow() && (!now || (live && !filled()))) return;
     timer = setTimeout(function tryFold() {
       if (busy()) {
@@ -1972,6 +1975,9 @@ function foldingBar(form, { live = false } = {}) {
       }
       timer = null;
       if (!form.isConnected || !form.offsetParent) return;
+      // On a phone the page keeps its height as the bar folds, so it does not jump and the tab bar stays put
+      const layout = phoneNow() ? form.closest('.layout') : null;
+      if (layout) layout.style.minHeight = `${layout.offsetHeight}px`;
       form.classList.add('is-compact');
       const tool = toolOf();
       if (tool) tool.classList.add('bar-folded');
