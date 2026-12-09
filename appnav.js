@@ -566,24 +566,19 @@ function pnOpenNotes() {
     root.classList.toggle('ai-open', open);
     aiTab.setAttribute('aria-expanded', String(open));
     mark_current();
-    if (open) {
-      const box = visibleBar();
-      if (box) setTimeout(() => box.focus({ preventScroll: true }), 60);
-    }
+    // the bar rises; the keyboard (and the tab bar going away) only comes when the bar itself is tapped
   };
-  aiTab.addEventListener('click', () => {
-    if (pnRoute().sub === 'plan-my-trip') {           // Trip Match's own box is always there: go to it
-      const box = document.getElementById('plan-text');
-      if (box) box.focus();
-      return;
-    }
-    setAi(!root.classList.contains('ai-open'));
-  });
+  aiTab.addEventListener('click', () => setAi(!root.classList.contains('ai-open')));
+  // Sending from a bar puts the keyboard away, so the tab bar is back
+  document.addEventListener('submit', (e) => {
+    if (!PN_PHONE.matches || !e.target.closest || !e.target.closest('.helper-float, .ai-dock, .plan-bar')) return;
+    setTimeout(() => { const a = document.activeElement; if (a && a.blur && a.closest && a.closest('form') === e.target) a.blur(); }, 0);
+  }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setAi(false); pnCloseNotes(); } });
   // a tap on the page outside the bar puts it away, unless an answer is showing
   document.addEventListener('pointerdown', (e) => {
     if (!root.classList.contains('ai-open') || !PN_PHONE.matches) return;
-    if (e.target.closest('.helper-float, .ai-dock, .pn-tabs, .pop, .ai-reply')) return;
+    if (e.target.closest('.helper-float, .ai-dock, .plan-bar, .pn-tabs, .pop, .ai-reply')) return;
     const answering = [...document.querySelectorAll('.ai-reply')].some((r) => !r.hidden && r.offsetParent);
     if (!answering) setAi(false);
   });
@@ -821,4 +816,33 @@ function pnScrolled() { return window.scrollY || document.body.scrollTop || docu
   const sync = () => { wrap.dataset.set = /any dates/i.test(summary.textContent) ? '0' : '1'; document.getElementById('explore-dates-btn').setAttribute('aria-label', `Dates: ${summary.textContent.trim()}`); };
   new MutationObserver(sync).observe(summary, { childList: true, characterData: true, subtree: true });
   sync();
+})();
+
+/* Trip Match on a phone: no title; Start over is a redo icon at the top, and the liked trips a heart with their number */
+(function pnTripMatchTop() {
+  const actions = document.getElementById('plan-actions');
+  const over = document.getElementById('plan-start-over');
+  const seeLiked = document.getElementById('plan-see-liked');
+  if (!actions || !over || !seeLiked) return;
+  const redo = el('button');
+  redo.type = 'button';
+  redo.className = 'pn-plan-icon pn-redo';
+  redo.setAttribute('aria-label', 'Start over');
+  redo.title = 'Start over';
+  redo.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
+  redo.addEventListener('click', () => over.click());
+  const heart = el('button');
+  heart.type = 'button';
+  heart.className = 'pn-plan-icon pn-liked';
+  heart.setAttribute('aria-label', 'See liked trips');
+  heart.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><b></b>';
+  heart.addEventListener('click', () => seeLiked.click());
+  const sync = () => {
+    heart.hidden = seeLiked.hidden;
+    const n = (seeLiked.textContent.match(/\d+/) || ['0'])[0];
+    heart.querySelector('b').textContent = n === '0' ? '' : n;
+  };
+  new MutationObserver(sync).observe(seeLiked, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+  sync();
+  actions.append(heart, redo);
 })();
