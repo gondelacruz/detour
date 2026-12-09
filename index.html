@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=205">
+  <link rel="stylesheet" href="styles.css?v=206">
   <script>document.documentElement.classList.add('pn-app');</script>
 </head>
 <body>
@@ -768,7 +768,7 @@
     <!-- EXPLORE (the phone's Explore tab): the map, or trips to swipe -->
     <section class="view xl-view" data-view="explore" aria-labelledby="xl-title" hidden>
       <h2 class="xl-title" id="xl-title">Explore</h2>
-      <p class="xl-lede">Two ways to find your next place.</p>
+      <p class="xl-lede">Three ways to find your next place.</p>
       <div class="xl-cards">
         <a class="xl-card xl-map" href="#plan/visa">
           <svg class="xl-art" viewBox="0 0 360 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -785,6 +785,13 @@
             <span class="xl-c2"><span class="xl-pic"></span><b>Porto</b><i>2 nights · €180</i></span>
           </span>
           <span class="xl-foot"><span class="xl-words"><strong>Trip Match</strong><small>Swipe through trips picked for you</small></span><span class="xl-go">Start</span></span>
+        </a>
+        <a class="xl-card xl-ai" href="#plan/ai-planner">
+          <span class="xl-art xl-chat" aria-hidden="true">
+            <span class="xl-b1">5 days in Portugal in March?</span>
+            <span class="xl-b2">Lisbon, then Porto by train. Flights from €64.</span>
+          </span>
+          <span class="xl-foot"><span class="xl-words"><strong>Plan with AI</strong><small>Tell it your trip, it plans it with you</small></span><span class="xl-go">Chat</span></span>
         </a>
       </div>
     </section>
@@ -886,7 +893,7 @@
     <script src="dashboard.js?v=121"></script>
   <script src="account.js?v=121"></script>
   <script src="visited.js?v=120"></script>
-  <script src="planner.js?v=148"></script>
+  <script src="planner.js?v=149"></script>
   <script src="planner-cards.js?v=125"></script>
   <script src="review.js?v=126"></script>
   <script src="tracker.js?v=3"></script>
@@ -915,6 +922,6 @@
   <script src="bf-phone.js?v=3"></script>
   <script src="maptools.js?v=146"></script>
   <script src="mobile.js?v=124"></script>
-  <script src="appnav.js?v=19"></script>
+  <script src="appnav.js?v=20"></script>
 </body>
 </html>

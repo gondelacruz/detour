@@ -273,10 +273,18 @@ function plannerOpenHistory(entry) {
 }
 
 function plannerHistoryMenu(button) {
-  const ui = plannerState.ui;
-  const old = ui.root.querySelector('.pl-history');
+  const old = document.querySelector('.pl-history');
   if (old) { old.remove(); return; }
   const menu = plNode('div', 'pl-history');
+  // on a phone the history is a screen of its own, with a way back to the chat
+  const head = plNode('div', 'pl-history-head');
+  const back = plNode('button', 'pl-history-back');
+  back.type = 'button';
+  back.setAttribute('aria-label', 'Back to the chat');
+  back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  back.addEventListener('click', () => menu.remove());
+  head.append(back, plNode('h3', '', 'Earlier conversations'));
+  menu.appendChild(head);
   const list = plannerHistory();
   if (!list.length) menu.appendChild(plNode('p', 'pl-history-empty', 'Your earlier conversations will be here.'));
   list.forEach((entry) => {
@@ -286,13 +294,15 @@ function plannerHistoryMenu(button) {
     item.addEventListener('click', () => { menu.remove(); plannerOpenHistory(entry); });
     menu.appendChild(item);
   });
-  button.parentNode.appendChild(menu);
+  const phone = window.matchMedia('(max-width: 760px)').matches;
+  (phone ? document.body : button.parentNode).appendChild(menu);
   const close = (event) => {
     if (menu.contains(event.target) || button.contains(event.target)) return;
     menu.remove();
     document.removeEventListener('click', close, true);
   };
   setTimeout(() => document.addEventListener('click', close, true), 0);
+  window.addEventListener('hashchange', () => menu.remove(), { once: true });
 }
 
 /* ---------- saving a trip from its card ---------- */

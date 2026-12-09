@@ -336,9 +336,10 @@ if (typeof trkDrawBoard === 'function') {
    The screen goes dark (see-through), one part of the app at a time is lit, and a curved arrow runs from a few words to it. */
 
 const PN_GUIDE = [
-  { sel: '.pn-tab.is-ai', title: 'Ask the AI anything', text: 'On any screen. Ask about what you see, or say "plan 5 days in Portugal in March" and it plans the whole trip with you.' },
+  { sel: '.pn-tab.is-ai', title: 'Ask the AI anything', text: 'Tap AI for a quick question about the screen you are on. Tap again to hide it.' },
+  { sel: '.pn-tab.is-ai', title: 'Hold AI to plan with it', text: 'Press and hold AI for the full chat: say "plan 5 days in Portugal in March" and it plans the whole trip and flights with you.' },
   { sel: '.pn-tab.is-book', title: 'Book flights together', text: 'Everyone flies from their own city. See the cheapest dates for the whole group, as a list or on a map.' },
-  { sel: '.pn-tab.is-explore', title: 'Explore the world', text: 'A world map by price, visa rules or weather, and Trip Match: answer a few questions, swipe through trips.' },
+  { sel: '.pn-tab.is-explore', title: 'Explore the world', text: 'A world map by price, visa rules or weather; Trip Match, where you swipe through trips; and Plan with AI, the full chat.' },
   { sel: '.pn-tab.is-track', title: 'Track prices', text: 'Detour checks a route a few times a day, draws its price like a stock and tells you when to book.' },
   { sel: '.pn-tab.is-review', title: 'Your trips and itineraries', text: 'Every trip in a calendar, each with a day-by-day plan, stays, transport, places to eat and tips to share.' },
   { sel: '.pn-bell', title: 'Price drops and reminders', text: 'Tracked prices that fall and things left to book show up here.' },
@@ -568,7 +569,24 @@ function pnOpenNotes() {
     mark_current();
     // the bar rises; the keyboard (and the tab bar going away) only comes when the bar itself is tapped
   };
-  aiTab.addEventListener('click', () => setAi(!root.classList.contains('ai-open')));
+  // A tap shows or hides the bar; a long press opens the full AI chat
+  let holdTimer = null; let held = false;
+  const stopHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+  aiTab.addEventListener('pointerdown', () => {
+    held = false; stopHold();
+    holdTimer = setTimeout(() => {
+      held = true; holdTimer = null;
+      if (navigator.vibrate) navigator.vibrate(12);
+      setAi(false);
+      location.hash = '#plan/ai-planner';
+    }, 450);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => aiTab.addEventListener(t, stopHold));
+  aiTab.addEventListener('contextmenu', (e) => e.preventDefault());
+  aiTab.addEventListener('click', (e) => {
+    if (held) { held = false; e.preventDefault(); return; }
+    setAi(!root.classList.contains('ai-open'));
+  });
   // Sending from a bar puts the keyboard away, so the tab bar is back
   document.addEventListener('submit', (e) => {
     if (!PN_PHONE.matches || !e.target.closest || !e.target.closest('.helper-float, .ai-dock, .plan-bar')) return;
