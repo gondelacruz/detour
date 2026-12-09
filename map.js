@@ -448,6 +448,18 @@ function createTripMap(container, stage) {
           opacity: 1,
         });
 
+        // the name or price beside a dot opens the same as the dot (a finger lands on the label as often as on the dot)
+        if (item.onClick) {
+          marker.on('tooltipopen', (e) => {
+            const tip = e.tooltip.getElement();
+            if (!tip || tip.dataset.tap) return;
+            tip.dataset.tap = '1';
+            tip.style.pointerEvents = 'auto';
+            tip.style.cursor = 'pointer';
+            L.DomEvent.on(tip, 'click', (ev) => { L.DomEvent.stop(ev); item.onClick(item.city); });
+          });
+        }
+
         const always = chip || item.kind === 'origin' || item.kind === 'stop';
         dotEntries.push({ marker, always, nameZoom: item.nameZoom || 4 });
       });

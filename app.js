@@ -1215,6 +1215,58 @@ function placeDestSummary() {
 }
 window.addEventListener('resize', placeDestSummary);
 
+// The good and the bad of adding a stop after the one before it: how far apart, how the nights split, the price, the way home
+function comboNotes(prev, city) {
+  const notes = [];
+  const add = (good, text) => notes.push({ good, text });
+  const km = kmBetween(prev, city);
+  if (km < 900) add(true, `Close together: about ${dist(km)} from ${prev.name}, a short flight or a train.`);
+  else if (km < 2500) add(true, `About ${dist(km)} from ${prev.name}: a short flight between them.`);
+  else add(false, `Far apart: about ${dist(km)} from ${prev.name}, a long flight in the middle of the trip.`);
+  if (prev.country && city.country && prev.country === city.country) add(true, `Both in ${city.country}: one entry, one currency, easy to move around.`);
+  else if (city.country) add(true, `A second country: ${city.country} feels like a different trip from ${prev.country || prev.name}.`);
+  const per = Math.floor(DEST.nights / DEST.chosen.length);
+  if (per < 2) add(false, `Rushed: ${DEST.nights} nights split ${DEST.chosen.length} ways is about ${per} ${per === 1 ? 'night' : 'nights'} in each.`);
+  else add(true, `About ${per} nights in each city with ${DEST.nights} nights.`);
+  const fare = DEST.fares.get(city.name);
+  const others = candidates().map(priceOf).filter(Number.isFinite).sort((a, b) => a - b);
+  const middle = others.length ? others[Math.floor(others.length / 2)] : null;
+  if (fare && middle !== null) {
+    const price = priceOf(city);
+    if (price <= middle) add(true, `Good value: adds about ${euro(price)}${DEST.price.mode === 'flight' ? ' in flights' : ''}, less than most places you could add.`);
+    else add(false, `Pricey: adds about ${euro(price)}${DEST.price.mode === 'flight' ? ' in flights' : ''}, more than most places you could add.`);
+  }
+  if (DEST.origin) {
+    const home = kmBetween(city, DEST.origin);
+    const before = kmBetween(prev, DEST.origin);
+    if (home < before - 300) add(true, `On the way home: ${city.name} is closer to ${DEST.origin.name}, so the flight back is shorter.`);
+    else if (home > before + 1500) add(false, `Further from home: the flight back to ${DEST.origin.name} gets longer.`);
+  }
+  return notes;
+}
+
+// Picking the next stop: the map frames the last stop and the places nearest to it, where the next one is likely to be
+function fitNextStop() {
+  const last = DEST.chosen[DEST.chosen.length - 1];
+  if (!last || !DEST.map) return;
+  const near = candidates().sort((a, b) => kmBetween(a, last) - kmBetween(b, last)).slice(0, 12);
+  DEST.map.fit(near.map((c) => [c.lat, c.lon]).concat([[last.lat, last.lon]]), { padding: [50, 50], maxZoom: 5 });
+}
+
+function comboBox(prev, city) {
+  const box = el('div');
+  box.className = 'sum-combo';
+  box.appendChild(el('h4', `${prev.name} + ${city.name}`));
+  const list = el('ul');
+  comboNotes(prev, city).forEach(({ good, text }) => {
+    const li = el('li', text);
+    li.className = good ? 'is-good' : 'is-bad';
+    list.appendChild(li);
+  });
+  box.appendChild(list);
+  return box;
+}
+
 function renderDestSummary() {
   requestAnimationFrame(placeDestSummary);
   // Nothing shows until a destination is chosen
@@ -1258,28 +1310,34 @@ function renderDestSummary() {
   const last = DEST.chosen[DEST.chosen.length - 1];
   const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
   const room = DEST.chosen.length < 5;
-  if (complete && room) {
-    const near = nearbyCities(last, 3, candidates().filter((c) => !DEST.chosen.includes(c) && kmBetween(c, last) >= DEST_STOP_KM)).map((c) => c.name);
-    if (near.length) {
-      const combine = el('p', `Combine this trip with ${near.length > 1 ? `${near.slice(0, -1).join(', ')} or ${near[near.length - 1]}` : near[0]}`);
-      combine.className = 'sum-combine';
-      children.push(combine);
-    }
-  }
-
-  const actions = el('div');
-  actions.className = 'sum-actions sum-actions-stack';
-  if (complete && room) {
-    const more = el('button', `Find a ${ORDINAL[DEST.chosen.length]} destination`);
+  // a stop just added: what is good and bad about pairing it with the one before, then whether to add another
+  const combo = complete && DEST.chosen.length > 1 ? comboBox(DEST.chosen[DEST.chosen.length - 2], last) : null;
+  if (combo) children.push(combo);
+  const more = complete && room ? el('button', `Add a ${ORDINAL[DEST.chosen.length]} destination`) : null;
+  if (more) {
     more.type = 'button';
-    more.className = 'pill';
+    more.className = 'pill sum-more';
     more.addEventListener('click', () => {
       DEST.count = DEST.chosen.length + 1;
       renderDest();
       renderDestSummary();
+      fitNextStop();
     });
-    actions.appendChild(more);
   }
+  if (complete && room) {
+    const near = nearbyCities(last, 3, candidates().filter((c) => !DEST.chosen.includes(c) && kmBetween(c, last) >= DEST_STOP_KM)).map((c) => c.name);
+    if (near.length) {
+      const combine = el('p', `${combo ? 'Close to ' + last.name + ': ' : 'Combine this trip with '}${near.length > 1 ? `${near.slice(0, -1).join(', ')} or ${near[near.length - 1]}` : near[0]}`);
+      combine.className = 'sum-combine';
+      if (combo) combo.appendChild(combine);
+      else children.push(combine);
+    }
+  }
+  if (more && combo) combo.appendChild(more);
+
+  const actions = el('div');
+  actions.className = 'sum-actions sum-actions-stack';
+  if (more && !combo) actions.appendChild(more);
   const book = el('button', 'Book this trip');
   book.type = 'button';
   book.className = 'pill solid';
@@ -1424,10 +1482,14 @@ destForm.addEventListener('submit', async (event) => {
 
   renderDest();
   renderDestSummary();
-  DEST.map.fit(shown.map((c) => [c.lat, c.lon]).concat([[origin.lat, origin.lon]]), {
-    padding: [60, 60],
-    maxZoom: 4,
-  });
+  if (DEST.chosen.length) {
+    fitNextStop();
+  } else {
+    DEST.map.fit(shown.map((c) => [c.lat, c.lon]).concat([[origin.lat, origin.lon]]), {
+      padding: [60, 60],
+      maxZoom: 4,
+    });
+  }
 });
 
 const destAiForm = $('ai-form-dest');
