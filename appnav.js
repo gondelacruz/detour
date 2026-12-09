@@ -820,29 +820,15 @@ function pnScrolled() { return window.scrollY || document.body.scrollTop || docu
 
 /* Trip Match on a phone: no title; Start over is a redo icon at the top, and the liked trips a heart with their number */
 (function pnTripMatchTop() {
-  const actions = document.getElementById('plan-actions');
-  const over = document.getElementById('plan-start-over');
-  const seeLiked = document.getElementById('plan-see-liked');
-  if (!actions || !over || !seeLiked) return;
-  const redo = el('button');
-  redo.type = 'button';
-  redo.className = 'pn-plan-icon pn-redo';
-  redo.setAttribute('aria-label', 'Start over');
-  redo.title = 'Start over';
-  redo.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
-  redo.addEventListener('click', () => over.click());
-  const heart = el('button');
-  heart.type = 'button';
-  heart.className = 'pn-plan-icon pn-liked';
-  heart.setAttribute('aria-label', 'See liked trips');
-  heart.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><b></b>';
-  heart.addEventListener('click', () => seeLiked.click());
-  const sync = () => {
-    heart.hidden = seeLiked.hidden;
-    const n = (seeLiked.textContent.match(/\d+/) || ['0'])[0];
-    heart.querySelector('b').textContent = n === '0' ? '' : n;
-  };
-  new MutationObserver(sync).observe(seeLiked, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
-  sync();
-  actions.append(heart, redo);
+  // Trip Match on a phone: one discreet back arrow at the top left, all through the view (questions, cards, liked trips)
+  const panel = document.querySelector('[data-tool-panel="plan-my-trip"]');
+  if (!panel) return;
+  const back = el('button');
+  back.type = 'button';
+  back.className = 'pn-plan-icon pn-plan-back';
+  back.setAttribute('aria-label', 'Back');
+  back.title = 'Back';
+  back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  back.addEventListener('click', () => { if (typeof window.planBack === 'function') window.planBack(); });
+  panel.appendChild(back);
 })();

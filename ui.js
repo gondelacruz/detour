@@ -975,6 +975,13 @@ function setupFullscreen(tool, button, onChange) {
   return set;
 }
 
+// A phone's toolbars change the screen's height: a full-screen map is measured again so it reaches the bottom
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    if (FULLSCREEN_TOOLS.some(({ tool }) => tool.classList.contains('is-fullscreen')) && typeof window.mvRefreshMaps === 'function') window.mvRefreshMaps();
+  });
+}
+
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   FULLSCREEN_TOOLS.forEach(({ tool, set }) => {
