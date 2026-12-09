@@ -970,6 +970,22 @@ if (typeof L !== 'undefined' && L.Map && typeof ResizeObserver === 'function') {
   });
 }
 
+// A spinner with a line of text, where a card's details are still coming
+function infoSpinner(text) {
+  const box = el('div');
+  box.className = 'info-spin';
+  const spin = el('span');
+  spin.className = 'fl-spinner';
+  box.append(spin, el('span', text || 'Loading'));
+  return box;
+}
+
+/* ---------- hover cards are for a mouse: a finger's tap also sends a hover, and on a phone the hover card would flash
+   (the laptop's small card) before the real one, or even swallow the tap ---------- */
+function canHover() {
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches && !window.matchMedia('(max-width: 760px)').matches;
+}
+
 /* ---------- full screen for any tool with a map ---------- */
 
 const FULLSCREEN_TOOLS = [];

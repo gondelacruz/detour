@@ -135,8 +135,13 @@ function bfCityFacts(city, month, opts = {}) {
   box.className = 'bf-city-facts explore-facts';
   const own = CITIES.find((c) => c.name === city.name);
   const line = (label, text) => { const p = document.createElement('p'); const b = document.createElement('strong'); b.textContent = label; p.append(b, ` ${text}`); return p; };
+  // a spinner until the details are here; the card's buttons wait with it, so everything shows together
+  box.appendChild(infoSpinner(`Getting what we know about ${city.name}`));
+  const done = () => { const card = box.closest('.dest-summary'); if (card) card.classList.remove('is-loading-info'); if (opts.onReady) opts.onReady(); };
   bfLoadCity(city.name, month).then((info) => {
-    if (!info) return;
+    box.replaceChildren();
+    done();
+    if (!info) { box.remove(); return; }
     if (info.safety && typeof EXPLORE_SAFETY !== 'undefined') {
       const chip = document.createElement('span');
       chip.className = `explore-safety ${EXPLORE_SAFETY[info.safety.level] || ''}`;
@@ -170,6 +175,10 @@ function bfCityFacts(city, month, opts = {}) {
     const last = DEST.chosen[DEST.chosen.length - 1];
     const month = DEST.dated && DEST.range.from ? Number(DEST.range.from.slice(5, 7)) : null;
     const facts = bfCityFacts(last, month);
+    if (!card.classList.contains('is-picking')) {
+      card.classList.add('is-loading-info');
+      setTimeout(() => card.classList.remove('is-loading-info'), 6000);
+    }
     const spot = card.querySelector(':scope > .sum-combine') || card.querySelector(':scope > .sum-actions');
     if (spot) card.insertBefore(facts, spot); else card.append(facts);
   };

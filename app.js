@@ -1267,17 +1267,34 @@ function comboBox(prev, city) {
   return box;
 }
 
+// On a phone the next stop is picked on the full-screen map (the small one is too cramped with the bar over it);
+// the map goes back to its place once the trip is closed, if it was full screen only for this
+let destWentFull = false;
+function destAutoFull(on) {
+  const phone = window.matchMedia('(max-width: 760px)').matches;
+  const full = destTool.classList.contains('is-fullscreen');
+  if (on && phone && !full && destTool.dataset.mv !== 'list' && typeof window.setToolFullscreen === 'function') {
+    destWentFull = true;
+    window.setToolFullscreen(destTool, true);
+  } else if (!on && destWentFull) {
+    destWentFull = false;
+    if (full && typeof window.setToolFullscreen === 'function') window.setToolFullscreen(destTool, false);
+  }
+}
+
 function renderDestSummary() {
   requestAnimationFrame(placeDestSummary);
   // Nothing shows until a destination is chosen
   if (!DEST.searched || !DEST.chosen.length) {
     destSummary.hidden = true;
+    destAutoFull(false);
     return;
   }
 
   const complete = DEST.chosen.length === DEST.count;
   // still picking a stop: a small bar over the map, so the map stays free to tap the next city
   destSummary.classList.toggle('is-picking', !complete);
+  if (!complete) destAutoFull(true);
   const children = [];
   const tripOptions = () => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null });
 

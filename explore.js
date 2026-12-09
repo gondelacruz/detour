@@ -580,7 +580,7 @@ function exploreCityCard(dot, domEvent) {
   const month = exploreState.range.from ? Number(exploreState.range.from.slice(5, 7)) : null;
   const body = el('div');
   body.className = 'explore-facts';
-  body.appendChild(el('small', 'Loading…'));
+  body.appendChild(infoSpinner('Getting what we know about this city'));
   const fare = exploreFareTo(dot.name);
   // A city has three ways on: a layover on the way there, a second city to pair it with, and its itinerary
   const actions = el('div');
@@ -618,6 +618,8 @@ function exploreCityCard(dot, domEvent) {
         setTimeout(() => {
           const next = document.querySelector('[data-tool-panel="layover"]:not([hidden]), [data-tool-panel="destinations"]:not([hidden])');
           if (next) window.setToolFullscreen(next, true);
+          // it was full screen already: closing the trip keeps it so
+          if (typeof destWentFull !== 'undefined') destWentFull = false;
         }, 350);
       }
     });
@@ -649,6 +651,10 @@ function exploreCityCard(dot, domEvent) {
     extra,
     onClose: closeCountryCard,
   });
+  // the card shows whole: the buttons wait for the city's details (a spinner shows meanwhile)
+  card.classList.add('is-loading-info');
+  const reveal = () => card.classList.remove('is-loading-info');
+  setTimeout(reveal, 6000);
   openCornerCard(card, 'visa-map', domEvent);
   if (exploreDots.outline && typeof pickCountry === 'function') pickCountry(exploreDots.outline);   // the country stays marked
   const line = (label, text) => {
@@ -661,6 +667,7 @@ function exploreCityCard(dot, domEvent) {
     .catch(() => null)
     .then((info) => {
       body.replaceChildren();
+      reveal();
       if (!info) { body.appendChild(el('small', 'No more details for this city right now.')); return; }
       if (info.safety) {
         const chip = el('span', info.safety.label);
