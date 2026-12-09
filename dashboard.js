@@ -366,6 +366,7 @@ function dashDraw() {
     return card;
   });
   if (dashState.editing) cards.push(dashAddCard(specs));
+  else if (typeof pnFixedCards === 'function') cards.unshift(...pnFixedCards());     // trips, to-do and trackers first (appnav.js)
   if (!cards.length) {
     const empty = dashCard('dash-plain dash-empty');
     empty.append(el('h3', 'No cards'), dashSub('Ask the AI bar for one, for example "add a card with the cheapest weekend in Rome".'));
@@ -373,9 +374,10 @@ function dashDraw() {
   }
   // Two columns, each stacking its own cards: a card sits right under the one above it,
   // whatever the cards in the other column are like.
-  const columns = [el('div'), el('div')];
+  // (one column on a narrow screen, so the cards keep their order)
+  const columns = window.matchMedia('(max-width: 640px)').matches ? [el('div')] : [el('div'), el('div')];
   columns.forEach((column) => { column.className = 'dash-col'; });
-  cards.forEach((card, i) => columns[i % 2].appendChild(card));
+  cards.forEach((card, i) => columns[i % columns.length].appendChild(card));
   const grid = $('dash-grid');
   grid.classList.toggle('is-editing', !!dashState.editing);
   grid.replaceChildren(...columns);

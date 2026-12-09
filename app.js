@@ -1956,8 +1956,12 @@ function foldingBar(form, { live = false } = {}) {
     showHead();
     if (live) searched = true;
   };
-  const foldLater = () => {
+  // On a phone a bar folds only after a search, the moment the person taps somewhere else (no timer)
+  const phoneNow = () => window.matchMedia('(max-width: 760px)').matches;
+  const filled = () => [...form.querySelectorAll('input')].some((i) => i.type !== 'hidden' && i.type !== 'checkbox' && i.value.trim());
+  const foldLater = (now = false) => {
     if (!searched || timer || form.classList.contains('is-compact')) return;
+    if (phoneNow() && (!now || (live && !filled()))) return;
     timer = setTimeout(function tryFold() {
       if (busy()) {
         timer = setTimeout(tryFold, 1000);
@@ -1968,7 +1972,7 @@ function foldingBar(form, { live = false } = {}) {
       form.classList.add('is-compact');
       const tool = toolOf();
       if (tool) tool.classList.add('bar-folded');
-    }, 3000);
+    }, phoneNow() ? 0 : 3000);
   };
 
   form.addEventListener('submit', () => {
@@ -1985,7 +1989,7 @@ function foldingBar(form, { live = false } = {}) {
   document.addEventListener('pointerdown', (event) => {
     if (!form.isConnected || !form.offsetParent) return;
     if (form.contains(event.target) || ownsPop(event.target)) press();
-    else foldLater();
+    else foldLater(true);
   }, true);
   // On a phone there is no pointer to leave the bar: scrolling the results folds it
   window.addEventListener('scroll', () => {

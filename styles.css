@@ -8569,3 +8569,323 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 @media (max-width: 760px) { .pn-app .pn-tabs { background: rgba(255, 255, 255, .86); } }
 .pn-ideas-title { margin: 0 0 12px; line-height: 1.3; }
 @media (min-width: 761px) { .plan-dashboard > .pn-home { margin-top: 18px; } }
+
+/* ---------- round 41: the phone app, second pass ---------- */
+@media (max-width: 760px) {
+  /* the whole logo, in white */
+  .pn-app .pn-brand { font: 900 34px/.85 'Big Shoulders Display', 'Arial Narrow', sans-serif; letter-spacing: .01em; color: #fff; text-shadow: 2px 0 #f07a5a, -2px 0 #8fd9b6; }
+
+  /* the green header stays put; only the page under it scrolls. The rounded top of the page is drawn by the header. */
+  html.pn-app { --pn-head: calc(env(safe-area-inset-top) + 92px); }
+  .pn-app .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 55; height: var(--pn-head); box-sizing: border-box; padding: calc(12px + env(safe-area-inset-top)) 18px 38px; align-items: center; }
+  .pn-app .topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 28px; border-radius: 28px 28px 0 0; background: var(--bg); pointer-events: none; }
+  .pn-app main.content { margin-top: 0; padding-top: calc(var(--pn-head) - 4px); border-radius: 0; min-height: 100dvh; }
+  html.pn-app:has(.tool.is-fullscreen) .topbar { display: flex !important; }
+
+  /* typing: no bottom bar, and the AI bar sits on the keyboard */
+  html.pn-typing .pn-tabs { display: none; }
+  html.pn-app.pn-typing .tool.has-map .ai-dock,
+  html.pn-app.pn-typing .tool[data-tool-panel="flights"] > .ai-dock,
+  html.pn-app.pn-typing .content > .helper-float { bottom: var(--pn-kb, 0px); padding-bottom: 8px; }
+  html.pn-app.pn-typing body { padding-bottom: 0; }
+
+  .ai-reply-action.is-ghost { background: transparent; border: 1px solid var(--rule); color: var(--ink); }
+}
+@media (max-width: 760px) {
+  /* things that stay put while scrolling stop under the green header, not at the top of the screen */
+  .pn-app .tool[data-tool-panel="flights"] > .sbar, .pn-app .tool.has-map .map-controls { top: calc(var(--pn-head) + 4px); }
+  .pn-app .plan-dashboard > .plan-head, .pn-app .tool[data-tool-panel="flights"] > .title, .pn-app .acc-header, .pn-app .rvts-head, .pn-app .review-head { top: var(--pn-head); }
+}
+
+/* Home: the trips, to-do and tracker cards, and the dark tour card, in the dashboard's own style */
+.pn-guide-card { background: var(--board) !important; color: #fff; cursor: pointer; border-color: var(--board) !important; }
+.pn-guide-card h3, .pn-guide-card .dash-tag, .pn-guide-card .dash-sub { color: #fff !important; }
+.pn-guide-card .dash-tag { opacity: .7; }
+.pn-guide-card .dash-sub { opacity: .8; }
+.pn-guide-card .pill { background: #fff; color: var(--board); border-color: #fff; }
+.pn-rows li.is-link { cursor: pointer; }
+.pn-rows .pn-todo-row { display: flex; align-items: center; gap: 12px; }
+.pn-rows .pn-todo-row .dash-row-name { flex: 1; min-width: 0; cursor: pointer; }
+.pn-rows .dash-row-name strong, .pn-rows .dash-row-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-trips-card h3.is-link { cursor: pointer; }
+.pn-stage.is-planned { background: #dde9f0; color: #2d5870; }
+.pn-dash-done { display: none; }
+@media (max-width: 760px) {
+  .pn-app .plan-dashboard > .plan-head { position: static; margin: 0 0 12px; padding: 0; background: none; }
+  .pn-app #dash-edit { display: none; }
+  .pn-app .plan-dashboard:has(.dash-grid.is-editing) .pn-dash-done { display: inline-flex; align-items: center; margin-left: 10px; padding: 7px 16px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 600 14px var(--body); cursor: pointer; }
+  .pn-app .plan-dashboard .dash-head { justify-content: flex-start; }
+  .pn-app .plan-dashboard .dash-tools { transform: none; width: 100%; display: flex; align-items: center; }
+  .pn-app .dash-card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+
+/* the tour */
+.pn-guide { position: fixed; inset: 0; z-index: 9500; display: grid; place-items: center; padding: 16px; background: rgba(20, 30, 24, .5); animation: pn-fade .18s ease; }
+.pn-guide-sheet { position: relative; width: min(440px, 100%); box-sizing: border-box; padding: 28px 24px 22px; border-radius: 26px; background: var(--bg); box-shadow: 0 30px 70px rgba(0, 0, 0, .3); animation: pn-up .26s cubic-bezier(.2, .9, .3, 1); }
+.pn-guide-x { all: unset; position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--card); font: 400 22px/1 var(--body); cursor: pointer; }
+.pn-guide-icon { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 18px; background: linear-gradient(135deg, #2a6648, #4f9a6c); color: #fff; }
+.pn-guide-icon svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pn-guide-icon .pn-fill, .pn-guide-icon .pn-dot { fill: currentColor; }
+.pn-guide-count { margin: 18px 0 2px; font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.pn-guide-sheet h2 { margin: 0 0 8px; font: 500 30px/1.1 var(--display); }
+.pn-guide-text { margin: 0; font: 400 15.5px/1.55 var(--body); color: #45443f; }
+.pn-guide-dots { display: flex; gap: 6px; margin: 20px 0 16px; }
+.pn-guide-dots span { width: 7px; height: 7px; border-radius: 50%; background: #d3d1c8; }
+.pn-guide-dots span.is-on { width: 20px; border-radius: 4px; background: var(--ink); }
+.pn-guide-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) {
+  .pn-app .layout > .panel, .pn-app .layout:has(.plan-tool:not([hidden])) .panel { padding-top: 4px; }
+}
+#account-profile > .acc-two { margin-bottom: 18px; }
+@media (max-width: 760px) {
+  .pn-app main.content { min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
+  .pn-app .pn-seg a { font-size: 13px; padding: 8px 2px; white-space: nowrap; }
+  .pn-page-title { font: 500 34px/1.1 var(--display); letter-spacing: 0; }
+}
+@media (max-width: 760px) {
+  .pn-app main.content { min-height: 0; }
+  .rvts-filters { position: relative; flex-wrap: wrap; align-items: center; }
+  .rvts-filter-btn { width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .rvts-filter-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .rvts-filter-btn.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .rvts-status-pop:not([hidden]) { flex: 1 1 100%; }
+  .rvts-status-pop .seg, .rvts-status-pop > * { width: 100%; }
+  #review-trips > .rvts-legend { display: flex; justify-content: flex-start; gap: 14px; margin: 4px 2px 8px; }
+  #review-trips .rvc-grid { display: grid; gap: 14px; }
+  .rvts-head { margin-bottom: 0; padding-bottom: 8px; }
+}
+
+/* Review on phones: the privacy link sits right under the trips, the tab-bar room moves below it */
+@media (max-width: 760px) {
+  html.pn-app body[data-screen="review"] main.content { padding-bottom: 0; }
+  html.pn-app body[data-screen="review"] [data-view=review] .panel { padding-bottom: 4px; }
+  html.pn-app body[data-screen="review"] .site-foot { padding: 6px 16px calc(env(safe-area-inset-bottom) + 96px); }
+}
+@media (max-width: 760px) {
+  /* Book flights: the first two fields are hidden (passengers carry the origins), so the grid starts at Passengers */
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg { grid-column: auto; border-left: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg:nth-child(n) { grid-column: 1 / -1; border-top: 0; border-left: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(6):not(.sbar-pax-seg + .sbar-seg + .sbar-seg + .sbar-seg) { border-left: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg + .sbar-seg { grid-column: 1 / -1; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg + .sbar-seg + .sbar-seg + .sbar-seg { border-left: 1px solid var(--dim); }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg + .sbar-seg + .sbar-seg + .sbar-seg + .sbar-seg { grid-column: 1 / -1; }
+  /* the title a little lower, closer to its bar */
+  html.pn-app .tool[data-tool-panel="flights"] > .title,
+  html.pn-app .tool[data-tool-panel="destinations"] > .title { margin-top: 14px; margin-bottom: 0; }
+}
+
+/* Phones with the app bars: a full-screen map and a map's pop-up card fill the space between the green header and the
+   tab bar; both bars stay where they are, and the card is see-through */
+@media (max-width: 760px) {
+  html.pn-app { --pn-tabs-top: calc(env(safe-area-inset-bottom) + 76px); }
+  html.pn-app:has(.tool.is-fullscreen) .topbar { display: flex; }
+  html.pn-app:has(.tool.is-fullscreen):not(.popup-open) .pn-tabs,
+  html.pn-app:has(.float-card.is-pinned):not(.popup-open) .pn-tabs { display: flex; z-index: 12700; }
+  html.pn-app .tool.has-map.is-fullscreen {
+    position: fixed; top: var(--pn-head); bottom: var(--pn-tabs-top); left: 0; right: 0; inset-inline: 0;
+    z-index: 55; background: transparent; padding: 0;
+  }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage {
+    inset: 2px 10px 8px !important; border: 1px solid var(--rule) !important; border-radius: 22px !important;
+  }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage > .map-full { top: 10px; right: 10px; }
+  html.pn-app .tool.has-map.is-fullscreen .map-controls, html.pn-app .tool.has-map.is-fullscreen .map-fold { display: none !important; }
+
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]),
+  html.pn-app .float-card.is-pinned {
+    top: calc(var(--pn-head) + 2px) !important; bottom: calc(var(--pn-tabs-top) + 8px) !important; transform: none !important;
+    left: 10px !important; right: 10px !important; height: auto !important; max-height: none !important;
+    background: rgba(255, 255, 255, .55) !important;
+  }
+}
+
+/* Explore the map on a phone: the bar is one short line, passengers, destination, and a calendar button at the end */
+@media (max-width: 760px) {
+  html.pn-app #explore-bar {
+    display: flex !important; flex-wrap: nowrap; align-items: center; gap: 0; padding: 4px 4px 4px 6px;
+    border-radius: 999px; min-height: 0; grid-template-columns: none;
+  }
+  html.pn-app #explore-bar > .sbar-seg {
+    flex: 1 1 0; min-width: 0; min-height: 0; padding: 7px 12px; gap: 0; border: 0 !important; border-radius: 999px;
+    grid-column: auto !important;
+  }
+  html.pn-app #explore-bar > .sbar-seg + .sbar-seg { border-left: 1px solid var(--dim) !important; border-radius: 0; }
+  html.pn-app #explore-bar > .sbar-seg > .sbar-label { display: none; }
+  html.pn-app #explore-bar .sbar-value, html.pn-app #explore-bar input { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.pn-app #explore-bar > #explore-dates-wrap { flex: 0 0 auto; padding: 0 0 0 4px; border-left: 0 !important; }
+  html.pn-app #explore-dates-btn {
+    position: relative; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: #1f2a33; display: grid; place-items: center;
+  }
+  html.pn-app #explore-dates-btn .sbar-value { display: none; }
+  html.pn-app #explore-dates-btn::before {
+    content: ''; width: 19px; height: 19px; background: #fff;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  html.pn-app #explore-dates-wrap[data-set="1"] #explore-dates-btn::after {
+    content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #5fd08f; border: 2px solid #1f2a33;
+  }
+  /* full screen: only the map */
+  html.pn-app .tool.has-map.is-fullscreen .map-float { display: none !important; }
+  html.pn-app [data-tool-panel="visa"] > .title, html.pn-app [data-tool-panel="visa"] .mv-title { margin-top: 14px; }
+}
+@media (max-width: 760px) {
+  html.pn-app #explore-bar > .sbar-seg:not(#explore-dates-wrap) { height: 44px; display: flex; align-items: center; padding: 0 12px; }
+  html.pn-app #explore-bar > .sbar-seg .sbar-trigger { min-height: 0; padding: 0; }
+}
+@media (max-width: 760px) {
+  html.pn-app #explore-bar { width: 100% !important; max-width: 100%; min-width: 0; box-sizing: border-box; margin-left: 0; margin-right: 0; }
+  html.pn-app #explore-bar input { width: 100%; min-width: 0; }
+  html.pn-app #explore-bar .sbar-trigger { min-width: 0; max-width: 100%; overflow: hidden; }
+}
+@media (max-width: 760px) { html.pn-app .explore-float { padding: 3px !important; border-radius: 999px !important; } }
+
+/* Trip Match on a phone: only the questions and the trips (no AI bar), a title like the other pages, and a comparison
+   small enough to read without scrolling */
+@media (max-width: 760px) {
+  html.pn-app [data-tool-panel="plan-my-trip"] .plan-bar,
+  html.pn-app [data-tool-panel="plan-my-trip"] .intro-divider,
+  html.pn-app [data-tool-panel="plan-my-trip"] .intro-ai-heading,
+  html.pn-app [data-tool-panel="plan-my-trip"] .intro-arrow { display: none !important; }
+  html.pn-app #plan-title { font-size: 30px; line-height: 1.15; margin-top: 14px; }
+  html.pn-app [data-tool-panel="plan-my-trip"]:has(#plan-compare:not([hidden])) #plan-title,
+  html.pn-app #plan-compare .liked-count { display: none; }
+  html.pn-app #plan-compare .liked-top { margin: 0 0 8px; }
+  html.pn-app #plan-compare .liked-top .pill { padding: 6px 12px; font-size: 13px; }
+  html.pn-app #plan-compare .compare-wrap { border-radius: 16px; overflow: hidden; box-shadow: none; }
+  html.pn-app #plan-compare .compare-grid { grid-template-columns: 74px repeat(var(--cols, 2), minmax(0, 1fr)); min-width: 0; }
+  html.pn-app #plan-compare .compare-label { padding: 5px 7px; font-size: 9px; letter-spacing: .03em; line-height: 1.2; display: flex; align-items: center; }
+  html.pn-app #plan-compare .compare-cell { padding: 5px 7px; font-size: 12px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+  html.pn-app #plan-compare .compare-head { gap: 5px; }
+  html.pn-app #plan-compare .compare-head img { height: 52px; border-radius: 8px; }
+  html.pn-app #plan-compare .compare-head h4 { font-size: 14px; line-height: 1.15; }
+  html.pn-app #plan-compare .compare-actions { gap: 4px; }
+  html.pn-app #plan-compare .compare-actions .pill { padding: 3px 8px; font-size: 11px; min-height: 0; }
+  html.pn-app #plan-compare .compare-save svg { width: 12px; height: 12px; }
+  html.pn-app #plan-compare .compare-list { padding-left: 12px; gap: 2px; }
+  html.pn-app #plan-compare .compare-list li:nth-child(n+3) { display: none; }
+  html.pn-app #plan-compare .flip, html.pn-app #plan-compare .compare-value { font-size: 12px; }
+}
+@media (max-width: 760px) {
+  html.pn-app body:has(#plan-results:not([hidden])) main.content,
+  html.pn-app body:has(#plan-compare:not([hidden])) main.content { padding-bottom: 0; }
+  html.pn-app #plan-compare .compare-list li:nth-child(n+2) { display: none; }
+  html.pn-app #plan-compare .compare-list li { font-size: 11px; }
+  html.pn-app #plan-compare .flip-tile, html.pn-app #plan-compare .compare-value > * { font-size: 12px; }
+  html.pn-app #plan-compare .compare-cell, html.pn-app #plan-compare .compare-label { padding-top: 4px; padding-bottom: 4px; }
+}
+@media (max-width: 760px) {
+  html.pn-app #plan-compare .dash-flaps { gap: 1px; }
+  html.pn-app #plan-compare .dash-tile { width: 11px; height: 17px; font-size: 11px; border-radius: 2px; }
+}
+@media (max-width: 760px) {
+  html.pn-app body:has([data-tool-panel="plan-my-trip"]:not([hidden]) :is(#plan-results, #plan-compare):not([hidden])) { padding-bottom: 0 !important; }
+  html.pn-app [data-tool-panel="plan-my-trip"]:not([hidden]):has(#plan-results:not([hidden]), #plan-compare:not([hidden])) {
+    height: calc(100dvh - var(--pn-head) - var(--pn-tabs-top) - 14px) !important; min-height: 0 !important; overflow: hidden;
+  }
+  html.pn-app #plan-compare:not([hidden]) { min-height: 0; overflow-y: auto; }
+}
+@media (max-width: 760px) {
+  html.pn-app .layout:has([data-tool-panel="plan-my-trip"]:not([hidden]) :is(#plan-results, #plan-compare):not([hidden])) {
+    height: calc(100dvh - var(--pn-head) - var(--pn-tabs-top) - 6px);
+  }
+  html.pn-app body:has([data-tool-panel="plan-my-trip"]:not([hidden]) :is(#plan-results, #plan-compare):not([hidden])) main.content { min-height: 0; }
+}
+@media (max-width: 760px) {
+  html.pn-app [data-tool-panel="plan-my-trip"]:has(#plan-compare:not([hidden])) .plan-top { display: none; }
+  html.pn-app #plan-compare { padding-top: 10px; gap: 8px; }
+  html.pn-app #plan-compare .liked-top { margin: 0; }
+  html.pn-app #plan-compare .compare-list li { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+  html.pn-app #plan-compare .compare-list li:nth-child(n+2) { display: none; }
+  html.pn-app #plan-compare .compare-head h4 { font-size: 13px; }
+}
+
+/* ---------- Itinerary on a phone: tabs under the photo ---------- */
+@media (max-width: 760px) {
+  .it-main { display: block; }
+  .it-tabs {
+    position: sticky; top: var(--pn-head, 0px); z-index: 20; display: flex; gap: 6px; margin: 14px -16px 0; padding: 8px 16px;
+    overflow-x: auto; scrollbar-width: none; background: var(--bg, #f4f3ef);
+  }
+  .it-tabs::-webkit-scrollbar { display: none; }
+  .it-tab {
+    flex: none; padding: 9px 15px; border: 1px solid var(--rule, #e5e3dc); border-radius: 999px; background: #fff;
+    font: 600 14px/1 var(--body); color: #55554f; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .it-tab[aria-pressed="true"] { background: #1f2a33; border-color: #1f2a33; color: #fff; }
+  .it-panel { padding-top: 10px; animation: it-in .22s ease-out; }
+  @keyframes it-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .it-panel > h2 { margin: 18px 0 10px; font: 500 26px/1.1 var(--display); }
+  .it-panel > h2:first-child { margin-top: 6px; }
+  .it-panel .ip-sec { margin-top: 6px; }
+  .it-panel .ip-sec > h2 { font-size: 26px; }
+
+  /* Schedule: the heading and Share on one line */
+  .it-dayhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 6px; }
+  .it-dayhead h2 { margin: 0; font-size: 26px; line-height: 40px; }
+  .it-dayhead .ip-actions { margin: 0; flex: none; }
+  .it-dayhead .ip-share { height: 40px; padding: 0 14px; }
+
+  /* cards */
+  .it-card, .it-stay { margin: 0 0 12px; padding: 14px; border: 1px solid var(--rule, #e5e3dc); border-radius: 20px; background: #fff; box-shadow: 0 8px 22px -16px rgba(28, 38, 48, .35); }
+  .it-card h3, .it-stay h3 { margin: 0; font: 500 19px/1.2 var(--display); }
+  .it-card > header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .it-card > header svg { width: 18px; height: 18px; color: #2f7a55; }
+  .it-aicard { background: linear-gradient(160deg, #eef7f1, #fff 60%); border-color: #d6eadc; }
+  .it-addcard h3 { margin-bottom: 10px; }
+
+  /* Stay: a small card per city */
+  .it-stay > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .it-stay > header span { font: 500 13px var(--body); color: var(--mute, #77776f); }
+  .it-stay-pick {
+    all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 12px;
+    border: 1.5px dashed #c9c7bf; border-radius: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .it-stay-pick.is-set { border-style: solid; border-color: #e5e3dc; background: #faf9f6; }
+  .it-stay-pick > svg { width: 22px; height: 22px; flex: none; color: #2f7a55; }
+  .it-plus { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #1f2a33; color: #fff; font: 600 18px/1 var(--body); }
+  .it-stay-words { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .it-stay-words strong { font: 600 15px/1.25 var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .it-stay-words small { font: 400 12.5px/1.3 var(--body); color: var(--mute, #77776f); }
+  .it-chev svg { width: 18px; height: 18px; fill: none; stroke: #8a8a85; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .it-explore-btn { all: unset; margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; font: 600 13.5px var(--body); color: #2f7a55; cursor: pointer; }
+  .it-explore-btn::before { content: ''; width: 14px; height: 14px; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .it-explore { margin-top: 10px; display: grid; gap: 10px; }
+  .it-explore .ip-areas { margin: 0; }
+  .it-stay .ip-hotelform { margin-top: 2px; }
+
+  /* lists of places */
+  .it-places { list-style: none; margin: 0; padding: 0; }
+  .it-places li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid #efede7; }
+  .it-places li:first-child { border-top: 0; }
+  .it-place-words { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .it-place-words a { font: 600 15px/1.3 var(--body); color: var(--ink); text-decoration: none; }
+  .it-place-words a svg { display: none; }
+  .it-place-words small { font: 400 12.5px var(--body); color: var(--mute, #77776f); }
+  .it-ask { all: unset; margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; background: #e8f3ec; color: #1f5e40; font: 600 13.5px var(--body); cursor: pointer; }
+  .it-ask svg { width: 15px; height: 15px; }
+
+  /* one row: city picker, a field and an arrow, all the same height */
+  .it-row { display: flex !important; align-items: stretch; gap: 8px; margin: 0 0 12px; flex-wrap: nowrap; }
+  .it-row > select, .it-row > input, .it-row > .it-go { height: 46px; box-sizing: border-box; margin: 0; }
+  .it-row > select { flex: 0 0 auto; max-width: 38%; padding: 0 10px; border: 1px solid #dcdad3; border-radius: 14px; background: #fff; font: 500 14px var(--body); }
+  .it-row > select[hidden] { display: none; }
+  .it-row > input { flex: 1; min-width: 0; padding: 0 14px; border: 1px solid #dcdad3; border-radius: 14px; background: #fff; font: 400 15px var(--body); }
+  .it-go { flex: 0 0 46px; width: 46px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 14px; background: #1f2a33; color: #fff; cursor: pointer; }
+  .it-go svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* the photo: a swipe changes the city; the town and dots replace the chips */
+  .it-town { display: inline-block; margin-top: 10px; font: 600 13px var(--body); letter-spacing: .04em; color: rgba(255, 255, 255, .9); }
+  .it-dots { display: flex; gap: 6px; margin-top: 8px; }
+  .it-dots button { all: unset; width: 7px; height: 7px; border-radius: 99px; background: rgba(255, 255, 255, .5); cursor: pointer; transition: width .2s ease, background .2s ease; }
+  .it-dots button[aria-pressed="true"] { width: 20px; background: #fff; }
+  .ip-photo { transition: background-image .25s ease; }
+}
+@media (max-width: 760px) {
+  /* all five tabs on one line, like a segmented control */
+  .it-tabs { gap: 0; margin: 14px 0 0; padding: 4px; border: 1px solid var(--rule, #e5e3dc); border-radius: 999px; background: #fff; overflow: hidden;
+    box-shadow: 0 8px 20px -14px rgba(28, 38, 48, .35); }
+  .it-tab { flex: 1 1 auto; padding: 9px 4px; border: 0; border-radius: 999px; background: transparent; font-size: 13px; white-space: nowrap; text-align: center; }
+}
