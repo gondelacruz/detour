@@ -295,8 +295,9 @@ const _itPaintMedia = ipPaintMedia;
 ipPaintMedia = function itPaintMedia() {
   _itPaintMedia();
   if (!itOn() || !ipUi.cap) return;
+  // the photo keeps only the title and the facts line: no "Itinerary" over it, no small city name
   const small = ipUi.cap.querySelector('small');
-  if (small) small.textContent = 'Itinerary';
+  if (small) small.remove();
   const chips = ipUi.cap.querySelector('.ip-cities');
   if (chips) chips.remove();
   const stops = ipItem.trip.stops;
@@ -310,8 +311,11 @@ ipPaintMedia = function itPaintMedia() {
       dot.addEventListener('click', () => itStopTo(i));
       dots.appendChild(dot);
     });
-    const town = ipNode('span', 'it-town', itinTown((stops[ipState.stop] || stops[0]).name));
-    ipUi.cap.append(town, dots);
+    // which picture this is: dots at the bottom right, level with the facts line under the title
+    const facts = ipUi.cap.querySelector('.ip-facts');
+    const row = ipNode('div', 'it-factrow');
+    if (facts) { facts.replaceWith(row); row.appendChild(facts); } else ipUi.cap.appendChild(row);
+    row.appendChild(dots);
   }
 };
 

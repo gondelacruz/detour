@@ -578,6 +578,13 @@ function exploreCityCard(dot, domEvent) {
       event.stopPropagation();
       if (!first) { needFrom(); return; }
       closeCountryCard();
+      // the searches look places up by name: a place found by search, or a city of the map, is made known first
+      [first.origin, target].forEach((p) => {
+        if (p && p.name && Number.isFinite(Number(p.lat)) && !PLACES.some((x) => x.name.toLowerCase() === p.name.toLowerCase())) PLACES.push(p);
+      });
+      // on the map, the results open on the map too
+      const onMap = document.querySelector('[data-tool-panel="visa"]').dataset.mv !== 'list';
+      if (typeof window.mvSetMode === 'function') window.mvSetMode(onMap ? 'map' : 'list');
       run();
     });
     actions.appendChild(b);
@@ -592,6 +599,7 @@ function exploreCityCard(dot, domEvent) {
     DEST_FIRST_STOP = target;
     bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
     bookToDestinations(first.origin.name, exploreState.range);
+    if (!/^#plan\/destinations/.test(location.hash)) location.hash = '#plan/destinations';
   });
   const extra = [body, actions];
   extra.push(itineraryButton(() => { const t = exploreTripOf([target]); return { stops: [target], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));

@@ -371,6 +371,7 @@
     setTimeout(run, 400);
   }
   window.mvRefreshMaps = refreshMaps;
+  window.mvSetMode = (mode) => setMode(mode);
 
   // The state the tools keep changes without any event: follow it by watching the functions that change it
   function follow(fn, tool) {
