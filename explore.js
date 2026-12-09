@@ -522,6 +522,12 @@ async function exploreZoomTo(feature, layer) {
   const facts = await exploreFacts(country);
   if (exploreDots.country !== country) return;    // another country was pressed meanwhile
   const dots = facts && Array.isArray(facts.dots) ? facts.dots.filter((d) => typeof d.lat === 'number' && typeof d.lon === 'number') : [];
+  // the best-known cities first: they keep their dot and name when the map is crowded
+  if (typeof cityFame === 'function') {
+    const fame = (d) => { const own = CITIES.find((c) => c.name === exploreCityName(d.name)); return cityFame(own || { name: exploreCityName(d.name), reach: d.reach, wiki: d.wiki }); };
+    dots.forEach((d, i) => { d.order = i; });
+    dots.sort((a, b) => (fame(b) - fame(a)) || (a.order - b.order));
+  }
   // the pinned card covers the right of the map: keep the country clear of it
   // (Explore country closes the card first, so the whole map is free)
   const pad = { paddingTopLeft: [40, 90], paddingBottomRight: [40, 70], maxZoom: 6 };
@@ -555,21 +561,38 @@ async function exploreZoomTo(feature, layer) {
   });
   group.addTo(map);
   exploreDots.layer = group;
-  // names that would sit on top of each other: the bigger city keeps its name, the other shows it when zoomed in
+  // a city shows with its name, or not at all: where two would sit on top of each other the better known keeps its place,
+  // and zooming in makes room for the other
+  const all = group.getLayers();
   const declutter = () => {
     if (!map.hasLayer(group)) { map.off('zoomend moveend', declutter); return; }
     const kept = [];
-    group.getLayers().forEach((dot) => {
-      const tip = dot.getTooltip() && dot.getTooltip().getElement();
+    const hit = (q) => kept.some((k) => q.l < k.r + 2 && q.r > k.l - 2 && q.t < k.b + 2 && q.b > k.t - 2);
+    all.forEach((dot) => {
+      if (!group.hasLayer(dot)) group.addLayer(dot);
+      const tooltip = dot.getTooltip();
+      const tip = tooltip && tooltip.getElement();
       if (!tip) return;
-      tip.style.visibility = '';
-      const r = tip.getBoundingClientRect();
-      const hit = kept.some((k) => r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom + 1 && r.bottom > k.top - 1);
-      if (hit) tip.style.visibility = 'hidden';
-      else kept.push(r);
+      const w = tip.offsetWidth || 60;
+      const h = tip.offsetHeight || 18;
+      const c = map.latLngToContainerPoint(dot.getLatLng());
+      const d = { l: c.x - 8, r: c.x + 8, t: c.y - 8, b: c.y + 8 };
+      // the name right of the dot, or left of it when the right is taken
+      const sides = [['right', { l: c.x + 9, r: c.x + 9 + w, t: c.y - h / 2, b: c.y + h / 2 }], ['left', { l: c.x - 9 - w, r: c.x - 9, t: c.y - h / 2, b: c.y + h / 2 }]];
+      const free = !hit(d) && sides.find(([, q]) => !hit(q));
+      if (!free) { group.removeLayer(dot); return; }
+      const [side, q] = free;
+      if (tooltip.options.direction !== side) {
+        tooltip.options.direction = side;
+        tooltip.options.offset = side === 'left' ? [-5, 0] : [5, 0];
+        tooltip.update();
+      }
+      kept.push(d, q);
     });
   };
   map.on('zoomend moveend', declutter);
+  exploreDots.declutter = declutter;
+  exploreDots.all = all;
   setTimeout(declutter, 700);
 }
 
@@ -636,11 +659,6 @@ function exploreCityCard(dot, domEvent) {
     bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
     bookToDestinations(first.origin.name, exploreState.range);
     if (!/^#plan\/destinations/.test(location.hash)) location.hash = '#plan/destinations';
-    // the map is where the next city is picked: it comes into view
-    setTimeout(() => {
-      const stage = document.getElementById('dest-stage');
-      if (stage && !stage.closest('.is-fullscreen') && document.querySelector('[data-tool-panel="destinations"]').dataset.mv !== 'list') stage.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }, 900);
   });
   const extra = [body, actions];
   extra.push(itineraryButton(() => { const t = exploreTripOf([target]); return { stops: [target], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));

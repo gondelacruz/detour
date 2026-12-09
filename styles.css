@@ -9341,3 +9341,21 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 .is-loading-info .explore-city-actions, .is-loading-info .explore-city-actions + .itin-btn,
 .dest-summary.is-loading-info > .sum-actions, .dest-summary.is-loading-info > .sum-undo,
 .dest-summary.is-loading-info .sum-more, .dest-summary.is-loading-info > .sum-combine { display: none !important; }
+
+/* Phones, picking the next stop on the map (not full screen): the map fills the screen between the green header and the tabs,
+   the pick bar sits inside the map at its bottom, and nothing floats over the page or the header */
+@media (max-width: 760px) {
+  html.pn-app .tool.has-map:not([data-mv="list"]):not(.is-fullscreen):has(.dest-summary.is-picking:not([hidden])) .dest-stage {
+    height: calc(100svh - var(--pn-head) - var(--pn-tabs-top) - 22px) !important; min-height: 320px; z-index: auto !important;
+  }
+  html.pn-app .tool.has-map:not([data-mv="list"]):not(.is-fullscreen) .dest-summary.is-picking:not([hidden]),
+  html.pn-app.ai-open .tool.has-map:not([data-mv="list"]):not(.is-fullscreen) .dest-summary.is-picking:not([hidden]) {
+    position: absolute !important; top: auto !important; bottom: 10px !important; left: 10px !important; right: 10px !important;
+    transform: none !important; max-height: none !important; z-index: 700 !important; border-radius: 18px !important;
+  }
+  html.pn-app:has(.tool.has-map:not(.is-fullscreen):not([hidden]) .dest-summary.is-picking:not([hidden])) main.content {
+    z-index: 3 !important; background: var(--bg) !important;
+  }
+  /* the hover card of the laptop never shows on a phone */
+  html.pn-app .float-card:not(.is-pinned):not([hidden]) { display: none !important; }
+}

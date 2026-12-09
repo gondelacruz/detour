@@ -12,6 +12,11 @@ const DOT_STYLE = {
   stop: { radius: 8, color: '#1f1f1d', weight: 2, fillColor: '#9fd3e8', fillOpacity: 1 },
 };
 
+// A place's name as the map writes it: "Valencia, Spain" is Valencia, "Perpignan/Rivesaltes" is Perpignan
+function mapName(name) {
+  return String(name || '').split(',')[0].split('/')[0].trim();
+}
+
 const ROUTE_STYLE = { color: '#000000', weight: 2, dashArray: '6 6', lineCap: 'round', interactive: false };
 
 let outlinesPromise = null;
@@ -261,11 +266,64 @@ function createTripMap(container, stage) {
       if (!show && names.hasLayer(marker)) names.removeLayer(marker);
     });
 
-    // City names appear when the map is zoomed in far enough; the labelled dots always show theirs.
-    dotEntries.forEach(({ marker, always, nameZoom }) => {
-      if (always || zoom >= nameZoom) marker.openTooltip();
-      else marker.closeTooltip();
+    // Every dot shows its name (or price). The places come best known first, and a place shows only where its dot and name
+    // fit without covering another: the world view has the famous few, and zooming in makes room for more.
+    const size = map.getSize();
+    const kept = [];
+    const pad = 3;
+    const hits = (r) => kept.some((k) => r.l < k.r + pad && r.r > k.l - pad && r.t < k.b + pad && r.b > k.t - pad);
+    // a name goes right of its dot, or left when the right is taken; a price chip goes above
+    const boxes = (e, side) => {
+      const p = map.latLngToContainerPoint(e.marker.getLatLng());
+      const rad = e.radius + 1;
+      const dot = { l: p.x - rad, r: p.x + rad, t: p.y - rad, b: p.y + rad };
+      let label;
+      if (e.chip) label = { l: p.x - e.w / 2 - 10, r: p.x + e.w / 2 + 10, t: p.y - rad - 30, b: p.y - rad - 6 };
+      else if (side === 'left') label = { l: p.x - rad - 10 - e.w, r: p.x - rad - 6, t: p.y - 8, b: p.y + 8 };
+      else label = { l: p.x + rad + 6, r: p.x + rad + 10 + e.w, t: p.y - 8, b: p.y + 8 };
+      return { p, dot, label };
+    };
+    const place = (e, side) => {
+      if (e.chip || e.side === side) return;
+      e.side = side;
+      const tip = e.marker.getTooltip();
+      tip.options.direction = side;
+      tip.options.offset = side === 'left' ? [-8, 0] : [8, 0];
+      if (tip.isOpen()) tip.update();
+    };
+    dotEntries.filter((e) => e.fixed).forEach((e) => { const b = boxes(e, e.side || 'right'); kept.push(b.dot, b.label); });
+    // far out only well-known places show; each step closer lets in smaller ones (and at most so many at once)
+    const zoomNow = map.getZoom();
+    const minFame = zoomNow <= 4 ? 0.5 : zoomNow === 5 ? 0.4 : zoomNow === 6 ? 0.3 : 0;
+    const most = zoomNow <= 3 ? 26 : zoomNow === 4 ? 32 : zoomNow === 5 ? 38 : zoomNow === 6 ? 48 : 80;
+    let count = 0;
+    dotEntries.filter((e) => !e.fixed).forEach((e) => {
+      let fit = null;
+      if (e.fame < minFame || count >= most) {
+        if (dots.hasLayer(e.marker)) dots.removeLayer(e.marker);
+        return;
+      }
+      for (const side of e.chip ? ['top'] : ['right', 'left']) {
+        const b = boxes(e, side);
+        const inside = size.x > 0 && b.p.x > -10 && b.p.y > -10 && b.p.x < size.x + 10 && b.p.y < size.y + 10;
+        if (inside && !hits(b.dot) && !hits(b.label)) { fit = { b, side }; break; }
+      }
+      if (fit) {
+        count += 1;
+        kept.push(fit.b.dot, fit.b.label);
+        place(e, fit.side);
+        if (!dots.hasLayer(e.marker)) dots.addLayer(e.marker);
+      } else if (dots.hasLayer(e.marker)) {
+        dots.removeLayer(e.marker);
+      }
     });
+  }
+
+  // how wide a dot's name is on screen, to know whether it fits
+  const measure = document.createElement('canvas').getContext('2d');
+  function labelWidth(text) {
+    measure.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    return Math.ceil(measure.measureText(String(text)).width * 1.08);
   }
 
   // The card sits beside its dot, a little to the right (to the left when there is no room on the right).
@@ -352,7 +410,7 @@ function createTripMap(container, stage) {
     if (frame === null) frame = requestAnimationFrame(follow);
   }
 
-  map.on('zoomend', updateNames);
+  map.on('zoomend moveend resize', updateNames);
   map.on('move zoom resize', placeCard);
   window.addEventListener('resize', placeCard);
   window.addEventListener('scroll', placeCard, { passive: true });
@@ -441,27 +499,37 @@ function createTripMap(container, stage) {
         if (item.onClick) marker.on('click', () => item.onClick(item.city));
 
         const chip = Boolean(item.label);
-        marker.bindTooltip(item.label || item.city.name, {
+        marker.bindTooltip(item.label || mapName(item.city.name), {
           direction: chip ? 'top' : 'right',
           offset: chip ? [0, -8] : [8, 0],
           className: chip ? `chip-label ${item.tone || ''}`.trim() : 'city-name',
           opacity: 1,
+          // always open: a name that opened on hover would make a phone's first tap only show the name
+          permanent: true,
         });
 
         // the name or price beside a dot opens the same as the dot (a finger lands on the label as often as on the dot)
         if (item.onClick) {
-          marker.on('tooltipopen', (e) => {
-            const tip = e.tooltip.getElement();
+          const wire = (tip) => {
             if (!tip || tip.dataset.tap) return;
             tip.dataset.tap = '1';
             tip.style.pointerEvents = 'auto';
             tip.style.cursor = 'pointer';
             L.DomEvent.on(tip, 'click', (ev) => { L.DomEvent.stop(ev); item.onClick(item.city); });
-          });
+          };
+          // a permanent name is already open by now, before any tooltipopen listener could hear it
+          wire(marker.getTooltip() && marker.getTooltip().getElement());
+          marker.on('tooltipopen', (e) => wire(e.tooltip.getElement()));
         }
 
-        const always = chip || item.kind === 'origin' || item.kind === 'stop';
-        dotEntries.push({ marker, always, nameZoom: item.nameZoom || 4 });
+        dotEntries.push({
+          marker,
+          fixed: item.kind === 'origin' || item.kind === 'stop',
+          chip,
+          w: labelWidth(item.label || mapName(item.city.name)),
+          fame: item.fame === undefined ? 1 : item.fame,
+          radius: (DOT_STYLE[item.kind] || DOT_STYLE.option).radius,
+        });
       });
       updateNames();
     },
