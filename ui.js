@@ -982,6 +982,11 @@ if (window.visualViewport) {
   });
 }
 
+// Leaving the screen (a tab in the bottom bar, a link) closes a full-screen map
+window.addEventListener('hashchange', () => {
+  FULLSCREEN_TOOLS.forEach(({ tool, set }) => { if (tool.classList.contains('is-fullscreen')) set(false); });
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   FULLSCREEN_TOOLS.forEach(({ tool, set }) => {
