@@ -9193,3 +9193,25 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   html.pn-app .pl-history-item { padding: 14px; margin-bottom: 8px; background: var(--card); border-radius: 16px; font-size: 15px; }
   html.pn-app .pn-tab.is-ai { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
+
+/* Full-screen map on a phone: the green header and the bottom bar stay; the map takes the same frame as the pop-up
+   (just under the header to just above the bottom bar), with the colour squares in its bottom corner */
+@media (max-width: 760px) {
+  html.pn-app .tool.has-map.is-fullscreen {
+    position: fixed !important; top: calc(var(--pn-head) - 14px) !important; bottom: calc(var(--pn-tabs-top) + 8px) !important;
+    left: 10px !important; right: 10px !important; height: auto !important; min-height: 0 !important;
+    z-index: 11900 !important; border-radius: 22px !important; overflow: hidden !important; background: transparent !important;
+    box-shadow: 0 10px 28px rgba(28, 50, 38, .14);
+  }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage { inset: 0 !important; border: 1px solid var(--rule) !important; border-radius: 22px !important; height: auto !important; overflow: hidden; }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage > .map-full { top: 10px !important; right: 10px !important; }
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])) .topbar { visibility: visible !important; display: flex !important; }
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])):not(.popup-open) .pn-tabs { visibility: visible !important; display: flex !important; z-index: 12700; }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage > .map-layers { bottom: 10px !important; right: 10px !important; z-index: 620; }
+  /* the AI bar can rise over the map when AI is tapped */
+  html.pn-app.ai-open .tool.has-map.is-fullscreen .ai-dock { display: revert !important; }
+  html.pn-app .tool.has-map.is-fullscreen .dest-summary:not([hidden]) { position: fixed !important; }
+}
+@media (max-width: 760px) {
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])) main.content { z-index: 58; background: transparent !important; }
+}
