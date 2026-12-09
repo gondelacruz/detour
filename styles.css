@@ -8889,3 +8889,24 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
     box-shadow: 0 8px 20px -14px rgba(28, 38, 48, .35); }
   .it-tab { flex: 1 1 auto; padding: 9px 4px; border: 0; border-radius: 999px; background: transparent; font-size: 13px; white-space: nowrap; text-align: center; }
 }
+
+/* ---------- the tour: a dark see-through screen, a lit part, a curved arrow ---------- */
+.pn-guide { position: fixed; inset: 0; z-index: 13000; display: block; padding: 0; background: transparent; animation: pn-fade .2s ease; }
+.pn-guide-ring {
+  position: fixed; border-radius: 18px; pointer-events: none; transition: all .35s cubic-bezier(.2, .9, .3, 1);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 0 0 9999px rgba(10, 16, 13, .84);
+}
+.pn-guide-arrow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.pn-guide-arrow path { animation: pn-fade .3s ease; }
+.pn-guide-note { position: fixed; left: 24px; right: 24px; color: #fff; animation: pn-up .3s cubic-bezier(.2, .9, .3, 1); }
+.pn-guide-note .pn-guide-count { margin: 0 0 6px; color: rgba(255, 255, 255, .6); }
+.pn-guide-note h2 { margin: 0 0 8px; font: 500 30px/1.1 var(--display); color: #fff; }
+.pn-guide-note .pn-guide-text { margin: 0 0 16px; font: 400 16px/1.5 var(--body); color: rgba(255, 255, 255, .88); }
+.pn-guide-note .pn-guide-row { justify-content: space-between; align-items: center; }
+.pn-guide-note .pill.solid { background: #fff; color: #141414; border-color: #fff; padding: 10px 22px; }
+.pn-guide-skip { all: unset; font: 600 14px var(--body); color: rgba(255, 255, 255, .75); cursor: pointer; padding: 8px 4px; }
+/* the guide card's cross, top right */
+.pn-guide-card { position: relative; }
+.pn-guide-close { all: unset; position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(255, 255, 255, .14); color: #fff; font: 400 20px/1 var(--body); cursor: pointer; z-index: 2; }
+@media (max-width: 760px) { html.pn-app [data-tool-panel="dashboard"] { margin-top: -16px; } html.pn-app [data-tool-panel="dashboard"] .dash-head { margin-bottom: 4px; } }
