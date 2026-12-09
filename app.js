@@ -636,24 +636,27 @@ function flightCityCard(search, rows) {
   }
   const explore = itineraryButton({ stops: [city], nights: nights || 4, from: depart });
   explore.classList.add('is-solid');
+  // The bookmark sits beside the city's name, as an icon
   const keep = saveButton({ stops: [city], nights: nights || 4, from: depart, travellers: flightTravellers.names().map((name, i) => ({ name, origin: flightTravellers.origins()[i] })) });
+  keep.classList.add('is-icon');
+  const head = el('div');
+  head.className = 'fl-city-title';
+  head.append(title, keep);
+  text.replaceChildren(head, where);
   const buttons = el('div');
   buttons.className = 'save-row';
-  buttons.append(explore, keep);
+  buttons.append(explore);
   card.append(photo, text, price, buttons);
-  // The city itself: a bigger picture, what to see and the best months (from the country facts)
-  const about = el('div');
-  about.className = 'fl-city-about';
-  const hero = el('div');
-  hero.className = 'fl-city-hero';
-  loadPhoto(city.wiki).then((url) => { if (url) hero.style.backgroundImage = `url("${url}")`; });
-  const facts = el('div');
-  facts.className = 'fl-city-facts';
-  const things = (city.highlights || []).slice(0, 4);
-  if (things.length) facts.append(el('h5', `What to see in ${city.name}`), el('p', things.join(' · ')));
-  about.append(hero, facts);
-  card.appendChild(about);
-  if (typeof exploreFacts === 'function' && city.country) {
+  // The city itself: safety, the best months and the weather month by month, as on Explore the map
+  const month = depart ? Number(String(depart).slice(5, 7)) : null;
+  if (typeof bfCityFacts === 'function') {
+    const facts = bfCityFacts(city, month, { punch: false });
+    facts.classList.add('fl-city-facts');
+    card.appendChild(facts);
+  } else if (typeof exploreFacts === 'function' && city.country) {
+    const facts = el('div');
+    facts.className = 'fl-city-facts';
+    card.appendChild(facts);
     exploreFacts(city.country).then((info) => {
       const c = info && info.climate;
       if (!c || !c.best_months || !c.best_months.length) return;
