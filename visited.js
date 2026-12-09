@@ -3,9 +3,9 @@
    It is kept inside the account, as acc.visited = { ISO3: { been, pref, areas: [] } }. */
 
 const VISITED_PREFS = [
-  { key: 'avoid', text: 'I would not prefer to visit this country again' },
-  { key: 'again', text: 'I would like to visit this country again' },
-  { key: 'new', text: 'I would like to visit only the areas I haven’t visited' },
+  { key: 'avoid', text: 'I do not want to visit again' },
+  { key: 'again', text: 'I want to visit again' },
+  { key: 'new', text: 'I would only visit some provinces' },
 ];
 
 const VISITED_FILL = { none: '#cfcec8', been: '#1c2630', avoid: '#d9897a', again: '#1c2630', fresh: '#6f93a8' };
@@ -90,20 +90,36 @@ function visitedPanel() {
 
   const list = el('div');
   list.className = 'vis-toggles';
-  list.appendChild(visitedToggle('I have been here', entry.been, (on) => {
+  list.appendChild(visitedToggle('I have visited', entry.been, (on) => {
     // taking the visit back also clears what hangs from it
     visitedChange(id, on ? { been: true } : { been: false, pref: null, areas: [] });
     visitedRedraw();
     visitedPanel();
   }));
-  VISITED_PREFS.forEach(({ key, text }) => {
-    list.appendChild(visitedToggle(text, entry.pref === key, (on) => {
-      visitedChange(id, on ? { pref: key, been: true } : { pref: null });
-      visitedRedraw();
-      visitedPanel();
-    }));
-  });
   box.appendChild(list);
+  // Once visited: one of three, never two (round choices)
+  if (entry.been) {
+    const group = el('div');
+    group.className = 'vis-choices';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', `Going back to ${name}`);
+    VISITED_PREFS.forEach(({ key, text }) => {
+      const row = el('label');
+      row.className = 'vis-choice';
+      const input = el('input');
+      input.type = 'radio';
+      input.name = `vis-pref-${id}`;
+      input.checked = entry.pref === key;
+      input.addEventListener('change', () => {
+        visitedChange(id, { pref: key, been: true, areas: key === 'new' ? visitedEntry(id).areas : [] });
+        visitedRedraw();
+        visitedPanel();
+      });
+      row.append(input, el('span', text));
+      group.appendChild(row);
+    });
+    box.appendChild(group);
+  }
 
   if (entry.pref === 'new') {
     const holder = el('div');
@@ -191,8 +207,6 @@ function renderVisited() {
   card.className = 'acc-card vis-card';
   const top = el('div');
   top.className = 'vis-top';
-  const count = el('strong', '');
-  count.id = 'visited-count';
   const select = el('select');
   select.id = 'visited-find';
   select.setAttribute('aria-label', 'Find a country');
@@ -203,10 +217,14 @@ function renderVisited() {
     const layer = id && visitedState.layers[id];
     if (layer && visitedState.map) visitedState.map.fitBounds(layer.getBounds(), { maxZoom: 4, padding: [30, 30] });
   });
-  top.append(count, select);
+  top.append(select);
   const host = el('div');
   host.id = 'visited-map';
   host.className = 'vis-map';
+  // the country search sits in the map's corner, inside the card
+  const frame = el('div');
+  frame.className = 'vis-map-frame';
+  frame.append(host, top);
   const legend = el('div');
   legend.className = 'vis-legend';
   [['been', 'Been'], ['fresh', 'Only new areas'], ['avoid', 'Not again']].forEach(([key, text]) => {
@@ -217,7 +235,7 @@ function renderVisited() {
   const panel = el('div');
   panel.id = 'visited-panel';
   panel.className = 'vis-panel';
-  card.append(top, host, legend, panel);
+  card.append(frame, legend, panel);
   root.appendChild(card);
 
   // the old map belongs to the old frame

@@ -8889,3 +8889,231 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
     box-shadow: 0 8px 20px -14px rgba(28, 38, 48, .35); }
   .it-tab { flex: 1 1 auto; padding: 9px 4px; border: 0; border-radius: 999px; background: transparent; font-size: 13px; white-space: nowrap; text-align: center; }
 }
+
+/* ---------- the tour: a dark see-through screen, a lit part, a curved arrow ---------- */
+.pn-guide { position: fixed; inset: 0; z-index: 13000; display: block; padding: 0; background: transparent; animation: pn-fade .2s ease; }
+.pn-guide-ring {
+  position: fixed; border-radius: 18px; pointer-events: none; transition: all .35s cubic-bezier(.2, .9, .3, 1);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 0 0 9999px rgba(10, 16, 13, .84);
+}
+.pn-guide-arrow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.pn-guide-arrow path { animation: pn-fade .3s ease; }
+.pn-guide-note { position: fixed; left: 24px; right: 24px; color: #fff; animation: pn-up .3s cubic-bezier(.2, .9, .3, 1); }
+.pn-guide-note .pn-guide-count { margin: 0 0 6px; color: rgba(255, 255, 255, .6); }
+.pn-guide-note h2 { margin: 0 0 8px; font: 500 30px/1.1 var(--display); color: #fff; }
+.pn-guide-note .pn-guide-text { margin: 0 0 16px; font: 400 16px/1.5 var(--body); color: rgba(255, 255, 255, .88); }
+.pn-guide-note .pn-guide-row { justify-content: space-between; align-items: center; }
+.pn-guide-note .pill.solid { background: #fff; color: #141414; border-color: #fff; padding: 10px 22px; }
+.pn-guide-skip { all: unset; font: 600 14px var(--body); color: rgba(255, 255, 255, .75); cursor: pointer; padding: 8px 4px; }
+/* the guide card's cross, top right */
+.pn-guide-card { position: relative; }
+.pn-guide-close { all: unset; position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(255, 255, 255, .14); color: #fff; font: 400 20px/1 var(--body); cursor: pointer; z-index: 2; }
+@media (max-width: 760px) { html.pn-app [data-tool-panel="dashboard"] { margin-top: -16px; } html.pn-app [data-tool-panel="dashboard"] .dash-head { margin-bottom: 4px; } }
+@media (max-width: 760px) {
+  /* Book flights and the map tools: only as tall as what they hold, no empty space to scroll */
+  html.pn-app .tool[data-tool-panel="flights"], html.pn-app .tool.has-map { min-height: 0; }
+  html.pn-app body[data-screen="plan"] .layout > .panel { padding-bottom: 0; }
+}
+
+/* Book flights on a phone, before a search: previous searches and the city of the day */
+.bf-idle { display: none; }
+@media (max-width: 760px) {
+  html.pn-app .bf-idle { display: grid; gap: 12px; margin-top: 14px; }
+  html.pn-app #flight-result:not([hidden]) ~ .bf-idle { display: none; }
+  .bf-card { border-radius: 18px; background: var(--card, #fff); border: 1px solid var(--line, #e3e6e1); padding: 14px 14px 8px; }
+  .bf-card h3 { font-family: var(--serif, Georgia, serif); font-size: 19px; font-weight: 500; margin: 0 0 6px; }
+  .bf-none { margin: 2px 0 8px; color: var(--muted, #6b726d); font-size: 14px; }
+  .bf-past-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; border-top: 1px solid var(--line, #e3e6e1); text-align: left; color: inherit; font: inherit; cursor: pointer; }
+  .bf-past-row:first-of-type { border-top: 0; }
+  .bf-past-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+  .bf-past-text { flex: 1; min-width: 0; display: grid; }
+  .bf-past-text b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bf-past-text small { color: var(--muted, #6b726d); font-size: 13px; }
+  .bf-highlight { position: relative; min-height: 210px; padding: 0; overflow: hidden; border: 0; background: #2d3a33 center / cover no-repeat; color: #fff; cursor: pointer; display: flex; align-items: flex-end; }
+  .bf-hi-cap { width: 100%; padding: 40px 16px 14px; background: linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,0)); }
+  .bf-hi-tag { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+  .bf-highlight h3 { font-size: 26px; margin: 2px 0 2px; color: #fff; }
+  .bf-hi-cap p { margin: 0 0 10px; font-size: 14px; opacity: .9; }
+  .bf-hi-go { border: 0; border-radius: 999px; padding: 8px 16px; background: #fff; color: #17201b; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+}
+
+/* Phones: a city tapped on the Book flights map is the page between the green header and the tabs; so is an itinerary idea */
+@media (max-width: 760px) {
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) {
+    top: calc(var(--pn-head) + 4px) !important; bottom: 0 !important; left: 0 !important; right: 0 !important;
+    padding: 0 0 calc(var(--pn-tabs-top) + 18px) !important;
+    background: var(--bg, #f4f3ef) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    border: 0 !important; border-radius: 24px 24px 0 0 !important; box-shadow: none !important;
+  }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) > :not(.sum-media):not(.sum-close) { margin-left: 16px; margin-right: 16px; }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]) .album-frame { --album-h: 240px; border-radius: 24px 24px 0 0; }
+  html.pn-app:has(.tool.has-map:not([data-mv="list"]):not([hidden]) .dest-summary:not([hidden])) .pn-tabs { display: flex !important; z-index: 12700; }
+  .bf-city-facts { display: grid; gap: 8px; margin-top: 4px; margin-bottom: 12px; padding: 14px 16px; background: #fff; border-radius: 18px; border: 1px solid var(--rule, #e3e6e1); }
+  .bf-city-facts:empty { display: none; }
+  .bf-city-facts p { margin: 0; font-size: 14.5px; line-height: 1.4; }
+  .bf-city-facts small { color: var(--mute, #6b726d); font-size: 12px; }
+  .bf-city-facts .explore-safety { justify-self: start; }
+
+  html.pn-app .itin-overlay { top: var(--pn-head); bottom: 0; padding-bottom: var(--pn-tabs-top); border-radius: 24px 24px 0 0; overflow: hidden; }
+  html.pn-app .itin-overlay .itin { height: 100%; }
+  html.pn-app:has(.itin-overlay) .pn-tabs { display: flex !important; z-index: 12700; }
+}
+@media (max-width: 760px) { html.pn-app #book-busy { bottom: calc(var(--pn-tabs-top) + 34px); } }
+
+/* Book flights results: the city's name with the bookmark beside it; the facts span the card (no second picture) */
+.fl-city-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fl-city-title h4 { min-width: 0; }
+.save-btn.is-icon { width: 38px; height: 38px; padding: 0; justify-content: center; flex: none; border-radius: 50%; }
+.save-btn.is-icon span { display: none; }
+.fl-city > .fl-city-facts { grid-column: 1 / -1; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--dim); border-radius: 0; background: none; display: grid; gap: 8px; }
+.fl-city > .fl-city-facts:empty { display: none; }
+.fl-city > .fl-city-facts p { font-size: 14px; }
+.fl-city > .fl-city-facts .explore-safety { justify-self: start; }
+
+/* Book flights, several destinations: the X and the plus at the end of the field; the places as one line; the pop-up's list
+   has no frame of its own and never scrolls inside */
+.to-tools { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 2px; z-index: 2; }
+.to-tools .to-add { position: static; transform: none; }
+.to-clear { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mute); cursor: pointer; }
+.to-clear[hidden] { display: none; }
+.to-clear:hover { background: rgba(31, 31, 29, .06); color: var(--ink); }
+.to-clear svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#to-wrap:has(.to-add:not([hidden])) input { padding-right: 76px; }
+#to-wrap.is-multi input { color: transparent; caret-color: transparent; }
+.to-multi { position: absolute; z-index: 1; display: block; padding: 0 76px 0 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; box-sizing: border-box; }
+.to-multi[hidden] { display: none; }
+.sbar.is-compact .to-tools { display: none !important; }
+.multi-pop .multi-list { max-height: none; overflow: visible; padding: 0; border: 0; border-radius: 0; background: none; }
+.multi-row .multi-tools { display: inline-flex; align-items: center; }
+
+/* the first card of a trip of several places: the day of every flight, with the days in each place to change */
+.multi-dates { display: grid; gap: 10px; padding: 14px 16px; margin: 4px 0 12px; border-radius: 18px; background: #fff; border: 1px solid var(--dim); }
+.multi-dates-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.multi-dates h4 { margin: 0; font: 500 20px var(--display); }
+.multi-dates-head small { color: var(--mute); font-size: 12.5px; }
+.multi-dates ol { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.multi-dates li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--dim); }
+.multi-dates li:first-child { border-top: 0; }
+.multi-dates li > div:first-child { display: grid; min-width: 0; }
+.multi-dates li strong { font: 600 14.5px var(--body); }
+.multi-dates li small { color: var(--mute); font-size: 13px; }
+.multi-dates .multi-days { display: inline-flex; align-items: center; gap: 8px; font: 500 13.5px var(--body); white-space: nowrap; }
+.multi-dates .multi-days button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--rule); background: #fff; font-size: 17px; line-height: 1; cursor: pointer; color: var(--ink); }
+.multi-dates .multi-days button:disabled { opacity: .35; cursor: default; }
+.multi-again { justify-self: start; }
+.multi-again[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  /* the list is a sheet that stays put between the green header and the tabs */
+  html.pn-app .multi-pop:not([hidden]) {
+    position: fixed !important; left: 12px !important; right: 12px !important; width: auto !important;
+    top: calc(var(--pn-head) + 10px) !important; bottom: auto !important; transform: none !important;
+    max-height: calc(100dvh - var(--pn-head) - var(--pn-tabs-top) - 24px) !important; overflow-y: auto !important;
+    overscroll-behavior: contain; z-index: 12800 !important;
+  }
+}
+
+/* Phones: an expanded map is the whole screen (no green header, no tabs); only its close cross sits on top */
+@media (max-width: 760px) {
+  html.pn-app .tool.has-map.is-fullscreen { top: 0 !important; bottom: 0 !important; left: 0 !important; right: 0 !important; z-index: 12900 !important; background: var(--bg, #f4f3ef) !important; }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage { inset: 0 !important; border: 0 !important; border-radius: 0 !important; height: auto !important; }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage > .map-full { top: calc(env(safe-area-inset-top) + 12px) !important; right: 12px !important; z-index: 1000; }
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])) .pn-tabs,
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden])) .topbar { visibility: hidden !important; }
+}
+@media (max-width: 760px) {
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden]) .dest-summary:not([hidden])) .topbar { visibility: visible !important; }
+  html.pn-app:has(.tool.has-map.is-fullscreen:not([hidden]) .dest-summary:not([hidden])) .pn-tabs { visibility: visible !important; display: flex !important; z-index: 12950; }
+  html.pn-app .tool.has-map.is-fullscreen .dest-summary:not([hidden]) { z-index: 12940 !important; }
+}
+
+/* Trip Match on a phone: no titles; a heart (liked trips) and a redo icon (start over) at the top right; the questions start near
+   the top; the AI bar comes up with the AI button, above the tab bar */
+.pn-plan-icon { display: none; }
+@media (max-width: 760px) {
+  html.pn-app [data-tool-panel="plan-my-trip"] #plan-title,
+  html.pn-app [data-tool-panel="plan-my-trip"] .plan-menu-btn,
+  html.pn-app [data-tool-panel="plan-my-trip"] .plan-menu,
+  html.pn-app [data-tool-panel="plan-my-trip"] .liked-top h2,
+  html.pn-app [data-tool-panel="plan-my-trip"] .liked-top h3,
+  html.pn-app [data-tool-panel="plan-my-trip"] #plan-liked > h2,
+  html.pn-app [data-tool-panel="plan-my-trip"] #plan-compare > h2 { display: none !important; }
+  html.pn-app [data-tool-panel="plan-my-trip"] .plan-top { min-height: 0; margin: 4px 0 0; justify-content: flex-end; }
+  html.pn-app [data-tool-panel="plan-my-trip"] .plan-title-row { flex: 1; min-width: 0; }
+  html.pn-app .pn-plan-icon { display: inline-grid; place-items: center; position: relative; width: 38px; height: 38px; padding: 0; border: 1px solid #e0dfd8; border-radius: 50%; background: var(--card, #fff); color: var(--ink); cursor: pointer; }
+  html.pn-app .pn-plan-icon[hidden] { display: none; }
+  html.pn-app .pn-plan-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  html.pn-app .pn-liked b { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #2f7a55; color: #fff; font: 700 10.5px/17px var(--body); }
+  html.pn-app .pn-liked b:empty { display: none; }
+  html.pn-app .plan-tool .plan-stage { justify-content: flex-start !important; padding-top: 6px !important; margin-top: 0 !important; }
+  html.pn-app .plan-tool .plan-stage .q-question { margin-top: 0; }
+
+  html.pn-app.ai-open [data-tool-panel="plan-my-trip"] .plan-bar {
+    display: block !important; position: fixed; left: 0; right: 0; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 59;
+    margin: 0; width: auto; padding: 14px 14px 10px; background: none;
+  }
+  html.pn-app.pn-typing.ai-open [data-tool-panel="plan-my-trip"] .plan-bar { bottom: calc(var(--pn-kb, 0px) + 8px); }
+  html.pn-app.ai-open [data-tool-panel="plan-my-trip"] .plan-bar .ai-reply { margin-bottom: 8px; }
+
+  /* the AI chat: only the clock (earlier conversations) and the arrow (close) at the top; room under the last message */
+  html.pn-chat .pl-title, html.pn-chat .pl-top .pill, html.pn-chat .pl-top .pl-privacy { display: none !important; }
+  html.pn-chat .pl-top { margin-top: -42px; min-height: 36px; justify-content: flex-end; pointer-events: none; }
+  html.pn-chat .pl-top > * { pointer-events: auto; }
+  html.pn-chat .pl-top .pl-clock { width: 36px; height: 36px; }
+  html.pn-chat .pl-thread { padding-bottom: calc(var(--pn-tabs-top) + 96px) !important; scroll-padding-bottom: calc(var(--pn-tabs-top) + 96px); }
+}
+/* Trip Match questions on a phone: the page is exactly the room between the header and the tabs (a long answer scrolls inside) */
+@media (max-width: 760px) {
+  html.pn-app body:has([data-tool-panel="plan-my-trip"]:not([hidden]) #plan-log:not([hidden])) { padding-bottom: 0 !important; }
+  html.pn-app body:has([data-tool-panel="plan-my-trip"]:not([hidden]) #plan-log:not([hidden])) main.content { padding-bottom: 0; min-height: 0; }
+  html.pn-app .layout:has([data-tool-panel="plan-my-trip"]:not([hidden]) #plan-log:not([hidden])) { height: calc(100dvh - var(--pn-head) - var(--pn-tabs-top) - 6px); }
+  html.pn-app [data-tool-panel="plan-my-trip"] #plan-log:not([hidden]) { min-height: 0; overflow-y: auto; padding-bottom: 12px !important; }
+}
+
+/* Where I've been: the country search is a small box in the map's top-left corner; after "I have visited", three round choices */
+.vis-map-frame { position: relative; }
+.vis-map-frame > .vis-top { position: absolute; top: 10px; left: 10px; right: auto; z-index: 500; margin: 0; }
+.vis-map-frame > .vis-top select { height: 34px; width: auto; max-width: 190px; flex: none !important; padding: 0 28px 0 12px; border-radius: 999px; font-size: 14px; box-shadow: 0 2px 10px rgba(28, 38, 48, .12); }
+.vis-choices { display: grid; gap: 2px; margin-top: 8px; padding: 6px 0 0 4px; border-top: 1px solid var(--dim); }
+.vis-choice { display: flex; align-items: center; gap: 12px; padding: 9px 0; font: 500 14.5px var(--body); cursor: pointer; }
+.vis-choice input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border: 2px solid #b9b8b0; border-radius: 50%; background: #fff; display: grid; place-items: center; cursor: pointer; }
+.vis-choice input:checked { border-color: var(--ink); }
+.vis-choice input:checked::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); }
+
+/* Explore the map on a phone: no title over the map; the list/map toggle sits in the map's top-left corner,
+   level with the full-screen button; as a list the title reads "Explore destinations", the toggle beside it */
+@media (max-width: 760px) {
+  html.pn-app [data-tool-panel="visa"]:not([data-mv="list"]) .mv-title { display: none !important; }
+  html.pn-app [data-tool-panel="visa"]:not([data-mv="list"]) .map-float { margin-top: 14px; }
+  .dest-stage > .mv-toggle.mv-in-map { position: absolute; top: 10px; left: 11px; right: auto; z-index: 640; padding: 2px; }
+  .dest-stage > .mv-toggle.mv-in-map button { width: 34px; height: 30px; }
+  .dest-stage > .mv-toggle.mv-in-map svg { width: 17px; height: 17px; }
+  html.pn-app [data-tool-panel="visa"][data-mv="list"] > .mv-title { margin: 14px 104px 12px 16px !important; line-height: 42px; }
+  html.pn-app [data-tool-panel="visa"][data-mv="list"] > .mv-toggle { top: 14px; }
+}
+
+/* Flight tracker on a phone: a shorter bar, higher up. Passengers and destination share the first row;
+   dates, filters and Review share the second */
+@media (max-width: 760px) {
+  html.pn-app .track-tool .sbar-track { margin-top: 2px; }
+  html.pn-app #track-form { display: flex !important; flex-flow: row wrap !important; align-items: stretch; gap: 0; padding: 0; border-radius: 22px; overflow: visible; }
+  html.pn-app #track-form > .sbar-seg { min-width: 0; padding: 10px 14px !important; border: 0 !important; border-radius: 0; }
+  html.pn-app #track-form > #track-pax, html.pn-app #track-form > #track-to-wrap { flex: 1 1 50% !important; max-width: 50%; border-bottom: 1px solid var(--rule) !important; }
+  html.pn-app #track-form > #track-to-wrap { border-left: 1px solid var(--rule) !important; }
+  html.pn-app #track-form > #track-dates-wrap { flex: 1 1 0 !important; width: auto !important; }
+  html.pn-app #track-form > .track-filter-seg { flex: 0 0 auto !important; width: auto !important; display: flex; align-items: center; padding: 6px 4px !important; }
+  html.pn-app #track-form .track-filter-btn { width: 44px; height: 44px; border-radius: 12px; }
+  html.pn-app #track-form > .search-btn { flex: 0 0 auto !important; width: auto !important; align-self: center; margin: 6px 8px 6px 4px !important; height: 44px; min-height: 0; padding: 0 18px !important; border-radius: 14px; font-size: 15px; }
+  html.pn-app #track-form .sbar-label { font-size: 12px; }
+  html.pn-app #track-form .sbar-value, html.pn-app #track-form input { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Review on a phone: a trip opened from the calendar fills the page between the green header and the tab bar */
+@media (max-width: 760px) {
+  html.pn-app .rvt-drawer { left: 0 !important; right: 0 !important; top: var(--pn-head) !important; bottom: 0 !important; width: auto; max-width: none; max-height: none !important; height: auto; margin: 0; border-radius: 24px 24px 0 0; box-shadow: none; background: var(--bg, #f4f3ef); animation: none; z-index: 12500; }
+  html.pn-app .rvt-drawer { top: calc(var(--pn-head) - 44px) !important; display: block; overflow-y: auto; overscroll-behavior: contain; }
+  html.pn-app .rvt-drawer-photo { height: 180px; }
+  html.pn-app .rvt-drawer-body { overflow: visible; padding-bottom: calc(var(--pn-tabs-top) + 24px); }
+  html.pn-app:has(.rvt-drawer:not([hidden])) .pn-tabs { display: flex !important; z-index: 12700; }
+}

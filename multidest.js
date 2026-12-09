@@ -19,7 +19,48 @@ multiAdd.title = 'Add another destination';
 multiAdd.setAttribute('aria-haspopup', 'dialog');
 multiAdd.setAttribute('aria-expanded', 'false');
 multiAdd.hidden = true;
-toWrap.appendChild(multiAdd);
+
+// The X clears the destination (the search is then for anywhere); it sits beside the plus
+const toClear = el('button');
+toClear.type = 'button';
+toClear.className = 'to-clear';
+toClear.setAttribute('aria-label', 'Clear the destination: fly anywhere');
+toClear.title = 'Clear: fly anywhere';
+toClear.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+toClear.hidden = true;
+const toTools = el('div');
+toTools.className = 'to-tools';
+toTools.append(toClear, multiAdd);
+toWrap.appendChild(toTools);
+
+// With several places the field reads "Barcelona, Madrid" (or "Barcelona +2" when they do not fit); a tap opens the list
+const toSummary = el('button');
+toSummary.type = 'button';
+toSummary.className = 'to-multi';
+toSummary.hidden = true;
+toWrap.appendChild(toSummary);
+
+function clearBookDestination() {
+  BOOK_STOPS.list = [];
+  toInput.value = '';
+  if (!multiPop.hidden) setMultiOpen(false);
+  paintMultiAdd();
+  toInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+toClear.addEventListener('click', (event) => { event.stopPropagation(); clearBookDestination(); });
+toSummary.addEventListener('click', (event) => { event.stopPropagation(); syncFirstStop(); setMultiOpen(multiPop.hidden); });
+
+function fitMultiSummary() {
+  if (toSummary.hidden) return;
+  // it lies exactly over the field's text box
+  Object.assign(toSummary.style, { left: `${toInput.offsetLeft}px`, top: `${toInput.offsetTop}px`, width: `${toInput.offsetWidth}px`, height: `${toInput.offsetHeight}px`, lineHeight: `${toInput.offsetHeight}px`, paddingLeft: getComputedStyle(toInput).paddingLeft });
+  const names = multiNames();
+  for (let k = names.length; k >= 1; k -= 1) {
+    toSummary.textContent = names.slice(0, k).join(', ') + (k < names.length ? ` +${names.length - k}` : '');
+    if (k === 1 || toSummary.scrollWidth <= toSummary.clientWidth + 1) break;
+  }
+}
+window.addEventListener('resize', fitMultiSummary);
 
 const multiPop = el('div');
 multiPop.className = 'pop align-left multi-pop';
@@ -59,6 +100,9 @@ function paintMultiAdd() {
   if (multiAdd.dataset.drawn !== html) { multiAdd.innerHTML = html; multiAdd.dataset.drawn = html; }   // redrawn mid-click, the click would be lost
   multiAdd.title = extra > 0 ? `${extra} more ${extra === 1 ? 'destination' : 'destinations'}: open to change them` : 'Add another destination';
   toWrap.classList.toggle('is-multi', extra > 0);
+  toClear.hidden = !has;
+  toSummary.hidden = extra <= 0;
+  if (extra > 0) requestAnimationFrame(fitMultiSummary);
 }
 
 // Used by openBookFlights: a trip of several places fills every one of them
@@ -86,7 +130,7 @@ multiAdd.addEventListener('click', (event) => {
 document.addEventListener('click', (event) => {
   if (multiPop.hidden) return;
   const path = event.composedPath();
-  if (!path.includes(multiPop) && !path.includes(multiAdd) && !path.some((n) => n.classList && n.classList.contains('multi-menu'))) setMultiOpen(false);
+  if (!path.includes(multiPop) && !path.includes(multiAdd) && !path.includes(toSummary) && !path.some((n) => n.classList && n.classList.contains('multi-menu'))) setMultiOpen(false);
 });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !multiPop.hidden) setMultiOpen(false); });
 ['input', 'change'].forEach((type) => toInput.addEventListener(type, syncFirstStop));
@@ -209,6 +253,13 @@ function drawMulti() {
         drawMulti();
       });
       tools.append(up, down, remove);
+    } else {
+      const remove = el('button', '×');
+      remove.type = 'button';
+      remove.className = 'multi-remove';
+      remove.setAttribute('aria-label', `Remove ${stop.name}: fly anywhere`);
+      remove.addEventListener('click', clearBookDestination);
+      tools.append(remove);
     }
     row.append(num, name, multiDaysControl(stop), tools);
     list.appendChild(row);
@@ -235,7 +286,7 @@ function drawMulti() {
       paintMultiAdd();
       drawMulti();
       const next = multiPop.querySelector('.multi-new input');
-      if (next) next.focus();
+      if (next && !matchMedia('(max-width: 760px)').matches) next.focus();
     });
     box.addEventListener('click', () => input.focus());
     multiPop.appendChild(box);
@@ -256,11 +307,6 @@ function drawMulti() {
     const ok = el('p', 'This order is the cheapest Detour can see. Move places up or down to change it.');
     ok.className = 'multi-note';
     multiPop.appendChild(ok);
-  }
-  if (BOOK_STOPS.list.length > 1) {
-    const hint = el('p', 'Press Search: every flight of the trip is looked up, with the days you set (or the trip\'s dates shared out).');
-    hint.className = 'multi-note';
-    multiPop.appendChild(hint);
   }
   if (!multiPop.hidden) lift(multiPop, toWrap, { align: 'left' });
 }
@@ -311,6 +357,70 @@ function multiLegs(people, depart, back) {
   return { legs, days, home };
 }
 
+// The day of every flight of the trip, with the days in each place to change: the trip is searched again with them
+function multiDatesCard(depart, back, days) {
+  const card = el('section');
+  card.className = 'multi-dates';
+  const names = multiNames();
+  const plan = days.slice();
+  const fixedLast = !!back;                 // with a return date the last place takes what is left
+  const head = el('div');
+  head.className = 'multi-dates-head';
+  head.append(el('h4', 'Your flights'), el('small', 'Change the days in each place'));
+  const list = el('ol');
+  const again = el('button', 'Search these dates');
+  again.type = 'button';
+  again.className = 'pill solid multi-again';
+  again.hidden = true;
+  const draw = () => {
+    list.replaceChildren();
+    if (fixedLast) {
+      const total = nightsBetween(depart, back) || 0;
+      const others = plan.slice(0, -1).reduce((a, b) => a + b, 0);
+      plan[plan.length - 1] = Math.max(1, total - others);
+    }
+    let day = depart;
+    const row = (label, date, control) => {
+      const li = el('li');
+      const text = el('div');
+      text.append(el('strong', label), el('small', date));
+      li.append(text);
+      if (control) li.append(control);
+      list.appendChild(li);
+    };
+    names.forEach((name, i) => {
+      const leave = multiAddDays(day, plan[i]);
+      const control = el('div');
+      control.className = 'multi-days';
+      if (!(fixedLast && i === names.length - 1)) {
+        const minus = el('button', '−');
+        const plus = el('button', '+');
+        [minus, plus].forEach((b) => { b.type = 'button'; });
+        minus.setAttribute('aria-label', `One day less in ${name}`);
+        plus.setAttribute('aria-label', `One day more in ${name}`);
+        minus.disabled = plan[i] <= 1;
+        minus.addEventListener('click', () => { plan[i] = Math.max(1, plan[i] - 1); again.hidden = false; draw(); });
+        plus.addEventListener('click', () => { plan[i] = Math.min(30, plan[i] + 1); again.hidden = false; draw(); });
+        control.append(minus, el('span', `${plan[i]} ${plan[i] === 1 ? 'day' : 'days'}`), plus);
+      } else {
+        control.append(el('span', `${plan[i]} ${plan[i] === 1 ? 'day' : 'days'}`));
+      }
+      row(`${i === 0 ? 'Fly to' : 'Then'} ${name}`, `${shortDate(day)} – ${shortDate(leave)}`, control);
+      day = leave;
+    });
+    row('Fly home', shortDate(back || day), null);
+  };
+  again.addEventListener('click', () => {
+    plan.forEach((d, i) => { if (BOOK_STOPS.list[i]) BOOK_STOPS.list[i].days = d; });
+    if (fixedLast && BOOK_STOPS.list.length) BOOK_STOPS.list[BOOK_STOPS.list.length - 1].days = null;
+    const form = document.getElementById('flight-form');
+    if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+  draw();
+  card.append(head, list, again);
+  return card;
+}
+
 async function bookMultiSearch(people, depart, back) {
   const token = (dynRun.token += 1);
   const names = multiNames();
@@ -322,9 +432,7 @@ async function bookMultiSearch(people, depart, back) {
     return;
   }
   const { legs, days, home } = multiLegs(people, depart, back);
-  const plan = el('p', `${names.map((n, i) => `${days[i]} ${days[i] === 1 ? 'day' : 'days'} in ${n}`).join(', ')} · leaving ${shortDate(depart)}, home ${shortDate(home)}`);
-  plan.className = 'dyn-note';
-  box.appendChild(plan);
+  box.appendChild(multiDatesCard(depart, back, days));
   const status = el('p', `Looking up live prices for ${legs.length} flights…`);
   status.className = 'dyn-status';
   box.appendChild(status);

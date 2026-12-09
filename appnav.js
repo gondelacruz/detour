@@ -135,9 +135,16 @@ function pnRow(title, sub, right, onClick) {
 
 function pnGuideCard() {
   const card = dashCard('dash-plain pn-guide-card');
-  card.append(dashTag('New here?'), el('h3', 'Learn what the app can do'), dashSub('A short tour of planning, booking, the map, price tracking and itineraries.'));
-  const go = dashButton('Take the tour', (e) => { e.stopPropagation(); pnOpenGuide(); });
+  card.append(dashTag('New here?'), el('h3', 'Learn what the app can do'), dashSub('A quick look at planning, booking, the map, price tracking and itineraries.'));
+  const go = dashButton('Show me', (e) => { e.stopPropagation(); pnOpenGuide(); });
   card.appendChild(go);
+  // the cross takes the card away for good
+  const x = el('button', '×');
+  x.type = 'button';
+  x.className = 'pn-guide-close';
+  x.setAttribute('aria-label', 'Remove this card');
+  x.addEventListener('click', (e) => { e.stopPropagation(); writeStore('detour.guideRemoved', true); pnRedrawDash(); });
+  card.appendChild(x);
   card.addEventListener('click', () => pnOpenGuide());
   return card;
 }
@@ -256,11 +263,10 @@ function pnTrackCard() {
 function pnFixedCards() {
   const cards = [];
   const make = (fn) => { try { cards.push(fn()); } catch (error) { /* one card failing leaves the others */ } };
-  if (!readStore('detour.guideDone', false)) make(pnGuideCard);
+  if (!readStore('detour.guideRemoved', false)) make(pnGuideCard);      // always first, until its cross removes it
   make(pnTripsCard);
   make(pnTodoCard);
   make(pnTrackCard);
-  if (readStore('detour.guideDone', false)) make(pnGuideCard);    // once seen, the tour stays at the end
   return cards;
 }
 
@@ -326,15 +332,17 @@ if (typeof trkDrawBoard === 'function') {
   }
 })();
 
-/* ---------- the tour: what the app can do ---------- */
+/* ---------- the tour: what the app can do ----------
+   The screen goes dark (see-through), one part of the app at a time is lit, and a curved arrow runs from a few words to it. */
 
 const PN_GUIDE = [
-  { icon: 'ai', title: 'Ask the AI anything', text: 'Tap AI at the bottom on any screen. Ask about what you see ("which flight is cheapest?"), or say "plan 5 days in Portugal in March" and it plans the whole trip with you: places, dates, flights and a budget.', go: null, label: 'Try the AI' },
-  { icon: 'book', title: 'Book flights for a group', text: 'Everyone can fly from their own city. Book shows the cheapest dates for all of you together, on a list or a map, and can search a trip with several stops.', go: '#plan/flights', label: 'Open Book' },
-  { icon: 'explore', title: 'Explore the world', text: 'The world map colours every country by flight price, visa rules for your passports, or the weather. Trip Match asks a few questions and lets you swipe through trips picked for you.', go: '#explore', label: 'Open Explore' },
-  { icon: 'track', title: 'Track prices', text: 'Pick a route and dates and Detour checks the price a few times a day, draws its line like a stock, and tells you when it is a good time to book.', go: '#plan/tracker', label: 'Open Track' },
-  { icon: 'review', title: 'Your trips and itineraries', text: 'Review keeps every trip in a calendar. Each trip gets an itinerary: a day-by-day plan, where you sleep, how you get around, places to eat and tips, which you can share with friends.', go: '#review/trips', label: 'Open Review' },
-  { icon: 'home', title: 'Home is yours', text: 'Your next trips, what is left to book and your tracked flights are here. Long-press a card to move or remove cards, and ask the AI to add new ones ("add a card with cheap weekends in Rome").', go: null, label: 'Done' },
+  { sel: '.pn-tab.is-ai', title: 'Ask the AI anything', text: 'On any screen. Ask about what you see, or say "plan 5 days in Portugal in March" and it plans the whole trip with you.' },
+  { sel: '.pn-tab.is-book', title: 'Book flights together', text: 'Everyone flies from their own city. See the cheapest dates for the whole group, as a list or on a map.' },
+  { sel: '.pn-tab.is-explore', title: 'Explore the world', text: 'A world map by price, visa rules or weather, and Trip Match: answer a few questions, swipe through trips.' },
+  { sel: '.pn-tab.is-track', title: 'Track prices', text: 'Detour checks a route a few times a day, draws its price like a stock and tells you when to book.' },
+  { sel: '.pn-tab.is-review', title: 'Your trips and itineraries', text: 'Every trip in a calendar, each with a day-by-day plan, stays, transport, places to eat and tips to share.' },
+  { sel: '.pn-bell', title: 'Price drops and reminders', text: 'Tracked prices that fall and things left to book show up here.' },
+  { sel: '[data-tool-panel="dashboard"] .dash-card:not(.pn-guide-card) h3', title: 'Home is yours', text: 'Long-press a card to move or remove it, and ask the AI to add new ones.' },
 ];
 
 function pnOpenGuide(step = 0) {
@@ -343,55 +351,79 @@ function pnOpenGuide(step = 0) {
   box.className = 'pn-guide';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'What Detour can do');
-  const sheet = el('div');
-  sheet.className = 'pn-guide-sheet';
-  box.appendChild(sheet);
-  const close = () => { box.remove(); writeStore('detour.guideDone', true); pnRedrawDash(); };
-  const draw = (i) => {
-    const s = PN_GUIDE[i];
-    sheet.replaceChildren();
-    const x = el('button', '×');
-    x.type = 'button';
-    x.className = 'pn-guide-x';
-    x.setAttribute('aria-label', 'Close the tour');
-    x.addEventListener('click', close);
-    const icon = el('span');
-    icon.className = 'pn-guide-icon';
-    icon.innerHTML = PN_ICONS[s.icon];
-    const count = el('p', `${i + 1} of ${PN_GUIDE.length}`);
+  const ring = el('div');
+  ring.className = 'pn-guide-ring';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'pn-guide-arrow');
+  const note = el('div');
+  note.className = 'pn-guide-note';
+  box.append(ring, svg, note);
+  const close = () => { box.remove(); window.removeEventListener('resize', redraw); };
+  let at = step;
+  const steps = PN_GUIDE.filter((s) => document.querySelector(s.sel));
+
+  function draw(i) {
+    at = i;
+    const s = steps[i];
+    const target = document.querySelector(s.sel);
+    if (target.scrollIntoView && !target.closest('.pn-tabs, .topbar')) target.scrollIntoView({ block: 'center' });
+    const r = target.getBoundingClientRect();
+    const pad = 6;
+    Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+
+    note.replaceChildren();
+    const count = el('p', `${i + 1} of ${steps.length}`);
     count.className = 'pn-guide-count';
     const h = el('h2', s.title);
     const p = el('p', s.text);
     p.className = 'pn-guide-text';
-    const dots = el('div');
-    dots.className = 'pn-guide-dots';
-    PN_GUIDE.forEach((_, j) => { const d = el('span'); if (j === i) d.className = 'is-on'; dots.appendChild(d); });
     const row = el('div');
     row.className = 'pn-guide-row';
-    if (i > 0) {
-      const back = el('button', 'Back');
-      back.type = 'button';
-      back.className = 'pill';
-      back.addEventListener('click', () => draw(i - 1));
-      row.appendChild(back);
-    }
-    if (s.go) {
-      const tryIt = el('button', s.label);
-      tryIt.type = 'button';
-      tryIt.className = 'pill';
-      tryIt.addEventListener('click', () => { close(); location.hash = s.go; });
-      row.appendChild(tryIt);
-    }
-    const next = el('button', i === PN_GUIDE.length - 1 ? 'Finish' : 'Next');
+    const skip = el('button', 'Skip');
+    skip.type = 'button';
+    skip.className = 'pn-guide-skip';
+    skip.addEventListener('click', close);
+    const next = el('button', i === steps.length - 1 ? 'Got it' : 'Next');
     next.type = 'button';
     next.className = 'pill solid';
-    next.addEventListener('click', () => (i === PN_GUIDE.length - 1 ? close() : draw(i + 1)));
-    row.appendChild(next);
-    sheet.append(x, icon, count, h, p, dots, row);
-  };
-  draw(step);
-  box.addEventListener('click', (e) => { if (e.target === box) close(); });
+    next.addEventListener('click', () => (i === steps.length - 1 ? close() : draw(i + 1)));
+    row.append(skip, next);
+    note.append(count, h, p, row);
+
+    // the words sit in the middle of the screen, away from what they point at
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    let below = r.top + r.height / 2 < vh * 0.45;
+    note.style.top = below ? `${Math.min(vh - 260, r.bottom + 120)}px` : '';
+    note.style.bottom = below ? '' : `${Math.max(140, vh - r.top + 110)}px`;
+    requestAnimationFrame(() => {
+      let n = note.getBoundingClientRect();
+      // never above the header or under the tab bar: a large lit part gets the words over it instead
+      const head = (document.querySelector('.topbar') || { getBoundingClientRect: () => ({ bottom: 90 }) }).getBoundingClientRect().bottom;
+      if (n.top < head + 8 || n.bottom > vh - 90) {
+        note.style.bottom = '';
+        note.style.top = `${Math.max(head + 12, Math.min(vh - 90 - n.height, r.top < vh / 2 ? r.bottom + 60 : r.top - n.height - 60))}px`;
+        n = note.getBoundingClientRect();
+        below = n.top > r.top;
+      }
+      // a curved arrow from the edge of the words to the lit part
+      const startX = Math.min(Math.max(r.left + r.width / 2 < vw / 2 ? n.left + 50 : n.right - 50, n.left + 30), n.right - 30);
+      const startY = below ? n.top - 8 : n.bottom + 8;
+      const endX = r.left + r.width / 2;
+      const endY = below ? r.bottom + pad + 10 : r.top - pad - 10;
+      const bend = (endX > startX ? -1 : 1) * Math.max(50, Math.abs(endY - startY) * 0.5);
+      const cx = (startX + endX) / 2 + bend;
+      const cy = (startY + endY) / 2;
+      svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+      svg.innerHTML = `<defs><marker id="pn-head" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>`
+        + `<path d="M${startX} ${startY} Q${cx} ${cy} ${endX} ${endY}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 7" marker-end="url(#pn-head)"/>`;
+    });
+  }
+  function redraw() { draw(at); }
+  window.addEventListener('resize', redraw);
+  box.addEventListener('click', (e) => { if (e.target === box) (at === steps.length - 1 ? close() : draw(at + 1)); });
   document.body.appendChild(box);
+  if (steps.length) draw(Math.min(step, steps.length - 1)); else close();
 }
 
 /* ---------- notifications (the bell) ---------- */
@@ -534,24 +566,19 @@ function pnOpenNotes() {
     root.classList.toggle('ai-open', open);
     aiTab.setAttribute('aria-expanded', String(open));
     mark_current();
-    if (open) {
-      const box = visibleBar();
-      if (box) setTimeout(() => box.focus({ preventScroll: true }), 60);
-    }
+    // the bar rises; the keyboard (and the tab bar going away) only comes when the bar itself is tapped
   };
-  aiTab.addEventListener('click', () => {
-    if (pnRoute().sub === 'plan-my-trip') {           // Trip Match's own box is always there: go to it
-      const box = document.getElementById('plan-text');
-      if (box) box.focus();
-      return;
-    }
-    setAi(!root.classList.contains('ai-open'));
-  });
+  aiTab.addEventListener('click', () => setAi(!root.classList.contains('ai-open')));
+  // Sending from a bar puts the keyboard away, so the tab bar is back
+  document.addEventListener('submit', (e) => {
+    if (!PN_PHONE.matches || !e.target.closest || !e.target.closest('.helper-float, .ai-dock, .plan-bar')) return;
+    setTimeout(() => { const a = document.activeElement; if (a && a.blur && a.closest && a.closest('form') === e.target) a.blur(); }, 0);
+  }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setAi(false); pnCloseNotes(); } });
   // a tap on the page outside the bar puts it away, unless an answer is showing
   document.addEventListener('pointerdown', (e) => {
     if (!root.classList.contains('ai-open') || !PN_PHONE.matches) return;
-    if (e.target.closest('.helper-float, .ai-dock, .pn-tabs, .pop, .ai-reply')) return;
+    if (e.target.closest('.helper-float, .ai-dock, .plan-bar, .pn-tabs, .pop, .ai-reply')) return;
     const answering = [...document.querySelectorAll('.ai-reply')].some((r) => !r.hidden && r.offsetParent);
     if (!answering) setAi(false);
   });
@@ -789,4 +816,33 @@ function pnScrolled() { return window.scrollY || document.body.scrollTop || docu
   const sync = () => { wrap.dataset.set = /any dates/i.test(summary.textContent) ? '0' : '1'; document.getElementById('explore-dates-btn').setAttribute('aria-label', `Dates: ${summary.textContent.trim()}`); };
   new MutationObserver(sync).observe(summary, { childList: true, characterData: true, subtree: true });
   sync();
+})();
+
+/* Trip Match on a phone: no title; Start over is a redo icon at the top, and the liked trips a heart with their number */
+(function pnTripMatchTop() {
+  const actions = document.getElementById('plan-actions');
+  const over = document.getElementById('plan-start-over');
+  const seeLiked = document.getElementById('plan-see-liked');
+  if (!actions || !over || !seeLiked) return;
+  const redo = el('button');
+  redo.type = 'button';
+  redo.className = 'pn-plan-icon pn-redo';
+  redo.setAttribute('aria-label', 'Start over');
+  redo.title = 'Start over';
+  redo.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
+  redo.addEventListener('click', () => over.click());
+  const heart = el('button');
+  heart.type = 'button';
+  heart.className = 'pn-plan-icon pn-liked';
+  heart.setAttribute('aria-label', 'See liked trips');
+  heart.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><b></b>';
+  heart.addEventListener('click', () => seeLiked.click());
+  const sync = () => {
+    heart.hidden = seeLiked.hidden;
+    const n = (seeLiked.textContent.match(/\d+/) || ['0'])[0];
+    heart.querySelector('b').textContent = n === '0' ? '' : n;
+  };
+  new MutationObserver(sync).observe(seeLiked, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+  sync();
+  actions.append(heart, redo);
 })();
