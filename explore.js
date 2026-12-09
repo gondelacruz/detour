@@ -523,7 +523,8 @@ async function exploreZoomTo(feature, layer) {
   if (exploreDots.country !== country) return;    // another country was pressed meanwhile
   const dots = facts && Array.isArray(facts.dots) ? facts.dots.filter((d) => typeof d.lat === 'number' && typeof d.lon === 'number') : [];
   // the pinned card covers the right of the map: keep the country clear of it
-  const pad = { paddingTopLeft: [60, 150], paddingBottomRight: [Math.min(400, map.getSize().x / 3), 110], maxZoom: 6 };
+  // (Explore country closes the card first, so the whole map is free)
+  const pad = { paddingTopLeft: [40, 90], paddingBottomRight: [40, 70], maxZoom: 6 };
   if (dots.length > 1) map.flyToBounds(dots.map((d) => [d.lat, d.lon]), { ...pad, duration: 0.6 });
   else if (dots.length === 1) map.flyTo([dots[0].lat, dots[0].lon], 5, { duration: 0.6 });
   else if (layer && layer.getBounds) map.flyToBounds(layer.getBounds(), { ...pad, maxZoom: 5, duration: 0.6 });
@@ -556,31 +557,44 @@ function exploreCityCard(dot, domEvent) {
   body.className = 'explore-facts';
   body.appendChild(el('small', 'Loading…'));
   const fare = exploreFareTo(dot.name);
+  // A city has three ways on: a layover on the way there, a second city to pair it with, and its itinerary
   const actions = el('div');
-  actions.className = 'explore-actions';
+  actions.className = 'explore-actions explore-city-actions';
   const first = visaState.travellers.find((t) => t.origin);
-  const book = el('button', 'Book flights');
-  book.type = 'button';
-  book.className = 'pill solid';
-  book.disabled = !first;
-  book.addEventListener('click', () => {
+  const target = own || { name, country: exploreDots.country, lat: dot.lat, lon: dot.lon };
+  const needFrom = () => {
+    // no one to fly from yet: the card makes way for the bar's "Where from?"
     closeCountryCard();
-    openBookFlights({ travellers: visaState.travellers, to: name, range: exploreState.range });
+    const from = document.querySelector('#explore-pax [data-role="trigger"]');
+    if (from) setTimeout(() => from.click(), 0);
+  };
+  const make = (label, icon, run) => {
+    const b = el('button');
+    b.type = 'button';
+    b.className = 'pill explore-city-btn';
+    b.innerHTML = icon;
+    b.appendChild(el('span', label));
+    b.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (!first) { needFrom(); return; }
+      closeCountryCard();
+      run();
+    });
+    actions.appendChild(b);
+  };
+  make('Find me a layover', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="17" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="12" cy="12" r="1.6"/><path d="M6.6 15.6l3.9-2.6M13.6 11l3.8-2.6"/></svg>', () => {
+    bookBarFill({ travellers: visaState.travellers, to: target.name, range: exploreState.range });
+    bookLayoverBox.checked = true;
+    bookLayoverBox.dispatchEvent(new Event('change'));
+    if (!bookToLayover(first.origin.name, target.name, exploreState.range)) location.hash = '#plan/layover';
   });
-  actions.appendChild(book);
-  if (own) {
-    const edit = el('button');
-    edit.type = 'button';
-    edit.className = 'pill pill-ai';
-    edit.innerHTML = `${SPARKS_ICON}<span>Edit with AI</span>`;
-    edit.addEventListener('click', () => { closeCountryCard(); editTripWithAi(exploreTripOf([own])); });
-    const save = saveButton(() => { const t = exploreTripOf([own]); return { stops: t.stops, nights: t.nights, from: t.dates && t.dates.from, to: t.dates && t.dates.to, travellers: t.travellers }; }, null);
-    save.classList.add('is-dark');
-    actions.insertBefore(save, book.nextSibling);
-    actions.appendChild(edit);
-  }
+  make('Combine with another city', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="12" r="3"/><path d="M10 12h4"/></svg>', () => {
+    DEST_FIRST_STOP = target;
+    bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
+    bookToDestinations(first.origin.name, exploreState.range);
+  });
   const extra = [body, actions];
-  if (own) extra.push(itineraryButton(() => { const t = exploreTripOf([own]); return { stops: [own], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));
+  extra.push(itineraryButton(() => { const t = exploreTripOf([target]); return { stops: [target], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));
   const card = makeCard({
     wiki: (own && own.wiki) || dot.wiki || name,
     title: name,
