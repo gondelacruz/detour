@@ -605,7 +605,8 @@ function pnOpenNotes() {
   // a tap on the page outside the bar puts it away, unless an answer is showing
   document.addEventListener('pointerdown', (e) => {
     if (!root.classList.contains('ai-open') || !PN_PHONE.matches) return;
-    if (e.target.closest('.helper-float, .ai-dock, .plan-bar, .pn-tabs, .pop, .ai-reply')) return;
+    // (scrolling a map pop-up keeps the bar: the pop-up has made room for it)
+    if (e.target.closest('.helper-float, .ai-dock, .plan-bar, .pn-tabs, .pop, .ai-reply, .float-card.is-pinned, .dest-summary, .lay-summary')) return;
     const answering = [...document.querySelectorAll('.ai-reply')].some((r) => !r.hidden && r.offsetParent);
     if (!answering) setAi(false);
   });

@@ -961,6 +961,8 @@ function renderProfile(flash) {
 
 /* ---------- common travellers ---------- */
 
+let accTravellerQuery = '';
+
 function visaFor(traveller, destCode) {
   const t = {
     origin: traveller.origin,
@@ -1045,7 +1047,40 @@ function renderTravellers() {
     empty.addEventListener('click', () => add.click());
     grid.appendChild(empty);
   }
-  liveTravellers.forEach((t, i) => grid.appendChild(travellerCard(t, i)));
+  const cards = liveTravellers.map((t, i) => {
+    const card = travellerCard(t, i);
+    grid.appendChild(card);
+    return { t, card };
+  });
+  // A search over the travellers: by name, passport or home city (what is typed stays when the list is drawn again)
+  if (liveTravellers.length > 1) {
+    const search = el('label');
+    search.className = 'acc-people-search';
+    search.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+    const input = el('input');
+    input.type = 'search';
+    input.placeholder = 'Search travellers';
+    input.setAttribute('aria-label', 'Search travellers');
+    input.value = accTravellerQuery;
+    search.appendChild(input);
+    const none = el('p', 'No traveller matches that.');
+    none.className = 'acc-people-none';
+    const filter = () => {
+      accTravellerQuery = input.value;
+      const q = input.value.trim().toLowerCase();
+      let shown = 0;
+      cards.forEach(({ t, card }) => {
+        const hay = JSON.stringify(t).toLowerCase();
+        card.hidden = Boolean(q) && !hay.includes(q);
+        if (!card.hidden) shown += 1;
+      });
+      none.hidden = shown > 0;
+    };
+    input.addEventListener('input', filter);
+    root.appendChild(search);
+    grid.appendChild(none);
+    filter();
+  }
   root.appendChild(grid);
 
   // Quick visa check: you and every saved traveller, for one place

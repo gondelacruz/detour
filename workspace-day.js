@@ -5,6 +5,7 @@
 
 function ipDayView(main, doc, index) {
   const day = doc.days[index];
+  ipState.edit = false;
   const wrap = ipNode('div', 'ip-dayview');
 
   const bar = ipNode('div', 'ip-daybar');
@@ -22,16 +23,9 @@ function ipDayView(main, doc, index) {
     b.addEventListener('click', () => ipGo(to));
     return b;
   };
-  const edit = ipNode('button', 'ip-ghost');
-  edit.type = 'button';
-  edit.setAttribute('aria-pressed', String(ipState.edit));
-  edit.append(ipIcon('edit'), document.createTextNode(ipState.edit ? 'Done' : 'Edit day'));
-  edit.addEventListener('click', () => { ipState.edit = !ipState.edit; ipRenderMain(); });
-  const ask = ipNode('button', 'ip-ghost ip-askai');
-  ask.type = 'button';
-  ask.append(ipIcon('spark'), document.createTextNode('Ask AI'));
-  ask.addEventListener('click', ipAskAi);
-  nav.append(step('Previous day', 'left', index - 1), step('Next day', 'right', index + 1), ask, edit);
+  // only All days and the two arrows beside it: changes and questions go through the AI button
+  nav.append(step('Previous day', 'left', index - 1), step('Next day', 'right', index + 1));
+  bar.classList.add('ip-daybar-simple');
   bar.append(all, nav);
   wrap.appendChild(bar);
 

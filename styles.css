@@ -9241,3 +9241,18 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   .explore-city-actions { grid-template-columns: 1fr; }
   .explore-city-actions .explore-city-btn { width: 100%; }
 }
+@media (max-width: 760px) {
+  /* every pinned map pop-up (Explore, a layover, a meeting point) has the same frame: its own width set by the map is ignored */
+  html.pn-app .float-card.is-pinned { width: auto !important; max-width: none !important; z-index: 12000 !important; }
+}
+.ip-daybar.ip-daybar-simple { justify-content: flex-start; gap: 8px; }
+/* the itinerary photo: the facts line and the picture dots share one row, dots on the right */
+.it-factrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.it-factrow .ip-facts { margin: 0; min-width: 0; }
+.it-factrow .it-dots { margin-top: .55em; flex: none; }
+/* Common travellers: a search above the list */
+.acc-people-search { display: flex; align-items: center; gap: 10px; height: 46px; margin: 0 0 14px; padding: 0 16px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); }
+.acc-people-search svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--mute); stroke-width: 1.9; stroke-linecap: round; }
+.acc-people-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 16px var(--body); color: var(--ink); }
+.acc-people-none { grid-column: 1 / -1; margin: 4px 2px; color: var(--mute); font: 14px var(--body); }
+.acc-people-none[hidden], .acc-people > [hidden] { display: none !important; }
