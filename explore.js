@@ -542,6 +542,15 @@ async function exploreZoomTo(feature, layer) {
       L.DomEvent.stopPropagation(event);
       exploreCityCard(d, event.originalEvent);
     });
+    // the city's name opens its card too
+    dot.on('tooltipopen', (e) => {
+      const tip = e.tooltip.getElement();
+      if (!tip || tip.dataset.tap) return;
+      tip.dataset.tap = '1';
+      tip.style.pointerEvents = 'auto';
+      tip.style.cursor = 'pointer';
+      L.DomEvent.on(tip, 'click', (ev) => { L.DomEvent.stop(ev); exploreCityCard(d, ev); });
+    });
     group.addLayer(dot);
   });
   group.addTo(map);

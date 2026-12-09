@@ -9311,3 +9311,22 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 .it-info-stays li span.is-missing { color: var(--mute); font-style: italic; }
 .it-info-stays li small { grid-column: 2; grid-row: 1; color: var(--mute); font-size: 12px; }
 .it-info-more { margin-top: 12px; padding: 0; border: 0; background: none; font: 600 13px var(--body); color: #1d4d36; cursor: pointer; }
+
+/* Book flights, a stop just added: the good and the bad of the pair, then whether to add another */
+.dest-summary .sum-combo { margin-top: 2px; padding: 14px 16px; background: #fff; border: 1px solid var(--rule, #e5e3dc); border-radius: 18px; }
+.sum-combo h4 { margin: 0 0 8px; font: 600 14px var(--body); color: #1f1f1d; }
+.sum-combo ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.sum-combo li { position: relative; padding-left: 24px; font: 400 13.5px/1.4 var(--body); color: #3b3b37; }
+.sum-combo li::before { position: absolute; left: 0; top: 1px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; font: 700 11px/1 var(--body); }
+.sum-combo li.is-good::before { content: '✓'; background: #e3f1e8; color: #1d6b43; }
+.sum-combo li.is-bad::before { content: '!'; background: #fbf0dc; color: #94620c; }
+@media (max-width: 760px) {
+  /* while picking the next stop on a phone: only the route and how to go on, no price */
+  html.pn-app .tool.has-map .dest-summary.is-picking .sum-stat { display: none !important; }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary.is-picking:not([hidden]) { padding-bottom: 14px !important; }
+  html.pn-app .tool.has-map .dest-summary.is-picking .sum-hint { margin-top: 4px; color: var(--mute); }
+  /* the price beside a dot can be tapped like the dot */
+  html.pn-app .leaflet-tooltip[data-tap] { pointer-events: auto !important; }
+}
+.sum-combo .sum-combine { margin: 12px 0 0; }
+.sum-combo .sum-more { width: 100%; margin-top: 10px; justify-content: center; }

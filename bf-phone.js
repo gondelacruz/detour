@@ -170,7 +170,7 @@ function bfCityFacts(city, month, opts = {}) {
     const last = DEST.chosen[DEST.chosen.length - 1];
     const month = DEST.dated && DEST.range.from ? Number(DEST.range.from.slice(5, 7)) : null;
     const facts = bfCityFacts(last, month);
-    const spot = card.querySelector('.sum-combine') || card.querySelector('.sum-actions');
+    const spot = card.querySelector(':scope > .sum-combine') || card.querySelector(':scope > .sum-actions');
     if (spot) card.insertBefore(facts, spot); else card.append(facts);
   };
 })();
