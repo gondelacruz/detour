@@ -436,8 +436,8 @@ function createTripMap(container, stage) {
       items.forEach((item) => {
         const marker = L.circleMarker([item.city.lat, item.city.lon], DOT_STYLE[item.kind]).addTo(dots);
 
-        if (item.onHover) marker.on('mouseover', () => item.onHover(item.city, marker));
-        if (item.onOut) marker.on('mouseout', () => item.onOut(item.city));
+        if (item.onHover) marker.on('mouseover', () => { if (canHover()) item.onHover(item.city, marker); });
+        if (item.onOut) marker.on('mouseout', () => { if (canHover()) item.onOut(item.city); });
         if (item.onClick) marker.on('click', () => item.onClick(item.city));
 
         const chip = Boolean(item.label);

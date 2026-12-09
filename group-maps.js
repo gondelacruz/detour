@@ -506,6 +506,7 @@ function hideHoverCard() {
 
 function showHoverCard(feature, event) {
   hideHoverCard();
+  if (!canHover()) return;
   if (countryCard.node) return;
   const card = el('div');
   card.className = 'float-card';
@@ -520,6 +521,7 @@ function showHoverCard(feature, event) {
 // Any map card as a hover card that follows the pointer
 function showMapHover(node, event) {
   hideHoverCard();
+  if (!canHover()) return;
   if (countryCard.node) return;
   const card = el('div');
   card.className = 'float-card';
@@ -612,6 +614,7 @@ function ensureVisaMap() {
             countryCard.layer = layer;   // Explore country zooms in from the card
           });
           layer.on('mouseover', (event) => {
+            if (!canHover()) return;
             layer.setStyle({ color: '#1f1f1d', weight: 1.2 });
             showHoverCard(feature, event.originalEvent);
           });

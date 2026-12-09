@@ -9330,3 +9330,14 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 }
 .sum-combo .sum-combine { margin: 12px 0 0; }
 .sum-combo .sum-more { width: 100%; margin-top: 10px; justify-content: center; }
+@media (max-width: 760px) {
+  /* picking the next stop: the page around the map stays as it is (no empty hole where the search form was) */
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary.is-picking:not([hidden])) > :not(.dest-stage) { visibility: visible; }
+}
+
+/* A card's details still coming: a spinner in their place, the buttons wait so the card shows whole */
+.info-spin { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 120px; padding: 18px 0; color: var(--mute); font: 500 13px var(--body); }
+.info-spin .fl-spinner { width: 22px; height: 22px; border-width: 2.5px; }
+.is-loading-info .explore-city-actions, .is-loading-info .explore-city-actions + .itin-btn,
+.dest-summary.is-loading-info > .sum-actions, .dest-summary.is-loading-info > .sum-undo,
+.dest-summary.is-loading-info .sum-more, .dest-summary.is-loading-info > .sum-combine { display: none !important; }
