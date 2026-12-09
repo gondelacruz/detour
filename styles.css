@@ -8661,3 +8661,81 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   html.pn-app body[data-screen="review"] [data-view=review] .panel { padding-bottom: 4px; }
   html.pn-app body[data-screen="review"] .site-foot { padding: 6px 16px calc(env(safe-area-inset-bottom) + 96px); }
 }
+@media (max-width: 760px) {
+  /* Book flights: the first two fields are hidden (passengers carry the origins), so the grid starts at Passengers */
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg { grid-column: auto; border-left: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg:nth-child(n) { grid-column: 1 / -1; border-top: 0; border-left: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-seg:nth-child(6):not(.sbar-pax-seg + .sbar-seg + .sbar-seg + .sbar-seg) { border-left: 0; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg + .sbar-seg { grid-column: 1 / -1; }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg + .sbar-seg + .sbar-seg + .sbar-seg { border-left: 1px solid var(--dim); }
+  .tool[data-tool-panel="flights"] .sbar-flight > .sbar-pax-seg + .sbar-seg + .sbar-seg + .sbar-seg + .sbar-seg { grid-column: 1 / -1; }
+  /* the title a little lower, closer to its bar */
+  html.pn-app .tool[data-tool-panel="flights"] > .title,
+  html.pn-app .tool[data-tool-panel="destinations"] > .title { margin-top: 14px; margin-bottom: 0; }
+}
+
+/* Phones with the app bars: a full-screen map and a map's pop-up card fill the space between the green header and the
+   tab bar; both bars stay where they are, and the card is see-through */
+@media (max-width: 760px) {
+  html.pn-app { --pn-tabs-top: calc(env(safe-area-inset-bottom) + 76px); }
+  html.pn-app:has(.tool.is-fullscreen) .topbar { display: flex; }
+  html.pn-app:has(.tool.is-fullscreen):not(.popup-open) .pn-tabs,
+  html.pn-app:has(.float-card.is-pinned):not(.popup-open) .pn-tabs { display: flex; z-index: 12700; }
+  html.pn-app .tool.has-map.is-fullscreen {
+    position: fixed; top: var(--pn-head); bottom: var(--pn-tabs-top); left: 0; right: 0; inset-inline: 0;
+    z-index: 55; background: transparent; padding: 0;
+  }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage {
+    inset: 2px 10px 8px !important; border: 1px solid var(--rule) !important; border-radius: 22px !important;
+  }
+  html.pn-app .tool.has-map.is-fullscreen .dest-stage > .map-full { top: 10px; right: 10px; }
+  html.pn-app .tool.has-map.is-fullscreen .map-controls, html.pn-app .tool.has-map.is-fullscreen .map-fold { display: none !important; }
+
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary:not([hidden]),
+  html.pn-app .float-card.is-pinned {
+    top: calc(var(--pn-head) + 2px) !important; bottom: calc(var(--pn-tabs-top) + 8px) !important; transform: none !important;
+    left: 10px !important; right: 10px !important; height: auto !important; max-height: none !important;
+    background: rgba(255, 255, 255, .55) !important;
+  }
+}
+
+/* Explore the map on a phone: the bar is one short line, passengers, destination, and a calendar button at the end */
+@media (max-width: 760px) {
+  html.pn-app #explore-bar {
+    display: flex !important; flex-wrap: nowrap; align-items: center; gap: 0; padding: 4px 4px 4px 6px;
+    border-radius: 999px; min-height: 0; grid-template-columns: none;
+  }
+  html.pn-app #explore-bar > .sbar-seg {
+    flex: 1 1 0; min-width: 0; min-height: 0; padding: 7px 12px; gap: 0; border: 0 !important; border-radius: 999px;
+    grid-column: auto !important;
+  }
+  html.pn-app #explore-bar > .sbar-seg + .sbar-seg { border-left: 1px solid var(--dim) !important; border-radius: 0; }
+  html.pn-app #explore-bar > .sbar-seg > .sbar-label { display: none; }
+  html.pn-app #explore-bar .sbar-value, html.pn-app #explore-bar input { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.pn-app #explore-bar > #explore-dates-wrap { flex: 0 0 auto; padding: 0 0 0 4px; border-left: 0 !important; }
+  html.pn-app #explore-dates-btn {
+    position: relative; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: #1f2a33; display: grid; place-items: center;
+  }
+  html.pn-app #explore-dates-btn .sbar-value { display: none; }
+  html.pn-app #explore-dates-btn::before {
+    content: ''; width: 19px; height: 19px; background: #fff;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  html.pn-app #explore-dates-wrap[data-set="1"] #explore-dates-btn::after {
+    content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #5fd08f; border: 2px solid #1f2a33;
+  }
+  /* full screen: only the map */
+  html.pn-app .tool.has-map.is-fullscreen .map-float { display: none !important; }
+  html.pn-app [data-tool-panel="visa"] > .title, html.pn-app [data-tool-panel="visa"] .mv-title { margin-top: 14px; }
+}
+@media (max-width: 760px) {
+  html.pn-app #explore-bar > .sbar-seg:not(#explore-dates-wrap) { height: 44px; display: flex; align-items: center; padding: 0 12px; }
+  html.pn-app #explore-bar > .sbar-seg .sbar-trigger { min-height: 0; padding: 0; }
+}
+@media (max-width: 760px) {
+  html.pn-app #explore-bar { width: 100% !important; max-width: 100%; min-width: 0; box-sizing: border-box; margin-left: 0; margin-right: 0; }
+  html.pn-app #explore-bar input { width: 100%; min-width: 0; }
+  html.pn-app #explore-bar .sbar-trigger { min-width: 0; max-width: 100%; overflow: hidden; }
+}
+@media (max-width: 760px) { html.pn-app .explore-float { padding: 3px !important; border-radius: 999px !important; } }

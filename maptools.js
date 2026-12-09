@@ -326,11 +326,12 @@
     box.scrollTop = keep;
   }
 
-  function setMode(mode) {
+  function setMode(mode, first = false) {
     mv.mode = mode;
     Object.keys(TOOLS).forEach((name) => {
       const tool = document.querySelector(`[data-tool-panel="${name}"]`);
       if (!tool) return;
+      if (first && name === 'visa') return;     // Explore the map keeps opening as a map
       tool.dataset.mv = mode;
       tool.querySelectorAll('.mv-toggle button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
       if (mode === 'list') draw(name);
@@ -381,7 +382,9 @@
   function setup(name, spec) {
     const tool = document.querySelector(`[data-tool-panel="${name}"]`);
     if (!tool) return;
-    tool.dataset.mv = mv.mode;
+    // Explore the map opens as a map, also on a phone; the result tools open as a list there
+    const startMode = name === 'visa' ? 'map' : mv.mode;
+    tool.dataset.mv = startMode;
 
     // the toggle, top right
     const toggle = node('div', 'mv-toggle');
@@ -393,7 +396,7 @@
       b.dataset.mode = mode;
       b.title = label;
       b.setAttribute('aria-label', label);
-      b.setAttribute('aria-pressed', String(mv.mode === mode));
+      b.setAttribute('aria-pressed', String(startMode === mode));
       b.innerHTML = icon;
       b.addEventListener('click', () => setMode(mode));
       toggle.appendChild(b);
@@ -446,21 +449,20 @@
       chip.setAttribute('aria-label', 'Change the search');
       form.parentNode.insertBefore(chip, form);
       chip.addEventListener('click', () => {
-        tool.dataset.formOpen = '1';
+        delete tool.dataset.formShut;
         sync();
         barNow().classList.remove('is-compact');
         const first = barNow().querySelector('input');
         if (first) first.focus();
       });
-      form.addEventListener('submit', () => setTimeout(() => { delete tool.dataset.formOpen; sync(); }, 600));
-      document.getElementById('flight-form').addEventListener('submit', () => setTimeout(() => { delete tool.dataset.formOpen; sync(); }, 600));
+      // a search keeps the form open; it folds only when the person then taps somewhere else
     }
     // a tap outside the form (and its pop-ups) folds it
     document.addEventListener('pointerdown', (event) => {
       if (!phone() || tool.hidden) return;
       const target = event.target;
-      if (form && tool.dataset.formOpen === '1' && !barNow().contains(target) && !target.closest('.pop, .map-fold') && spec.ready()) {
-        delete tool.dataset.formOpen;
+      if (form && tool.dataset.formShut !== '1' && !barNow().contains(target) && !target.closest('.pop, .map-fold, .pn-tabs, .topbar') && spec.ready()) {
+        tool.dataset.formShut = '1';
         sync();
       }
       const builder = spec.builder && spec.builder();
@@ -480,7 +482,7 @@
       const ready = spec.ready();
       const value = ready ? '1' : '0';
       if (tool.dataset.mapReady !== value) tool.dataset.mapReady = value;
-      const folded = ready && form && tool.dataset.formOpen !== '1' ? '1' : '0';
+      const folded = ready && form && tool.dataset.formShut === '1' ? '1' : '0';
       if (tool.dataset.formFolded !== folded) tool.dataset.formFolded = folded;
       if (chip && folded === '1') {
         const text = summaryOf(form);
@@ -512,5 +514,5 @@
   }
 
   Object.keys(TOOLS).forEach((name) => setup(name, TOOLS[name]));
-  setMode(mv.mode);
+  setMode(mv.mode, true);
 })();

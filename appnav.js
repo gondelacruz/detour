@@ -730,3 +730,45 @@ function pnReviewTabs() {
 
 // the dashboard may have drawn before this file loaded: draw it again with the trips, to-do and trackers
 setTimeout(pnRedrawDash, 0);
+
+/* A map in a page (Book flights results, Explore the map) is as tall as the space left between its top and the tab bar,
+   so it never runs under the bar; in full screen the page's own rules size it */
+(function pnFitMaps() {
+  if (!PN_PHONE.matches) return;
+  let queued = false;
+  const fit = () => {
+    queued = false;
+    const tabs = document.querySelector('.pn-tabs');
+    const bottom = tabs && getComputedStyle(tabs).display !== 'none' ? tabs.getBoundingClientRect().top : window.innerHeight;
+    document.querySelectorAll('.tool.has-map .dest-stage').forEach((stage) => {
+      const tool = stage.closest('.tool');
+      const off = tool.hidden || tool.dataset.mv === 'list' || tool.dataset.mapReady === '0' || tool.classList.contains('is-fullscreen');
+      let want = '';
+      if (!off) {
+        const top = stage.getBoundingClientRect().top + window.scrollY;
+        want = `${Math.max(240, Math.round(bottom - top - 10))}px`;
+      }
+      stage.style.minHeight = want ? '0px' : '';
+      stage.style.flex = want ? 'none' : '';
+      if (stage.style.height !== want) {
+        stage.style.height = want;
+        if (typeof window.mvRefreshMaps === 'function') window.mvRefreshMaps();
+      }
+    });
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
+  new MutationObserver(queue).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-mv', 'data-map-ready', 'data-form-folded', 'hidden', 'class'] });
+  window.addEventListener('resize', queue);
+  window.addEventListener('hashchange', () => setTimeout(queue, 60));
+  queue();
+})();
+
+// Explore the map: the calendar button shows a dot once dates are chosen
+(function pnExploreDates() {
+  const summary = document.getElementById('explore-dates-summary');
+  const wrap = document.getElementById('explore-dates-wrap');
+  if (!summary || !wrap) return;
+  const sync = () => { wrap.dataset.set = /any dates/i.test(summary.textContent) ? '0' : '1'; document.getElementById('explore-dates-btn').setAttribute('aria-label', `Dates: ${summary.textContent.trim()}`); };
+  new MutationObserver(sync).observe(summary, { childList: true, characterData: true, subtree: true });
+  sync();
+})();
