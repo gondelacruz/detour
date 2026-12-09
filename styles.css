@@ -8636,3 +8636,28 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 @media (max-width: 760px) {
   .pn-app .layout > .panel, .pn-app .layout:has(.plan-tool:not([hidden])) .panel { padding-top: 4px; }
 }
+#account-profile > .acc-two { margin-bottom: 18px; }
+@media (max-width: 760px) {
+  .pn-app main.content { min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
+  .pn-app .pn-seg a { font-size: 13px; padding: 8px 2px; white-space: nowrap; }
+  .pn-page-title { font: 500 34px/1.1 var(--display); letter-spacing: 0; }
+}
+@media (max-width: 760px) {
+  .pn-app main.content { min-height: 0; }
+  .rvts-filters { position: relative; flex-wrap: wrap; align-items: center; }
+  .rvts-filter-btn { width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .rvts-filter-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .rvts-filter-btn.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .rvts-status-pop:not([hidden]) { flex: 1 1 100%; }
+  .rvts-status-pop .seg, .rvts-status-pop > * { width: 100%; }
+  #review-trips > .rvts-legend { display: flex; justify-content: flex-start; gap: 14px; margin: 4px 2px 8px; }
+  #review-trips .rvc-grid { display: grid; gap: 14px; }
+  .rvts-head { margin-bottom: 0; padding-bottom: 8px; }
+}
+
+/* Review on phones: the privacy link sits right under the trips, the tab-bar room moves below it */
+@media (max-width: 760px) {
+  html.pn-app body[data-screen="review"] main.content { padding-bottom: 0; }
+  html.pn-app body[data-screen="review"] [data-view=review] .panel { padding-bottom: 4px; }
+  html.pn-app body[data-screen="review"] .site-foot { padding: 6px 16px calc(env(safe-area-inset-bottom) + 96px); }
+}

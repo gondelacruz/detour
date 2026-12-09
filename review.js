@@ -629,7 +629,7 @@ function calendarView(trips) {
   const grid = el('div');
   grid.className = 'rvc-grid';
   if (window.matchMedia('(max-width: 760px)').matches) {
-    // Phones: one month at a time, with arrows for the others
+    // Phones: two months, one over the other, with arrows for the others
     let offset = 0;
     const nav = el('div');
     nav.className = 'rvc-nav';
@@ -643,11 +643,12 @@ function calendarView(trips) {
     next.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
     const draw = () => {
       prev.disabled = offset <= 0;
-      next.disabled = offset >= MONTHS_SHOWN - 1;
-      grid.replaceChildren(monthGrid(new Date(now.getFullYear(), now.getMonth() + offset, 1), groupOverlaps(trips)));
+      next.disabled = offset >= MONTHS_SHOWN - 2;
+      const shown = groupOverlaps(trips);
+      grid.replaceChildren(monthGrid(new Date(now.getFullYear(), now.getMonth() + offset, 1), shown), monthGrid(new Date(now.getFullYear(), now.getMonth() + offset + 1, 1), shown));
     };
     prev.addEventListener('click', () => { offset = Math.max(0, offset - 1); draw(); });
-    next.addEventListener('click', () => { offset = Math.min(MONTHS_SHOWN - 1, offset + 1); draw(); });
+    next.addEventListener('click', () => { offset = Math.min(MONTHS_SHOWN - 2, offset + 1); draw(); });
     nav.append(prev, next);
     wrap.appendChild(nav);
     draw();
@@ -741,6 +742,8 @@ function renderTrips() {
   const trips = filteredTrips();
   const all = allTrips();
 
+  const phone = window.matchMedia('(max-width: 760px)').matches;
+  if (phone) tripsView.view = 'calendar';        // a phone shows the calendar only
   const head = el('header');
   head.className = 'rvts-head';
   const top = el('div');
@@ -768,9 +771,29 @@ function renderTrips() {
   const legend = el('div');
   legend.className = 'rvts-legend';
   legend.innerHTML = '<span class="is-booked">Booked</span><span class="is-planned">Planned</span><span class="is-idea">Idea</span>';
-  filters.append(status, month);
-  if (tripsView.view === 'calendar') filters.appendChild(legend);
-  head.append(top, filters);
+  if (phone) {
+    // a phone: the date filter, and a filter button beside it that opens the Booked / Planned / Ideas choice
+    const filterBtn = el('button');
+    filterBtn.type = 'button';
+    filterBtn.className = `rvts-filter-btn${tripsView.status !== 'all' ? ' is-on' : ''}`;
+    filterBtn.setAttribute('aria-label', 'Filter by booked, planned or ideas');
+    filterBtn.setAttribute('aria-expanded', 'false');
+    filterBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+    const statusBox = el('div');
+    statusBox.className = 'rvts-status-pop';
+    statusBox.hidden = true;
+    statusBox.appendChild(status);
+    filterBtn.addEventListener('click', () => {
+      statusBox.hidden = !statusBox.hidden;
+      filterBtn.setAttribute('aria-expanded', String(!statusBox.hidden));
+    });
+    filters.append(month, filterBtn, statusBox);
+    head.appendChild(filters);
+  } else {
+    filters.append(status, month);
+    if (tripsView.view === 'calendar') filters.appendChild(legend);
+    head.append(top, filters);
+  }
   root.appendChild(head);
 
   if (!trips.length) {
@@ -781,6 +804,7 @@ function renderTrips() {
     root.appendChild(empty);
     return;
   }
+  if (phone) root.appendChild(legend);           // the legend sits right on the calendar
   root.appendChild(tripsView.view === 'calendar' ? calendarView(trips) : cardsView(trips));
 }
 

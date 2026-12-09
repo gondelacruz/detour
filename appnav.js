@@ -7,6 +7,10 @@
 const PN_PHONE = window.matchMedia('(max-width: 760px)');
 const PN_TODO_DONE = 'detour.todoDone';
 const PN_NOTES_SEEN = 'detour.notesSeen';
+const PN_PAGE_TABS = {
+  review: { title: 'Review', place: '[data-view="review"] .panel', tabs: [['trips', 'Trips'], ['itineraries', 'Itineraries']] },
+  account: { title: 'Account', place: '[data-view="account"] .panel', tabs: [['profile', 'Profile'], ['travellers', 'Travellers'], ['loyalty', 'Discounts'], ['visited', 'Places']] },
+};
 
 const PN_ICONS = {
   home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pn-fill" d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>',
@@ -655,27 +659,27 @@ function pnOpenNotes() {
   window.addEventListener('focus', pnBadge);
 })();
 
-/* ---------- Review: Trips, Itineraries and Trackers as tabs at the top (the tracker lives in Plan a trip's panels) ---------- */
+/* ---------- tabs at the top of Review (Trips, Itineraries) and Account (Profile, Travellers, Discounts, Places) on a phone,
+   where the side menus are gone ---------- */
+
 
 function pnReviewTabs() {
   const route = pnRoute();
-  const places = [
-    document.querySelector('[data-view="review"] .panel'),
-  ];
-  places.forEach((place) => {
+  Object.entries(PN_PAGE_TABS).forEach(([view, spec]) => {
+    const place = document.querySelector(spec.place);
     if (!place) return;
     let seg = place.querySelector(':scope > .pn-seg-wrap');
     if (!seg) {
       seg = el('div');
       seg.className = 'pn-seg-wrap';
-      const title = el('h2', 'Review');
+      const title = el('h2', spec.title);
       title.className = 'pn-page-title';
       const row = el('div');
       row.className = 'pn-seg';
       row.setAttribute('role', 'tablist');
-      [['trips', 'Trips', '#review/trips'], ['itineraries', 'Itineraries', '#review/itineraries']].forEach(([k, label, href]) => {
+      spec.tabs.forEach(([k, label]) => {
         const a = el('a', label);
-        a.href = href;
+        a.href = `#${view}/${k}`;
         a.dataset.seg = k;
         a.setAttribute('role', 'tab');
         row.appendChild(a);
@@ -683,8 +687,10 @@ function pnReviewTabs() {
       seg.append(title, row);
       place.insertBefore(seg, place.firstChild);
     }
-    const on = route.sub || 'trips';
+    const on = route.key === view && route.sub ? route.sub : spec.tabs[0][0];
     seg.querySelectorAll('[data-seg]').forEach((a) => a.setAttribute('aria-selected', String(a.dataset.seg === on)));
+    // a guest has no tabs to go to
+    if (view === 'account') seg.querySelector('.pn-seg').hidden = typeof authUser === 'function' && !authUser();
   });
 }
 
