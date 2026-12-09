@@ -7,7 +7,7 @@
    It reuses the page's own parts (workspace-*.js) and only arranges them; on a laptop nothing changes. */
 
 const IT_PHONE = window.matchMedia('(max-width: 760px)');
-const IT_TABS = [['schedule', 'Schedule'], ['stay', 'Stay'], ['transport', 'Transport'], ['todo', 'What to do'], ['tips', 'Tips']];
+const IT_TABS = [['info', 'Info'], ['schedule', 'Schedule'], ['stay', 'Stay'], ['transport', 'Transport'], ['todo', 'What to do'], ['tips', 'Tips']];
 const IT_ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const IT_NOT_THINGS = new Set(['food', 'market', 'travel', 'free', 'stay', 'flight', 'note', 'relax']);
 const IT_COFFEE = /caf[eé]|coffee|bakery|pastel|pastry|patisserie|confeitaria|kaffee|espresso|tea ?house|brunch/i;
@@ -20,11 +20,16 @@ function itTabBar() {
   const bar = ipNode('nav', 'it-tabs');
   bar.setAttribute('aria-label', 'Parts of the trip');
   IT_TABS.forEach(([key, label]) => {
-    const b = ipNode('button', 'it-tab', label);
+    const b = ipNode('button', `it-tab it-tab-${key}`, key === 'info' ? '' : label);
     b.type = 'button';
-    b.setAttribute('aria-pressed', String((ipState.tab || 'schedule') === key));
+    if (key === 'info') {
+      // Info is the i in a circle, so the other tabs keep their room
+      b.setAttribute('aria-label', 'Trip info');
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg>';
+    }
+    b.setAttribute('aria-pressed', String((ipState.tab || 'info') === key));
     b.addEventListener('click', () => {
-      if ((ipState.tab || 'schedule') === key) return;
+      if ((ipState.tab || 'info') === key) return;
       Object.assign(ipState, { tab: key, hotelEdit: null, stayExplore: null, transportForm: false });
       ipRenderMain();
       // the tabs stay in view: the new part starts right under them
@@ -46,22 +51,113 @@ ipOverview = function itOverview(main, doc) {
   if (!itOn()) { _itOverview(main, doc); return; }
   main.classList.add('it-main');
   main.appendChild(itTabBar());
-  const tab = ipState.tab || 'schedule';
+  const tab = ipState.tab || 'info';
   const panel = ipNode('div', `it-panel it-p-${tab}`);
   main.appendChild(panel);                    // in the page first: the documents section draws itself only once it is shown
   if (tab === 'schedule') itSchedule(panel, doc);
   else if (tab === 'stay') itStay(panel, doc);
   else if (tab === 'transport') itTransport(panel, doc);
   else if (tab === 'todo') itTodo(panel, doc);
+  else if (tab === 'info') itInfo(panel, doc);
   else itTips(panel, doc);
 };
 
-/* ---------- Schedule: the days, with the share button beside the heading ---------- */
+/* ---------- Info: the trip at a glance: who is going, sharing, what was said, flights and where you sleep ---------- */
+
+function itInfoCard(title, icon) {
+  const card = ipNode('section', 'it-info-card');
+  const head = ipNode('header');
+  if (icon) head.appendChild(ipIcon(icon));
+  head.appendChild(el('h3', title));
+  card.appendChild(head);
+  return card;
+}
+
+function itInfo(panel, doc) {
+  // The trip in one line
+  const nights = ipItem.nights || (doc ? doc.days.length - 1 : 0);
+  // the name and dates are on the photo: here the trip's size in one line
+  const cities = ipItem.trip.stops.length;
+  const people = (ipItem.trip.travellers || []).filter((p) => p && p.name).length || ipItem.people || 1;
+  const top = ipNode('div', 'it-info-top');
+  top.appendChild(ipNode('p', 'it-info-when', [nights ? `${nights} ${nights === 1 ? 'night' : 'nights'}` : '', `${cities} ${cities === 1 ? 'city' : 'cities'}`, `${people} ${people === 1 ? 'traveller' : 'travellers'}`].filter(Boolean).join(' · ')));
+  panel.appendChild(top);
+
+  // Who is going, and the share button
+  const who = itInfoCard('Who is going', 'people');
+  const travellers = (ipItem.trip.travellers || []).filter((p) => p && p.name);
+  if (travellers.length) {
+    const list = ipNode('ul', 'it-info-people');
+    travellers.forEach((p) => {
+      const li = el('li');
+      li.append(ipNode('b', 'it-info-face', (p.name || '?').trim().charAt(0).toUpperCase()), ipNode('span', '', p.name));
+      if (p.origin) li.appendChild(ipNode('small', '', `from ${typeof p.origin === 'string' ? p.origin : p.origin.name}`));
+      list.appendChild(li);
+    });
+    who.appendChild(list);
+  } else {
+    who.appendChild(ipNode('p', 'it-info-note', `${ipItem.people || 1} ${ipItem.people === 1 ? 'traveller' : 'travellers'}`));
+  }
+  const share = doc && typeof ipToolbar === 'function' ? ipToolbar(doc).querySelector('.ip-share') : null;
+  if (share) { share.classList.add('it-info-share'); who.appendChild(share); }
+  panel.appendChild(who);
+
+  // What was said: the last question and answer about this trip
+  const said = itInfoCard('What we are saying', 'spark');
+  const log = typeof ipChatArchive === 'function' ? ipChatArchive(ipItem.id).filter((e) => e.role !== 'divider') : [];
+  if (log.length) {
+    const lastUser = [...log].reverse().find((e) => e.role === 'user');
+    const lastAi = [...log].reverse().find((e) => e.role === 'assistant');
+    const short = (t) => (t.length > 160 ? `${t.slice(0, 157).trim()}…` : t);
+    if (lastUser) said.appendChild(ipNode('p', 'it-info-said is-you', short(lastUser.text)));
+    if (lastAi) said.appendChild(ipNode('p', 'it-info-said', short(lastAi.text.split('\n')[0])));
+    said.appendChild(ipNode('small', 'it-info-note', `${log.length} ${log.length === 1 ? 'message' : 'messages'} about this trip`));
+  } else {
+    said.appendChild(ipNode('p', 'it-info-note', 'Nothing said yet. Tap AI to ask anything or change the trip.'));
+  }
+  panel.appendChild(said);
+
+  if (!doc) return;
+  // Flights and other journeys
+  const go = itInfoCard('Flights and journeys', 'plane');
+  const legs = (doc.flights || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  if (legs.length) {
+    const list = ipNode('div', 'it-info-legs');
+    legs.forEach((f) => list.appendChild(ipTransportLine(f, true)));
+    go.appendChild(list);
+  } else {
+    go.appendChild(ipNode('p', 'it-info-note', 'No flights added yet.'));
+  }
+  const toTransport = ipNode('button', 'it-info-more', legs.length ? 'See transport' : 'Add a flight');
+  toTransport.type = 'button';
+  toTransport.addEventListener('click', () => { ipState.tab = 'transport'; ipRenderMain(); });
+  go.appendChild(toTransport);
+  panel.appendChild(go);
+
+  // Where you sleep
+  const sleep = itInfoCard('Where you sleep', 'bed');
+  const list = ipNode('ul', 'it-info-stays');
+  itinStayDates(doc).forEach((stop) => {
+    if (stop.nights < 1 && doc.stops.length > 1) return;
+    const hotel = itinHotel(doc, stop.name);
+    const li = el('li');
+    li.append(ipNode('strong', '', itinTown(stop.name)), ipNode('span', hotel ? '' : 'is-missing', hotel ? hotel.name : 'Not added yet'), ipNode('small', '', `${stop.nights} ${stop.nights === 1 ? 'night' : 'nights'}`));
+    list.appendChild(li);
+  });
+  sleep.appendChild(list);
+  const toStay = ipNode('button', 'it-info-more', 'See where you stay');
+  toStay.type = 'button';
+  toStay.addEventListener('click', () => { ipState.tab = 'stay'; ipRenderMain(); });
+  sleep.appendChild(toStay);
+  panel.appendChild(sleep);
+}
+
+/* ---------- Schedule: the days (sharing is on the Info tab) ---------- */
 
 function itSchedule(panel, doc) {
   const bar = ipToolbar(doc);
   bar.classList.add('it-dayhead');
-  bar.querySelectorAll('.ip-actions > :not(.ip-share)').forEach((n) => n.remove());
+  bar.querySelectorAll('.ip-actions > *').forEach((n) => n.remove());
   const kept = bar.querySelector('.ip-kept');
   if (kept) kept.remove();
   panel.append(bar, ipDays(doc));
@@ -295,9 +391,11 @@ const _itPaintMedia = ipPaintMedia;
 ipPaintMedia = function itPaintMedia() {
   _itPaintMedia();
   if (!itOn() || !ipUi.cap) return;
-  // the photo keeps only the title and the facts line: no "Itinerary" over it, no small city name
+  // the photo keeps only the title and the dates under it: no "Itinerary" over it, no small city name, no counts
   const small = ipUi.cap.querySelector('small');
   if (small) small.remove();
+  const factsLine = ipUi.cap.querySelector('.ip-facts');
+  if (factsLine) factsLine.textContent = ipItem.from ? shortRange(ipItem.from, ipItem.to) : 'No dates yet';
   const chips = ipUi.cap.querySelector('.ip-cities');
   if (chips) chips.remove();
   const stops = ipItem.trip.stops;

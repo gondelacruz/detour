@@ -484,6 +484,14 @@
     document.addEventListener('pointerdown', (event) => {
       if (!phone() || tool.hidden) return;
       const target = event.target;
+      // a tap on the map folds the form only once the tap has landed: folding moves the map, and the tap would miss its city
+      if (target.closest && target.closest('.leaflet-container') && !event.__folded) {
+        setTimeout(() => fold(target), 450);
+        return;
+      }
+      fold(target);
+    });
+    function fold(target) {
       if (form && tool.dataset.formShut !== '1' && !barNow().contains(target) && !target.closest('.pop, .map-fold, .pn-tabs, .topbar') && spec.ready()) {
         tool.dataset.formShut = '1';
         sync();
@@ -493,7 +501,7 @@
         if (builder.node.contains(document.activeElement)) document.activeElement.blur();
         builder.collapse();
       }
-    });
+    }
 
     let seen = 0;
     let shown = false;

@@ -993,6 +993,12 @@ function setupFullscreen(tool, button, onChange) {
   return set;
 }
 
+// Another screen can open a tool already in full screen (a full-screen Explore map leads to a full-screen Book flights map)
+window.setToolFullscreen = (tool, on) => {
+  const entry = FULLSCREEN_TOOLS.find((t) => t.tool === tool);
+  if (entry && entry.tool.classList.contains('is-fullscreen') !== on) entry.set(on);
+};
+
 // A phone's toolbars change the screen's height: a full-screen map is measured again so it reaches the bottom
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', () => {

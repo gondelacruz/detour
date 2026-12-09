@@ -537,7 +537,7 @@ async function exploreZoomTo(feature, layer) {
     const dot = L.circleMarker([d.lat, d.lon], {
       pane: 'exploreDots', radius: i === 0 ? 7 : 5, color: '#1f1f1d', weight: 1.5, fillColor: '#ffffff', fillOpacity: 1, className: 'explore-dot',
     });
-    dot.bindTooltip(exploreCityName(d.name), { direction: 'top', offset: [0, -6], className: 'explore-dot-tip' });
+    dot.bindTooltip(exploreCityName(d.name), { permanent: true, direction: 'right', offset: [5, 0], className: 'explore-dot-tip' });
     dot.on('click', (event) => {
       L.DomEvent.stopPropagation(event);
       exploreCityCard(d, event.originalEvent);
@@ -546,6 +546,22 @@ async function exploreZoomTo(feature, layer) {
   });
   group.addTo(map);
   exploreDots.layer = group;
+  // names that would sit on top of each other: the bigger city keeps its name, the other shows it when zoomed in
+  const declutter = () => {
+    if (!map.hasLayer(group)) { map.off('zoomend moveend', declutter); return; }
+    const kept = [];
+    group.getLayers().forEach((dot) => {
+      const tip = dot.getTooltip() && dot.getTooltip().getElement();
+      if (!tip) return;
+      tip.style.visibility = '';
+      const r = tip.getBoundingClientRect();
+      const hit = kept.some((k) => r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom + 1 && r.bottom > k.top - 1);
+      if (hit) tip.style.visibility = 'hidden';
+      else kept.push(r);
+    });
+  };
+  map.on('zoomend moveend', declutter);
+  setTimeout(declutter, 700);
 }
 
 // The card for one city: its picture, the flight there, safety, the best months and weather, what to do and a day's costs
@@ -583,9 +599,18 @@ function exploreCityCard(dot, domEvent) {
         if (p && p.name && Number.isFinite(Number(p.lat)) && !PLACES.some((x) => x.name.toLowerCase() === p.name.toLowerCase())) PLACES.push(p);
       });
       // on the map, the results open on the map too
-      const onMap = document.querySelector('[data-tool-panel="visa"]').dataset.mv !== 'list';
+      const visaTool = document.querySelector('[data-tool-panel="visa"]');
+      const onMap = visaTool.dataset.mv !== 'list';
+      const wasFull = visaTool.classList.contains('is-fullscreen');
       if (typeof window.mvSetMode === 'function') window.mvSetMode(onMap ? 'map' : 'list');
       run();
+      // a full-screen map leads to a full-screen map (after the page change has closed the old one)
+      if (wasFull && onMap && typeof window.setToolFullscreen === 'function') {
+        setTimeout(() => {
+          const next = document.querySelector('[data-tool-panel="layover"]:not([hidden]), [data-tool-panel="destinations"]:not([hidden])');
+          if (next) window.setToolFullscreen(next, true);
+        }, 350);
+      }
     });
     actions.appendChild(b);
   };
@@ -600,6 +625,11 @@ function exploreCityCard(dot, domEvent) {
     bookBarFill({ travellers: visaState.travellers, to: '', range: exploreState.range });
     bookToDestinations(first.origin.name, exploreState.range);
     if (!/^#plan\/destinations/.test(location.hash)) location.hash = '#plan/destinations';
+    // the map is where the next city is picked: it comes into view
+    setTimeout(() => {
+      const stage = document.getElementById('dest-stage');
+      if (stage && !stage.closest('.is-fullscreen') && document.querySelector('[data-tool-panel="destinations"]').dataset.mv !== 'list') stage.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 900);
   });
   const extra = [body, actions];
   extra.push(itineraryButton(() => { const t = exploreTripOf([target]); return { stops: [target], nights: 4, from: t.dates && t.dates.from, travellers: t.travellers }; }));

@@ -1224,6 +1224,8 @@ function renderDestSummary() {
   }
 
   const complete = DEST.chosen.length === DEST.count;
+  // still picking a stop: a small bar over the map, so the map stays free to tap the next city
+  destSummary.classList.toggle('is-picking', !complete);
   const children = [];
   const tripOptions = () => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null });
 
@@ -1289,6 +1291,9 @@ function renderDestSummary() {
   actions.appendChild(itineraryButton(tripOptions));
   children.push(actions);
   if (!complete) {
+    const route = el('p', [DEST.origin.name, ...DEST.chosen.map((c) => c.name), '?'].join(' → '));
+    route.className = 'sum-route';
+    children.unshift(route);
     const hint = el('p', `Pick the ${ORDINAL[DEST.chosen.length]} destination on the map`);
     hint.className = 'sum-hint';
     const undo = el('button', 'Cancel');
@@ -1401,7 +1406,11 @@ destForm.addEventListener('submit', async (event) => {
   if (DEST_FIRST_STOP) {
     DEST.count = Math.max(DEST.count, 2);
     destCount.value = String(DEST.count);
-    DEST.chosen = [DEST_FIRST_STOP];
+    // the city picked on Explore is the map's own city of that name, so it is not offered again and its fare is known
+    const want = DEST_FIRST_STOP;
+    const same = destinationPool().find((c) => c.name.toLowerCase() === String(want.name).toLowerCase());
+    DEST.chosen = [same || want];
+    if (!DEST.fares.has(DEST.chosen[0].name)) DEST.fares.set(DEST.chosen[0].name, { flight: 0, stay: 0 });
     DEST_FIRST_STOP = null;
   }
   DEST.fareInfo = loaded.info;
