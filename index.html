@@ -2,22 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="Detour: your all-in-one travel companion.">
   <title>Detour</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#f4f3ef">
+  <meta name="theme-color" content="#f4f3ef" media="(min-width: 761px)">
+  <meta name="theme-color" content="#1d4a35" media="(max-width: 760px)">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Detour">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=171">
+  <link rel="stylesheet" href="styles.css?v=172">
 </head>
 <body>
 
@@ -763,6 +764,30 @@
       </div>
     </section>
 
+    <!-- EXPLORE (the phone's Explore tab): the map, or trips to swipe -->
+    <section class="view xl-view" data-view="explore" aria-labelledby="xl-title" hidden>
+      <h2 class="xl-title" id="xl-title">Explore</h2>
+      <p class="xl-lede">Two ways to find your next place.</p>
+      <div class="xl-cards">
+        <a class="xl-card xl-map" href="#plan/visa">
+          <svg class="xl-art" viewBox="0 0 360 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="360" height="230" fill="#cfe7da"/>
+            <g fill="#ffffff" opacity=".6"><path d="M38 78c30-32 74-22 94 4s-6 58-42 58-68-32-52-62z"/><path d="M168 46c32-22 84-10 104 20s-20 52-62 47-62-47-42-67z"/><path d="M236 138c26-10 62 0 67 26s-31 42-57 31-31-47-10-57z"/><path d="M70 160c18-8 40 0 42 16s-22 26-38 18-18-28-4-34z"/></g>
+            <g fill="#2f7a55"><circle cx="98" cy="92" r="6"/><circle cx="216" cy="74" r="6"/><circle cx="266" cy="164" r="6"/></g>
+            <path d="M98 92 Q160 40 216 74" fill="none" stroke="#2f7a55" stroke-width="2" stroke-dasharray="4 5"/>
+          </svg>
+          <span class="xl-foot"><span class="xl-words"><strong>World map</strong><small>Colour it by price, visa or weather</small></span><span class="xl-go">Open</span></span>
+        </a>
+        <a class="xl-card xl-match" href="#plan/plan-my-trip">
+          <span class="xl-art xl-deck" aria-hidden="true">
+            <span class="xl-c1"></span>
+            <span class="xl-c2"><span class="xl-pic"></span><b>Porto</b><i>2 nights · €180</i></span>
+          </span>
+          <span class="xl-foot"><span class="xl-words"><strong>Trip Match</strong><small>Swipe through trips picked for you</small></span><span class="xl-go">Start</span></span>
+        </a>
+      </div>
+    </section>
+
     <!-- ONE TRIP'S ITINERARY (own page: #itinerary/<trip id>) -->
     <section class="view itinerary-view" data-view="itinerary" aria-label="Itinerary" hidden>
       <div id="itinerary-page"></div>
@@ -882,10 +907,11 @@
   <script src="stopflights.js?v=119"></script>
   <script src="deck.js?v=141"></script>
   <script src="destrank.js?v=119"></script>
-  <script src="app.js?v=148"></script>
+  <script src="app.js?v=149"></script>
   <script src="bookflights.js?v=144"></script>
   <script src="multidest.js?v=4"></script>
   <script src="maptools.js?v=142"></script>
-  <script src="mobile.js?v=123"></script>
+  <script src="mobile.js?v=124"></script>
+  <script src="appnav.js?v=1"></script>
 </body>
 </html>

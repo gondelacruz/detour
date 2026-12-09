@@ -11,6 +11,7 @@ const VIEWS = {
   account: 'Account',
   itinerary: 'Itinerary',
   join: 'Join a trip',
+  explore: 'Explore',
 };
 
 const PLAN_TOOLS = ['dashboard', 'plan-my-trip', 'flights', 'destinations', 'layover', 'meet', 'visa', 'ai-planner', 'tracker'];
