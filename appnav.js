@@ -563,9 +563,18 @@ function pnOpenNotes() {
   const root = document.documentElement;
   const visibleBar = () => [...document.querySelectorAll('.content > .helper-float:not([hidden]) textarea, [data-tool-panel]:not([hidden]) > .ai-dock textarea, [data-tool-panel]:not([hidden]) .ai-dock textarea, [data-tool-panel]:not([hidden]) .ai-dock input')]
     .find((box) => box.closest('[data-view]') ? !box.closest('[data-view]').hidden : true);
+  // how far up from the bottom of the screen the AI bar reaches, so an open pop-up can end just above it
+  const measureAiBar = () => {
+    const box = visibleBar();
+    const bar = box && (box.closest('.ai-dock, .helper-float, form') || box);
+    if (!bar) return;
+    const r = bar.getBoundingClientRect();
+    if (r.height) root.style.setProperty('--pn-ai-bottom', `${Math.round(window.innerHeight - r.top + 8)}px`);
+  };
   const setAi = (open) => {
     root.classList.toggle('ai-open', open);
     aiTab.setAttribute('aria-expanded', String(open));
+    if (open) { requestAnimationFrame(measureAiBar); setTimeout(measureAiBar, 300); }
     mark_current();
     // the bar rises; the keyboard (and the tab bar going away) only comes when the bar itself is tapped
   };

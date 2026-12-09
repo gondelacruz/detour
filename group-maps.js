@@ -361,10 +361,28 @@ function visaMapCard(feature, withBook, inList = false) {
   }
 
   const extra = explore ? [exploreFactsBox(feature, price), visa, prices] : [visa, prices];
-  if (withBook && typeof exploreButtons === 'function') extra.push(exploreButtons(feature, price));
   const where = explore ? exploreWhere(outlineName(name), price) : (price ? price.cheapest : CITIES.find((c) => c.country === outlineName(name)));
-  if (withBook && where) extra.push(itineraryButton({ stops: [where], nights: 4, travellers: visaState.travellers }));
-  if (withBook) {
+  if (withBook && explore) {
+    // Explore the map: a country has two ways on, its itinerary and a closer look at its cities
+    const row = el('div');
+    row.className = 'explore-actions explore-country-actions';
+    if (where) row.appendChild(itineraryButton({ stops: [where], nights: 4, travellers: visaState.travellers }));
+    const zoom = el('button');
+    zoom.type = 'button';
+    zoom.className = 'itin-btn is-solid explore-zoom';
+    zoom.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 8.5v5M8.5 11h5"/></svg>';
+    zoom.appendChild(el('span', 'Explore country'));
+    zoom.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const layer = countryCard.layer;
+      closeCountryCard();
+      if (typeof exploreZoomTo === 'function') exploreZoomTo(feature, layer);
+    });
+    row.appendChild(zoom);
+    extra.push(row);
+  }
+  if (withBook && !explore && where) extra.push(itineraryButton({ stops: [where], nights: 4, travellers: visaState.travellers }));
+  if (withBook && !explore) {
     // Book, with the bookmark beside it as a black round button
     const bookRow = el('div');
     bookRow.className = 'map-book-row';
@@ -412,6 +430,7 @@ function closeCountryCard() {
   if (countryCard.node) countryCard.node.remove();
   countryCard.node = null;
   countryCard.event = null;
+  countryCard.layer = null;
   pickCountry(null);
 }
 
@@ -467,6 +486,8 @@ function openCountryCard(feature, domEvent) {
 document.addEventListener('click', (event) => {
   const card = countryCard.node;
   if (!card || event === countryCard.event || card.contains(event.target)) return;
+  // the AI button and the AI bar leave the card open (the card makes room for the bar)
+  if (event.target.closest && event.target.closest('.pn-tabs, .ai-dock, .helper-float, .ai-reply, .pn-ai-sheet')) return;
   closeCountryCard();
 });
 
@@ -588,7 +609,7 @@ function ensureVisaMap() {
         onEachFeature: (feature, layer) => {
           layer.on('click', (event) => {
             openCountryCard(feature, event.originalEvent);
-            if (typeof exploreZoomTo === 'function') exploreZoomTo(feature, layer);
+            countryCard.layer = layer;   // Explore country zooms in from the card
           });
           layer.on('mouseover', (event) => {
             layer.setStyle({ color: '#1f1f1d', weight: 1.2 });

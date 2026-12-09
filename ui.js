@@ -956,12 +956,30 @@ function setupPrice({ wrap, trigger, summary, pop, range, out, onChange }) {
   return state;
 }
 
+/* ---------- every map redraws when its box changes size (full screen, a phone's toolbars, a panel opening) ---------- */
+if (typeof L !== 'undefined' && L.Map && typeof ResizeObserver === 'function') {
+  L.Map.addInitHook(function watchSize() {
+    const map = this;
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (map._container && map._container.isConnected) map.invalidateSize({ pan: false }); });
+    });
+    watch.observe(map.getContainer());
+    map.on('unload', () => watch.disconnect());
+  });
+}
+
 /* ---------- full screen for any tool with a map ---------- */
 
 const FULLSCREEN_TOOLS = [];
 
 function setupFullscreen(tool, button, onChange) {
   function set(on) {
+    // on a phone the page under a full-screen map keeps its height, so it does not jump (nor the browser's bars, nor the tab bar)
+    const holder = tool.parentElement;
+    if (holder && on && !tool.classList.contains('is-fullscreen') && window.matchMedia('(max-width: 760px)').matches) holder.style.minHeight = `${holder.offsetHeight}px`;
+    if (holder && !on) holder.style.minHeight = '';
     tool.classList.toggle('is-fullscreen', on);
     button.setAttribute('aria-pressed', String(on));
     const label = on ? 'Exit full screen' : 'Full screen';
