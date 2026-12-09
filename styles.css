@@ -9256,3 +9256,58 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 .acc-people-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 16px var(--body); color: var(--ink); }
 .acc-people-none { grid-column: 1 / -1; margin: 4px 2px; color: var(--mute); font: 14px var(--body); }
 .acc-people-none[hidden], .acc-people > [hidden] { display: none !important; }
+
+/* Explore the map: a country's cities carry their names beside their dots */
+.leaflet-tooltip.explore-dot-tip {
+  padding: 1px 6px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .88); box-shadow: 0 1px 4px rgba(31, 31, 29, .18);
+  font: 600 11px/1.3 var(--body); color: #1f1f1d; white-space: nowrap;
+}
+.leaflet-tooltip.explore-dot-tip::before { display: none; }
+
+/* Book flights: while the next stop is being picked, the card is a small bar over the map and the map stays free */
+.dest-summary .sum-route { margin: 14px 16px 0; font: 600 14px var(--body); color: #1f1f1d; }
+.dest-summary.is-picking .sum-media, .dest-summary.is-picking .sum-actions, .dest-summary.is-picking .sum-combine, .dest-summary.is-picking .bf-city-facts { display: none !important; }
+.dest-summary.is-picking .sum-close { top: 8px !important; right: 8px !important; }
+@media (max-width: 760px) {
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary.is-picking:not([hidden]),
+  html.pn-app.ai-open .tool.has-map:not([data-mv="list"]) .dest-summary.is-picking:not([hidden]) {
+    top: auto !important; bottom: calc(var(--pn-tabs-top) + 8px) !important; max-height: 40vh !important;
+    padding: 0 0 12px !important; background: rgba(255, 255, 255, .94) !important;
+  }
+  html.pn-app.ai-open .tool.has-map:not([data-mv="list"]) .dest-summary.is-picking:not([hidden]) { bottom: var(--pn-ai-bottom, calc(var(--pn-tabs-top) + 72px)) !important; }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary.is-picking:not([hidden]) .sum-close { width: 30px !important; height: 30px !important; }
+  html.pn-app .tool.has-map:not([data-mv="list"]) .dest-summary.is-picking:not([hidden]) .sum-route { padding-right: 36px; }
+  html.pn-app .tool.has-map:has(.dest-summary.is-picking:not([hidden])) .leaflet-container { pointer-events: auto !important; touch-action: auto !important; }
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary.is-picking:not([hidden])) .map-full,
+  .tool.has-map:not([data-mv="list"]):has(.dest-summary.is-picking:not([hidden])) .map-layers { visibility: visible; }
+  html.pn-app .tool.has-map .dest-summary.is-picking .sum-route { margin-top: 12px; }
+  html.pn-app .tool.has-map .dest-summary.is-picking .sum-stat { margin-top: 8px; padding: 6px 12px; border-radius: 14px; font-size: 13px; }
+  html.pn-app .tool.has-map .dest-summary.is-picking .sum-stat .dash-tile { width: 17px; height: 26px; font-size: 15px; border-radius: 5px; }
+  html.pn-app .tool.has-map .dest-summary.is-picking .sum-hint { margin-top: 6px; margin-bottom: 0; font-size: 13px; }
+}
+
+/* Itinerary: the Info tab is an i in a circle, the trip at a glance */
+.it-tab.it-tab-info { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; padding-left: 10px; padding-right: 10px; }
+.it-tab.it-tab-info svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.it-info-top { margin: 16px 2px 4px; }
+.it-info-route { margin: 0; font: 500 21px/1.2 var(--display); color: #1f1f1d; }
+.it-info-when { margin: 0; font: 500 13px var(--body); color: var(--mute); }
+.it-info-card { margin-top: 12px; padding: 14px 16px; background: #fff; border: 1px solid var(--rule, #e5e3dc); border-radius: 18px; }
+.it-info-card > header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.it-info-card > header h3 { margin: 0; font: 600 15px var(--body); }
+.it-info-card > header .ip-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--mute); }
+.it-info-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.it-info-people li { display: grid; grid-template-columns: 32px 1fr; column-gap: 10px; align-items: center; }
+.it-info-people li small { grid-column: 2; color: var(--mute); font-size: 12px; margin-top: -2px; }
+.it-info-face { grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #e7efe9; color: #1d4d36; font: 700 13px var(--body); }
+.it-info-share { margin-top: 12px; width: 100%; justify-content: center; }
+.it-info-said { margin: 0 0 8px; padding: 9px 12px; border-radius: 14px; background: #f4f3ef; font-size: 13.5px; line-height: 1.4; }
+.it-info-said.is-you { background: #1f2a33; color: #fff; margin-left: 24px; }
+.it-info-note { margin: 0; color: var(--mute); font-size: 13px; }
+.it-info-legs { display: grid; gap: 8px; }
+.it-info-stays { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.it-info-stays li { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; }
+.it-info-stays li span { grid-column: 1; font-size: 13px; color: #3b3b37; }
+.it-info-stays li span.is-missing { color: var(--mute); font-style: italic; }
+.it-info-stays li small { grid-column: 2; grid-row: 1; color: var(--mute); font-size: 12px; }
+.it-info-more { margin-top: 12px; padding: 0; border: 0; background: none; font: 600 13px var(--body); color: #1d4d36; cursor: pointer; }
