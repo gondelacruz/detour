@@ -334,10 +334,26 @@
       if (first && name === 'visa') return;     // Explore the map keeps opening as a map
       tool.dataset.mv = mode;
       tool.querySelectorAll('.mv-toggle button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+      if (name === 'visa') placeVisaToggle(tool);
       if (mode === 'list') draw(name);
     });
     // a map that was hidden needs to be told how big it is now
     refreshMaps();
+  }
+
+  // Explore the map on a phone: no title over the map, the toggle sits in the map's top-left corner (level with
+  // the full-screen button); as a list it goes back beside the title "Explore destinations"
+  function placeVisaToggle(tool) {
+    const toggle = tool.querySelector('.mv-toggle');
+    const stage = tool.querySelector('.dest-stage');
+    const title = tool.querySelector('.mv-title');
+    if (!toggle || !stage) return;
+    const phone = window.matchMedia('(max-width: 760px)').matches;
+    const inMap = phone && tool.dataset.mv !== 'list';
+    if (inMap && toggle.parentElement !== stage) stage.appendChild(toggle);
+    if (!inMap && toggle.parentElement !== tool) tool.insertBefore(toggle, tool.firstChild);
+    toggle.classList.toggle('mv-in-map', inMap);
+    if (title) title.textContent = phone && tool.dataset.mv === 'list' ? 'Explore destinations' : 'Explore the map';
   }
 
   // Every map of the tools (the ones with their own wrapper and the plain Leaflet ones) is measured again, now and a moment later
@@ -404,6 +420,10 @@
     tool.insertBefore(toggle, tool.firstChild);
     if (spec.title && !tool.querySelector('.map-head')) {
       tool.insertBefore(node('h2', 'title mv-title', spec.title), toggle.nextSibling);
+    }
+    if (name === 'visa') {
+      placeVisaToggle(tool);
+      window.matchMedia('(max-width: 760px)').addEventListener('change', () => placeVisaToggle(tool));
     }
 
     // Find destinations: how the places are put in order (the map and the list both follow it)

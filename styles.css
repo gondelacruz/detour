@@ -9070,3 +9070,50 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   html.pn-app .layout:has([data-tool-panel="plan-my-trip"]:not([hidden]) #plan-log:not([hidden])) { height: calc(100dvh - var(--pn-head) - var(--pn-tabs-top) - 6px); }
   html.pn-app [data-tool-panel="plan-my-trip"] #plan-log:not([hidden]) { min-height: 0; overflow-y: auto; padding-bottom: 12px !important; }
 }
+
+/* Where I've been: the country search is a small box in the map's top-left corner; after "I have visited", three round choices */
+.vis-map-frame { position: relative; }
+.vis-map-frame > .vis-top { position: absolute; top: 10px; left: 10px; right: auto; z-index: 500; margin: 0; }
+.vis-map-frame > .vis-top select { height: 34px; width: auto; max-width: 190px; flex: none !important; padding: 0 28px 0 12px; border-radius: 999px; font-size: 14px; box-shadow: 0 2px 10px rgba(28, 38, 48, .12); }
+.vis-choices { display: grid; gap: 2px; margin-top: 8px; padding: 6px 0 0 4px; border-top: 1px solid var(--dim); }
+.vis-choice { display: flex; align-items: center; gap: 12px; padding: 9px 0; font: 500 14.5px var(--body); cursor: pointer; }
+.vis-choice input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border: 2px solid #b9b8b0; border-radius: 50%; background: #fff; display: grid; place-items: center; cursor: pointer; }
+.vis-choice input:checked { border-color: var(--ink); }
+.vis-choice input:checked::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); }
+
+/* Explore the map on a phone: no title over the map; the list/map toggle sits in the map's top-left corner,
+   level with the full-screen button; as a list the title reads "Explore destinations", the toggle beside it */
+@media (max-width: 760px) {
+  html.pn-app [data-tool-panel="visa"]:not([data-mv="list"]) .mv-title { display: none !important; }
+  html.pn-app [data-tool-panel="visa"]:not([data-mv="list"]) .map-float { margin-top: 14px; }
+  .dest-stage > .mv-toggle.mv-in-map { position: absolute; top: 10px; left: 11px; right: auto; z-index: 640; padding: 2px; }
+  .dest-stage > .mv-toggle.mv-in-map button { width: 34px; height: 30px; }
+  .dest-stage > .mv-toggle.mv-in-map svg { width: 17px; height: 17px; }
+  html.pn-app [data-tool-panel="visa"][data-mv="list"] > .mv-title { margin: 14px 104px 12px 16px !important; line-height: 42px; }
+  html.pn-app [data-tool-panel="visa"][data-mv="list"] > .mv-toggle { top: 14px; }
+}
+
+/* Flight tracker on a phone: a shorter bar, higher up. Passengers and destination share the first row;
+   dates, filters and Review share the second */
+@media (max-width: 760px) {
+  html.pn-app .track-tool .sbar-track { margin-top: 2px; }
+  html.pn-app #track-form { display: flex !important; flex-flow: row wrap !important; align-items: stretch; gap: 0; padding: 0; border-radius: 22px; overflow: visible; }
+  html.pn-app #track-form > .sbar-seg { min-width: 0; padding: 10px 14px !important; border: 0 !important; border-radius: 0; }
+  html.pn-app #track-form > #track-pax, html.pn-app #track-form > #track-to-wrap { flex: 1 1 50% !important; max-width: 50%; border-bottom: 1px solid var(--rule) !important; }
+  html.pn-app #track-form > #track-to-wrap { border-left: 1px solid var(--rule) !important; }
+  html.pn-app #track-form > #track-dates-wrap { flex: 1 1 0 !important; width: auto !important; }
+  html.pn-app #track-form > .track-filter-seg { flex: 0 0 auto !important; width: auto !important; display: flex; align-items: center; padding: 6px 4px !important; }
+  html.pn-app #track-form .track-filter-btn { width: 44px; height: 44px; border-radius: 12px; }
+  html.pn-app #track-form > .search-btn { flex: 0 0 auto !important; width: auto !important; align-self: center; margin: 6px 8px 6px 4px !important; height: 44px; min-height: 0; padding: 0 18px !important; border-radius: 14px; font-size: 15px; }
+  html.pn-app #track-form .sbar-label { font-size: 12px; }
+  html.pn-app #track-form .sbar-value, html.pn-app #track-form input { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Review on a phone: a trip opened from the calendar fills the page between the green header and the tab bar */
+@media (max-width: 760px) {
+  html.pn-app .rvt-drawer { left: 0 !important; right: 0 !important; top: var(--pn-head) !important; bottom: 0 !important; width: auto; max-width: none; max-height: none !important; height: auto; margin: 0; border-radius: 24px 24px 0 0; box-shadow: none; background: var(--bg, #f4f3ef); animation: none; z-index: 12500; }
+  html.pn-app .rvt-drawer { top: calc(var(--pn-head) - 44px) !important; display: block; overflow-y: auto; overscroll-behavior: contain; }
+  html.pn-app .rvt-drawer-photo { height: 180px; }
+  html.pn-app .rvt-drawer-body { overflow: visible; padding-bottom: calc(var(--pn-tabs-top) + 24px); }
+  html.pn-app:has(.rvt-drawer:not([hidden])) .pn-tabs { display: flex !important; z-index: 12700; }
+}
