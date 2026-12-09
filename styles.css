@@ -8569,3 +8569,70 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 @media (max-width: 760px) { .pn-app .pn-tabs { background: rgba(255, 255, 255, .86); } }
 .pn-ideas-title { margin: 0 0 12px; line-height: 1.3; }
 @media (min-width: 761px) { .plan-dashboard > .pn-home { margin-top: 18px; } }
+
+/* ---------- round 41: the phone app, second pass ---------- */
+@media (max-width: 760px) {
+  /* the whole logo, in white */
+  .pn-app .pn-brand { font: 900 34px/.85 'Big Shoulders Display', 'Arial Narrow', sans-serif; letter-spacing: .01em; color: #fff; text-shadow: 2px 0 #f07a5a, -2px 0 #8fd9b6; }
+
+  /* the green header stays put; only the page under it scrolls. The rounded top of the page is drawn by the header. */
+  html.pn-app { --pn-head: calc(env(safe-area-inset-top) + 92px); }
+  .pn-app .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 55; height: var(--pn-head); box-sizing: border-box; padding: calc(12px + env(safe-area-inset-top)) 18px 38px; align-items: center; }
+  .pn-app .topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 28px; border-radius: 28px 28px 0 0; background: var(--bg); pointer-events: none; }
+  .pn-app main.content { margin-top: 0; padding-top: calc(var(--pn-head) - 4px); border-radius: 0; min-height: 100dvh; }
+  html.pn-app:has(.tool.is-fullscreen) .topbar { display: flex !important; }
+
+  /* typing: no bottom bar, and the AI bar sits on the keyboard */
+  html.pn-typing .pn-tabs { display: none; }
+  html.pn-app.pn-typing .tool.has-map .ai-dock,
+  html.pn-app.pn-typing .tool[data-tool-panel="flights"] > .ai-dock,
+  html.pn-app.pn-typing .content > .helper-float { bottom: var(--pn-kb, 0px); padding-bottom: 8px; }
+  html.pn-app.pn-typing body { padding-bottom: 0; }
+
+  .ai-reply-action.is-ghost { background: transparent; border: 1px solid var(--rule); color: var(--ink); }
+}
+@media (max-width: 760px) {
+  /* things that stay put while scrolling stop under the green header, not at the top of the screen */
+  .pn-app .tool[data-tool-panel="flights"] > .sbar, .pn-app .tool.has-map .map-controls { top: calc(var(--pn-head) + 4px); }
+  .pn-app .plan-dashboard > .plan-head, .pn-app .tool[data-tool-panel="flights"] > .title, .pn-app .acc-header, .pn-app .rvts-head, .pn-app .review-head { top: var(--pn-head); }
+}
+
+/* Home: the trips, to-do and tracker cards, and the dark tour card, in the dashboard's own style */
+.pn-guide-card { background: var(--board) !important; color: #fff; cursor: pointer; border-color: var(--board) !important; }
+.pn-guide-card h3, .pn-guide-card .dash-tag, .pn-guide-card .dash-sub { color: #fff !important; }
+.pn-guide-card .dash-tag { opacity: .7; }
+.pn-guide-card .dash-sub { opacity: .8; }
+.pn-guide-card .pill { background: #fff; color: var(--board); border-color: #fff; }
+.pn-rows li.is-link { cursor: pointer; }
+.pn-rows .pn-todo-row { display: flex; align-items: center; gap: 12px; }
+.pn-rows .pn-todo-row .dash-row-name { flex: 1; min-width: 0; cursor: pointer; }
+.pn-rows .dash-row-name strong, .pn-rows .dash-row-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-trips-card h3.is-link { cursor: pointer; }
+.pn-stage.is-planned { background: #dde9f0; color: #2d5870; }
+.pn-dash-done { display: none; }
+@media (max-width: 760px) {
+  .pn-app .plan-dashboard > .plan-head { position: static; margin: 0 0 12px; padding: 0; background: none; }
+  .pn-app #dash-edit { display: none; }
+  .pn-app .plan-dashboard:has(.dash-grid.is-editing) .pn-dash-done { display: inline-flex; align-items: center; margin-left: 10px; padding: 7px 16px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 600 14px var(--body); cursor: pointer; }
+  .pn-app .plan-dashboard .dash-head { justify-content: flex-start; }
+  .pn-app .plan-dashboard .dash-tools { transform: none; width: 100%; display: flex; align-items: center; }
+  .pn-app .dash-card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+
+/* the tour */
+.pn-guide { position: fixed; inset: 0; z-index: 9500; display: grid; place-items: center; padding: 16px; background: rgba(20, 30, 24, .5); animation: pn-fade .18s ease; }
+.pn-guide-sheet { position: relative; width: min(440px, 100%); box-sizing: border-box; padding: 28px 24px 22px; border-radius: 26px; background: var(--bg); box-shadow: 0 30px 70px rgba(0, 0, 0, .3); animation: pn-up .26s cubic-bezier(.2, .9, .3, 1); }
+.pn-guide-x { all: unset; position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--card); font: 400 22px/1 var(--body); cursor: pointer; }
+.pn-guide-icon { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 18px; background: linear-gradient(135deg, #2a6648, #4f9a6c); color: #fff; }
+.pn-guide-icon svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pn-guide-icon .pn-fill, .pn-guide-icon .pn-dot { fill: currentColor; }
+.pn-guide-count { margin: 18px 0 2px; font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.pn-guide-sheet h2 { margin: 0 0 8px; font: 500 30px/1.1 var(--display); }
+.pn-guide-text { margin: 0; font: 400 15.5px/1.55 var(--body); color: #45443f; }
+.pn-guide-dots { display: flex; gap: 6px; margin: 20px 0 16px; }
+.pn-guide-dots span { width: 7px; height: 7px; border-radius: 50%; background: #d3d1c8; }
+.pn-guide-dots span.is-on { width: 20px; border-radius: 4px; background: var(--ink); }
+.pn-guide-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) {
+  .pn-app .layout > .panel, .pn-app .layout:has(.plan-tool:not([hidden])) .panel { padding-top: 4px; }
+}

@@ -12,6 +12,7 @@ const PN_ICONS = {
   home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pn-fill" d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>',
   book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5V7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2.5a2.5 2.5 0 0 0 0 5V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M15 6v2M15 11v2M15 16v2"/><path d="M6.5 14.2l3.6-1.2-1.3-2.9.9-.4 2 2.5 1.7-.6"/></svg>',
   ai: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pn-fill" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path class="pn-fill" d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
+  track: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5l5-5.5 4 3.5 7.5-8.5"/><path d="M15.5 7h4.5v4.5"/></svg>',
   explore: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   review: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="pn-dot" cx="5" cy="7" r="1.2"/><circle class="pn-dot" cx="5" cy="12" r="1.2"/><circle class="pn-dot" cx="5" cy="17" r="1.2"/><path d="M9 7h11M9 12h11M9 17h11"/></svg>',
   bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6zM9.8 18a2.2 2.2 0 0 0 4.4 0z"/></svg>',
@@ -26,11 +27,12 @@ function pnRoute() {
 
 // Which tab of the bottom bar the screen belongs to
 function pnTabOf({ key, sub }) {
-  if (key === 'home' || (key === 'plan' && sub === 'dashboard')) return 'home';
+  if (key === 'home' || (key === 'plan' && sub === 'dashboard')) return 'home';     // reached with the logo: no tab
   if (key === 'book' || (key === 'plan' && ['flights', 'destinations', 'layover', 'meet'].includes(sub))) return 'book';
   if (key === 'plan' && sub === 'ai-planner') return 'ai';
   if (key === 'explore' || (key === 'plan' && ['visa', 'plan-my-trip'].includes(sub))) return 'explore';
-  if (key === 'review' || key === 'itinerary' || key === 'join' || (key === 'plan' && sub === 'tracker')) return 'review';
+  if (key === 'plan' && sub === 'tracker') return 'track';
+  if (key === 'review' || key === 'itinerary' || key === 'join') return 'review';
   return '';
 }
 
@@ -103,76 +105,74 @@ function pnWatchRoute(w) {
   return `${froms.join(' + ')} → ${w.spec.destination}`;
 }
 
-/* ---------- Home: three blocks above the dashboard's cards ---------- */
+/* ---------- Home: the dashboard starts with a guide card, then the trips coming up, the to-do list and the tracked flights,
+   drawn as dashboard cards (dashDraw puts pnFixedCards() before the person's own cards; they cannot be removed or moved) ---------- */
 
-function pnSectionHead(title, linkText, href) {
-  const head = el('div');
-  head.className = 'pn-sec-head';
-  head.appendChild(el('h3', title));
-  if (linkText) {
-    const link = el('a', linkText);
-    link.href = href;
-    link.className = 'pn-more';
-    head.appendChild(link);
-  }
-  return head;
+function pnRows(rows) {
+  const list = el('ol');
+  list.className = 'dash-rows pn-rows';
+  rows.forEach((r) => list.appendChild(r));
+  return list;
 }
 
-function pnTripsBlock() {
-  const box = el('section');
-  box.className = 'pn-block pn-trips';
-  box.appendChild(pnSectionHead('Upcoming trips', 'Calendar', '#review/trips'));
-  const trips = pnUpcoming().slice(0, 4);
-  const row = el('div');
-  row.className = 'pn-trip-row';
+function pnRow(title, sub, right, onClick) {
+  const row = el('li');
+  const name = el('div');
+  name.className = 'dash-row-name';
+  name.append(el('strong', title), el('small', sub));
+  row.appendChild(name);
+  if (right) row.appendChild(right);
+  if (onClick) {
+    row.classList.add('is-link');
+    row.addEventListener('click', (e) => { if (!e.target.closest('button, a')) onClick(); });
+  }
+  return row;
+}
+
+function pnGuideCard() {
+  const card = dashCard('dash-plain pn-guide-card');
+  card.append(dashTag('New here?'), el('h3', 'Learn what the app can do'), dashSub('A short tour of planning, booking, the map, price tracking and itineraries.'));
+  const go = dashButton('Take the tour', (e) => { e.stopPropagation(); pnOpenGuide(); });
+  card.appendChild(go);
+  card.addEventListener('click', () => pnOpenGuide());
+  return card;
+}
+
+function pnTripsCard() {
+  const card = dashCard('dash-plain pn-trips-card');
+  const trips = pnUpcoming();
+  card.appendChild(dashTag(trips.length ? `Upcoming trips · ${trips.length}` : 'Upcoming trips'));
   if (!trips.length) {
-    const empty = el('a');
-    empty.className = 'pn-card pn-empty';
-    empty.href = '#explore';
-    empty.append(el('strong', 'No trips coming up'), el('span', 'Find one in Explore'));
-    row.appendChild(empty);
+    card.append(el('h3', 'Nothing planned yet'), dashSub('Trips you save or book show here, with their dates.'), dashButton('Explore', () => go('explore')));
+    return card;
   }
-  trips.forEach((item) => {
-    const card = el('button');
-    card.type = 'button';
-    card.className = `pn-card pn-trip is-${item.stage}`;
-    const when = el('span', pnWhen(item));
-    when.className = 'pn-when';
-    const stage = el('span', item.stage === 'booked' ? 'Booked' : item.stage === 'planned' ? 'Planned' : 'Idea');
-    stage.className = 'pn-stage';
-    const top = el('span');
-    top.className = 'pn-trip-top';
-    top.append(when, stage);
-    const name = el('strong', pnTripName(item));
-    const dates = el('small', shortRange(item.from, item.to));
-    card.append(top, name, dates);
-    card.addEventListener('click', () => { if (typeof openTripDrawer === 'function') openTripDrawer(item); else go('review/trips'); });
-    row.appendChild(card);
+  const next = trips[0];
+  const h = el('h3', pnTripName(next));
+  card.append(h, dashSub(`${pnWhen(next)} · ${shortRange(next.from, next.to)}${next.stage === 'booked' ? ' · booked' : ''}`));
+  h.classList.add('is-link');
+  h.addEventListener('click', () => { if (typeof openTripDrawer === 'function') openTripDrawer(next); });
+  const rest = trips.slice(1, 4).map((item) => {
+    const tag = el('span', item.stage === 'booked' ? 'Booked' : item.stage === 'planned' ? 'Planned' : 'Idea');
+    tag.className = `pn-stage is-${item.stage}`;
+    return pnRow(pnTripName(item), `${pnWhen(item)} · ${shortRange(item.from, item.to)}`, tag, () => { if (typeof openTripDrawer === 'function') openTripDrawer(item); });
   });
-  box.appendChild(row);
-  return box;
+  if (rest.length) card.appendChild(pnRows(rest));
+  card.appendChild(dashButton('Open the calendar', () => go('review/trips')));
+  return card;
 }
 
-function pnTodoBlock() {
-  const box = el('section');
-  box.className = 'pn-block pn-todo';
+function pnTodoCard() {
+  const card = dashCard('dash-plain pn-todo-card');
   const todos = pnTodos();
   const left = todos.filter((t) => !t.done).length;
-  const head = pnSectionHead('To do');
-  if (todos.length) {
-    const count = el('span', left ? `${left} left` : 'All done');
-    count.className = 'pn-count';
-    head.appendChild(count);
-  }
-  box.appendChild(head);
-  const card = el('div');
-  card.className = 'pn-card pn-list';
+  card.appendChild(dashTag('To do'));
   if (!todos.length) {
-    card.appendChild(el('p', 'Nothing to do. Trips you save or plan add their bookings here.'));
-    card.querySelector('p').className = 'pn-quiet';
+    card.append(el('h3', 'Nothing to do'), dashSub('Flights to book and tickets from your itineraries show here.'));
+    return card;
   }
-  todos.slice(0, 5).forEach((t) => {
-    const row = el('div');
+  card.appendChild(el('h3', left ? `${left} thing${left === 1 ? '' : 's'} left to book` : 'All done'));
+  const rows = todos.slice(0, 5).map((t) => {
+    const row = el('li');
     row.className = `pn-todo-row${t.done ? ' is-done' : ''}`;
     const tick = el('button');
     tick.type = 'button';
@@ -180,24 +180,24 @@ function pnTodoBlock() {
     tick.setAttribute('aria-pressed', String(t.done));
     tick.setAttribute('aria-label', t.done ? `Mark "${t.title}" not done` : `Mark "${t.title}" done`);
     tick.innerHTML = PN_ICONS.check;
-    tick.addEventListener('click', () => {
+    tick.addEventListener('click', (e) => {
+      e.stopPropagation();
       const done = readStore(PN_TODO_DONE, {});
       if (t.done) delete done[t.key]; else done[t.key] = Date.now();
       writeStore(PN_TODO_DONE, done);
-      box.replaceWith(pnTodoBlock());
+      card.replaceWith(pnTodoCard());
       pnBadge();
     });
-    const words = el('button');
-    words.type = 'button';
-    words.className = 'pn-todo-words';
-    words.append(el('strong', t.title), el('small', t.sub));
-    words.addEventListener('click', t.run);
-    row.append(tick, words);
+    const name = el('div');
+    name.className = 'dash-row-name';
+    name.append(el('strong', t.title), el('small', t.sub));
+    name.addEventListener('click', t.run);
+    row.append(tick, name);
     if (t.action && !t.done) {
       const act = el('button', t.action);
       act.type = 'button';
       act.className = 'pn-act';
-      act.addEventListener('click', t.run);
+      act.addEventListener('click', (e) => { e.stopPropagation(); t.run(); });
       row.appendChild(act);
     } else if (t.link && !t.done) {
       const act = el('a', 'Find');
@@ -207,93 +207,62 @@ function pnTodoBlock() {
       act.className = 'pn-act is-ghost';
       row.appendChild(act);
     }
-    card.appendChild(row);
+    return row;
   });
-  if (todos.length > 5) {
-    const more = el('p', `${todos.length - 5} more in your trips`);
-    more.className = 'pn-quiet';
-    card.appendChild(more);
-  }
-  box.appendChild(card);
-  return box;
+  card.appendChild(pnRows(rows));
+  if (todos.length > 5) card.appendChild(dashSub(`${todos.length - 5} more in your trips`));
+  return card;
 }
 
-function pnTrackBlock() {
-  const box = el('section');
-  box.className = 'pn-block pn-track';
-  box.appendChild(pnSectionHead('Flight trackers', 'See all', '#plan/tracker'));
-  const watches = pnWatches();
-  const card = el('div');
-  card.className = 'pn-card pn-list';
+function pnTrackCard() {
+  const card = dashCard('dash-plain pn-track-card');
+  card.appendChild(dashTag('Flight trackers'));
   if (typeof authUser === 'function' && !authUser()) {
-    card.appendChild(el('p', 'Log in to track flight prices and get told when to book.'));
-    card.firstChild.className = 'pn-quiet';
-    const b = el('button', 'Log in');
-    b.type = 'button';
-    b.className = 'pn-act';
-    b.addEventListener('click', () => { if (typeof openAccountPop === 'function') openAccountPop(); });
-    card.appendChild(b);
-  } else if (!watches.length) {
-    const a = el('a');
-    a.href = '#plan/tracker';
-    a.className = 'pn-track-empty';
-    a.append(el('strong', typeof trk !== 'undefined' && trk.loaded ? 'Track a flight' : 'Loading…'), el('small', 'We watch the price and say when to book'));
-    card.appendChild(a);
+    card.append(el('h3', 'Watch a flight’s price'), dashSub('Log in and we check the flights you track a few times a day, and say when to book.'), dashButton('Log in', () => { if (typeof openAccountPop === 'function') openAccountPop(); }));
+    return card;
   }
-  // the ones that need a look first: book now, then the biggest drops
+  const watches = pnWatches();
+  if (!watches.length) {
+    card.append(el('h3', typeof trk !== 'undefined' && trk.loaded ? 'Nothing tracked yet' : 'Loading…'), dashSub('Track a flight and we say when to book.'), dashButton('Track a flight', () => go('plan/tracker')));
+    return card;
+  }
   const rank = (w) => (w.advice && w.advice.verdict === 'buy' ? -1e6 : 0) + (w.change_day_eur || 0);
-  [...watches].sort((a, b) => rank(a) - rank(b)).slice(0, 3).forEach((w) => {
-    const row = el('a');
-    row.href = '#plan/tracker';
-    row.className = 'pn-watch';
-    const words = el('span');
-    words.className = 'pn-watch-words';
-    const sub = w.advice && w.advice.verdict === 'buy' ? 'Good time to buy' : typeof trkDraftDates === 'function' ? trkDraftDates(w.spec.dates) : '';
-    words.append(el('strong', pnWatchRoute(w)), el('small', sub));
-    const price = el('span');
-    price.className = 'pn-watch-price';
+  const sorted = [...watches].sort((a, b) => rank(a) - rank(b));
+  const top = sorted[0];
+  card.appendChild(el('h3', top.advice && top.advice.verdict === 'buy' ? `Book now: ${top.spec.destination}` : top.spec.destination));
+  const rows = sorted.slice(0, 3).map((w) => {
+    const right = el('span');
+    right.className = 'pn-watch-price';
     if (w.now) {
-      price.appendChild(el('strong', money(w.now.total_eur)));
+      right.appendChild(el('strong', money(w.now.total_eur)));
       const c = w.change_day_eur;
       if (c) {
         const chip = el('span', `${c < 0 ? '▼' : '▲'} ${money(Math.abs(c))}`);
         chip.className = `pn-chip ${c < 0 ? 'is-down' : 'is-up'}`;
-        price.appendChild(chip);
+        right.appendChild(chip);
       }
-    } else {
-      price.appendChild(el('small', 'No fare yet'));
-    }
-    row.append(words, price);
-    card.appendChild(row);
+    } else right.appendChild(el('small', 'No fare yet'));
+    const sub = w.advice && w.advice.verdict === 'buy' ? 'Good time to buy' : typeof trkDraftDates === 'function' ? trkDraftDates(w.spec.dates) : '';
+    return pnRow(pnWatchRoute(w), sub, right, () => go('plan/tracker'));
   });
-  box.appendChild(card);
-  return box;
+  card.appendChild(pnRows(rows));
+  return card;
 }
 
-function pnDrawHome() {
-  const panel = document.querySelector('[data-tool-panel="dashboard"]');
-  const grid = document.getElementById('dash-grid');
-  if (!panel || !grid) return;
-  let top = document.getElementById('pn-home');
-  if (!top) {
-    // the trips, the to-do list and the trackers come first; the dashboard's own cards (with their pencil and "where you are")
-    // follow as ideas
-    top = el('div');
-    top.id = 'pn-home';
-    top.className = 'pn-home';
-    const ideas = el('h3', 'Ideas for you');
-    ideas.className = 'pn-ideas-title';
-    panel.insertBefore(top, grid);
-    panel.insertBefore(ideas, grid);
-  }
-  // on a laptop the Dashboard title stays on top; on a phone (no title) the trips come first, the pencil and place after
-  const head = panel.querySelector(':scope > .plan-head');
-  const ideasTitle = panel.querySelector(':scope > .pn-ideas-title');
-  if (head && ideasTitle) {
-    if (PN_PHONE.matches) { panel.insertBefore(top, panel.firstChild); panel.insertBefore(ideasTitle, head); }
-    else { panel.insertBefore(head, panel.firstChild); panel.insertBefore(top, grid); panel.insertBefore(ideasTitle, grid); }
-  }
-  top.replaceChildren(pnTripsBlock(), pnTodoBlock(), pnTrackBlock());
+function pnFixedCards() {
+  const cards = [];
+  const make = (fn) => { try { cards.push(fn()); } catch (error) { /* one card failing leaves the others */ } };
+  if (!readStore('detour.guideDone', false)) make(pnGuideCard);
+  make(pnTripsCard);
+  make(pnTodoCard);
+  make(pnTrackCard);
+  if (readStore('detour.guideDone', false)) make(pnGuideCard);    // once seen, the tour stays at the end
+  return cards;
+}
+
+function pnRedrawDash() {
+  const dash = document.querySelector('[data-tool-panel="dashboard"]');
+  if (dash && !dash.hidden && typeof dashDraw === 'function' && typeof dashState !== 'undefined' && dashState.origin) dashDraw();
 }
 
 if (typeof renderDashboard === 'function') {
@@ -301,9 +270,8 @@ if (typeof renderDashboard === 'function') {
   // eslint-disable-next-line no-global-assign
   renderDashboard = function renderDashboardWithPlans(...args) {
     const out = pnBaseRender.apply(this, args);
-    pnDrawHome();
     if (typeof trk !== 'undefined' && !trk.loaded && typeof authUser === 'function' && authUser() && typeof trkLoad === 'function') {
-      trkLoad().then(() => { pnDrawHome(); pnBadge(); });
+      trkLoad().then(() => { pnRedrawDash(); pnBadge(); });
     }
     return out;
   };
@@ -313,11 +281,113 @@ if (typeof trkDrawBoard === 'function') {
   // eslint-disable-next-line no-global-assign
   trkDrawBoard = function trkDrawBoardAndHome(...args) {
     const out = pnBaseBoard.apply(this, args);
-    const dash = document.querySelector('[data-tool-panel="dashboard"]');
-    if (dash && !dash.hidden) pnDrawHome();
     pnBadge();
     return out;
   };
+}
+
+/* On a phone the dashboard has no pencil: a long press on a card starts edit mode, and Done ends it */
+(function pnLongPress() {
+  const grid = document.getElementById('dash-grid');
+  if (!grid) return;
+  let timer = null;
+  let start = null;
+  grid.addEventListener('pointerdown', (e) => {
+    if (!PN_PHONE.matches || (typeof dashState !== 'undefined' && dashState.editing)) return;
+    const card = e.target.closest('.dash-card');
+    if (!card) return;
+    start = { x: e.clientX, y: e.clientY };
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      if (navigator.vibrate) navigator.vibrate(12);
+      grid.dataset.longPressed = '1';
+      if (typeof dashSetEditing === 'function') dashSetEditing(true);
+    }, 550);
+  });
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  grid.addEventListener('pointermove', (e) => { if (timer && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancel(); });
+  grid.addEventListener('pointerup', cancel);
+  grid.addEventListener('pointercancel', cancel);
+  grid.addEventListener('contextmenu', (e) => { if (PN_PHONE.matches) e.preventDefault(); });
+  // the click that ends a long press does not open the card under the finger
+  grid.addEventListener('click', (e) => { if (grid.dataset.longPressed) { delete grid.dataset.longPressed; e.stopPropagation(); e.preventDefault(); } }, true);
+  const tools = document.querySelector('.plan-dashboard .dash-tools');
+  if (tools) {
+    const done = el('button', 'Done');
+    done.type = 'button';
+    done.className = 'pn-dash-done';
+    done.addEventListener('click', () => { if (typeof dashSetEditing === 'function') dashSetEditing(false); });
+    tools.appendChild(done);
+  }
+})();
+
+/* ---------- the tour: what the app can do ---------- */
+
+const PN_GUIDE = [
+  { icon: 'ai', title: 'Ask the AI anything', text: 'Tap AI at the bottom on any screen. Ask about what you see ("which flight is cheapest?"), or say "plan 5 days in Portugal in March" and it plans the whole trip with you: places, dates, flights and a budget.', go: null, label: 'Try the AI' },
+  { icon: 'book', title: 'Book flights for a group', text: 'Everyone can fly from their own city. Book shows the cheapest dates for all of you together, on a list or a map, and can search a trip with several stops.', go: '#plan/flights', label: 'Open Book' },
+  { icon: 'explore', title: 'Explore the world', text: 'The world map colours every country by flight price, visa rules for your passports, or the weather. Trip Match asks a few questions and lets you swipe through trips picked for you.', go: '#explore', label: 'Open Explore' },
+  { icon: 'track', title: 'Track prices', text: 'Pick a route and dates and Detour checks the price a few times a day, draws its line like a stock, and tells you when it is a good time to book.', go: '#plan/tracker', label: 'Open Track' },
+  { icon: 'review', title: 'Your trips and itineraries', text: 'Review keeps every trip in a calendar. Each trip gets an itinerary: a day-by-day plan, where you sleep, how you get around, places to eat and tips, which you can share with friends.', go: '#review/trips', label: 'Open Review' },
+  { icon: 'home', title: 'Home is yours', text: 'Your next trips, what is left to book and your tracked flights are here. Long-press a card to move or remove cards, and ask the AI to add new ones ("add a card with cheap weekends in Rome").', go: null, label: 'Done' },
+];
+
+function pnOpenGuide(step = 0) {
+  document.querySelectorAll('.pn-guide').forEach((n) => n.remove());
+  const box = el('div');
+  box.className = 'pn-guide';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'What Detour can do');
+  const sheet = el('div');
+  sheet.className = 'pn-guide-sheet';
+  box.appendChild(sheet);
+  const close = () => { box.remove(); writeStore('detour.guideDone', true); pnRedrawDash(); };
+  const draw = (i) => {
+    const s = PN_GUIDE[i];
+    sheet.replaceChildren();
+    const x = el('button', '×');
+    x.type = 'button';
+    x.className = 'pn-guide-x';
+    x.setAttribute('aria-label', 'Close the tour');
+    x.addEventListener('click', close);
+    const icon = el('span');
+    icon.className = 'pn-guide-icon';
+    icon.innerHTML = PN_ICONS[s.icon];
+    const count = el('p', `${i + 1} of ${PN_GUIDE.length}`);
+    count.className = 'pn-guide-count';
+    const h = el('h2', s.title);
+    const p = el('p', s.text);
+    p.className = 'pn-guide-text';
+    const dots = el('div');
+    dots.className = 'pn-guide-dots';
+    PN_GUIDE.forEach((_, j) => { const d = el('span'); if (j === i) d.className = 'is-on'; dots.appendChild(d); });
+    const row = el('div');
+    row.className = 'pn-guide-row';
+    if (i > 0) {
+      const back = el('button', 'Back');
+      back.type = 'button';
+      back.className = 'pill';
+      back.addEventListener('click', () => draw(i - 1));
+      row.appendChild(back);
+    }
+    if (s.go) {
+      const tryIt = el('button', s.label);
+      tryIt.type = 'button';
+      tryIt.className = 'pill';
+      tryIt.addEventListener('click', () => { close(); location.hash = s.go; });
+      row.appendChild(tryIt);
+    }
+    const next = el('button', i === PN_GUIDE.length - 1 ? 'Finish' : 'Next');
+    next.type = 'button';
+    next.className = 'pill solid';
+    next.addEventListener('click', () => (i === PN_GUIDE.length - 1 ? close() : draw(i + 1)));
+    row.appendChild(next);
+    sheet.append(x, icon, count, h, p, dots, row);
+  };
+  draw(step);
+  box.addEventListener('click', (e) => { if (e.target === box) close(); });
+  document.body.appendChild(box);
 }
 
 /* ---------- notifications (the bell) ---------- */
@@ -417,9 +487,7 @@ function pnOpenNotes() {
   brand.className = 'pn-brand';
   brand.href = '#plan/dashboard';
   brand.setAttribute('aria-label', 'Detour home');
-  const mark = el('span', 'D');
-  mark.className = 'pn-mark';
-  brand.append(mark, el('span', 'Detour'));
+  brand.textContent = 'DETOUR';
   bar.insertBefore(brand, bar.firstChild);
 
   const bell = el('button');
@@ -439,7 +507,7 @@ function pnOpenNotes() {
   const tabs = el('nav');
   tabs.className = 'pn-tabs';
   tabs.setAttribute('aria-label', 'Main');
-  const defs = [['home', 'Home', '#plan/dashboard'], ['book', 'Book', '#plan/flights'], ['ai', 'AI', null], ['explore', 'Explore', '#explore'], ['review', 'Review', '#review/trips']];
+  const defs = [['book', 'Book', '#plan/flights'], ['explore', 'Explore', '#explore'], ['ai', 'AI', null], ['track', 'Track', '#plan/tracker'], ['review', 'Review', '#review/trips']];
   defs.forEach(([key, label, href]) => {
     const item = el(href ? 'a' : 'button');
     if (href) item.href = href; else item.type = 'button';
@@ -506,7 +574,7 @@ function pnOpenNotes() {
     pnBadge();
   }
   window.addEventListener('hashchange', onRoute);
-  PN_PHONE.addEventListener('change', () => { onRoute(); pnDrawHome(); });
+  PN_PHONE.addEventListener('change', () => { onRoute(); pnRedrawDash(); });
   onRoute();
 
   // The full conversation folds back to the screen it was opened from
@@ -519,24 +587,16 @@ function pnOpenNotes() {
   const planner = document.getElementById('planner-root');
   if (planner) planner.parentNode.insertBefore(fold, planner);
 
-  /* A question about planning a trip, asked on a screen that is not the AI planner, opens the planner's full conversation with
-     it. Questions about the screen (this card, these flights, this map) stay where they are. */
-  const GENERAL = /\b(plan|planning|itinerary|holiday|holidays|vacation|getaway|honeymoon|backpack\w*|trip|trips|where should (i|we) go|where can (i|we) go|ideas? for)\b/i;
+  /* A question about planning or booking a trip, asked on a screen that is not the AI planner, gets a question back first:
+     "Do you want help planning this trip?" Yes opens the planner's full conversation with it; No answers it here as usual.
+     Questions about the screen (this card, these flights, this map) are answered where they are. */
+  const GENERAL = /\b(plan|planning|itinerary|holiday|holidays|vacation|getaway|honeymoon|backpack\w*|trip|trips|where should (i|we) go|where can (i|we) go|ideas? for|book (me|us|a|my|our)|help me (book|plan|organi[sz]e))\b/i;
   const screenKeeps = (screen, text) => (screen === 'dashboard' && /\bcards?\b/i.test(text))
     || (screen === 'tracker' && /\b(track|watch|alert|price|target)\b/i.test(text))
     || (screen === 'visa' && !/\b(plan|itinerary)\b/i.test(text))
+    || (screen === 'flights' && !/\b(plan|planning|itinerary|holiday|vacation|trip)\b/i.test(text))
     || screen === 'itineraries' || screen === 'plan-my-trip' || screen === 'ai-planner';
-  document.addEventListener('submit', (event) => {
-    if (!PN_PHONE.matches) return;
-    const form = event.target;
-    if (!form.closest || !form.closest('.helper-float, .ai-dock')) return;
-    const box = form.querySelector('textarea, input[type="text"], input:not([type])');
-    const text = box ? box.value.trim() : '';
-    const screen = typeof helperScreen === 'function' ? helperScreen() : '';
-    if (!text || !GENERAL.test(text) || screenKeeps(screen, text)) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    box.value = '';
+  const openPlanner = (text) => {
     setAi(false);
     location.hash = '#plan/ai-planner';
     let tries = 0;
@@ -546,7 +606,50 @@ function pnOpenNotes() {
       if (tries < 40) setTimeout(send, 60);
     };
     setTimeout(send, 60);
+  };
+  let passThrough = null;      // the form allowed to ask the helper as usual (No was pressed)
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!form.closest || !form.closest('.helper-float, .ai-dock')) return;
+    if (passThrough === form) { passThrough = null; return; }
+    const box = form.querySelector('textarea, input[type="text"], input:not([type])');
+    const text = box ? box.value.trim() : '';
+    const screen = typeof helperScreen === 'function' ? helperScreen() : '';
+    if (!text || !GENERAL.test(text) || screenKeeps(screen, text)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const wrap = form.parentNode;
+    wrap.querySelectorAll(':scope > .pn-ask').forEach((n) => n.remove());
+    wrap.querySelectorAll(':scope > .ai-reply').forEach((n) => { n.hidden = true; });
+    const ask = el('div');
+    ask.className = 'ai-reply pn-ask';
+    ask.setAttribute('role', 'status');
+    const head = el('div');
+    head.className = 'ai-reply-head';
+    head.innerHTML = '<svg class="ai-reply-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg><span>AI</span>';
+    const q = el('p', 'Do you want help planning this trip?');
+    q.className = 'ai-reply-text';
+    const acts = el('div');
+    acts.className = 'ai-reply-actions';
+    const yes = el('button', 'Yes, plan it with me');
+    yes.type = 'button';
+    yes.className = 'ai-reply-action';
+    yes.addEventListener('click', () => { ask.remove(); box.value = ''; openPlanner(text); });
+    const no = el('button', 'No, just answer');
+    no.type = 'button';
+    no.className = 'ai-reply-action is-ghost';
+    no.addEventListener('click', () => {
+      ask.remove();
+      box.value = text;
+      passThrough = form;
+      if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    });
+    acts.append(yes, no);
+    ask.append(head, q, acts);
+    wrap.insertBefore(ask, form);
+    box.value = '';
   }, true);
+  window.addEventListener('hashchange', () => document.querySelectorAll('.pn-ask').forEach((n) => n.remove()));
 
   setTimeout(pnBadge, 1500);
   window.addEventListener('focus', pnBadge);
@@ -558,7 +661,6 @@ function pnReviewTabs() {
   const route = pnRoute();
   const places = [
     document.querySelector('[data-view="review"] .panel'),
-    document.querySelector('[data-tool-panel="tracker"]'),
   ];
   places.forEach((place) => {
     if (!place) return;
@@ -571,7 +673,7 @@ function pnReviewTabs() {
       const row = el('div');
       row.className = 'pn-seg';
       row.setAttribute('role', 'tablist');
-      [['trips', 'Trips', '#review/trips'], ['itineraries', 'Itineraries', '#review/itineraries'], ['tracker', 'Trackers', '#plan/tracker']].forEach(([k, label, href]) => {
+      [['trips', 'Trips', '#review/trips'], ['itineraries', 'Itineraries', '#review/itineraries']].forEach(([k, label, href]) => {
         const a = el('a', label);
         a.href = href;
         a.dataset.seg = k;
@@ -581,7 +683,44 @@ function pnReviewTabs() {
       seg.append(title, row);
       place.insertBefore(seg, place.firstChild);
     }
-    const on = route.key === 'plan' ? 'tracker' : route.sub || 'trips';
+    const on = route.sub || 'trips';
     seg.querySelectorAll('[data-seg]').forEach((a) => a.setAttribute('aria-selected', String(a.dataset.seg === on)));
   });
 }
+
+/* ---------- typing on a phone: the bottom bar steps aside, the AI bar sits right on the keyboard, and once the keyboard goes
+   the page is back where it was (a phone scrolls the page to show the box and does not always scroll it back) ---------- */
+(function pnKeyboard() {
+  const root = document.documentElement;
+  const typingBox = (n) => n && n.matches && n.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]');
+  let savedY = null;
+  let leaveTimer = null;
+  const vv = window.visualViewport;
+  const keyboardHeight = () => (vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0);
+  const sync = () => {
+    const kb = root.classList.contains('pn-typing') ? keyboardHeight() : 0;
+    root.style.setProperty('--pn-kb', `${kb}px`);
+  };
+  document.addEventListener('focusin', (e) => {
+    if (!PN_PHONE.matches || !typingBox(e.target)) return;
+    clearTimeout(leaveTimer);
+    if (!root.classList.contains('pn-typing')) savedY = window.scrollY;
+    root.classList.add('pn-typing');
+    setTimeout(sync, 250);
+  });
+  document.addEventListener('focusout', (e) => {
+    if (!typingBox(e.target)) return;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => {
+      if (typingBox(document.activeElement)) return;          // moved to another box: still typing
+      root.classList.remove('pn-typing');
+      sync();
+      if (savedY !== null && PN_PHONE.matches) window.scrollTo({ top: savedY, behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+      savedY = null;
+    }, 120);
+  });
+  if (vv) { vv.addEventListener('resize', sync); vv.addEventListener('scroll', sync); }
+})();
+
+// the dashboard may have drawn before this file loaded: draw it again with the trips, to-do and trackers
+setTimeout(pnRedrawDash, 0);
