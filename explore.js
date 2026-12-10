@@ -724,6 +724,13 @@ function exploreCityCard(dot, domEvent) {
         const k = info.costs;
         body.appendChild(line('A day there:', `about ${euro(k.stay + k.food + k.transport)} per person`));
       }
+      // close by on the ground: day trips and the next stop by train or bus
+      if (info.nearby_ground && info.nearby_ground.length && typeof groundNearbyList === 'function') {
+        const near = el('div');
+        near.className = 'ground-near';
+        near.append(el('strong', 'Close by, by train or bus'), groundNearbyList(info.nearby_ground), el('small', 'Times and prices are estimates.'));
+        body.appendChild(near);
+      }
       if (c) body.appendChild(el('small', c.rough ? 'Best months are a rough guess from the latitude' : 'Typical weather, not a forecast'));
     });
 }

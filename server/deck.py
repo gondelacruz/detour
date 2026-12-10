@@ -398,6 +398,55 @@ def guide_summary(stops, content):
             "generated_at": dates[-1] if dates else None, "note": " ".join(sentences)}
 
 
+def add_day_trips(conn, days, stops):
+    """Long stays get a day out by train or bus: Guangzhou's week has a day in Shenzhen, Madrid's a day in Toledo. One day trip for
+    four to six nights in a place, two from seven; each replaces a slow day when there is one, else a day late in the stay (never
+    the arrival, travel or departure day). The way there is the ground model's estimate (server/ground.py), said so on the day.
+    Returns sentences for the note: the day trips made, and the next stop to think about when a stay is long."""
+    from . import ground
+    said = []
+    for s in stops:
+        if s["nights"] < 4 or s.get("lat") is None:
+            continue
+        try:
+            near = ground.nearby(conn, s, 3.5, 30)
+        except Exception:
+            continue
+        trips = sorted((n for n in near if n["day_trip"] and n["known"]), key=lambda n: n["best"]["hours"])
+        own = [i for i, d in enumerate(days) if d["stop"] == s["name"]]
+        # a place the guide already plans a day or a visit for (Kamakura from Tokyo) is not a day trip to add again
+        text = " ".join(str(days[i].get("title", "")) + " " + " ".join(str(sl.get("name", "")) for sl in days[i]["slots"]) for i in own).lower()
+        trips = [t for t in trips if t["name"].lower() not in text][: (2 if s["nights"] >= 7 else 1)]
+        # the days that can be given up: not the first day in the place, nor the very last day of the trip
+        free = [i for i in own[1:] if i != len(days) - 1]
+        slow = [i for i in free if any(sl.get("kind") == "relax" and sl.get("when") == "All day" for sl in days[i]["slots"])]
+        late = sorted(free, key=lambda i: abs(i - (own[0] + len(own) * 0.6)))
+        used = set()
+        for t in trips:
+            pick = next((i for i in slow + late if i not in used), None)
+            if pick is None:
+                break
+            used.add(pick)
+            how = t["best"]
+            time_text = ground.hours_text(how["hours"])
+            price = how["price"]
+            fare = f"about €{price['low']}–{price['high']}" if price["low"] != price["high"] else f"about €{price['low']}"
+            days[pick]["title"] = f"Day trip to {t['name']}"
+            days[pick]["slots"] = [
+                {"when": "Morning", "name": f"{how['name']} to {t['name']}", "area": t["name"], "kind": "travel", "hours": time_text,
+                 "note": f"About {time_text} each way, {fare} per person each way (an estimate: check the times and buy at the station or online)."},
+                {"when": "Afternoon", "name": f"Explore {t['name']}", "area": t["name"], "kind": "trip", "hours": "half a day",
+                 "note": f"{t['name']}, {t['country']}: walk the old centre and its best-known sights; ask the AI to plan this day in detail."},
+                {"when": "Evening", "name": f"Back to {s['name']}", "area": s["name"], "kind": "travel", "hours": time_text, "note": ""},
+            ]
+            said.append(f"Day {pick + 1} is a day trip to {t['name']}, {time_text} away by {how['name'].lower()}.")
+        further = sorted((n for n in near if not n["day_trip"] and n["known"]), key=lambda n: n["best"]["hours"])[:2] if s["nights"] >= 6 else []
+        if further:
+            names = " or ".join(f"{n['name']} ({ground.hours_text(n['best']['hours'])} by {n['best']['name'].lower()})" for n in further)
+            said.append(f"With {s['nights']} nights in {s['name']} you could also spend a few of them in {names}.")
+    return said
+
+
 def build_itinerary(conn, trip, guides=None):
     """The day-by-day plan of a trip without the rest of the deck: what the Explore itinerary pop-up shows.
 
@@ -410,6 +459,7 @@ def build_itinerary(conn, trip, guides=None):
     guide = guide_summary(stops, content)
     days = plan_days(stops, trip.get("depart"), content)
     advice = spare_advice(days, stops, content)
+    advice += add_day_trips(conn, days, stops)
     tips, stay, pool = {}, [], {}
     for s in stops:
         entry = content.get(s["name"], {})
@@ -443,6 +493,7 @@ def build_deck(conn, trip, guides=None):
     cost = optimizer.trip_cost(conn, [{"name": s["name"], "nights": s["nights"]} for s in stops], trip.get("flight"), travellers)
     visa = _visa_slide(conn, stops, travellers, cost)
     days = plan_days(stops, depart, content)
+    add_day_trips(conn, days, stops)
     nights = sum(s["nights"] for s in stops)
     names = [s["name"] for s in stops]
     countries = list(dict.fromkeys(s["country"] for s in stops))

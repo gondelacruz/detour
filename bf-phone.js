@@ -159,6 +159,13 @@ function bfCityFacts(city, month, opts = {}) {
     if (c && c.months && typeof exploreWeatherStrip === 'function') box.append(exploreWeatherStrip(c.months, month));
     if (info.costs) { const k = info.costs; box.append(line('A day there:', `about ${euro(k.stay + k.food + k.transport)} per person`)); }
     if (info.airports && info.airports.length > 1) box.append(line('Airports:', info.airports.join(', ')));
+    if (info.nearby_ground && info.nearby_ground.length && typeof groundNearbyList === 'function') {
+      const near = document.createElement('div');
+      near.className = 'ground-near';
+      const t = document.createElement('strong'); t.textContent = 'Close by, by train or bus';
+      near.append(t, groundNearbyList(info.nearby_ground));
+      box.append(near);
+    }
     const notes = [c && (c.rough ? 'Best months are a rough guess' : 'Typical weather, not a forecast'), info.safety && 'safety is a general guide, not official advice'].filter(Boolean);
     if (notes.length) { const s = document.createElement('small'); s.textContent = notes.join('; '); box.append(s); }
   });

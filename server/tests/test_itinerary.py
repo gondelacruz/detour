@@ -48,11 +48,14 @@ class Plan(unittest.TestCase):
     def test_the_places_are_the_guides_and_nothing_else(self):
         plan = self.build([{"name": "Lisbon", "nights": 4}])
         known = {i["name"] for i in guide()["items"]}
-        for day in plan["days"]:
+        # a long stay gets a day out by train (server/ground.py): its fare is the ground model's estimate, said so on the day
+        own = [d for d in plan["days"] if not d["title"].startswith("Day trip to ")]
+        self.assertLess(len(own), len(plan["days"]))
+        for day in own:
             for slot in day["slots"]:
                 if slot["kind"] not in ("travel", "free"):
                     self.assertIn(slot["name"], known)
-        text = str(plan)
+        text = str(own)
         self.assertNotIn("€", text)       # no prices, visa rules or fees here: those come from the cost and visa data
         self.assertNotIn("visa", text.lower().replace("visa free", ""))
 

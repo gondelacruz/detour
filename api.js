@@ -4,6 +4,37 @@
 
 const API_TIMEOUT_MS = 4000;
 
+/* Leaving a screen stops what it was waiting for: a flight search, or the AI thinking. A screen is a tab of the app (Book
+   flights with its maps is one screen), so a search that moves from the list to the map goes on. A request made on a screen
+   passes its controller to screenWatch; when the person goes elsewhere it is aborted and marked `left`, and its caller
+   never hears back (screenGone), so nothing turns up later on the screen they left. The 'detour:screen-left' event lets
+   a screen clear its own "Searching" and "Thinking" signs. */
+const SCREEN_NOW = { ctrl: new AbortController(), group: null };
+function screenGroup() {
+  const [key, sub] = location.hash.replace('#', '').split('/');
+  if (typeof pnTabOf === 'function') { const tab = pnTabOf({ key: key || 'home', sub: sub || '' }); if (tab) return tab; }
+  return `${key || 'home'}/${sub || ''}`;
+}
+SCREEN_NOW.group = screenGroup();
+// the tabs are known once every script has run (appnav.js comes later)
+document.addEventListener('DOMContentLoaded', () => { SCREEN_NOW.group = screenGroup(); });
+window.addEventListener('hashchange', () => {
+  const group = screenGroup();
+  if (group === SCREEN_NOW.group) return;
+  const left = SCREEN_NOW.group;
+  SCREEN_NOW.group = group;
+  SCREEN_NOW.ctrl.abort();
+  SCREEN_NOW.ctrl = new AbortController();
+  document.dispatchEvent(new CustomEvent('detour:screen-left', { detail: { left, now: group } }));
+});
+function screenWatch(controller) {
+  const signal = SCREEN_NOW.ctrl.signal;
+  const stop = () => { controller.left = true; controller.abort(); };
+  signal.addEventListener('abort', stop, { once: true });
+  return () => signal.removeEventListener('abort', stop);
+}
+const screenGone = () => new Promise(() => {});
+
 async function apiGet(path, params) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -101,6 +132,7 @@ function loadPool() {
 async function askAssistant(stage, text, facts = '', region = '', history = []) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
+  const unwatch = screenWatch(controller);
   try {
     const response = await fetch('/api/assistant', {
       method: 'POST',
@@ -117,9 +149,11 @@ async function askAssistant(stage, text, facts = '', region = '', history = []) 
     const action = offered && typeof offered.type === 'string' ? { type: offered.type, place: String(offered.place || '') } : null;
     return { ok: true, answer: String(body.answer || ''), say: String(body.say || ''), action, tune: body.tune && typeof body.tune === 'object' ? body.tune : null, visit: body.visit && typeof body.visit === 'object' ? body.visit : null };
   } catch (error) {
+    if (controller.left) return screenGone();
     return { ok: false, code: 'offline', message: '' };
   } finally {
     clearTimeout(timer);
+    unwatch();
   }
 }
 
@@ -205,6 +239,7 @@ const LIVE_TIMEOUT_MS = 70000;
 async function loadLiveFlights(from, to, depart, back, adults = 1, backHours = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LIVE_TIMEOUT_MS);
+  const unwatch = screenWatch(controller);
   try {
     const params = { origin: from, destination: to, depart, adults };
     if (back) params.return = back;
@@ -218,9 +253,11 @@ async function loadLiveFlights(from, to, depart, back, adults = 1, backHours = n
     }
     return { ok: true, data: body };
   } catch (error) {
+    if (controller.left) return screenGone();
     const slow = error.name === 'AbortError';
     return { ok: false, code: slow ? 'slow' : 'offline', message: slow ? 'The live search took too long.' : 'Could not reach the server.' };
   } finally {
     clearTimeout(timer);
+    unwatch();
   }
 }
