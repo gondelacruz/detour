@@ -1070,7 +1070,7 @@ function rankedCandidates() {
 
 // The dots on the map: the best candidates for the part of the world in view
 function destMapRows() {
-  return destOnMap(rankedCandidates(), DEST.map ? DEST.map.view() : null);
+  return destOnMap(rankedCandidates(), DEST.map ? DEST.map.view() : null, DEST.sort);
 }
 
 function ensureDestMap() {
@@ -1132,7 +1132,7 @@ function destItems(rows) {
   const items = [{ city: DEST.origin, kind: 'origin' }];
   DEST.chosen.forEach((city) => items.push({ city, kind: 'stop' }));
   rows.forEach(({ city }) => {
-    items.push({ city, kind: 'option', onHover: showDestCard, onOut: hideDestCard, onClick: chooseDest, nameZoom: city.pool ? 6 : 4 });
+    items.push({ city, kind: 'option', onHover: showDestCard, onOut: hideDestCard, onClick: chooseDest, fame: cityFame(city) });
   });
   return items;
 }
@@ -1267,19 +1267,26 @@ function comboBox(prev, city) {
   return box;
 }
 
-// On a phone the next stop is picked on the full-screen map (the small one is too cramped with the bar over it);
-// the map goes back to its place once the trip is closed, if it was full screen only for this
-let destWentFull = false;
-function destAutoFull(on) {
-  const phone = window.matchMedia('(max-width: 760px)').matches;
-  const full = destTool.classList.contains('is-fullscreen');
-  if (on && phone && !full && destTool.dataset.mv !== 'list' && typeof window.setToolFullscreen === 'function') {
-    destWentFull = true;
-    window.setToolFullscreen(destTool, true);
-  } else if (!on && destWentFull) {
-    destWentFull = false;
-    if (full && typeof window.setToolFullscreen === 'function') window.setToolFullscreen(destTool, false);
-  }
+// On a phone the next stop is picked on a tall map: the map grows to fill the screen between the green header and the tabs
+// (CSS, while the pick bar shows) and the page scrolls it into place, so the whole map is in view with the bar inside it
+let destWentFull = false;   // kept for Explore, which reads it
+function destAutoFull(on, entering) {
+  if (!on || !entering) return;
+  if (!window.matchMedia('(max-width: 760px)').matches || destTool.classList.contains('is-fullscreen') || destTool.dataset.mv === 'list') return;
+  const settle = () => {
+    if (!destSummary.classList.contains('is-picking') || destSummary.hidden || destTool.classList.contains('is-fullscreen')) return;
+    const stage = $('dest-stage');
+    const head = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pn-head')) || 92;
+    // whichever of the page and the body scrolls
+    const body = document.body;
+    const scroller = /(auto|scroll)/.test(getComputedStyle(body).overflowY) && body.scrollHeight > body.clientHeight ? body : (document.scrollingElement || document.documentElement);
+    const off = stage.getBoundingClientRect().top - head - 6;
+    if (Math.abs(off) > 2) scroller.scrollTop += off;
+  };
+  // the search folds its form and the page settles after it: the map is put in place again once that is done
+  requestAnimationFrame(settle);
+  setTimeout(settle, 500);
+  setTimeout(() => { settle(); if (DEST.map) { DEST.map.invalidate(); fitNextStop(); } }, 1000);
 }
 
 function renderDestSummary() {
@@ -1293,8 +1300,9 @@ function renderDestSummary() {
 
   const complete = DEST.chosen.length === DEST.count;
   // still picking a stop: a small bar over the map, so the map stays free to tap the next city
+  const wasPicking = destSummary.classList.contains('is-picking') && !destSummary.hidden;
   destSummary.classList.toggle('is-picking', !complete);
-  if (!complete) destAutoFull(true);
+  if (!complete) destAutoFull(true, !wasPicking);
   const children = [];
   const tripOptions = () => ({ stops: DEST.chosen, nights: DEST.nights, from: DEST.dated ? DEST.range.from : null });
 
@@ -1588,7 +1596,9 @@ function renderLay() {
     { city: LAY.origin, kind: 'origin' },
     { city: LAY.dest, kind: 'stop' },
   ];
-  CITIES.filter((c) => c.name !== LAY.origin.name && c.name !== LAY.dest.name && LAY.legs.has(c.name)).forEach((city) => {
+  // the best-known places first: on a crowded map they keep their dot and price
+  CITIES.filter((c) => c.name !== LAY.origin.name && c.name !== LAY.dest.name && LAY.legs.has(c.name))
+    .sort((a, b) => cityFame(b) - cityFame(a)).forEach((city) => {
     const change = layChange(city);
     items.push({
       city,

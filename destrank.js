@@ -21,11 +21,53 @@ function kmBetween(a, b) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-// 0..1: how much there is to choose from and do. Curated cities (guide, photos, highlights) get a bonus on top of their routes.
+/* How well known a place is, 0..1. The maps show the best-known places first and add the others as you zoom in, so a famous
+   city is never left out for a small airport with a cheap fare. Two hand-written tiers of the world's most visited cities,
+   then the cities with a guide, then every other airport by how many countries it flies to (a big place has many routes). */
+const FAME_TIER1 = [
+  'London', 'Paris', 'Rome', 'Barcelona', 'New York', 'Dubai', 'Istanbul', 'Tokyo', 'Bangkok', 'Singapore', 'Amsterdam', 'Madrid',
+  'Lisbon', 'Prague', 'Vienna', 'Berlin', 'Milan', 'Venice', 'Florence', 'Athens', 'Hong Kong', 'Seoul', 'Sydney', 'Los Angeles',
+  'Cairo', 'Marrakech', 'Marrakesh', 'Bali', 'Denpasar', 'Kuala Lumpur', 'Rio de Janeiro', 'Buenos Aires', 'Mexico City', 'Cancun',
+  'Miami', 'San Francisco', 'Las Vegas', 'Toronto', 'Cape Town', 'Budapest', 'Dublin', 'Edinburgh', 'Copenhagen', 'Stockholm',
+  'Munich', 'Zurich', 'Nice', 'Naples', 'Seville', 'Porto', 'Reykjavik', 'Doha', 'Abu Dhabi', 'Hanoi', 'Ho Chi Minh City',
+  'Phuket', 'Osaka', 'Kyoto', 'Shanghai', 'Beijing', 'Brussels', 'Krakow', 'Oslo', 'Mumbai', 'Delhi', 'New Delhi', 'Tel Aviv',
+  'Lima', 'Havana', 'Vancouver', 'Chicago', 'Washington', 'Boston', 'Melbourne', 'Taipei', 'Moscow', 'Saint Petersburg',
+];
+const FAME_TIER2 = [
+  'Valencia', 'Malaga', 'Palma de Mallorca', 'Ibiza', 'Granada', 'Bilbao', 'Lyon', 'Marseille', 'Bordeaux', 'Geneva', 'Hamburg',
+  'Frankfurt', 'Salzburg', 'Bologna', 'Pisa', 'Palermo', 'Catania', 'Turin', 'Verona', 'Split', 'Dubrovnik', 'Zagreb', 'Santorini',
+  'Mykonos', 'Heraklion', 'Thessaloniki', 'Antalya', 'Bodrum', 'Warsaw', 'Riga', 'Tallinn', 'Vilnius', 'Belgrade', 'Sofia',
+  'Bucharest', 'Manchester', 'Glasgow', 'Bergen', 'Gothenburg', 'Helsinki', 'Faro', 'Funchal', 'Tenerife', 'Gran Canaria',
+  'Malta', 'Valletta', 'Larnaca', 'Tbilisi', 'Baku', 'Muscat', 'Amman', 'Beirut', 'Zanzibar', 'Nairobi', 'Johannesburg',
+  'Casablanca', 'Fez', 'Tunis', 'Goa', 'Jaipur', 'Colombo', 'Male', 'Kathmandu', 'Chiang Mai', 'Siem Reap', 'Manila', 'Cebu',
+  'Jakarta', 'Auckland', 'Queenstown', 'Montreal', 'Orlando', 'Honolulu', 'Seattle', 'New Orleans', 'Bogota', 'Cartagena',
+  'Cusco', 'Santiago', 'Sao Paulo', 'Punta Cana', 'Ljubljana', 'Bratislava', 'Luxembourg', 'Brighton', 'Cologne', 'Dresden',
+  'Sarajevo', 'Kotor', 'Tirana', 'Yerevan', 'Almaty', 'Tashkent', 'Samarkand', 'Hurghada', 'Sharm el-Sheikh', 'Jeddah', 'Riyadh',
+  'Osaka', 'Sapporo', 'Busan', 'Guangzhou', 'Shenzhen', 'Macau', 'Krabi', 'Koh Samui', 'Da Nang', 'Penang', 'Langkawi', 'Perth',
+  'Brisbane', 'Cairns', 'Mauritius', 'Seychelles', 'Lanzarote', 'Fuerteventura', 'Alicante', 'Menorca', 'Corfu', 'Rhodes', 'Venice',
+];
+const fameKey = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const FAME_LIST = new Map();
+FAME_TIER2.forEach((n, i) => FAME_LIST.set(fameKey(n), 0.86 - i * 0.0004));
+FAME_TIER1.forEach((n, i) => FAME_LIST.set(fameKey(n), 1 - i * 0.0006));
+
+function cityFame(city) {
+  if (!city) return 0;
+  if (city.fame !== undefined) return city.fame;
+  const listed = FAME_LIST.get(fameKey(city.name));
+  const guide = city.wiki || (city.highlights && city.highlights.length) ? 0.78 : 0;
+  const reach = Number(city.reach) || 0;
+  const routes = (Math.log(1 + reach) / Math.log(1 + 110)) * 0.7;
+  const fame = Math.max(listed || 0, guide, Math.min(0.72, routes));
+  try { Object.defineProperty(city, 'fame', { value: fame, enumerable: false, configurable: true }); } catch (e) { /* frozen: worked out again next time */ }
+  return fame;
+}
+
+// 0..1: how much there is to choose from and do: how well known the place is, or its routes and guide
 function destAppeal(city) {
   const reach = Number(city.reach) || 0;
   const routes = Math.log(1 + reach) / Math.log(1 + 110);
-  return Math.min(1, routes * 0.8 + (city.wiki || (city.highlights && city.highlights.length) ? 0.25 : 0));
+  return Math.max(cityFame(city), Math.min(1, routes * 0.8 + (city.wiki || (city.highlights && city.highlights.length) ? 0.25 : 0)));
 }
 
 // Where in the list of values a value stands, 0 (the lowest) to 1 (the highest); ties share the same place
@@ -94,11 +136,12 @@ function destSpread(ranked, perCountry) {
 /* What the map shows at this zoom and in this part of the world: the world view gets the best few (spread over the countries), and every
    step closer adds more of the best places in view. So the map is never a thousand dots, and zooming into a country always finds some.
    `view` is { zoom, south, north, west, east } or null (then the whole world). */
-function destOnMap(ranked, view) {
-  const zoom = view ? view.zoom : 3;
-  const limit = zoom <= 3 ? 36 : zoom === 4 ? 44 : zoom === 5 ? 70 : zoom === 6 ? 110 : 180;
-  const perCountry = zoom <= 3 ? 2 : zoom === 4 ? 3 : zoom === 5 ? 6 : Infinity;
+function destOnMap(ranked, view, sort) {
   const inView = (c) => !view || (c.lat >= view.south && c.lat <= view.north
     && (view.west <= view.east ? c.lon >= view.west && c.lon <= view.east : c.lon >= view.west || c.lon <= view.east));
-  return destSpread(ranked.filter((r) => inView(r.city)), perCountry).slice(0, limit);
+  // the best-known places first (with Cheapest or Best deals, half fame and half that order); the map then shows as many
+  // as fit with their names, so zooming in adds more
+  const n = ranked.length || 1;
+  const order = ranked.map((r, i) => ({ r, key: sort && sort !== 'best' ? cityFame(r.city) * 0.5 + (1 - i / n) * 0.5 : cityFame(r.city) * 0.85 + (1 - i / n) * 0.15 }));
+  return order.filter((o) => inView(o.r.city)).sort((a, b) => b.key - a.key).slice(0, 400).map((o) => o.r);
 }
