@@ -77,9 +77,14 @@ function ipAddress(id) {
   return `#itinerary/${encodeURIComponent(id)}`;
 }
 
+// Where the page's back button leads: the calendar when the trip was opened from it, otherwise the itineraries
+var itinBackTo = null;
+
 // Called by app.js when the address is #itinerary/<id>
 function showItinerary(sub) {
   seedExamples();
+  ipState.backTo = itinBackTo || '#review/itineraries';
+  itinBackTo = null;
   const host = $('itinerary-page');
   ipLeave();
   let id = '';
@@ -159,8 +164,8 @@ function ipMedia() {
   ipUi.mapBox.hidden = true;
   const veil = ipNode('div', 'ip-veil');
   const back = ipNode('a', 'ip-back');
-  back.href = '#review/itineraries';
-  back.append(ipIcon('back'), document.createTextNode('Itineraries'));
+  back.href = ipState.backTo || '#review/itineraries';
+  back.append(ipIcon('back'), document.createTextNode(/trips/.test(back.href) ? 'Calendar' : 'Itineraries'));
 
   const toggle = ipNode('div', 'ip-toggle');
   toggle.setAttribute('role', 'group');

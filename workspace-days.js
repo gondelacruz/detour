@@ -26,7 +26,17 @@ function ipRenderMain() {
 function ipRenderMainNow(main) {
   const doc = itinGet(ipItem.id);
   if (ipState.busy === ipItem.id) { main.appendChild(ipLoading(doc)); return; }
-  if (!doc) { main.append(ipStageBar(), ipEmpty()); return; }
+  if (!doc) {
+    // no itinerary yet: the way to make one, then (on a phone) the trip at a glance, and a delete button at the very bottom
+    main.append(ipStageBar(), ipEmpty());
+    if (typeof itOn === 'function' && itOn()) { const panel = ipNode('div', 'it-panel it-p-info it-p-nodoc'); main.appendChild(panel); itInfo(panel, null); }
+    else if (typeof tripDeleteButton === 'function') {
+      const row = ipNode('div', 'it-delete-row');
+      row.appendChild(tripDeleteButton(ipItem, () => go(String(ipState.backTo || '#review/itineraries').replace(/^#/, ''))));
+      main.appendChild(row);
+    }
+    return;
+  }
   if (ipState.day !== 'overview' && !doc.days[ipState.day]) ipState.day = 'overview';
   if (ipState.day === 'overview') ipOverview(main, doc);
   else ipDayView(main, doc, ipState.day);

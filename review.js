@@ -338,38 +338,9 @@ function addDaysIso(iso, n) {
   return toIsoDate(d);
 }
 
-/* ---------- a trip opened from the calendar ---------- */
-
-let drawer = null;
-
-function closeTripDrawer() {
-  if (drawer) drawer.hidden = true;
-}
-
-function openTripDrawer(item) {
-  if (!drawer) {
-    drawer = el('div');
-    drawer.className = 'rvt-drawer';
-    drawer.hidden = true;
-    document.body.appendChild(drawer);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTripDrawer(); });
-    window.addEventListener('hashchange', () => { if (!/^#review\/trips/.test(window.location.hash)) closeTripDrawer(); });
-    document.addEventListener('click', (e) => {
-      if (!drawer.hidden && !drawer.contains(e.target) && !e.target.closest('.rvc-bar, .rvt-card, .rvc-undated button')) closeTripDrawer();
-    });
-  }
-  const photo = el('div');
-  photo.className = 'rvt-drawer-photo';
-  paintTrip(photo, item, 'rgba(20, 28, 36, .15)');
-  const close = el('button', '×');
-  close.type = 'button';
-  close.className = 'rvt-drawer-close';
-  close.setAttribute('aria-label', 'Close');
-  close.addEventListener('click', closeTripDrawer);
-  photo.append(statusBadge(item), close);
-
-  const body = el('div');
-  body.className = 'rvt-drawer-body';
+/* The trip at a glance, as the calendar's pop-up and the itinerary's Info tab both show it: the name, the countries, when, how long,
+   how many, the price per person, who is going and the places day by day */
+function tripSummaryNodes(item) {
   const title = el('h3', item.title);
   const sub = el('p', item.countries);
   sub.className = 'rvt-drawer-sub';
@@ -424,7 +395,65 @@ function openTripDrawer(item) {
   });
   const itineraryHead = el('h4', 'Itinerary');
   itineraryHead.className = 'rvt-drawer-h';
-  body.append(title, sub, facts, price, people, itineraryHead, stops, tripActions(item, () => { closeTripDrawer(); renderTrips(); }));
+  return [title, sub, facts, price, people, itineraryHead, stops];
+}
+
+/* Delete a trip: a first tap asks, a second within a few seconds deletes it (with its itinerary) */
+function tripDeleteButton(item, after) {
+  const b = el('button');
+  b.type = 'button';
+  b.className = 'trip-delete';
+  const label = () => { b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>'; b.appendChild(el('span', b.classList.contains('is-asking') ? 'Tap again to delete' : 'Delete trip')); };
+  let timer = null;
+  label();
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!b.classList.contains('is-asking')) {
+      b.classList.add('is-asking');
+      label();
+      timer = setTimeout(() => { b.classList.remove('is-asking'); label(); }, 3500);
+      return;
+    }
+    clearTimeout(timer);
+    forgetTrip(item);
+    after();
+  });
+  return b;
+}
+
+/* ---------- a trip opened from the calendar ---------- */
+
+let drawer = null;
+
+function closeTripDrawer() {
+  if (drawer) drawer.hidden = true;
+}
+
+function openTripDrawer(item) {
+  if (!drawer) {
+    drawer = el('div');
+    drawer.className = 'rvt-drawer';
+    drawer.hidden = true;
+    document.body.appendChild(drawer);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTripDrawer(); });
+    window.addEventListener('hashchange', () => { if (!/^#review\/trips/.test(window.location.hash)) closeTripDrawer(); });
+    document.addEventListener('click', (e) => {
+      if (!drawer.hidden && !drawer.contains(e.target) && !e.target.closest('.rvc-bar, .rvt-card, .rvc-undated button')) closeTripDrawer();
+    });
+  }
+  const photo = el('div');
+  photo.className = 'rvt-drawer-photo';
+  paintTrip(photo, item, 'rgba(20, 28, 36, .15)');
+  const close = el('button', '×');
+  close.type = 'button';
+  close.className = 'rvt-drawer-close';
+  close.setAttribute('aria-label', 'Close');
+  close.addEventListener('click', closeTripDrawer);
+  photo.append(statusBadge(item), close);
+
+  const body = el('div');
+  body.className = 'rvt-drawer-body';
+  body.append(...tripSummaryNodes(item), tripActions(item, () => { closeTripDrawer(); renderTrips(); }));
   drawer.replaceChildren(photo, body);
   drawer.hidden = false;
 }
@@ -434,6 +463,7 @@ function openTripDrawer(item) {
 // A trip tapped on the calendar opens straight on its itinerary
 function openTripItinerary(item) {
   closeTripDrawer();
+  itinBackTo = '#review/trips';      // its back button leads to the calendar again
   go(`itinerary/${encodeURIComponent(item.id)}`);
 }
 
@@ -677,7 +707,7 @@ function calendarView(trips) {
       const dot = el('i');
       paintTrip(dot, t);
       chip.append(dot, el('span', t.title), statusBadge(t));
-      chip.addEventListener('click', () => openTripDrawer(t));
+      chip.addEventListener('click', () => openTripItinerary(t));
       row.appendChild(chip);
     });
     tray.appendChild(row);

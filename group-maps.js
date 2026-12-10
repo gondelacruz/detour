@@ -404,13 +404,16 @@ function visaMapCard(feature, withBook, inList = false) {
   }
   // the picture is the city's (the country's own page would show its flag)
   const picture = where ? (where.wiki || String(where.name).replace(/\s*\(.*?\)\s*/g, ' ').trim()) : outlineName(name);
-  return makeCard({
+  const card = makeCard({
     wiki: picture,
     title: name,
     subtitle: where ? `${String(where.name).replace(/\s*\([A-Z]{3}\)\s*$/, "")}${price ? ` · from ${euro(price.cheapestPerPerson)}` : ''}` : null,
     extra,
     onClose: withBook && !inList ? closeCountryCard : null,
   });
+  // the country's details are still on their way: its buttons wait with them
+  if (card.querySelector('.explore-facts[data-loading]')) card.classList.add('is-loading-info');
+  return card;
 }
 
 // The country card opens in the top right of the map. It is lifted above the page, so no panel covers it.
@@ -588,7 +591,7 @@ function buildVisaPanel() {
   if (typeof exploreLegend === 'function') exploreLegend();
 }
 
-function ensureVisaMap() {
+function ensureVisaMap(fresh = false) {
   if (!visaState.map) {
     visaState.map = L.map('visa-map', {
       zoomControl: false,
@@ -628,6 +631,13 @@ function ensureVisaMap() {
       refreshVisa();
       if (typeof exploreOutlinesReady === 'function') exploreOutlinesReady();
     });
+  }
+  else if (fresh) {
+    // opening Explore again starts from the whole world, not the country left zoomed last time
+    if (typeof closeCountryCard === 'function') closeCountryCard();
+    if (typeof exploreClearDots === 'function') exploreClearDots();
+    pickCountry(null);
+    visaState.map.setView([25, 10], 2, { animate: false });
   }
   setTimeout(() => visaState.map.invalidateSize(), 0);
 }

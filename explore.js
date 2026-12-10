@@ -432,8 +432,22 @@ function exploreFactsBox(feature, price) {
     if (c) box.appendChild(el('small', c.rough ? 'Best months are a rough guess from the latitude' : 'Typical weather, not a forecast'));
     if (facts && facts.safety) box.appendChild(el('small', 'Safety is a general guide, not official advice'));
   };
-  draw(exploreState.facts.get(country) || null);
-  if (!exploreState.facts.has(country)) exploreFacts(country).then((facts) => { if (box.isConnected || facts) draw(facts); });
+  if (exploreState.facts.has(country)) {
+    draw(exploreState.facts.get(country) || null);
+  } else {
+    // everything shows together: a spinner first, and the card's buttons wait (visaMapCard marks the card)
+    box.dataset.loading = '1';
+    box.appendChild(infoSpinner('Getting what we know about this country'));
+    const done = (facts) => {
+      if (!box.dataset.loading) return;
+      delete box.dataset.loading;
+      draw(facts);
+      const card = box.closest('.is-loading-info');
+      if (card) card.classList.remove('is-loading-info');
+    };
+    exploreFacts(country).then(done, () => done(null));
+    setTimeout(() => done(exploreState.facts.get(country) || null), 6000);
+  }
   return box;
 }
 
