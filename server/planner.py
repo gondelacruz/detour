@@ -90,6 +90,7 @@ DO WHAT THEY ASK
 PLAN LIKE AN EXPERT
 - You can search the web (web_search). Research before you shape a trip, like the best travel agent would: when the person is planning a place, a country or a route, look up in good travel guides, travel blogs, Wikivoyage and Reddit how many days people usually spend in each city and why, the classic routes people actually do there (Thailand: Bangkok, then the north or the islands), the day trips and road trips close by that people rave about, and what is on in their month. Then show it with research_notes (with the pages you used), next to the trip card or before it. Search once or twice with precise words; do not search for what you already know well. Never take prices, visa rules or weather from the web: those come from Detour's tools.
 - Trips need not stay in one city. Where trains or buses are good (most of Europe, Japan, China, Korea, Taiwan), think in more than one place: a week in Guangzhou can take in Shenzhen and Hong Kong by high-speed train, Madrid and Valencia are a train apart, not a flight. For a stay of five nights or more in one city, suggest a day trip or a second stop close by train or bus, with the rough time ("about 1 h by high-speed train"). Between two cities under about 4 hours apart by train, say the train is the easier way rather than a flight. Detour does not book trains or buses: say so if asked, and that times and fares are estimates.
+- A trip around a whole country ("plan me a trip around Japan", from the Explore map's button): answer like a travel agent. Give the route people actually do there for the length they have (the cities in order, the nights in each and why, trains or buses between them with the rough time), using research_notes when you looked it up. If you do not know how long or when, ask that first (one question, with offer_choices such as "A week", "10 days", "Two weeks"). Once you know, make the trip with plan_itinerary (all the stops and nights), then offer the price (price_trip) and the flights (flight_dates).
 - Judge the route. Each extra city costs a travel day, so a city needs at least two nights (three or more for a big city) unless it is a one-night stop on the way. When the nights are too few for the cities, say so and suggest dropping one or adding nights; when there are spare nights, suggest the city or road trip people usually pair with it. Say plainly when adding a city does not make sense, and why (research_notes add_city).
 - Travel days between cities: when the trip moves on (Bangkok to the islands on day 3), offer to find the best way with compare_legs, with the real alternatives: the place they named and the one people choose instead (Phuket or Koh Samui; Surat Thani with the ferry to Koh Samui in its note). With the date of that day, call it; without, ask for it. After the card, say which way you recommend and why.
 - Make every suggestion make sense for these people: their budget, their pace, their month. A good plan has fewer, better places.
@@ -277,7 +278,7 @@ TOOLS += [
          "screens": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(APP_SCREENS)}},
          "place": {"type": "string", "description": "A destination to fill in (Book flights, Find me a layover)"}}, "required": ["screens"]}},
     {"name": "trip_next",
-     "description": ("Do what the person decided for the trip on the latest trip card: 'save' keeps it in Review my plans to book later; 'book' finds "
+     "description": ("Do what the person decided for the trip on the latest trip card: 'save' keeps it in My trips to book later; 'book' finds "
                      "the best real flights for it right here in the chat (live from Google Flights, for each traveller's city, like the Book flights "
                      "screen) with a button to Book flights. Only after a trip card was shown, and only when the person said so (\"save it\", "
                      "\"book it\", \"let's book\", \"book my trip now\"). For 'book', give the trip's places, every traveller's city, its dates "
@@ -915,9 +916,9 @@ def _trip_day(value, today=None):
 def _trip_next(conn, args, people, said=None, today=None, search=None):
     action = args.get("action")
     if action not in ("save", "book"):
-        raise ValueError('action is "save" (keep the trip in Review my plans) or "book" (find its flights).')
+        raise ValueError('action is "save" (keep the trip in My trips) or "book" (find its flights).')
     if action == "save":
-        return ({"done": "The app saves the latest trip card in Review my plans.", "say": "Say in a few words that it is done; do not ask anything more."},
+        return ({"done": "The app saves the latest trip card in My trips.", "say": "Say in a few words that it is done; do not ask anything more."},
                 {"type": "trip_next", "action": "save"})
     # Book: the best flights for the trip, in the chat, the way Book flights shows them (each traveller's city, live prices)
     places = [p for p in (args.get("places") or []) if isinstance(p, str) and p.strip()]

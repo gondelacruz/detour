@@ -1,11 +1,11 @@
 /* Detour: page and tool routing, Book flights, Find destinations, Find me a layover,
-   the booking page and Review my plans. The URL keeps the page and the tool,
+   the booking page and My trips. The URL keeps the page and the tool,
    for example #plan/destinations, so a reload stays where you were. */
 
 const VIEWS = {
   home: 'Home',
   plan: 'Plan a trip',
-  review: 'Review my plans',
+  review: 'My trips',
   book: 'Book your trip',
   privacy: 'Privacy',
   account: 'Account',

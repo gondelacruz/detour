@@ -77,14 +77,28 @@ function plannerClean(list) {
     .slice(-PLANNER_KEEP);
 }
 
+// A conversation left alone this long is over: the next time the chat opens it starts empty (the old one is in the history)
+const PLANNER_AT_KEY = 'detour.planner.at';
+const PLANNER_STALE_MS = 6 * 60 * 60 * 1000;
+
 function plannerLoad() {
   plannerState.messages = plannerClean(readStore(PLANNER_KEY, []));
   plannerState.saved = {};
+  const meta = readStore(PLANNER_AT_KEY, null);
+  plannerState.startedAt = meta && meta.started ? meta.started : 0;
+  const last = meta && meta.last ? meta.last : 0;
+  if (plannerState.messages.length && Date.now() - last > PLANNER_STALE_MS) {
+    plannerArchive();
+    plannerState.messages = [];
+    plannerState.startedAt = 0;
+    plannerKeep();
+  }
 }
 
 function plannerKeep() {
   plannerState.messages = plannerState.messages.slice(-PLANNER_KEEP);
   try {
+    localStorage.setItem(PLANNER_AT_KEY, JSON.stringify({ started: plannerState.startedAt || 0, last: Date.now() }));
     localStorage.setItem(PLANNER_KEY, JSON.stringify(plannerState.messages));      // this device only: not sent to the account
   } catch (error) {
     // Nothing to do: the conversation lasts until the page is closed
@@ -164,7 +178,7 @@ function plannerCardWords(card) {
       case 'actions': return `buttons to: ${card.items.map((i) => i.label).join(', ')}`;
       case 'research': return `research card on ${card.place}${card.stay ? `: people stay ${card.stay.days}` : ''}${card.route ? `; classic route ${card.route}` : ''}${card.nearby ? `; close by ${card.nearby.map((n) => n.name).join(', ')}` : ''}${card.add_city ? `; adding ${card.add_city.city}: ${card.add_city.verdict}` : ''}`;
       case 'legs': return `travel day card from ${card.origin} on ${card.day}: ${card.items.map((i) => `${i.name}${i.cheapest ? ` ${euro(i.cheapest.price)}` : ' no flights'}`).join(', ')}`;
-      case 'trip_next': return 'the trip was saved in Review my plans';
+      case 'trip_next': return 'the trip was saved in My trips';
       default: return '';
     }
   } catch (error) {
@@ -360,7 +374,7 @@ function plannerTripNext(card) {
     const saved = plannerSaveTrip(trip);
     if (trip.depart) saved.dates = { from: trip.depart, to: trip.return || '' };
     storeSavedTrips(savedStore.list);
-    if (typeof bookToast === 'function') bookToast(`Saved ${trip.stops.map((st) => st.name).join(' → ')} in Review my plans.`, [{ label: 'Open Review my plans', run: () => go('review/trips') }]);
+    if (typeof bookToast === 'function') bookToast(`Saved ${trip.stops.map((st) => st.name).join(' → ')} in My trips.`, [{ label: 'Open My trips', run: () => go('review/trips') }]);
   }
   // "book": the server answers with the trip's flights as a card in the chat (and a button to Book flights); nothing opens by itself
 }
@@ -693,7 +707,14 @@ function plannerBuild(root) {
   privacy.setAttribute('aria-label', 'How your messages are used');
   privacy.title = 'How your messages are used';
   privacy.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></svg>';
-  actions.append(privacy, startOver, history);
+  // + : a new, empty conversation (the one on screen goes into the history)
+  const fresh = plNode('button', 'pl-clock pl-new');
+  fresh.type = 'button';
+  fresh.setAttribute('aria-label', 'New conversation');
+  fresh.title = 'New conversation';
+  fresh.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>';
+  fresh.addEventListener('click', () => { document.querySelector('.pl-history')?.remove(); plannerNew(); });
+  actions.append(privacy, startOver, fresh, history);
   top.append(actions);
   const thread = plNode('div', 'pl-thread');
   thread.setAttribute('role', 'log');

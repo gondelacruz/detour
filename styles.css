@@ -9672,3 +9672,6 @@ html.pn-app .ip-main.it-main > .it-tabs { margin-top: -12px !important; }
 @media (min-width: 761px) {
   .plan-stage .q-answer .sbar-pax .sbar-trigger { width: 100%; justify-items: start; justify-content: flex-start; text-align: left; }
 }
+/* the country card's third button: plan the whole country with the AI, across the full width, green with the sparks */
+.explore-country-actions .explore-plan-ai { grid-column: 1 / -1; background: #e7f3ec; border-color: #bfe0cc; color: #17583a; }
+.explore-country-actions .explore-plan-ai svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }

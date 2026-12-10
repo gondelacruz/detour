@@ -1097,7 +1097,7 @@ PLANNER_DRAW.climate_compare = plClimateCompare;
 function plTripNext(card) {
   const box = plNode('section', 'pl-card pl-next');
   if (card.action === 'save') {
-    box.append(plNode('p', 'pl-note', 'Saved in Review my plans: book it whenever you are ready.'), plAction('Open Review my plans', () => go('review/trips'), 'is-primary'));
+    box.append(plNode('p', 'pl-note', 'Saved in My trips: book it whenever you are ready.'), plAction('Open My trips', () => go('review/trips'), 'is-primary'));
   }
   return box;
 }

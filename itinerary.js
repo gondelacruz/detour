@@ -276,7 +276,7 @@ function openItinerary(options) {
 
 function drawItinerary({ overlay, box, head = null, subtitle, waiting, days, start, note, problem, retry, item = null, save = null }) {
   let current = 0;
-  // Save trip: keeps this idea in Review my plans (the bookmark), where its itinerary can be made their own
+  // Save trip: keeps this idea in My trips (the bookmark), where its itinerary can be made their own
   if (head && save && !item) {
     const keep = el('button');
     keep.type = 'button';

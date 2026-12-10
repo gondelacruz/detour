@@ -25,7 +25,7 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
   document.addEventListener('touchmove', stop, { passive: false });
 })();
 
-/* ---------- the phone menu: Plan a trip and Review my plans, with their pages ---------- */
+/* ---------- the phone menu: Plan a trip and My trips, with their pages ---------- */
 (function phoneMenu() {
   const bar = document.querySelector('.topbar');
   const logo = bar && bar.querySelector('.logo');
@@ -88,7 +88,7 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
   top.append(mark, close);
   panel.appendChild(top);
   group('Plan a trip', '#plan/dashboard', 'plan', '[data-view="plan"] [data-tool]', 'tool');
-  group('Review my plans', '#review/trips', 'review', '[data-view="review"] [data-review]', 'review');
+  group('My trips', '#review/trips', 'review', '[data-view="review"] [data-review]', 'review');
   group('Account', '#account/profile', 'account', '[data-view="account"] [data-account]', 'account');
 
   const mark_current = () => {

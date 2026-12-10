@@ -1827,7 +1827,7 @@ function tripToAi(trip, kind) {
   launchPlanAi(text);
 }
 
-/* A trip made from a screen that is not Plan my trip (the Explore map, an itinerary): kept in Review my plans in the same shape.
+/* A trip made from a screen that is not Plan my trip (the Explore map, an itinerary): kept in My trips in the same shape.
    stops: [{ name, country, wiki, lat, lon, highlights }]; travellers: [{ name, origin: { name }, nationalities: [{ name }] }] (may be empty);
    dates: { from, to } or null. The price is the cached or estimated fares and typical daily costs when the travellers' cities are known. */
 function saveIdeaTrip({ stops, nights, travellers = [], dates = null }) {
@@ -1879,7 +1879,7 @@ function saveIdeaTrip({ stops, nights, travellers = [], dates = null }) {
   savedStore.list.unshift(trip);
   storeSavedTrips(savedStore.list);
   if (typeof bookToast === 'function') {
-    bookToast(`Saved ${named.map((c) => placeLabel(c.name)).join(' → ')} in Review my plans.`, [{ label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } }]);
+    bookToast(`Saved ${named.map((c) => placeLabel(c.name)).join(' → ')} in My trips.`, [{ label: 'Open My trips', run: () => { window.location.hash = '#review/trips'; } }]);
   }
   return trip;
 }
@@ -1893,6 +1893,26 @@ function editTripWithAi({ stops, nights, travellers = [], dates = null }) {
   if (typeof plannerFresh === 'function') plannerFresh();
   location.hash = '#plan/ai-planner';
   setTimeout(() => { if (typeof plannerTake === 'function') plannerTake(text); }, 150);
+}
+
+// "Plan a Spain trip with AI" (the Explore map): a new conversation that asks the AI for the whole trip around the country. It
+// answers like a travel agent (the route people do, the nights in each city, trains between them), asks for what it is missing,
+// then the itinerary, the price and the flights follow in the same chat.
+function planCountryWithAi(country) {
+  const people = (typeof visaState !== 'undefined' ? visaState.travellers : []).filter((t) => t.origin && t.origin.name);
+  const who = people.map((t) => `${t.name || 'a traveller'} from ${t.origin.name}`).join(', ');
+  const range = typeof exploreState !== 'undefined' && exploreState.range && exploreState.range.from ? exploreState.range : null;
+  const when = range ? ` from ${range.from}${range.to ? ` to ${range.to}` : ''}` : '';
+  const text = `Plan me a trip around ${country}${when}${who ? ` (${who})` : ''}: which cities are worth it and in what order, how many nights in each, and how to get between them (trains or buses where they are better than flying). Then help me with the itinerary and the flights.`;
+  if (typeof plannerFresh === 'function') plannerFresh();
+  location.hash = '#plan/ai-planner';
+  let tries = 0;
+  const send = () => {
+    tries += 1;
+    if (typeof plannerTake === 'function' && typeof plannerState !== 'undefined' && plannerState.ui && plannerTake(text)) return;
+    if (tries < 40) setTimeout(send, 80);
+  };
+  setTimeout(send, 120);
 }
 
 const TRASH_ICON = '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2"/>';
@@ -1927,7 +1947,7 @@ function storeSavedTrips(list) {
   writeStore(SAVED_KEY, list);   // also sent to the server when someone is signed in (auth.js)
 }
 
-const savedStore = { list: loadSavedTrips() };  // saved trips (the bookmark), kept in Review my plans
+const savedStore = { list: loadSavedTrips() };  // saved trips (the bookmark), kept in My trips
 const compareStore = { picked: [] };            // ids of liked trips chosen for the compare screen
 
 function findLiked(id) {
@@ -1947,8 +1967,8 @@ function saveLikedTrip(id) {
   storeSavedTrips(savedStore.list);
   refreshLikedViews();
   if (typeof bookToast === 'function') {
-    bookToast(`Saved ${trip.stops.map((s) => placeLabel(s.name)).join(' → ')} in Review my plans.`, [
-      { label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } },
+    bookToast(`Saved ${trip.stops.map((s) => placeLabel(s.name)).join(' → ')} in My trips.`, [
+      { label: 'Open My trips', run: () => { window.location.hash = '#review/trips'; } },
     ]);
   }
 }
@@ -1984,7 +2004,7 @@ function planTripSheet(anchor, trip, after) {
       else if (!savedStore.list.some((t) => t.id === trip.id)) {
         savedStore.list.unshift(trip);
         storeSavedTrips(savedStore.list);
-        if (typeof bookToast === 'function') bookToast(`Saved ${saveTripTitle(trip.stops)} in Review my plans.`, [{ label: 'Open Review my plans', run: () => { window.location.hash = '#review/trips'; } }]);
+        if (typeof bookToast === 'function') bookToast(`Saved ${saveTripTitle(trip.stops)} in My trips.`, [{ label: 'Open My trips', run: () => { window.location.hash = '#review/trips'; } }]);
       }
     },
     unsave: () => unsaveLikedTrip(trip.id),
@@ -2141,8 +2161,8 @@ function renderLikedView() {
   top.append(back, compareBtn);
   planLiked.appendChild(top);
 
-  // The trips liked for this search; a saved one stays here with a filled bookmark and is also in Review my plans
-  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like for this search wait here. Tick two or more to compare them, or save one (the bookmark) to keep it in Review my plans.'));
+  // The trips liked for this search; a saved one stays here with a filled bookmark and is also in My trips
+  planLiked.appendChild(likedSection('Liked', liked.list, false, 'Trips you like for this search wait here. Tick two or more to compare them, or save one (the bookmark) to keep it in My trips.'));
 }
 
 // Simple pros and cons, drawn from the numbers in the trip.
