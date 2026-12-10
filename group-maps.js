@@ -591,6 +591,55 @@ function buildVisaPanel() {
   if (typeof exploreLegend === 'function') exploreLegend();
 }
 
+/* The countries' names, small, on the Explore map: the big ones from the world view, more as it zooms in, never two on top of
+   each other; hidden while a country's cities are shown, so the city names have the room */
+const EXPLORE_SHORT_NAMES = {
+  'Democratic Republic of the Congo': 'DR Congo', 'Republic of the Congo': 'Congo', 'Central African Republic': 'C. African Rep.',
+  'United States of America': 'United States', 'Bosnia and Herzegovina': 'Bosnia', 'United Republic of Tanzania': 'Tanzania',
+  'Dominican Republic': 'Dominican Rep.', 'Papua New Guinea': 'Papua N. Guinea', 'United Arab Emirates': 'UAE', 'Equatorial Guinea': 'Eq. Guinea',
+  'North Macedonia': 'N. Macedonia', 'Republic of Serbia': 'Serbia', 'Czech Republic': 'Czechia', 'Western Sahara': 'W. Sahara', 'South Sudan': 'S. Sudan',
+};
+
+function exploreCountryNames(data) {
+  const map = visaState.map;
+  if (!map || typeof labelAnchor !== 'function') return;
+  map.createPane('exploreNames').style.zIndex = '450';
+  map.getPane('exploreNames').style.pointerEvents = 'none';
+  const group = L.layerGroup().addTo(map);
+  const all = data.features.map((feature) => {
+    const anchor = labelAnchor(feature.geometry);
+    const name = EXPLORE_SHORT_NAMES[feature.properties.name] || feature.properties.name;
+    const marker = L.marker([anchor.lat, anchor.lon], {
+      pane: 'exploreNames', interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'country-name explore-cname', html: `<span>${name.replace(/[<>&]/g, '')}</span>`, iconSize: null }),
+    });
+    // big countries first, from one zoom earlier than the trip map shows them
+    const minZoom = anchor.area > 120 ? 2 : anchor.area > 25 ? 3 : anchor.area > 4 ? 4 : 5;
+    return { marker, minZoom, area: anchor.area, name, latlng: L.latLng(anchor.lat, anchor.lon) };
+  }).sort((a, b) => b.area - a.area);
+  const paint = () => {
+    const zoom = map.getZoom();
+    const cities = typeof exploreDots !== 'undefined' && exploreDots.layer && exploreDots.layer.getLayers().length;
+    const kept = [];
+    all.forEach((c) => {
+      let show = !cities && zoom >= c.minZoom;
+      if (show) {
+        // a box for the name, about 5.6px a letter at 10px: dropped when it would cover a bigger country's name
+        const pt = map.latLngToContainerPoint(c.latlng);
+        const w = c.name.length * 5.6 + 6;
+        const box = [pt.x - w / 2, pt.y - 7, pt.x + w / 2, pt.y + 7];
+        show = !kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1]);
+        if (show) kept.push(box);
+      }
+      if (show && !group.hasLayer(c.marker)) group.addLayer(c.marker);
+      if (!show && group.hasLayer(c.marker)) group.removeLayer(c.marker);
+    });
+  };
+  map.on('zoomend moveend resize', paint);
+  map.on('layeradd layerremove', () => { clearTimeout(paint.t); paint.t = setTimeout(paint, 30); });
+  paint();
+}
+
 function ensureVisaMap(fresh = false) {
   if (!visaState.map) {
     visaState.map = L.map('visa-map', {
@@ -629,6 +678,7 @@ function ensureVisaMap(fresh = false) {
         },
       }).addTo(visaState.map);
       refreshVisa();
+      exploreCountryNames(data);
       if (typeof exploreOutlinesReady === 'function') exploreOutlinesReady();
     });
   }

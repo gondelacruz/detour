@@ -24,12 +24,25 @@ const POPUP_SELECTORS = '.rvt-drawer:not([hidden]), .itin-overlay, .deck-overlay
   new MutationObserver(sync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   sync();
   // A pop-up that cannot scroll in the direction asked must not hand the movement to the page
+  // which way the finger is going: a sideways swipe may scroll a row of pictures, an up-and-down one a list
+  let touch = null;
+  document.addEventListener('touchstart', (event) => {
+    touch = event.touches && event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+  }, { passive: true });
+  const sideways = (event) => {
+    if (event.type === 'wheel') return Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (!touch || !event.touches || !event.touches[0]) return false;
+    return Math.abs(event.touches[0].clientX - touch.x) > Math.abs(event.touches[0].clientY - touch.y);
+  };
   const stop = (event) => {
     const pop = event.target.closest && event.target.closest(POPUP_SELECTORS);
     if (!pop) return;
+    const across = sideways(event);
     let node = event.target;
     while (node && node !== pop.parentNode) {
-      if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return;
+      const cs = getComputedStyle(node);
+      if (!across && node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(cs.overflowY)) return;
+      if (across && node.scrollWidth > node.clientWidth + 1 && /(auto|scroll)/.test(cs.overflowX)) return;
       node = node.parentNode;
     }
     event.preventDefault();

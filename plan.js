@@ -1537,6 +1537,22 @@ function showTripPictures(trip) {
   document.body.appendChild(overlay);
 }
 
+// The route as a heading: each city with its country under it, small
+function tripRouteHeading(trip) {
+  const h = el('h3');
+  h.className = 'tm-route';
+  trip.stops.forEach((s, i) => {
+    if (i) h.appendChild(el('span', '→')).className = 'tm-arrow';
+    const stop = el('span');
+    stop.className = 'tm-stop';
+    // a name that already ends in its country ("Santo Domingo, Dominican Republic") keeps only the town
+    const town = placeLabel(s.name).replace(new RegExp(`,\\s*${String(s.country || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '');
+    stop.append(el('span', town), el('small', s.country || ''));
+    h.appendChild(stop);
+  });
+  return h;
+}
+
 // A tall card in the middle: pictures on top, and the card scrolls down to the details.
 function tripCard(trip) {
   const card = el('article');
@@ -1551,9 +1567,9 @@ function tripCard(trip) {
   // The title and price form the grab area: drag here to swipe
   const grab = el('div');
   grab.className = 'hinge-grab';
-  const eyebrow = el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`);
+  const eyebrow = el('p', `${trip.nights} nights`);
   eyebrow.className = 'hinge-eyebrow';
-  const heading = el('h3', trip.stops.map((s) => placeLabel(s.name)).join(' → '));
+  const heading = tripRouteHeading(trip);
   const price = el('div');
   price.className = 'liked-price';
   const people = trip.people === 1 ? '1 person' : `${trip.people} people`;
@@ -1634,7 +1650,7 @@ function tripCard(trip) {
   // On a phone the card opens on the picture with the name over it; the details are below, from a scroll up
   const hero = el('div');
   hero.className = 'hinge-hero-title';
-  hero.append(el('p', `${trip.stops.map((s) => s.country).join(' · ')} · ${trip.nights} nights`), el('h3', trip.stops.map((s) => placeLabel(s.name)).join(' → ')));
+  hero.append(el('p', `${trip.nights} nights`), tripRouteHeading(trip));
   const hint = el('span', 'Scroll for the details');
   hint.className = 'hinge-hero-hint';
   hero.appendChild(hint);

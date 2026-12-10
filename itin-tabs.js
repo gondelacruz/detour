@@ -50,7 +50,6 @@ function itTabBar() {
 
 const _itOverview = ipOverview;
 ipOverview = function itOverview(main, doc) {
-  if (!itOn()) { _itOverview(main, doc); return; }
   main.classList.add('it-main');
   main.appendChild(itTabBar());
   if (IT_TAB_OLD[ipState.tab]) ipState.tab = IT_TAB_OLD[ipState.tab];
