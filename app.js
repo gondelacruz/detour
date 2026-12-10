@@ -71,7 +71,10 @@ function showView() {
 
 window.addEventListener('hashchange', showView);
 
+let shownTool = '';
 function showTool(name) {
+  const cameBack = name !== shownTool;
+  shownTool = name;
   document.querySelectorAll('[data-tool-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.toolPanel !== name;
   });
@@ -84,7 +87,7 @@ function showTool(name) {
   if (name === 'destinations') ensureDestMap();
   if (name === 'layover') ensureLayMap();
   if (name === 'meet') ensureMeetMap();
-  if (name === 'visa') ensureVisaMap();
+  if (name === 'visa') ensureVisaMap(cameBack);
   if (typeof mvRefreshMaps === 'function') mvRefreshMaps();
   if (name === 'ai-planner') showPlanner();
   if (name === 'dashboard') renderDashboard();
@@ -1271,22 +1274,10 @@ function comboBox(prev, city) {
 // (CSS, while the pick bar shows) and the page scrolls it into place, so the whole map is in view with the bar inside it
 let destWentFull = false;   // kept for Explore, which reads it
 function destAutoFull(on, entering) {
-  if (!on || !entering) return;
-  if (!window.matchMedia('(max-width: 760px)').matches || destTool.classList.contains('is-fullscreen') || destTool.dataset.mv === 'list') return;
-  const settle = () => {
-    if (!destSummary.classList.contains('is-picking') || destSummary.hidden || destTool.classList.contains('is-fullscreen')) return;
-    const stage = $('dest-stage');
-    const head = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pn-head')) || 92;
-    // whichever of the page and the body scrolls
-    const body = document.body;
-    const scroller = /(auto|scroll)/.test(getComputedStyle(body).overflowY) && body.scrollHeight > body.clientHeight ? body : (document.scrollingElement || document.documentElement);
-    const off = stage.getBoundingClientRect().top - head - 6;
-    if (Math.abs(off) > 2) scroller.scrollTop += off;
-  };
-  // the search folds its form and the page settles after it: the map is put in place again once that is done
-  requestAnimationFrame(settle);
-  setTimeout(settle, 500);
-  setTimeout(() => { settle(); if (DEST.map) { DEST.map.invalidate(); fitNextStop(); } }, 1000);
+  // picking the next stop on a phone: the page stays where it is, like Find me a layover (no jump, no full screen);
+  // the map only redraws for the bar now inside it, once the form has folded
+  if (!on || !entering || !window.matchMedia('(max-width: 760px)').matches) return;
+  setTimeout(() => { if (DEST.map && destSummary.classList.contains('is-picking')) { DEST.map.invalidate(); fitNextStop(); } }, 450);
 }
 
 function renderDestSummary() {

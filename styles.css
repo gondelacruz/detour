@@ -9338,6 +9338,7 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
 /* A card's details still coming: a spinner in their place, the buttons wait so the card shows whole */
 .info-spin { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 120px; padding: 18px 0; color: var(--mute); font: 500 13px var(--body); }
 .info-spin .fl-spinner { width: 22px; height: 22px; border-width: 2.5px; }
+.is-loading-info .explore-country-actions, .is-loading-info .visa-card-visa, .is-loading-info .visa-card-prices,
 .is-loading-info .explore-city-actions, .is-loading-info .explore-city-actions + .itin-btn,
 .dest-summary.is-loading-info > .sum-actions, .dest-summary.is-loading-info > .sum-undo,
 .dest-summary.is-loading-info .sum-more, .dest-summary.is-loading-info > .sum-combine { display: none !important; }
@@ -9346,7 +9347,7 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
    the pick bar sits inside the map at its bottom, and nothing floats over the page or the header */
 @media (max-width: 760px) {
   html.pn-app .tool.has-map:not([data-mv="list"]):not(.is-fullscreen):has(.dest-summary.is-picking:not([hidden])) .dest-stage {
-    height: calc(100svh - var(--pn-head) - var(--pn-tabs-top) - 22px) !important; min-height: 320px; z-index: auto !important;
+    z-index: auto !important;
   }
   html.pn-app .tool.has-map:not([data-mv="list"]):not(.is-fullscreen) .dest-summary.is-picking:not([hidden]),
   html.pn-app.ai-open .tool.has-map:not([data-mv="list"]):not(.is-fullscreen) .dest-summary.is-picking:not([hidden]) {
@@ -9359,3 +9360,91 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   /* the hover card of the laptop never shows on a phone */
   html.pn-app .float-card:not(.is-pinned):not([hidden]) { display: none !important; }
 }
+@media (max-width: 760px) {
+  /* picking the next stop: the sort row steps aside so the map sits where Find me a layover's does, clear of the tabs */
+  html.pn-app .tool.has-map:not([data-mv="list"]):has(.dest-summary.is-picking:not([hidden])) .mv-sort { display: none !important; }
+}
+@media (max-width: 760px) {
+  /* the AI bar is drawn above a Find destinations pop-up (its map is lifted over the page while the pop-up shows) */
+  html.pn-app.ai-open .tool.has-map:has(.dest-summary:not([hidden])) .ai-dock { z-index: 12700 !important; }
+}
+@media (max-width: 760px) {
+  /* Explore itinerary opens in the same frame as every other pop-up (a city, a country, a layover): inset, rounded, above the tabs */
+  html.pn-app .itin-overlay {
+    top: calc(var(--pn-head) - 14px) !important; bottom: calc(var(--pn-tabs-top) + 8px) !important; left: 10px !important; right: 10px !important;
+    padding: 0 !important; background: transparent !important; border-radius: 22px !important; overflow: visible !important;
+  }
+  html.pn-app .itin-overlay .itin {
+    height: 100% !important; border-radius: 22px !important; border: 1px solid rgba(255, 255, 255, .7);
+    box-shadow: 0 18px 44px rgba(31, 31, 29, .16) !important;
+  }
+}
+/* Trip Match: Explore itinerary sits with Edit trip and Book this trip, its small route icon in front */
+.liked-itin { display: inline-flex; align-items: center; gap: 7px; }
+.liked-itin svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Plan my trip, Who is travelling: one small card per passenger, on one line (name, a flag for the passports, where they fly from),
+   then an empty dashed card to add the next one, then Continue */
+.pass-flags { display: none; }
+.pax-compact .pass-text { display: none; }
+.pax-compact .pass-flags { display: inline-flex; align-items: center; gap: 5px; }
+.pax-compact .pass-flags .flag { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--rule); }
+.pax-compact .pass-flags b { font: 600 13px var(--body); color: var(--ink); }
+.pax-compact .pass-flags em { font: 400 15px var(--body); font-style: normal; color: var(--mute); }
+.pax-compact .pax-rows { gap: 10px; }
+.plan-stage .pax-compact .sbar-pax, .pax-compact .sbar-pax {
+  display: grid !important; grid-template-columns: minmax(0, 1.35fr) auto minmax(0, 1fr) auto !important; align-items: stretch;
+  position: relative; border-radius: 18px; min-height: 0;
+}
+.plan-stage .pax-compact .sbar-pax > .sbar-seg, .pax-compact .sbar-pax > .sbar-seg {
+  grid-column: auto !important; min-height: 0 !important; padding: 9px 10px !important; gap: 2px; border-top: 0 !important; border-left: 1px solid var(--dim) !important;
+  justify-content: center;
+}
+.plan-stage .pax-compact .sbar-pax > .sbar-seg:first-child, .pax-compact .sbar-pax > .sbar-seg:first-child { border-left: 0 !important; padding-left: 14px !important; padding-right: 36px !important; }
+.pax-compact .sbar-pax .sbar-label { font-size: 11px; }
+.pax-compact .sbar-pax .sbar-seg input, .pax-compact .sbar-pax .sbar-value { font-size: 15px; }
+.pax-compact .sbar-pax .sbar-trigger { min-width: 46px; }
+.plan-stage .pax-compact .sbar-pax .sbar-remove, .pax-compact .sbar-pax .sbar-remove {
+  position: static !important; align-self: center; justify-self: center; margin: 0 8px 0 0 !important; width: 30px !important; height: 30px !important; font-size: 18px !important;
+}
+/* the button for saved travellers sits in the middle of the card's height, beside the name */
+.plan-stage .pax-compact .pax-known { top: 50%; right: 5px; width: 28px; height: 28px; transform: translateY(-50%); }
+.pax-compact .sbar-pax .sbar-seg:nth-child(2) .sbar-label { font-size: 0; }
+.pax-compact .sbar-pax .sbar-seg:nth-child(2) .sbar-label::after { content: 'Passport'; font-size: 11px; }
+.pax-add-card {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 58px; padding: 0 16px; box-sizing: border-box;
+  border: 1.5px dashed var(--rule); border-radius: 18px; background: transparent; color: var(--mute); font: 500 15px var(--body); cursor: pointer;
+}
+.pax-add-card:hover { border-color: var(--mute); color: var(--ink); }
+.pax-add-card svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* Itinerary Info tab: the calendar pop-up's summary of the trip, then its to-do list (urgent first), then Delete trip */
+.it-sum.rvt-drawer-body { padding: 4px 2px 0 !important; overflow: visible; }
+.it-sum .rvt-person { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: #faf9f6; }
+.it-sum .it-info-share { justify-self: start; }
+.it-sum-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.it-todo > header { justify-content: space-between; }
+.it-todo > header small { font: 500 12px var(--body); color: var(--mute); }
+.it-todo-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.it-todo-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #f0efea; }
+.it-todo-row:first-child { border-top: 0; }
+.it-tick { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1.5px solid var(--rule); border-radius: 50%; background: #fff; cursor: pointer; }
+.it-tick svg { width: 14px; height: 14px; fill: none; stroke: transparent; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.it-tick[aria-pressed="true"] { background: var(--board, #1f2a33); border-color: var(--board, #1f2a33); }
+.it-tick[aria-pressed="true"] svg { stroke: #fff; }
+.it-todo-text { display: grid; gap: 1px; min-width: 0; }
+.it-todo-text strong { font: 600 14px var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it-todo-text small { font: 400 12.5px var(--body); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it-todo-row.is-done .it-todo-text strong { color: var(--mute); text-decoration: line-through; }
+.it-todo-tag { padding: 3px 8px; border-radius: 999px; font: 600 11px var(--body); white-space: nowrap; }
+.it-todo-tag.is-urgent { background: #fbe3df; color: #a8321f; }
+.it-todo-tag.is-soon { background: #fdf0d5; color: #8a5a00; }
+.it-todo-tag.is-later { background: #e5eef9; color: #2b5797; }
+.it-todo-tag.is-chill { background: #e6f2ea; color: #2f6b45; }
+.it-todo-row.is-done .it-todo-tag { opacity: .45; }
+.it-todo-go { padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; background: #fff; color: var(--ink); font: 600 12.5px var(--body); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.it-delete-row { display: flex; justify-content: center; margin: 22px 0 8px; }
+.trip-delete { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border: 1px solid #e8c4bd; border-radius: 999px; background: #fff; color: #a8321f; font: 600 14px var(--body); cursor: pointer; }
+.trip-delete svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.trip-delete.is-asking { background: #a8321f; border-color: #a8321f; color: #fff; }
+.it-p-nodoc { margin-top: 18px; }

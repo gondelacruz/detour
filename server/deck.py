@@ -27,8 +27,7 @@ _things = None
 DAY_HOURS = 7            # a full day holds about this many hours of places
 MAX_PER_DAY = 3
 BOOK_AHEAD = re.compile(r"\bbook\b|\breserve\b|timed|time slot|registration|sell out|booked slot", re.I)
-ASK_NOTE = ("An idea built from the main places in each city, not a booked plan. "
-            "Check opening times and tickets before you go.")
+ASK_NOTE = "An idea, not a booked plan."
 
 # What to do next, by visa status: no invented websites or deadlines, only the step itself.
 VISA_STEP = {
@@ -388,11 +387,11 @@ def guide_summary(stops, content):
     dates = sorted(content[n]["generated_at"][:10] for n in ai if content[n].get("generated_at"))
     sentences = []
     if ai:
-        who = f" ({', '.join(models)}, {dates[-1]})" if models and dates else ""
-        sentences.append(f"The places, areas and tips for {_list([airports.town(n) for n in ai])} were written by an AI model{who} and have not been "
-                         "checked by a person. Check that a place is open before you plan around it.")
+        who = f" ({', '.join(models)})" if models else ""
+        sentences.append(f"Places in {_list([airports.town(n) for n in ai])} were written by an AI model{who} and have not been checked "
+                         "by a person; check opening times before you go.")
     if curated:
-        sentences.append(f"The places for {_list([airports.town(n) for n in curated])} were written for Detour from general knowledge, not checked place by place.")
+        sentences.append(f"Places in {_list([airports.town(n) for n in curated])} were written for Detour from general knowledge.")
     if none:
         sentences.append(f"Detour has no guide for {_list([airports.town(n) for n in none])} yet, so those days are free.")
     return {"ai": ai, "curated": curated, "none": none, "model": models[0] if models else None,

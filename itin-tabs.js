@@ -74,82 +74,151 @@ function itInfoCard(title, icon) {
 }
 
 function itInfo(panel, doc) {
-  // The trip in one line
-  const nights = ipItem.nights || (doc ? doc.days.length - 1 : 0);
-  // the name and dates are on the photo: here the trip's size in one line
-  const cities = ipItem.trip.stops.length;
-  const people = (ipItem.trip.travellers || []).filter((p) => p && p.name).length || ipItem.people || 1;
-  const top = ipNode('div', 'it-info-top');
-  top.appendChild(ipNode('p', 'it-info-when', [nights ? `${nights} ${nights === 1 ? 'night' : 'nights'}` : '', `${cities} ${cities === 1 ? 'city' : 'cities'}`, `${people} ${people === 1 ? 'traveller' : 'travellers'}`].filter(Boolean).join(' · ')));
-  panel.appendChild(top);
-
-  // Who is going, and the share button
-  const who = itInfoCard('Who is going', 'people');
-  const travellers = (ipItem.trip.travellers || []).filter((p) => p && p.name);
-  if (travellers.length) {
-    const list = ipNode('ul', 'it-info-people');
-    travellers.forEach((p) => {
+  // The trip at a glance, the same summary as the calendar's pop-up: name, countries, when, length, travellers, price, who, places
+  const item = ipItem;
+  const sum = ipNode('div', 'it-sum rvt-drawer-body');
+  const parts = tripSummaryNodes(item);
+  sum.append(...parts);
+  // the places day by day: from the trip's own days, else from the itinerary's stops
+  const stops = parts[6];
+  if (!stops.children.length) {
+    let day = 1;
+    const list = doc && typeof itinStayDates === 'function' ? itinStayDates(doc).filter((s) => s.nights > 0 || doc.stops.length === 1) : item.trip.stops.map((s, i) => ({ name: s.name, nights: s.nights || (i === 0 ? item.nights : 0) }));
+    list.forEach((s) => {
+      const n = Math.max(1, s.nights || 1);
       const li = el('li');
-      li.append(ipNode('b', 'it-info-face', (p.name || '?').trim().charAt(0).toUpperCase()), ipNode('span', '', p.name));
-      if (p.origin) li.appendChild(ipNode('small', '', `from ${typeof p.origin === 'string' ? p.origin : p.origin.name}`));
-      list.appendChild(li);
+      const what = el('div');
+      const city = CITIES.find((c) => c.name === s.name);
+      what.append(el('strong', typeof itinTown === 'function' ? itinTown(s.name) : s.name));
+      if (city && city.highlights && city.highlights.length) what.appendChild(el('small', city.highlights.slice(0, 3).join(' · ')));
+      li.append(what, el('span', n === 1 ? `Day ${day}` : `Days ${day}–${day + n - 1}`));
+      stops.appendChild(li);
+      day += n;
     });
-    who.appendChild(list);
-  } else {
-    who.appendChild(ipNode('p', 'it-info-note', `${ipItem.people || 1} ${ipItem.people === 1 ? 'traveller' : 'travellers'}`));
   }
+  // no one listed: the count stands in
+  const whoBox = sum.querySelector('.rvt-people');
+  if (whoBox && whoBox.children.length < 2) whoBox.appendChild(ipNode('p', 'it-info-note', `${item.people} ${item.people === 1 ? 'traveller' : 'travellers'}`));
   const share = doc && typeof ipToolbar === 'function' ? ipToolbar(doc).querySelector('.ip-share') : null;
-  if (share) { share.classList.add('it-info-share'); who.appendChild(share); }
-  panel.appendChild(who);
-
-  // What was said: the last question and answer about this trip
-  const said = itInfoCard('What we are saying', 'spark');
-  const log = typeof ipChatArchive === 'function' ? ipChatArchive(ipItem.id).filter((e) => e.role !== 'divider') : [];
-  if (log.length) {
-    const lastUser = [...log].reverse().find((e) => e.role === 'user');
-    const lastAi = [...log].reverse().find((e) => e.role === 'assistant');
-    const short = (t) => (t.length > 160 ? `${t.slice(0, 157).trim()}…` : t);
-    if (lastUser) said.appendChild(ipNode('p', 'it-info-said is-you', short(lastUser.text)));
-    if (lastAi) said.appendChild(ipNode('p', 'it-info-said', short(lastAi.text.split('\n')[0])));
-    said.appendChild(ipNode('small', 'it-info-note', `${log.length} ${log.length === 1 ? 'message' : 'messages'} about this trip`));
-  } else {
-    said.appendChild(ipNode('p', 'it-info-note', 'Nothing said yet. Tap AI to ask anything or change the trip.'));
+  if (share && whoBox) { share.classList.add('it-info-share'); whoBox.appendChild(share); }
+  // what to do with it: see the days, then dates or flights
+  const actions = ipNode('div', 'rvt-actions it-sum-actions');
+  const button = (label, solid, run) => {
+    const b = ipNode('button', `pill${solid ? ' solid' : ''}`, label);
+    b.type = 'button';
+    b.addEventListener('click', run);
+    actions.appendChild(b);
+  };
+  if (doc) button('View itinerary', false, () => { ipState.tab = 'schedule'; ipRenderMain(); window.scrollTo({ top: 0 }); });
+  const undated = !(item.trip.dates && item.trip.dates.from);
+  if (!item.booked && undated) {
+    button('Set dates', true, () => openSetDates(item, () => showItinerary(item.id)));
+    button('Explore dates', false, () => {
+      if (typeof setDynamic === 'function') { setDynamic(true); BOOK_DYN.minNights = Math.max(1, item.trip.nights || 4); BOOK_DYN.minNightsSet = true; }
+      openBookFlights({ travellers: item.trip.travellers, stops: item.trip.stops, range: null });
+    });
+  } else if (!item.booked) {
+    button('Book flights', true, () => openBookFlights({ travellers: item.trip.travellers, stops: item.trip.stops, range: item.trip.dates }));
   }
-  panel.appendChild(said);
+  if (actions.children.length) sum.appendChild(actions);
+  panel.appendChild(sum);
 
-  if (!doc) return;
-  // Flights and other journeys
-  const go = itInfoCard('Flights and journeys', 'plane');
-  const legs = (doc.flights || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-  if (legs.length) {
-    const list = ipNode('div', 'it-info-legs');
-    legs.forEach((f) => list.appendChild(ipTransportLine(f, true)));
-    go.appendChild(list);
-  } else {
-    go.appendChild(ipNode('p', 'it-info-note', 'No flights added yet.'));
+  // What is left to do for this trip, the most urgent first
+  panel.appendChild(itTodoCard(item, doc));
+  // and at the very bottom, delete the trip
+  panel.appendChild(itDeleteRow(item));
+}
+
+// The page's delete button: the trip and its itinerary go, and the page goes back where it came from
+function itDeleteRow(item) {
+  const row = ipNode('div', 'it-delete-row');
+  row.appendChild(tripDeleteButton(item, () => go(String(ipState.backTo || '#review/itineraries').replace(/^#/, ''))));
+  return row;
+}
+
+/* ---------- the trip's to-do list: urgent first, chill last ---------- */
+
+const IT_URGENCY = [[21, 'Urgent', 'is-urgent'], [60, 'Soon', 'is-soon'], [150, 'Later', 'is-later'], [Infinity, 'Chill', 'is-chill']];
+
+function itTripTodos(item, doc) {
+  const list = [];
+  const days = item.from && typeof pnDaysTo === 'function' ? pnDaysTo(item.from) : null;
+  const undated = !(item.trip.dates && item.trip.dates.from);
+  const book = () => openBookFlights({ travellers: item.trip.travellers || [], stops: item.trip.stops, range: item.trip.dates || null });
+  if (undated) {
+    list.push({ key: `dates:${item.id}`, title: 'Pick the dates', sub: 'Everything else waits for them', action: 'Set dates', run: () => openSetDates(item, () => showItinerary(item.id)), score: 0, tag: ['First', 'is-urgent'] });
   }
-  const toTransport = ipNode('button', 'it-info-more', legs.length ? 'See transport' : 'Add a flight');
-  toTransport.type = 'button';
-  toTransport.addEventListener('click', () => { ipState.tab = 'transport'; ipRenderMain(); });
-  go.appendChild(toTransport);
-  panel.appendChild(go);
-
-  // Where you sleep
-  const sleep = itInfoCard('Where you sleep', 'bed');
-  const list = ipNode('ul', 'it-info-stays');
-  itinStayDates(doc).forEach((stop) => {
-    if (stop.nights < 1 && doc.stops.length > 1) return;
-    const hotel = itinHotel(doc, stop.name);
-    const li = el('li');
-    li.append(ipNode('strong', '', itinTown(stop.name)), ipNode('span', hotel ? '' : 'is-missing', hotel ? hotel.name : 'Not added yet'), ipNode('small', '', `${stop.nights} ${stop.nights === 1 ? 'night' : 'nights'}`));
-    list.appendChild(li);
+  if (!item.booked) {
+    list.push({ key: `flights:${item.id}`, title: `Book flights to ${item.short}`, sub: days !== null ? (days <= 0 ? 'The trip has started' : `${days} days to go`) : 'Once the dates are set', action: 'Book', run: book, score: days !== null ? days : 40 });
+  }
+  if (doc) {
+    if (typeof itinStayDates === 'function') {
+      itinStayDates(doc).forEach((stop) => {
+        if (stop.nights < 1 && doc.stops.length > 1) return;
+        if (typeof itinHotel === 'function' && itinHotel(doc, stop.name)) return;
+        const town = typeof itinTown === 'function' ? itinTown(stop.name) : stop.name;
+        list.push({ key: `stay:${item.id}:${stop.name}`, title: `Find where to sleep in ${town}`, sub: `${stop.nights} ${stop.nights === 1 ? 'night' : 'nights'}`, action: 'Stay', run: () => { ipState.tab = 'stay'; ipRenderMain(); }, score: (days !== null ? days : 40) + 14 });
+      });
+    }
+    let n = 0;
+    (doc.days || []).forEach((day, d) => (day.items || []).forEach((it) => {
+      if (n >= 3 || typeof ITIN_TICKET_KINDS === 'undefined' || !ITIN_TICKET_KINDS.includes(it.kind) || !it.name) return;
+      n += 1;
+      const town = day.stop || item.short;
+      list.push({ key: `tickets:${item.id}:${it.id || it.name}`, title: `Tickets: ${it.name}`, sub: `${typeof itinTown === 'function' ? itinTown(town) : town} · day ${d + 1}`, link: typeof itinTicketsLink === 'function' ? itinTicketsLink(it, town) : '', score: (days !== null ? days : 60) + 30 + d });
+    }));
+  }
+  const many = (item.trip.travellers || []).length > 1;
+  if (many) list.push({ key: `share:${item.id}`, title: 'Share the plan with the others', sub: 'So everyone sees the same days', score: 400 });
+  list.push({ key: `pack:${item.id}`, title: 'Check passports, plugs and money', sub: [...new Set(item.trip.stops.map((s) => s.country))].join(', '), score: (days !== null ? Math.max(days, 160) : 500) });
+  const done = typeof PN_TODO_DONE !== 'undefined' ? readStore(PN_TODO_DONE, {}) : {};
+  list.forEach((t) => {
+    t.done = !!done[t.key];
+    if (!t.tag) { const [, label, cls] = IT_URGENCY.find(([max]) => t.score <= max); t.tag = [label, cls]; }
   });
-  sleep.appendChild(list);
-  const toStay = ipNode('button', 'it-info-more', 'See where you stay');
-  toStay.type = 'button';
-  toStay.addEventListener('click', () => { ipState.tab = 'stay'; ipRenderMain(); });
-  sleep.appendChild(toStay);
-  panel.appendChild(sleep);
+  return list.sort((a, b) => (a.done - b.done) || (a.score - b.score));
+}
+
+function itTodoCard(item, doc) {
+  const card = ipNode('section', 'it-info-card it-todo');
+  const todos = itTripTodos(item, doc);
+  const left = todos.filter((t) => !t.done).length;
+  const head = ipNode('header');
+  head.append(el('h3', 'To do'), ipNode('small', '', left ? `${left} left` : 'All done'));
+  card.appendChild(head);
+  const ul = ipNode('ul', 'it-todo-list');
+  todos.forEach((t) => {
+    const li = ipNode('li', `it-todo-row${t.done ? ' is-done' : ''}`);
+    const tick = ipNode('button', 'it-tick');
+    tick.type = 'button';
+    tick.setAttribute('aria-pressed', String(t.done));
+    tick.setAttribute('aria-label', t.done ? `Mark "${t.title}" not done` : `Mark "${t.title}" done`);
+    tick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    tick.addEventListener('click', () => {
+      const done = readStore(PN_TODO_DONE, {});
+      if (t.done) delete done[t.key]; else done[t.key] = Date.now();
+      writeStore(PN_TODO_DONE, done);
+      card.replaceWith(itTodoCard(item, doc));
+      if (typeof pnBadge === 'function') pnBadge();
+    });
+    const text = ipNode('div', 'it-todo-text');
+    text.append(ipNode('strong', '', t.title), ipNode('small', '', t.sub));
+    const tag = ipNode('span', `it-todo-tag ${t.tag[1]}`, t.tag[0]);
+    li.append(tick, text, tag);
+    if (!t.done && t.link) {
+      const a = ipNode('a', 'it-todo-go', 'Tickets');
+      a.href = t.link; a.target = '_blank'; a.rel = 'noopener';
+      li.appendChild(a);
+    } else if (!t.done && t.run) {
+      const go = ipNode('button', 'it-todo-go', t.action || 'Open');
+      go.type = 'button';
+      go.addEventListener('click', t.run);
+      li.appendChild(go);
+    }
+    ul.appendChild(li);
+  });
+  card.appendChild(ul);
+  return card;
 }
 
 /* ---------- Schedule: the days (sharing is on the Info tab) ---------- */

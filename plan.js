@@ -339,7 +339,20 @@ function paxRow(traveller, isFirst, onRemove, roster = plan.travellers, onChange
   panel.append(search, list, foot);
 
   function renderPass() {
-    passValue.textContent = passportSummary(traveller);
+    // the words for the wide rows; a flag (and "+2" for more) for the one-line cards of Plan my trip
+    const words = el('span', passportSummary(traveller));
+    words.className = 'pass-text';
+    const flags = el('span');
+    flags.className = 'pass-flags';
+    const held = traveller.nationalities;
+    if (held.length) {
+      flags.appendChild(flagImage(held[0].code));
+      if (held.length > 1) flags.appendChild(el('b', `+${held.length - 1}`));
+      flags.title = passportSummary(traveller);
+    } else {
+      flags.appendChild(el('em', 'Add'));
+    }
+    passValue.replaceChildren(words, flags);
     count.textContent = traveller.nationalities.length
       ? `${traveller.nationalities.length} selected`
       : 'Pick every passport this passenger holds';
@@ -452,14 +465,17 @@ function paxContinue() {
 
 function paxControl() {
   const box = el('div');
-  box.className = 'pax';
+  box.className = 'pax pax-compact';
   const rows = el('div');
   rows.className = 'pax-rows';
   const actions = el('div');
   actions.className = 'opt-row';
-  const add = el('button', '+ Add passenger');
+  // under the passengers, an empty card with a dashed border makes room for the next one
+  const add = el('button');
   add.type = 'button';
-  add.className = 'pill';
+  add.className = 'pax-add-card';
+  add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  add.appendChild(el('span', 'Add passenger'));
   const cont = el('button', 'Continue');
   cont.type = 'button';
   cont.className = 'pill solid';
@@ -480,11 +496,18 @@ function paxControl() {
   function render() {
     rows.replaceChildren();
     plan.travellers.forEach((t, i) => rows.appendChild(paxRow(t, i === 0, removePassenger)));
+    if (plan.travellers.length < MAX_TRAVELLERS) rows.appendChild(add);
   }
 
-  add.addEventListener('click', addPassenger);
+  add.addEventListener('click', () => {
+    addPassenger();
+    // the new passenger's name is ready to type
+    const names = rows.querySelectorAll('.pax-item input[aria-label="Passenger name"]');
+    const last = names[names.length - 1];
+    if (last) { last.focus(); last.select(); }
+  });
   cont.addEventListener('click', paxContinue);
-  actions.append(add, cont);
+  actions.append(cont);
   box.append(rows, actions);
   plan.paxRender = render;
   render();
@@ -1856,17 +1879,6 @@ function editTripWithAi({ stops, nights, travellers = [], dates = null }) {
   setTimeout(() => { if (typeof plannerTake === 'function') plannerTake(text); }, 150);
 }
 
-// Plan itinerary: the trip is kept in Review my plans, and its itinerary page opens
-function planTripItinerary(trip) {
-  if (liked.list.some((t) => t.id === trip.id)) {
-    const index = liked.list.findIndex((t) => t.id === trip.id);
-    liked.list.splice(index, 1);
-    compareStore.picked = compareStore.picked.filter((x) => x !== trip.id);
-  }
-  if (!savedStore.list.some((t) => t.id === trip.id)) savedStore.list.unshift(trip);
-  storeSavedTrips(savedStore.list);
-  go(`itinerary/${encodeURIComponent(trip.id)}`);
-}
 const TRASH_ICON = '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2"/>';
 
 let pendingBooking = null;   // a liked trip chosen for the booking page
@@ -2045,10 +2057,9 @@ function likedCard(trip, saved) {
   edit.className = 'pill liked-edit';
   edit.innerHTML = `${SPARKS_ICON}<span>Edit trip</span>`;
   edit.addEventListener('click', () => tripToAi(trip, 'edit'));
-  const itin = el('button', 'Plan itinerary');
-  itin.type = 'button';
-  itin.className = 'pill';
-  itin.addEventListener('click', () => planTripItinerary(trip));
+  // Explore itinerary: the day plan opens as a pop-up here, the way it does everywhere else (no jump to the itineraries page)
+  const itin = itineraryButton(() => ({ tripId: trip.id, stops: trip.stops, nights: trip.nights, stopNights: itinStopNights(trip), from: trip.dates && trip.dates.from, travellers: trip.travellers }));
+  itin.className = 'pill liked-itin';
   const book = el('button', 'Book this trip');
   book.type = 'button';
   book.className = 'pill solid';
