@@ -65,6 +65,8 @@ ipOverview = function itOverview(main, doc) {
   } else if (tab === 'places') {
     // Places: where to eat, coffee, what to see, then the tips
     itTodo(panel, doc);
+    const further = itGroundFurther(doc);
+    if (further) { panel.appendChild(ipNode('div', 'it-split')); panel.appendChild(further); }
     panel.appendChild(ipNode('div', 'it-split'));
     itTips(panel, doc);
   } else if (tab === 'expenses') itExpenses(panel, doc);
@@ -138,6 +140,11 @@ function itInfo(panel, doc) {
 
   // What is left to do for this trip, the most urgent first
   panel.appendChild(itTodoCard(item, doc));
+  // A long stay in one city: places close by on the ground, so the trip need not stay in one place
+  if (doc && itGroundStops(doc).length === 1 && itGroundStops(doc)[0].nights >= 4) {
+    const suggest = itGroundFurther(doc, { longOnly: true, highlight: true, limit: 3, title: 'More than one city?' });
+    if (suggest) panel.appendChild(suggest);
+  }
   // and at the very bottom, delete the trip
   panel.appendChild(itDeleteRow(item));
 }
@@ -768,10 +775,79 @@ function itTransport(panel, doc) {
   const none = sec.querySelector('.ip-nothing');
   if (none) none.textContent = 'Nothing added yet.';
   panel.appendChild(sec);
+  const between = itGroundBetween(doc);
+  if (between) panel.appendChild(between);
   if (typeof ipWallet === 'function') {
     panel.appendChild(ipWallet(doc));
     if (typeof walletDraw === 'function') walletDraw(doc);      // it draws only once it is in the page
   }
+}
+
+/* ---------- By land: trains and buses between the trip's cities, and places close enough to add ---------- */
+
+// The cities you sleep in, in order (the ones with nights)
+function itGroundStops(doc) {
+  return (doc && doc.stops ? doc.stops : []).filter((s) => s.nights > 0 || doc.stops.length === 1);
+}
+
+// Bookings: for each move between two cities, the best way by land and whether it beats flying
+function itGroundBetween(doc) {
+  const stops = itGroundStops(doc);
+  if (stops.length < 2 || typeof groundLegNote !== 'function') return null;
+  const card = itInfoCard('Between your cities', 'train');
+  card.classList.add('it-ground');
+  card.appendChild(ipNode('p', 'it-ground-sub', 'A train or bus is often easier than a flight between nearby cities. Nothing to book here: times and prices are estimates.'));
+  for (let i = 1; i < stops.length; i += 1) {
+    const row = ipNode('div', 'it-ground-leg');
+    row.appendChild(ipNode('p', 'it-ground-pair', `${itinTown(stops[i - 1].name)} → ${itinTown(stops[i].name)}`));
+    row.appendChild(groundLegNote(el('div'), stops[i - 1].name, stops[i].name));
+    card.appendChild(row);
+  }
+  return card;
+}
+
+// Places tab and Info: places close by on the ground, each with a button that asks the AI to add it to the trip
+function itGroundFurther(doc, opts = {}) {
+  const stops = itGroundStops(doc).filter((s) => !opts.longOnly || s.nights >= 4);
+  if (!stops.length || typeof loadGroundNearby !== 'function') return null;
+  const card = itInfoCard(opts.title || 'Go further by train or bus', 'train');
+  card.classList.add('it-ground');
+  if (opts.highlight) card.classList.add('is-suggest');
+  const sub = opts.sub || (stops.length === 1
+    ? `Your trip does not have to stay in ${itinTown(stops[0].name)}. These are close by train or bus: a day trip, or a few nights.`
+    : 'Close to your cities by train or bus: a day trip, or a few nights there.');
+  card.appendChild(ipNode('p', 'it-ground-sub', sub));
+  const body = el('div');
+  card.appendChild(body);
+  const planned = new Set();
+  doc.days.forEach((d) => { if (/^Day trip to /.test(d.title || '')) planned.add(d.title.replace(/^Day trip to /, '').toLowerCase()); });
+  const inTrip = new Set(doc.stops.map((s) => itinTown(s.name).toLowerCase()));
+  const dayText = doc.days.map((d) => `${d.title || ''} ${d.items.map((it) => it.name).join(' ')}`).join(' ').toLowerCase();
+  stops.slice(0, 3).forEach((stop) => {
+    const town = itinTown(stop.name);
+    const block = el('div');
+    if (stops.length > 1) block.appendChild(ipNode('p', 'it-ground-pair', `From ${town}`));
+    body.appendChild(block);
+    loadGroundNearby(stop.name, 3.5, opts.limit || 5).then((items) => {
+      const list = (items || []).filter((n) => !inTrip.has(n.name.toLowerCase()));
+      if (!list.length) { block.remove(); if (!body.children.length) card.remove(); return; }
+      block.appendChild(groundNearbyList(list, {
+        action: (n) => {
+          const mode = n.best.mode === 'bus' ? 'bus' : (n.best.mode === 'hsr' ? 'high-speed train' : 'train');
+          if (planned.has(n.name.toLowerCase()) || dayText.includes(n.name.toLowerCase())) return ipNode('span', 'ground-tag is-planned', 'Planned');
+          const b = ipNode('button', 'ground-add', n.day_trip ? 'Add' : 'Add nights');
+          b.type = 'button';
+          b.setAttribute('aria-label', n.day_trip ? `Ask the AI to add a day trip to ${n.name}` : `Ask the AI to add nights in ${n.name}`);
+          b.addEventListener('click', () => ipAskAi(n.day_trip
+            ? `Add a day trip from ${town} to ${n.name} by ${mode} (about ${groundHours(n.best.hours)} each way).`
+            : `Add 2 nights in ${n.name}, going from ${town} by ${mode} (about ${groundHours(n.best.hours)}), and take them from ${town}.`));
+          return b;
+        },
+      }));
+    });
+  });
+  card.appendChild(ipNode('p', 'it-ground-note', 'Times are city centre to city centre; prices are per person, one way. Estimates, not quoted fares.'));
+  return card;
 }
 
 /* ---------- What to do: where to eat, sights, coffee ---------- */

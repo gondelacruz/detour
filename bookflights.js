@@ -189,6 +189,14 @@ function bookBusy(job) {
   return job;
 }
 
+// Leaving Book flights stops its search: the "Searching" sign goes, and what was still being fetched never arrives
+document.addEventListener('detour:screen-left', (event) => {
+  if (event.detail.left !== 'book' && !/^plan\/(flights|destinations|layover|meet)$/.test(event.detail.left)) return;
+  bookBusyCount = 0;
+  const box = document.getElementById('book-busy');
+  if (box) box.hidden = true;
+});
+
 function routeBookSearch({ from, to, depart, back }) {
   document.body.classList.add('book-searched');
   flightTravellers.seedYou();

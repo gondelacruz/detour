@@ -1267,6 +1267,8 @@ function comboBox(prev, city) {
     list.appendChild(li);
   });
   box.appendChild(list);
+  // between the two stops: a train or a bus may beat the flight (estimated time and price)
+  if (typeof groundLegNote === 'function') box.appendChild(groundLegNote(el('div'), prev.name, city.name));
   return box;
 }
 

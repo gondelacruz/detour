@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -584,7 +584,31 @@ def explore_city(name: str = Query(max_length=80), month: Optional[int] = Query(
             "highlights": _json_list(row["highlights"]), "airports": codes, "lat": row["lat"], "lon": row["lon"],
             "safety": ({"level": facts["safety"], "label": SAFETY_LABEL[facts["safety"]]} if facts else None),
             "costs": costs.daily_costs(row["country_code"]),
-            "climate": _climate_at(conn, row["lat"], row["lon"], row["name"], month)}
+            "climate": _climate_at(conn, row["lat"], row["lon"], row["name"], month),
+            "nearby_ground": ground.nearby(conn, dict(place), 3.0, 4)}
+
+
+@app.get("/api/ground")
+def ground_between(origin: str = Query(max_length=80), destination: str = Query(max_length=80),
+                   flight_eur: Optional[float] = Query(default=None, ge=0, le=20000), conn=Depends(get_conn)):
+    """Going from one place to another by land (high-speed train, train, bus): estimated time and price for one person, the time
+    flying takes door to door, and whether going by land is the better idea. Estimates only: nothing here is a quoted fare."""
+    try:
+        a, b = dict(optimizer._place(conn, origin.strip())), dict(optimizer._place(conn, destination.strip()))
+    except ValueError as err:
+        raise HTTPException(404, str(err))
+    return {"origin": a["name"], "destination": b["name"], **ground.compare(a, b, flight_eur), "estimate": True}
+
+
+@app.get("/api/ground/nearby")
+def ground_nearby(place: str = Query(max_length=80), max_hours: float = Query(default=3.5, ge=0.5, le=8),
+                  limit: int = Query(default=6, ge=1, le=12), conn=Depends(get_conn)):
+    """Places close enough by train or bus for a day trip (two hours or less) or another stop, with the best way there."""
+    try:
+        row = dict(optimizer._place(conn, place.strip()))
+    except ValueError as err:
+        raise HTTPException(404, str(err))
+    return {"place": row["name"], "nearby": ground.nearby(conn, row, max_hours, limit), "estimate": True}
 
 
 @app.get("/api/layover")

@@ -15,6 +15,7 @@ const PLANNER_STARTERS = [
   'Is a stopover worth it on the way to Baku?',
 ];
 const PLANNER_ERRORS = {
+  left: 'I stopped when you left this screen. Send it again to carry on.',
   not_configured: 'The AI planner is not set up on this server yet. The other tools in the menu work as usual.',
   rate: 'That is a lot of messages. Try again in a little while.',
   budget: 'The AI planner has had its messages for today. You can still plan with the other tools.',
@@ -120,6 +121,7 @@ function plannerItineraries() {
 async function plannerAsk(messages, travellers, itineraries = []) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 110000);
+  const unwatch = typeof screenWatch === 'function' ? screenWatch(controller) : () => {};
   try {
     const response = await fetch('/api/planner/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, travellers, itineraries, units: typeof units === 'object' ? units : null }), signal: controller.signal,
@@ -131,9 +133,11 @@ async function plannerAsk(messages, travellers, itineraries = []) {
     }
     return { ok: true, say: String(body.say || ''), cards: plannerCards(body.cards), choices: plannerChoices(body.choices) };
   } catch (error) {
+    if (controller.left) return { ok: false, code: 'left' };
     return { ok: false, code: error.name === 'AbortError' ? 'slow' : 'offline' };
   } finally {
     clearTimeout(timer);
+    unwatch();
   }
 }
 
