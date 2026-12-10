@@ -189,3 +189,27 @@ window.addEventListener('hashchange', () => {
   if (!BF_PHONE.matches) return;
   if (document.querySelector('.itin-overlay') && typeof closeItinerary === 'function') closeItinerary();
 });
+
+/* The Book tab pressed again while Book flights is showing: back to the start of Book flights, the search bar and the idea
+   cards, with the last results and destination cleared (the travellers stay) */
+function bfBackToStart() {
+  const box = document.getElementById('flight-result');
+  if (box) { box.replaceChildren(); box.hidden = true; box.classList.remove('fl-result'); }
+  const art = document.getElementById('flight-art');
+  if (art) art.hidden = false;
+  const to = document.getElementById('to-input');
+  if (to && to.value) { to.value = ''; to.dispatchEvent(new Event('input', { bubbles: true })); }
+  const tool = document.querySelector('[data-tool-panel="flights"]');
+  if (tool) delete tool.dataset.formFolded;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  bfDrawIdle();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.addEventListener('click', (event) => {
+  const tab = event.target.closest && event.target.closest('.pn-tab.is-book');
+  if (!tab || !BF_PHONE.matches) return;
+  if (!/^#plan\/flights\b/.test(location.hash)) return;       // from another screen (or a map in Book): the link goes to Book flights
+  event.preventDefault();
+  bfBackToStart();
+}, true);

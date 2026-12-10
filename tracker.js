@@ -499,25 +499,84 @@ function trkCard(w) {
   card.appendChild(dashSub(`${people.length === w.people ? people.join(', ') : `${w.people} passenger${w.people === 1 ? '' : 's'}`} · ${trkDraftDates(w.spec.dates)}`));
 
   const now = w.now;
-  const priceRow = el('div');
-  priceRow.className = 'track-price';
-  if (now) {
-    const change = w.change_day_eur;
-    const chip = el('span', change === null || change === undefined ? 'new' : change === 0 ? 'flat today' : `${change < 0 ? '▼' : '▲'} ${money(Math.abs(change))} today`);
-    chip.className = `track-chip${change < 0 ? ' is-down' : change > 0 ? ' is-up' : ''}`;
-    const per = el('small', w.people > 1 ? `${money(now.per_person_eur)} each` : 'one person');
-    const left = el('div');
-    left.className = 'track-price-main';
-    left.append(flipPrice(now.total_eur), per);
-    priceRow.append(left, chip);
-  } else {
-    priceRow.appendChild(el('span', 'No fare yet'));
-  }
-  card.appendChild(priceRow);
+  const change = w.change_day_eur;
 
-  // the time span of the line, like a stock app
+  // three figures: the price now, the best seen since watching, and the price to book at (tap to change)
+  const stats = el('div');
+  stats.className = 'track-stats';
+  const stat = (label, cls) => {
+    const box = el('div');
+    box.className = `track-stat ${cls}`;
+    box.appendChild(el('span', label));
+    stats.appendChild(box);
+    return box;
+  };
+  const nowBox = stat('Now', 'is-now');
+  if (now) {
+    nowBox.appendChild(el('strong', money(now.total_eur)));
+    const chip = el('small', change === null || change === undefined ? 'new' : change === 0 ? 'flat today' : `${change < 0 ? '▼' : '▲'} ${money(Math.abs(change))} today`);
+    chip.className = `track-chip${change < 0 ? ' is-down' : change > 0 ? ' is-up' : ''}`;
+    nowBox.appendChild(chip);
+  } else nowBox.appendChild(el('strong', '—'));
+  const seenPrices = (w.points || []).map((p) => p.total_eur).filter((v) => Number.isFinite(v));
+  const best = seenPrices.length ? Math.min(...seenPrices) : null;
+  const bestBox = stat('Best seen', 'is-best');
+  bestBox.appendChild(el('strong', best === null ? '—' : money(best)));
+  const bestAt = best === null ? null : (w.points || []).find((p) => p.total_eur === best);
+  bestBox.appendChild(el('small', bestAt ? trkAgo(bestAt.at) || 'since watching' : 'since watching'));
+  const goalBox = stat('Book at', 'is-goal');
+  const goal = el('button', w.target_eur !== null && w.target_eur !== undefined ? money(w.target_eur) : 'Set');
+  goal.type = 'button';
+  goal.className = 'track-goal-btn';
+  goal.setAttribute('aria-label', 'Change the price to book at');
+  goal.addEventListener('click', () => {
+    const input = el('input');
+    input.type = 'number';
+    input.min = '1';
+    input.step = '10';
+    input.className = 'track-goal-input';
+    input.placeholder = 'AI';
+    if (w.target_eur !== null && w.target_eur !== undefined) input.value = String(Math.round(w.target_eur * currency.rate));
+    let done = false;
+    const save = async () => {
+      if (done) return;
+      done = true;
+      const value = input.value.trim() === '' ? null : Math.max(1, Number(input.value) || 0) / currency.rate;
+      await authCall('PATCH', `watches/${w.id}`, { target_eur: value });
+      trkLoad();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+    input.addEventListener('blur', save);
+    goal.replaceWith(input);
+    input.focus();
+  });
+  goalBox.append(goal, el('small', w.target_eur !== null && w.target_eur !== undefined
+    ? (now && now.total_eur <= w.target_eur ? 'reached' : now ? `${money(now.total_eur - w.target_eur)} to go` : 'everyone')
+    : 'empty: the AI decides'));
+  if (w.target_eur !== null && w.target_eur !== undefined && now && now.total_eur <= w.target_eur) goalBox.classList.add('is-hit');
+  card.appendChild(stats);
+
+  // the price line, like a stock app
   const hasHistory = !!(w.history && w.history.points.length);
   const span = trk.spans[w.id] !== undefined ? trk.spans[w.id] : hasHistory ? -1 : 30;
+  const chart = trkChart(w.points, w.target_eur, span, w.history);
+  card.appendChild(chart);
+
+  // the rest opens below: the time span, the advice, the cheapest dates, the fares and where the prices come from
+  trk.open = trk.open || {};
+  const more = el('div');
+  more.className = 'track-more';
+  more.hidden = !trk.open[w.id];
+  const toggle = el('button');
+  toggle.type = 'button';
+  toggle.className = 'track-expand';
+  const paintToggle = () => {
+    toggle.setAttribute('aria-expanded', String(!more.hidden));
+    toggle.innerHTML = `<span>${more.hidden ? 'More details' : 'Less'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  };
+  paintToggle();
+  toggle.addEventListener('click', () => { more.hidden = !more.hidden; trk.open[w.id] = !more.hidden; paintToggle(); });
+
   const tabs = el('div');
   tabs.className = 'track-spans';
   tabs.setAttribute('role', 'group');
@@ -526,55 +585,34 @@ function trkCard(w) {
     const b = el('button', label);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(days === span));
-    b.addEventListener('click', () => { trk.spans[w.id] = days; card.replaceWith(trkCard(w)); });
+    b.addEventListener('click', () => { trk.spans[w.id] = days; trk.open[w.id] = true; card.replaceWith(trkCard(w)); });
     tabs.appendChild(b);
   });
-  card.append(tabs, trkChart(w.points, w.target_eur, span, w.history));
-  card.appendChild(trkAdvice(w));
-
+  more.appendChild(tabs);
+  more.appendChild(trkAdvice(w));
   if (now) {
     const legs = el('div');
     legs.className = 'track-legs';
     legs.appendChild(el('strong', `Cheapest dates: ${shortDate(now.depart)}${now.return ? ` – ${shortDate(now.return)}` : ' · one way'}`));
+    if (w.people > 1) legs.appendChild(el('p', `${money(now.per_person_eur)} each`));
     now.legs.forEach((l) => {
-      const row = el('p', `${l.count > 1 ? `${l.count} × ` : ''}${l.from}: ${money(l.out_eur)} out${l.back_eur !== null && l.back_eur !== undefined ? ` · ${money(l.back_eur)} back` : ''}`);
-      legs.appendChild(row);
+      legs.appendChild(el('p', `${l.count > 1 ? `${l.count} × ` : ''}${l.from}: ${money(l.out_eur)} out${l.back_eur !== null && l.back_eur !== undefined ? ` · ${money(l.back_eur)} back` : ''}`));
     });
-    card.appendChild(legs);
+    more.appendChild(legs);
   }
-
-  const foot = el('div');
-  foot.className = 'track-foot';
-  const target = el('label');
-  target.className = 'track-target';
-  const input = el('input');
-  input.type = 'number';
-  input.min = '1';
-  input.step = '10';
-  input.placeholder = 'None';
-  input.title = 'Empty: the AI decides when to book';
-  if (w.target_eur !== null) input.value = String(Math.round(w.target_eur * currency.rate));
-  input.addEventListener('change', async () => {
-    const value = input.value.trim() === '' ? null : Math.max(1, Number(input.value) || 0) / currency.rate;
-    await authCall('PATCH', `watches/${w.id}`, { target_eur: value });
-    trkLoad();
-  });
-  target.append(el('span', `My price (${currency.symbol.trim()}, everyone)`), input);
-  foot.appendChild(target);
   const link = now && now.legs[0] && now.legs[0].link;
   if (link) {
     const book = el('a', 'See the fares');
     book.href = link;
     book.target = '_blank';
     book.rel = 'noopener';
-    book.className = 'pill solid';
-    foot.appendChild(book);
+    book.className = 'pill solid track-book';
+    more.appendChild(book);
   }
-  card.appendChild(foot);
-
   const source = el('p', `${now && now.source === 'stored-fares' ? 'Prices stored by Detour' : 'Cheapest real fares'}, one way per leg, before bag fees. Checked ${trkAgo(w.checked_at) || 'soon'}; every ${trk.every} hours.`);
   source.className = 'track-source';
-  card.appendChild(source);
+  more.appendChild(source);
+  card.append(toggle, more);
   return card;
 }
 
