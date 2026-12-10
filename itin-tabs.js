@@ -7,7 +7,9 @@
    It reuses the page's own parts (workspace-*.js) and only arranges them; on a laptop nothing changes. */
 
 const IT_PHONE = window.matchMedia('(max-width: 760px)');
-const IT_TABS = [['info', 'Info'], ['schedule', 'Schedule'], ['stay', 'Stay'], ['transport', 'Transport'], ['todo', 'What to do'], ['tips', 'Tips']];
+const IT_TABS = [['info', 'Info'], ['schedule', 'Schedule'], ['bookings', 'Bookings'], ['places', 'Places'], ['expenses', 'Expenses']];
+// the old tab names (stays and transport are under Bookings now, eating, seeing and tips under Places)
+const IT_TAB_OLD = { stay: 'bookings', transport: 'bookings', todo: 'places', tips: 'places' };
 const IT_ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const IT_NOT_THINGS = new Set(['food', 'market', 'travel', 'free', 'stay', 'flight', 'note', 'relax']);
 const IT_COFFEE = /caf[eé]|coffee|bakery|pastel|pastry|patisserie|confeitaria|kaffee|espresso|tea ?house|brunch/i;
@@ -51,15 +53,23 @@ ipOverview = function itOverview(main, doc) {
   if (!itOn()) { _itOverview(main, doc); return; }
   main.classList.add('it-main');
   main.appendChild(itTabBar());
+  if (IT_TAB_OLD[ipState.tab]) ipState.tab = IT_TAB_OLD[ipState.tab];
   const tab = ipState.tab || 'info';
   const panel = ipNode('div', `it-panel it-p-${tab}`);
   main.appendChild(panel);                    // in the page first: the documents section draws itself only once it is shown
   if (tab === 'schedule') itSchedule(panel, doc);
-  else if (tab === 'stay') itStay(panel, doc);
-  else if (tab === 'transport') itTransport(panel, doc);
-  else if (tab === 'todo') itTodo(panel, doc);
-  else if (tab === 'info') itInfo(panel, doc);
-  else itTips(panel, doc);
+  else if (tab === 'bookings') {
+    // Bookings: where you sleep, then the journeys and the documents
+    itStay(panel, doc);
+    panel.appendChild(ipNode('div', 'it-split'));
+    itTransport(panel, doc);
+  } else if (tab === 'places') {
+    // Places: where to eat, coffee, what to see, then the tips
+    itTodo(panel, doc);
+    panel.appendChild(ipNode('div', 'it-split'));
+    itTips(panel, doc);
+  } else if (tab === 'expenses') itExpenses(panel, doc);
+  else itInfo(panel, doc);
 };
 
 /* ---------- Info: the trip at a glance: who is going, sharing, what was said, flights and where you sleep ---------- */
@@ -78,6 +88,10 @@ function itInfo(panel, doc) {
   const item = ipItem;
   const sum = ipNode('div', 'it-sum rvt-drawer-body');
   const parts = tripSummaryNodes(item);
+  // the price: a white card that opens down into each traveller's estimate, part by part
+  const priceCard = itPriceCard(item, false);
+  parts[3].replaceWith(priceCard);
+  parts[3] = priceCard;
   sum.append(...parts);
   // the places day by day: from the trip's own days, else from the itinerary's stops
   const stops = parts[6];
@@ -157,7 +171,7 @@ function itTripTodos(item, doc) {
         if (stop.nights < 1 && doc.stops.length > 1) return;
         if (typeof itinHotel === 'function' && itinHotel(doc, stop.name)) return;
         const town = typeof itinTown === 'function' ? itinTown(stop.name) : stop.name;
-        list.push({ key: `stay:${item.id}:${stop.name}`, title: `Find where to sleep in ${town}`, sub: `${stop.nights} ${stop.nights === 1 ? 'night' : 'nights'}`, action: 'Stay', run: () => { ipState.tab = 'stay'; ipRenderMain(); }, score: (days !== null ? days : 40) + 14 });
+        list.push({ key: `stay:${item.id}:${stop.name}`, title: `Find where to sleep in ${town}`, sub: `${stop.nights} ${stop.nights === 1 ? 'night' : 'nights'}`, action: 'Stay', run: () => { ipState.tab = 'bookings'; ipRenderMain(); }, score: (days !== null ? days : 40) + 14 });
       });
     }
     let n = 0;
@@ -219,6 +233,167 @@ function itTodoCard(item, doc) {
   });
   card.appendChild(ul);
   return card;
+}
+
+/* ---------- what the trip costs: an estimate for each traveller, part by part ---------- */
+
+const IT_DAY_COSTS = { food: 30, transport: 10, fun: 15 };      // euros a day when the country's own figures are not known
+const IT_EXPENSE_KEY = 'detour.expenses';
+const IT_EXPENSE_KINDS = [['flights', 'Flights'], ['stay', 'Where you sleep'], ['food', 'Food and drinks'], ['transport', 'Getting around'], ['fun', 'Things to do'], ['other', 'Other']];
+
+function itCountryCosts(item) {
+  if (typeof exploreState === 'undefined' || !exploreState.facts) return null;
+  const country = item.trip.stops[0] && item.trip.stops[0].country;
+  const facts = country ? exploreState.facts.get(country) : null;
+  return facts && facts.costs ? facts.costs : null;
+}
+
+// The country's daily costs are looked up once; the card that asked is drawn again when they come
+function itAskCosts(item, redraw) {
+  const country = item.trip.stops[0] && item.trip.stops[0].country;
+  if (!country || typeof exploreFacts !== 'function' || typeof exploreState === 'undefined' || exploreState.facts.has(country)) return;
+  exploreFacts(country).then((f) => { if (f && f.costs) redraw(); });
+}
+
+function itEstimate(item) {
+  const trip = item.trip;
+  const nights = Math.max(1, item.nights || trip.nights || 4);
+  const days = nights + 1;
+  const travellers = (trip.travellers || []).filter((t) => t && t.name);
+  const people = Math.max(1, travellers.length || item.people || 1);
+  const known = itCountryCosts(item);
+  const flightsAll = Number.isFinite(trip.flights) ? trip.flights : null;
+  const perPerson = Number.isFinite(trip.perPerson) ? trip.perPerson : null;
+  // the stays are shared: what is left of the price per person once the flights are taken out
+  let stay = perPerson !== null && flightsAll !== null ? Math.max(0, Math.round(perPerson - flightsAll / people)) : null;
+  if (!stay && known) stay = Math.round(known.stay * nights);
+  const food = Math.round((known ? known.food : IT_DAY_COSTS.food) * days);
+  const transport = Math.round((known ? known.transport : IT_DAY_COSTS.transport) * days);
+  const fun = Math.round(IT_DAY_COSTS.fun * days);
+  const who = (travellers.length ? travellers : [{ name: 'Per person' }]).map((t, i) => {
+    // a fare of 0 means it was never found: not priced, rather than free
+    const fare = trip.origins && trip.origins[i] ? trip.origins[i].flights : null;
+    const own = Number.isFinite(fare) && fare > 0 ? fare : (!trip.origins && flightsAll ? Math.round(flightsAll / people) : null);
+    const lines = [['flights', 'Flights', own, t.origin ? `from ${typeof t.origin === 'string' ? t.origin : t.origin.name}` : ''],
+      ['stay', 'Where you sleep', stay, `${nights} ${nights === 1 ? 'night' : 'nights'}, shared`],
+      ['food', 'Food and drinks', food, `about ${euro(Math.round(food / days))} a day`],
+      ['transport', 'Getting around', transport, `about ${euro(Math.round(transport / days))} a day`],
+      ['fun', 'Things to do', fun, 'tickets and visits']];
+    const total = lines.reduce((sum, l) => sum + (l[2] || 0), 0);
+    return { name: t.name, lines, total };
+  });
+  const avg = Math.round(who.reduce((s, w) => s + w.total, 0) / who.length);
+  return { who, nights, people, avg, all: travellers.length ? who.reduce((s, w) => s + w.total, 0) : avg * people };
+}
+
+// The white price card: the price per person, and a button that opens it down into tabs, one per traveller
+function itPriceCard(item, open) {
+  const card = ipNode('div', `it-price${open ? ' is-open' : ''}`);
+  const draw = () => {
+    const est = itEstimate(item);
+    card.replaceChildren();
+    const head = ipNode('button', 'it-price-head');
+    head.type = 'button';
+    head.setAttribute('aria-expanded', String(card.classList.contains('is-open')));
+    // everything in, on average: the same sum the parts below add up to
+    head.append(ipNode('span', 'it-price-label', est.who.length > 1 ? 'Per person, on average' : 'Per person, all in'), flipPrice(est.avg), ipNode('i', 'it-price-chev'));
+    head.querySelector('.it-price-chev').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
+    head.addEventListener('click', () => { card.classList.toggle('is-open'); draw(); });
+    card.appendChild(head);
+    if (!card.classList.contains('is-open')) return;
+    const body = ipNode('div', 'it-price-body');
+    let pick = Math.min(Number(card.dataset.pick || 0), est.who.length - 1);
+    if (est.who.length > 1) {
+      const tabs = ipNode('div', 'it-price-tabs');
+      est.who.forEach((w, i) => {
+        const t = ipNode('button', 'it-price-tab', w.name);
+        t.type = 'button';
+        t.setAttribute('aria-pressed', String(i === pick));
+        t.addEventListener('click', () => { card.dataset.pick = String(i); draw(); });
+        tabs.appendChild(t);
+      });
+      body.appendChild(tabs);
+    }
+    const w = est.who[pick];
+    const ul = ipNode('ul', 'it-price-lines');
+    w.lines.forEach(([, label, value, note]) => {
+      const li = el('li');
+      const words = ipNode('span', 'it-price-words');
+      words.append(ipNode('strong', '', label), ipNode('small', '', note));
+      li.append(words, ipNode('b', '', value === null ? 'Not priced' : euro(value)));
+      ul.appendChild(li);
+    });
+    const total = el('li');
+    total.className = 'is-total';
+    total.append(ipNode('strong', '', est.who.length > 1 ? `${w.name}, in all` : 'In all'), ipNode('b', '', euro(w.total)));
+    ul.appendChild(total);
+    body.append(ul, ipNode('small', 'it-price-note', 'Estimates: flights and stays from the trip’s prices, the rest from typical daily costs.'));
+    card.appendChild(body);
+  };
+  draw();
+  itAskCosts(item, () => { if (card.isConnected) draw(); });
+  return card;
+}
+
+function itExpenses(panel, doc) {
+  const item = ipItem;
+  panel.appendChild(el('h2', 'Expenses'));
+  panel.appendChild(ipNode('p', 'it-exp-sub', 'What the trip should cost, and what has been spent so far.'));
+  panel.appendChild(itPriceCard(item, true));
+
+  const all = readStore(IT_EXPENSE_KEY, {}) || {};
+  const list = Array.isArray(all[item.id]) ? all[item.id] : [];
+  const save = (next) => { const now = readStore(IT_EXPENSE_KEY, {}) || {}; now[item.id] = next; writeStore(IT_EXPENSE_KEY, now); ipRenderMain(); };
+  const est = itEstimate(item);
+  const spent = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+  const card = ipNode('section', 'it-info-card it-exp');
+  const head = ipNode('header');
+  head.append(el('h3', 'Spent so far'), ipNode('small', '', `${euro(spent)} of about ${euro(est.all)}`));
+  card.appendChild(head);
+  const bar = ipNode('div', 'it-exp-bar');
+  const fill = ipNode('i');
+  fill.style.width = `${Math.min(100, est.all ? Math.round((spent / est.all) * 100) : 0)}%`;
+  if (spent > est.all) bar.classList.add('is-over');
+  bar.appendChild(fill);
+  card.appendChild(bar);
+  if (list.length) {
+    const ul = ipNode('ul', 'it-exp-list');
+    list.forEach((e) => {
+      const li = el('li');
+      const words = ipNode('span', 'it-price-words');
+      words.append(ipNode('strong', '', e.what), ipNode('small', '', (IT_EXPENSE_KINDS.find((k) => k[0] === e.kind) || IT_EXPENSE_KINDS[5])[1]));
+      const del = ipNode('button', 'it-exp-del', '×');
+      del.type = 'button';
+      del.setAttribute('aria-label', `Remove ${e.what}`);
+      del.addEventListener('click', () => save(list.filter((x) => x.id !== e.id)));
+      li.append(words, ipNode('b', '', euro(Number(e.amount) || 0)), del);
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+  } else {
+    card.appendChild(ipNode('p', 'it-info-note', 'Nothing added yet. Add a flight, a hotel or a dinner as you pay for it.'));
+  }
+  // add an expense: what, how much, which part
+  const form = ipNode('form', 'it-exp-form');
+  const what = el('input');
+  what.type = 'text'; what.placeholder = 'What was it?'; what.required = true; what.maxLength = 80;
+  const amount = el('input');
+  amount.type = 'number'; amount.inputMode = 'decimal'; amount.min = '0'; amount.step = '0.01'; amount.placeholder = '€'; amount.required = true;
+  const kind = el('select');
+  IT_EXPENSE_KINDS.forEach(([k, label]) => { const o = el('option', label); o.value = k; kind.appendChild(o); });
+  kind.value = 'other';
+  const add = ipNode('button', 'pill solid', 'Add');
+  add.type = 'submit';
+  form.append(what, amount, kind, add);
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const value = Number(amount.value);
+    if (!what.value.trim() || !Number.isFinite(value) || value < 0) return;
+    save([...list, { id: Date.now().toString(36), what: what.value.trim(), amount: Math.round(value * 100) / 100, kind: kind.value }]);
+  });
+  card.appendChild(form);
+  panel.appendChild(card);
 }
 
 /* ---------- Schedule: the days (sharing is on the Info tab) ---------- */
@@ -513,3 +688,14 @@ ipBuild = function itBuild(host) {
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) itStopTo(ipState.stop + (dx < 0 ? 1 : -1));
   });
 };
+
+/* The photo sits as close to the green banner as to the sides, over the header's cream edge: only while the page is at its top */
+(function itTopWatch() {
+  const check = () => {
+    const y = Math.max(window.scrollY || 0, document.body.scrollTop || 0, (document.scrollingElement || document.documentElement).scrollTop || 0);
+    document.documentElement.classList.toggle('it-top', y <= 2);
+  };
+  window.addEventListener('scroll', check, { passive: true, capture: true });
+  window.addEventListener('hashchange', () => setTimeout(check, 50));
+  check();
+})();
