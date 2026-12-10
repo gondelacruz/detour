@@ -335,65 +335,337 @@ function itPriceCard(item, open) {
   return card;
 }
 
+/* ---------- Expenses: a budget for each part (from the estimate, editable), what is spent day by day, and where it is heading ---------- */
+
+const IT_DAILY_KINDS = ['food', 'transport', 'fun', 'other'];      // spent day after day: the trip's end is guessed from the pace
+const IT_SPLIT_HOSTS = { splitwise: /(^|\.)splitwise\.com$/i, tricount: /(^|\.)tricount\.(com|app)$/i };
+
+// The trip's money, kept on this device: { budget: {kind: euros}, items: [{id, date, kind, amount, what, from}], links: {splitwise, tricount} }
+function itMoney(item) {
+  const all = readStore(IT_EXPENSE_KEY, {}) || {};
+  let m = all[item.id];
+  if (Array.isArray(m)) m = { items: m.map((e) => ({ date: '', ...e })) };          // the first version kept only a list
+  m = m && typeof m === 'object' ? m : {};
+  return { budget: m.budget || null, items: Array.isArray(m.items) ? m.items : [], links: m.links || {} };
+}
+
+function itSaveMoney(item, money) {
+  const all = readStore(IT_EXPENSE_KEY, {}) || {};
+  all[item.id] = money;
+  writeStore(IT_EXPENSE_KEY, all);
+}
+
+// The starting budget: your own estimate, part by part (Other starts at nothing)
+function itBudgetFromEstimate(item) {
+  const est = itEstimate(item);
+  const you = est.who[0];
+  const out = { other: 0 };
+  you.lines.forEach(([kind, , value]) => { out[kind] = value || 0; });
+  return out;
+}
+
+function itTripDays(item) {
+  return Math.max(1, (item.nights || item.trip.nights || 4) + 1);
+}
+
+// How many days of the trip have gone by (0 before it starts, every day once it is over)
+function itDaysGone(item) {
+  if (!item.from || typeof today !== 'function') return 0;
+  const gone = Math.floor((today().getTime() - item.from.getTime()) / 86400000) + 1;
+  return Math.max(0, Math.min(itTripDays(item), gone));
+}
+
+/* Where the spending is heading: flights and stays are what was paid (or the budget while nothing is paid yet); the daily parts
+   go on at the pace of the days gone by, or the budget before the trip starts */
+function itProjection(item, money) {
+  const budget = money.budget;
+  const spent = {};
+  IT_EXPENSE_KINDS.forEach(([k]) => { spent[k] = 0; });
+  money.items.forEach((e) => { spent[e.kind in spent ? e.kind : 'other'] += Number(e.amount) || 0; });
+  const days = itTripDays(item);
+  const gone = itDaysGone(item);
+  const heading = {};
+  IT_EXPENSE_KINDS.forEach(([k]) => {
+    const b = budget[k] || 0;
+    if (!IT_DAILY_KINDS.includes(k)) heading[k] = spent[k] > 0 ? spent[k] : b;
+    else if (gone > 0) heading[k] = Math.round((spent[k] / gone) * days);
+    else heading[k] = Math.max(b, spent[k]);
+  });
+  const sum = (o) => Object.values(o).reduce((s, v) => s + (Number(v) || 0), 0);
+  return { spent, heading, totalBudget: sum(budget), totalSpent: sum(spent), totalHeading: sum(heading), days, gone,
+    perDay: IT_DAILY_KINDS.reduce((s, k) => s + (budget[k] || 0), 0) / days };
+}
+
 function itExpenses(panel, doc) {
   const item = ipItem;
+  const money = itMoney(item);
+  if (!money.budget) { money.budget = itBudgetFromEstimate(item); itSaveMoney(item, money); }
+  const save = () => { itSaveMoney(item, money); ipRenderMain(); };
+  const pro = itProjection(item, money);
+  const kindName = (k) => (IT_EXPENSE_KINDS.find((x) => x[0] === k) || IT_EXPENSE_KINDS[5])[1];
+  const iso = (d) => (typeof toIsoDate === 'function' ? toIsoDate(d) : d.toISOString().slice(0, 10));
   panel.appendChild(el('h2', 'Expenses'));
-  panel.appendChild(ipNode('p', 'it-exp-sub', 'What the trip should cost, and what has been spent so far.'));
-  panel.appendChild(itPriceCard(item, true));
+  panel.appendChild(ipNode('p', 'it-exp-sub', 'Your budget for each part, what you spend each day, and where the trip is heading.'));
 
-  const all = readStore(IT_EXPENSE_KEY, {}) || {};
-  const list = Array.isArray(all[item.id]) ? all[item.id] : [];
-  const save = (next) => { const now = readStore(IT_EXPENSE_KEY, {}) || {}; now[item.id] = next; writeStore(IT_EXPENSE_KEY, now); ipRenderMain(); };
-  const est = itEstimate(item);
-  const spent = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  // 1. Where it is heading: the projected total against the budget
+  const top = ipNode('section', 'exp-head');
+  const diff = Math.round(pro.totalHeading - pro.totalBudget);
+  const state = Math.abs(diff) < Math.max(10, pro.totalBudget * 0.02) ? ['On budget', 'is-on'] : diff > 0 ? [`${euro(diff)} over budget`, 'is-over'] : [`${euro(-diff)} under budget`, 'is-under'];
+  top.append(ipNode('span', 'exp-head-label', pro.gone > 0 ? 'Heading for' : 'Expected total'), ipNode('strong', 'exp-head-total', euro(Math.round(pro.totalHeading))), ipNode('span', `exp-chip ${state[1]}`, state[0]));
+  const nums = ipNode('div', 'exp-head-nums');
+  [['Budget', euro(Math.round(pro.totalBudget))], ['Spent', euro(Math.round(pro.totalSpent))], ['Left', euro(Math.round(pro.totalBudget - pro.totalSpent))]].forEach(([k, v]) => {
+    const d = el('div');
+    d.append(ipNode('span', '', k), ipNode('b', '', v));
+    nums.appendChild(d);
+  });
+  top.appendChild(nums);
+  top.appendChild(ipNode('small', 'exp-head-note', pro.gone > 0
+    ? `Day ${pro.gone} of ${pro.days}: food, transport and the rest are projected from your pace so far.`
+    : `For your share of the trip. Spending day by day starts counting once the trip begins${item.from ? '' : ' (set the dates to see the days)'}.`));
+  panel.appendChild(top);
 
-  const card = ipNode('section', 'it-info-card it-exp');
-  const head = ipNode('header');
-  head.append(el('h3', 'Spent so far'), ipNode('small', '', `${euro(spent)} of about ${euro(est.all)}`));
-  card.appendChild(head);
-  const bar = ipNode('div', 'it-exp-bar');
-  const fill = ipNode('i');
-  fill.style.width = `${Math.min(100, est.all ? Math.round((spent / est.all) * 100) : 0)}%`;
-  if (spent > est.all) bar.classList.add('is-over');
-  bar.appendChild(fill);
-  card.appendChild(bar);
-  if (list.length) {
-    const ul = ipNode('ul', 'it-exp-list');
-    list.forEach((e) => {
-      const li = el('li');
-      const words = ipNode('span', 'it-price-words');
-      words.append(ipNode('strong', '', e.what), ipNode('small', '', (IT_EXPENSE_KINDS.find((k) => k[0] === e.kind) || IT_EXPENSE_KINDS[5])[1]));
-      const del = ipNode('button', 'it-exp-del', '×');
-      del.type = 'button';
-      del.setAttribute('aria-label', `Remove ${e.what}`);
-      del.addEventListener('click', () => save(list.filter((x) => x.id !== e.id)));
-      li.append(words, ipNode('b', '', euro(Number(e.amount) || 0)), del);
-      ul.appendChild(li);
-    });
-    card.appendChild(ul);
-  } else {
-    card.appendChild(ipNode('p', 'it-info-note', 'Nothing added yet. Add a flight, a hotel or a dinner as you pay for it.'));
-  }
-  // add an expense: what, how much, which part
-  const form = ipNode('form', 'it-exp-form');
-  const what = el('input');
-  what.type = 'text'; what.placeholder = 'What was it?'; what.required = true; what.maxLength = 80;
+  // 2. Add what you spent: amount, what, part and day
+  const add = ipNode('section', 'it-info-card exp-add');
+  const addHead = ipNode('header');
+  addHead.append(el('h3', 'Add an expense'));
+  add.appendChild(addHead);
+  const form = ipNode('form', 'exp-form');
   const amount = el('input');
-  amount.type = 'number'; amount.inputMode = 'decimal'; amount.min = '0'; amount.step = '0.01'; amount.placeholder = '€'; amount.required = true;
-  const kind = el('select');
-  IT_EXPENSE_KINDS.forEach(([k, label]) => { const o = el('option', label); o.value = k; kind.appendChild(o); });
-  kind.value = 'other';
-  const add = ipNode('button', 'pill solid', 'Add');
-  add.type = 'submit';
-  form.append(what, amount, kind, add);
+  Object.assign(amount, { type: 'number', inputMode: 'decimal', min: '0', step: '0.01', placeholder: '0', required: true });
+  amount.className = 'exp-amount';
+  const amountWrap = ipNode('label', 'exp-amount-wrap');
+  amountWrap.append(ipNode('span', '', '€'), amount);
+  const what = el('input');
+  Object.assign(what, { type: 'text', placeholder: 'What was it? (dinner, museum, taxi…)', maxLength: 80, required: true });
+  const kinds = ipNode('div', 'exp-kinds');
+  let picked = 'food';
+  IT_EXPENSE_KINDS.forEach(([k, label]) => {
+    const c = ipNode('button', 'exp-kind', label);
+    c.type = 'button';
+    c.setAttribute('aria-pressed', String(k === picked));
+    c.addEventListener('click', () => { picked = k; kinds.querySelectorAll('.exp-kind').forEach((x) => x.setAttribute('aria-pressed', String(x === c))); });
+    kinds.appendChild(c);
+  });
+  const date = el('input');
+  date.type = 'date';
+  const now = iso(typeof today === 'function' ? today() : new Date());
+  const inTrip = item.from && item.to && now >= iso(item.from) && now <= iso(item.to);
+  date.value = inTrip || !item.from ? now : iso(item.from);
+  const go = ipNode('button', 'pill solid', 'Add');
+  go.type = 'submit';
+  const row = ipNode('div', 'exp-form-row');
+  row.append(date, go);
+  form.append(amountWrap, what, kinds, row);
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const value = Number(amount.value);
-    if (!what.value.trim() || !Number.isFinite(value) || value < 0) return;
-    save([...list, { id: Date.now().toString(36), what: what.value.trim(), amount: Math.round(value * 100) / 100, kind: kind.value }]);
+    if (!what.value.trim() || !Number.isFinite(value) || value <= 0) return;
+    money.items.push({ id: Date.now().toString(36), date: date.value, kind: picked, amount: Math.round(value * 100) / 100, what: what.value.trim() });
+    save();
   });
-  card.appendChild(form);
-  panel.appendChild(card);
+  add.appendChild(form);
+  panel.appendChild(add);
+
+  // 3. The budget, part by part: a bar each, the budget can be changed with a tap
+  const bud = ipNode('section', 'it-info-card exp-budget');
+  const budHead = ipNode('header');
+  const reset = ipNode('button', 'exp-link', 'Reset to the estimate');
+  reset.type = 'button';
+  reset.addEventListener('click', () => { money.budget = itBudgetFromEstimate(item); save(); });
+  budHead.append(el('h3', 'Budget'), reset);
+  bud.appendChild(budHead);
+  IT_EXPENSE_KINDS.forEach(([k, label]) => {
+    const b = money.budget[k] || 0;
+    const s = pro.spent[k];
+    const line = ipNode('div', 'exp-line');
+    const words = ipNode('div', 'exp-line-words');
+    const daily = IT_DAILY_KINDS.includes(k) && b ? ` · ${euro(Math.round(b / pro.days))} a day` : '';
+    words.append(ipNode('strong', '', label), ipNode('small', '', `${euro(Math.round(s))} spent${daily}`));
+    const edit = ipNode('button', 'exp-budget-amount', euro(Math.round(b)));
+    edit.type = 'button';
+    edit.setAttribute('aria-label', `Change the budget for ${label}`);
+    edit.addEventListener('click', () => {
+      const input = el('input');
+      Object.assign(input, { type: 'number', inputMode: 'decimal', min: '0', step: '1', value: String(Math.round(b)) });
+      input.className = 'exp-budget-input';
+      const done = () => { const v = Number(input.value); if (Number.isFinite(v) && v >= 0) { money.budget[k] = Math.round(v); } save(); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') ipRenderMain(); });
+      input.addEventListener('blur', done);
+      edit.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+    const bar = ipNode('div', `exp-bar${s > b ? ' is-over' : ''}`);
+    const fill = ipNode('i');
+    fill.style.width = `${b ? Math.min(100, Math.round((s / b) * 100)) : (s ? 100 : 0)}%`;
+    bar.appendChild(fill);
+    const headRow = ipNode('div', 'exp-line-top');
+    headRow.append(words, edit);
+    line.append(headRow, bar);
+    bud.appendChild(line);
+  });
+  panel.appendChild(bud);
+
+  // 4. Day by day: each day's spending against the daily allowance, every expense under its day
+  const log = ipNode('section', 'it-info-card exp-days');
+  const logHead = ipNode('header');
+  logHead.append(el('h3', 'Day by day'), ipNode('small', '', pro.perDay ? `about ${euro(Math.round(pro.perDay))} a day to spend` : ''));
+  log.appendChild(logHead);
+  if (!money.items.length) {
+    log.appendChild(ipNode('p', 'it-info-note', 'Nothing spent yet. Add what you pay as you go, or bring it in from Splitwise or Tricount below.'));
+  } else {
+    const byDay = new Map();
+    [...money.items].sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach((e) => {
+      const key = e.date || 'undated';
+      if (!byDay.has(key)) byDay.set(key, []);
+      byDay.get(key).push(e);
+    });
+    byDay.forEach((list, key) => {
+      const day = ipNode('div', 'exp-day');
+      const total = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const daily = list.filter((e) => IT_DAILY_KINDS.includes(e.kind)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const over = pro.perDay && daily > pro.perDay;
+      let label = 'No date';
+      if (key !== 'undated') {
+        const d = parseIso(key);
+        const n = item.from ? Math.floor((d.getTime() - item.from.getTime()) / 86400000) + 1 : 0;
+        label = `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}${n >= 1 && n <= pro.days ? ` · day ${n}` : ''}`;
+      }
+      const head = ipNode('div', 'exp-day-head');
+      head.append(ipNode('strong', '', label), ipNode('span', `exp-day-total${over ? ' is-over' : ''}`, euro(Math.round(total * 100) / 100)));
+      day.appendChild(head);
+      list.forEach((e) => {
+        const r = ipNode('div', 'exp-item');
+        const words = ipNode('span', 'it-price-words');
+        words.append(ipNode('strong', '', e.what), ipNode('small', '', `${kindName(e.kind)}${e.from ? ` · from ${e.from}` : ''}`));
+        const del = ipNode('button', 'it-exp-del', '×');
+        del.type = 'button';
+        del.setAttribute('aria-label', `Remove ${e.what}`);
+        del.addEventListener('click', () => { money.items = money.items.filter((x) => x.id !== e.id); save(); });
+        r.append(words, ipNode('b', '', euro(Number(e.amount) || 0)), del);
+        day.appendChild(r);
+      });
+      log.appendChild(day);
+    });
+  }
+  panel.appendChild(log);
+
+  // 5. Splitwise and Tricount: keep the group's link here, and bring its expenses in from the file either app exports
+  const split = ipNode('section', 'it-info-card exp-split');
+  const splitHead = ipNode('header');
+  splitHead.append(el('h3', 'Splitwise and Tricount'));
+  split.appendChild(splitHead);
+  split.appendChild(ipNode('p', 'it-info-note', 'Paste your group’s link to open it from here, then import its export (CSV) to count those expenses in your budget.'));
+  [['splitwise', 'Splitwise'], ['tricount', 'Tricount']].forEach(([key, name]) => {
+    const r = ipNode('div', 'exp-split-row');
+    const link = money.links[key];
+    r.appendChild(ipNode('b', `exp-split-logo is-${key}`, name.charAt(0)));
+    if (link) {
+      const a = ipNode('a', 'exp-split-open', `Open in ${name}`);
+      a.href = link; a.target = '_blank'; a.rel = 'noopener';
+      const un = ipNode('button', 'exp-link', 'Remove');
+      un.type = 'button';
+      un.addEventListener('click', () => { delete money.links[key]; save(); });
+      r.append(a, un);
+    } else {
+      const f = ipNode('form', 'exp-split-form');
+      const input = el('input');
+      Object.assign(input, { type: 'url', placeholder: `${name} group link`, inputMode: 'url' });
+      const ok = ipNode('button', 'it-todo-go', 'Save');
+      ok.type = 'submit';
+      const err = ipNode('small', 'exp-split-err', '');
+      f.append(input, ok);
+      f.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        let url = null;
+        try { url = new URL(input.value.trim()); } catch (e) { url = null; }
+        if (!url || url.protocol !== 'https:' || !IT_SPLIT_HOSTS[key].test(url.hostname)) { err.textContent = `That is not a ${name} link.`; return; }
+        money.links[key] = url.href;
+        save();
+      });
+      r.append(f, err);
+    }
+    split.appendChild(r);
+  });
+  const file = el('input');
+  Object.assign(file, { type: 'file', accept: '.csv,text/csv' });
+  file.hidden = true;
+  const pick = ipNode('button', 'pill', 'Import a Splitwise or Tricount export');
+  pick.type = 'button';
+  pick.addEventListener('click', () => file.click());
+  const said = ipNode('small', 'exp-split-err', '');
+  file.addEventListener('change', () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    f.text().then((text) => {
+      const found = itParseSplitCsv(text);
+      if (!found.length) { said.textContent = 'No expenses found in that file.'; return; }
+      const seen = new Set(money.items.filter((e) => e.from).map((e) => `${e.date}|${e.what}`));
+      const fresh = found.filter((e) => !seen.has(`${e.date}|${e.what}`));
+      const part = shareBox.checked ? people : 1;
+      fresh.forEach((e, i) => money.items.push({ id: `${Date.now().toString(36)}${i}`, ...e, amount: Math.round((e.amount / part) * 100) / 100 }));
+      save();
+    }).catch(() => { said.textContent = 'That file could not be read.'; });
+  });
+  const people = Math.max(1, item.people || (item.trip.travellers || []).length || 1);
+  const share = ipNode('label', 'exp-share');
+  const shareBox = el('input');
+  shareBox.type = 'checkbox';
+  shareBox.checked = people > 1;
+  share.append(shareBox, ipNode('span', '', `Count only my share (the group's cost ÷ ${people})`));
+  if (people > 1) split.appendChild(share);
+  split.append(pick, file, said);
+  panel.appendChild(split);
+}
+
+/* Reads the CSV that Splitwise ("Export as spreadsheet") or Tricount (export) gives: finds the date, description, amount and category
+   columns by their names; payments between friends are left out. Returns [{date, what, amount, kind, from}]. */
+function itParseSplitCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  const src = String(text || '').replace(/^﻿/, '');
+  for (let i = 0; i < src.length; i += 1) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') { cell += '"'; i += 1; } else if (c === '"') quoted = false; else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',' || c === ';' || c === '\t') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && src[i + 1] === '\n') i += 1; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const clean = rows.filter((r) => r.some((x) => x.trim()));
+  if (clean.length < 2) return [];
+  const head = clean[0].map((h) => h.trim().toLowerCase());
+  const col = (re) => head.findIndex((h) => re.test(h));
+  const cDate = col(/^(date|datum|fecha|data)/);
+  const cWhat = col(/^(description|title|titre|what|concepto|descripci)/);
+  const cAmount = col(/^(cost|amount|montant|importe|betrag)/);
+  const cKind = col(/^(category|catégorie|categoria|kategorie)/);
+  const cSource = head.length ? 'csv' : '';
+  if (cAmount < 0 || (cWhat < 0 && cDate < 0)) return [];
+  const kindOf = (t) => {
+    const s = String(t || '').toLowerCase();
+    if (/flight|plane|vuelo|vol\b|airline/.test(s)) return 'flights';
+    if (/hotel|hostel|airbnb|accommodation|lodging|rent|alojamiento/.test(s)) return 'stay';
+    if (/food|dinner|lunch|breakfast|restaurant|drink|bar|groceries|coffee|caf|comida|cena/.test(s)) return 'food';
+    if (/taxi|uber|bus|train|metro|transport|parking|gas|fuel|car|bolt/.test(s)) return 'transport';
+    if (/museum|ticket|tour|entertainment|activity|concert|game|entrada/.test(s)) return 'fun';
+    return 'other';
+  };
+  const out = [];
+  clean.slice(1).forEach((r) => {
+    const what = (cWhat >= 0 ? r[cWhat] : '').trim() || 'Expense';
+    if (/^(total balance|payment|settle|reembolso|remboursement)/i.test(what)) return;
+    const amount = Number(String(r[cAmount] || '').replace(/[^\d,.-]/g, '').replace(/,(\d{1,2})$/, '.$1').replace(/,/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    let date = cDate >= 0 ? String(r[cDate] || '').trim() : '';
+    const m = date.match(/^(\d{4})-(\d{2})-(\d{2})/) || null;
+    const e = date.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+    date = m ? `${m[1]}-${m[2]}-${m[3]}` : e ? `${e[3]}-${e[2].padStart(2, '0')}-${e[1].padStart(2, '0')}` : '';
+    out.push({ date, what: what.slice(0, 80), amount: Math.round(amount * 100) / 100, kind: kindOf(`${cKind >= 0 ? r[cKind] : ''} ${what}`), from: cSource && 'import' });
+  });
+  return out;
 }
 
 /* ---------- Schedule: the days (sharing is on the Info tab) ---------- */
