@@ -8,7 +8,7 @@ const PN_PHONE = window.matchMedia('(max-width: 760px)');
 const PN_TODO_DONE = 'detour.todoDone';
 const PN_NOTES_SEEN = 'detour.notesSeen';
 const PN_PAGE_TABS = {
-  review: { title: 'Review', place: '[data-view="review"] .panel', tabs: [['trips', 'Trips'], ['itineraries', 'Itineraries']] },
+  review: { title: 'My trips', place: '[data-view="review"] .panel', tabs: [['trips', 'Trips'], ['itineraries', 'Itineraries']] },
   account: { title: 'Account', place: '[data-view="account"] .panel', tabs: [['profile', 'Profile'], ['travellers', 'Travellers'], ['loyalty', 'Discounts'], ['visited', 'Places']] },
 };
 
@@ -18,7 +18,7 @@ const PN_ICONS = {
   ai: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pn-fill" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path class="pn-fill" d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
   track: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5l5-5.5 4 3.5 7.5-8.5"/><path d="M15.5 7h4.5v4.5"/></svg>',
   explore: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="3.4" ry="8"/><path d="M4 12h16"/></svg>',
-  review: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="pn-dot" cx="5" cy="7" r="1.2"/><circle class="pn-dot" cx="5" cy="12" r="1.2"/><circle class="pn-dot" cx="5" cy="17" r="1.2"/><path d="M9 7h11M9 12h11M9 17h11"/></svg>',
+  review: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle class="pn-dot" cx="8.5" cy="14.5" r="1.1"/><circle class="pn-dot" cx="12" cy="14.5" r="1.1"/><circle class="pn-dot" cx="15.5" cy="14.5" r="1.1"/></svg>',
   bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6zM9.8 18a2.2 2.2 0 0 0 4.4 0z"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -599,7 +599,7 @@ function pnOpenNotes() {
   const tabs = el('nav');
   tabs.className = 'pn-tabs';
   tabs.setAttribute('aria-label', 'Main');
-  const defs = [['book', 'Book', '#plan/flights'], ['explore', 'Explore', '#explore'], ['ai', 'AI', null], ['track', 'Track', '#plan/tracker'], ['review', 'Review', '#review/trips']];
+  const defs = [['book', 'Book', '#plan/flights'], ['explore', 'Explore', '#explore'], ['ai', 'AI', null], ['track', 'Track', '#plan/tracker'], ['review', 'My trips', '#review/trips']];
   defs.forEach(([key, label, href]) => {
     const item = el(href ? 'a' : 'button');
     if (href) item.href = href; else item.type = 'button';
@@ -712,6 +712,8 @@ function pnOpenNotes() {
     || screen === 'itineraries' || screen === 'plan-my-trip' || screen === 'ai-planner';
   const openPlanner = (text) => {
     setAi(false);
+    // a question asked somewhere else starts a conversation of its own: an earlier one is kept in the history, not continued
+    if (typeof plannerFresh === 'function') plannerFresh();
     location.hash = '#plan/ai-planner';
     let tries = 0;
     const send = () => {

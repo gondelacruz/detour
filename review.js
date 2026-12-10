@@ -1,4 +1,4 @@
-/* Detour: Review my plans. My trips (a calendar of the next six months, or cards), and itineraries.
+/* Detour: My trips. My trips (a calendar of the next six months, or cards), and itineraries.
    Ideas are the saved trips from Plan my trip; booked trips are kept here. */
 
 const BOOKED_KEY = 'detour.booked';

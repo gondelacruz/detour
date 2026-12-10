@@ -379,6 +379,20 @@ function visaMapCard(feature, withBook, inList = false) {
       if (typeof exploreZoomTo === 'function') exploreZoomTo(feature, layer);
     });
     row.appendChild(zoom);
+    // the whole country, planned with the AI: the route, nights in each city, trains between them, then the days and the flights
+    if (typeof planCountryWithAi === 'function') {
+      const plan = el('button');
+      plan.type = 'button';
+      plan.className = 'itin-btn explore-plan-ai';
+      plan.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.6 4.4 4.4 1.6-4.4 1.6L12 15.5l-1.6-4.4L6 9.5l4.4-1.6z"/><path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>';
+      plan.appendChild(el('span', `Plan a ${outlineName(name)} trip with AI`));
+      plan.addEventListener('click', (event) => {
+        event.stopPropagation();
+        closeCountryCard();
+        planCountryWithAi(outlineName(name));
+      });
+      row.appendChild(plan);
+    }
     extra.push(row);
   }
   if (withBook && !explore && where) extra.push(itineraryButton({ stops: [where], nights: 4, travellers: visaState.travellers }));

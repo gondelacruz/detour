@@ -1,6 +1,6 @@
 /* Save: one bookmark button for everything that is searched (a flight, a city, a trip, an itinerary idea). Pressing it opens a small pop-up
    that says what saving does, with two ways to keep it:
-   - Save to My trips: the trip goes to Review my plans (on the calendar with dates, under Ideas without), to plan its itinerary and book;
+   - Save to My trips: the trip goes to My trips (on the calendar with dates, under Ideas without), to plan its itinerary and book;
    - Track prices: the flights go to the flight tracker (Plan a trip), where the review pop-up asks to confirm them.
    openSaveSheet(anchor, o) is the pop-up. o: { title, saved(): bool, save(), unsave() (optional), watch(): a tracker draft or null, after() }.
    saveButton(options) is the button for a trip in the shape itineraryButton takes: { stops, nights, from, travellers } or a function giving it. */
@@ -76,8 +76,8 @@ function openSaveSheet(anchor, o) {
     };
 
     const trip = option(SAVE_ICON, saved ? 'Saved in My trips' : 'Save to My trips',
-      saved ? 'It is in Review my plans. Open it to plan the itinerary, invite people or book.'
-        : 'Keeps it in Review my plans: on your calendar when it has dates, under Ideas when it does not. From there you plan its itinerary, invite people and book.',
+      saved ? 'It is in My trips. Open it to plan the itinerary, invite people or book.'
+        : 'Keeps it in My trips: on your calendar when it has dates, under Ideas when it does not. From there you plan its itinerary, invite people and book.',
       saved, () => {
         if (saved) { closeSaveSheet(); go('review/trips'); return; }
         o.save();
@@ -166,7 +166,7 @@ function tripWatchDraft({ stops, nights, from = null, to = null, travellers = []
   return { passengers: savePassengers(travellers), destination: first.name, dates, target_eur: null, filters: { direct: false, max_hours: null } };
 }
 
-// A trip in the shape Review my plans keeps, as a draft
+// A trip in the shape My trips keeps, as a draft
 function savedTripWatch(trip) {
   if (!trip) return null;
   return tripWatchDraft({ stops: trip.stops, nights: trip.nights, from: trip.dates && trip.dates.from, to: trip.dates && trip.dates.to, travellers: trip.travellers });

@@ -765,7 +765,7 @@ function bookBarFill({ travellers, to, range }) {
 }
 
 /* Opens Book flights filled in and searches at once: used by every "Book" button outside the AI chat (the map, Plan my trip,
-   Review my plans). travellers: [{ name, origin: place or name, passports or nationalities }]; stops: [{ name }] or names;
+   My trips). travellers: [{ name, origin: place or name, passports or nationalities }]; stops: [{ name }] or names;
    range: { from, to } (empty for any day: the cheapest dates come back). */
 function bookPlaceOf(value) {
   if (!value) return null;
