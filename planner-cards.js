@@ -252,13 +252,15 @@ function plItinerary(card) {
   next.type = 'button';
   next.setAttribute('aria-label', 'Next day');
   next.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-  const line = plNode('div', 'itin-line');
+  // The days sit in a window: as many as fit are seen, and the whole row slides when the picked day would leave it
+  const win = plNode('div', 'pl-itin-window');
+  const line = plNode('div', 'itin-line pl-itin-line');
   const fill = plNode('i', 'itin-fill');
   line.appendChild(fill);
+  win.appendChild(line);
   const dots = days.map((d, i) => {
     const dot = plNode('button', 'itin-dot');
     dot.type = 'button';
-    dot.style.left = days.length === 1 ? '50%' : `${(i / (days.length - 1)) * 100}%`;
     dot.setAttribute('aria-label', `Day ${i + 1}: ${d.title}`);
     dot.appendChild(plNode('b', '', String(i + 1)));
     const when = plItinDate(card.depart, i);
@@ -268,10 +270,36 @@ function plItinerary(card) {
     line.appendChild(dot);
     return dot;
   });
-  track.append(prev, line, next);
+  track.append(prev, win, next);
 
   const body = plNode('div', 'pl-itin-day');
   let current = -1;
+  let first = 0;
+  const PL_SLOT = 50;
+  function slide() {
+    const w = win.clientWidth;
+    if (!w) return;
+    const per = Math.max(1, Math.floor(w / PL_SLOT));
+    const seen = Math.min(per, days.length);
+    const slot = w / seen;
+    if (current < first) first = current;
+    if (current >= first + seen) first = current - seen + 1;
+    first = Math.max(0, Math.min(days.length - seen, first));
+    line.style.setProperty('--slot', `${slot}px`);
+    line.style.width = `${slot * days.length}px`;
+    line.style.transform = `translateX(${-first * slot}px)`;
+    fill.style.width = `${current * slot}px`;
+    track.classList.toggle('is-sliding', days.length > seen);
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => slide()).observe(win);
+  let touchX = null;
+  win.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  win.addEventListener('touchend', (e) => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 40) show(current + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 
   function show(i) {
     current = Math.max(0, Math.min(days.length - 1, i));
@@ -279,7 +307,7 @@ function plItinerary(card) {
     const town = day.stop;
     plPeekHide(true);
     dots.forEach((d, k) => { d.classList.toggle('is-on', k === current); d.classList.toggle('is-done', k < current); });
-    fill.style.width = days.length === 1 ? '0' : `${(current / (days.length - 1)) * 100}%`;
+    slide();
     prev.disabled = current === 0;
     next.disabled = current === days.length - 1;
     bannerFor(town);

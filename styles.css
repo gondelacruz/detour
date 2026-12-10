@@ -6358,7 +6358,7 @@ body.has-finder .helper-float { z-index: 1700; }
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
-  padding: 14px 4px 104px;              /* the room at the bottom is the bar's */
+  padding: 14px 4px 150px;              /* the room at the bottom is the bar's, and a little more so the last line is seen */
 }
 .pl-spacer { flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) { .pl-thread { scroll-behavior: auto; } }
@@ -6521,6 +6521,16 @@ body.has-finder .helper-float { z-index: 1700; }
 .pl-itin-tag.is-focus { background: #fff; color: var(--ink); }
 .pl-itin .itin-track.pl-itin-track { grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 10px; padding: 26px 18px 30px; border-bottom: 1px solid rgba(31, 31, 29, .07); }
 .pl-itin .itin-arrow { width: 34px; height: 34px; }
+.pl-itin .pl-itin-window { position: relative; min-width: 0; overflow: hidden; padding: 2px 0; }
+.pl-itin .itin-line.pl-itin-line { position: relative; display: flex; align-items: flex-start; height: auto; margin: 0; background: none; transition: transform .35s ease; will-change: transform; }
+.pl-itin .pl-itin-line::before { content: ""; position: absolute; top: 14px; left: calc(var(--slot, 58px) / 2); right: calc(var(--slot, 58px) / 2); height: 2px; background: #e3e1d9; }
+.pl-itin .pl-itin-line .itin-fill { display: block; top: 14px; left: calc(var(--slot, 58px) / 2); height: 2px; }
+.pl-itin .pl-itin-line .itin-dot { position: relative; flex: 0 0 var(--slot, 58px); width: var(--slot, 58px); transform: none; }
+.pl-itin .pl-itin-line .itin-dot[hidden] { display: grid; }
+.pl-itin .pl-itin-line .itin-dot b { width: 30px; height: 30px; }
+.pl-itin .pl-itin-line .itin-dot.is-on b { transform: none; }
+.pl-itin .pl-itin-line .itin-dot small { display: block; font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .pl-itin .itin-line.pl-itin-line { transition: none; } }
 .pl-itin-day { padding: 16px 22px 4px; }
 .pl-itin-dayhead { padding-bottom: 8px; }
 .pl-itin-daynum { font: 600 11.5px var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
@@ -9074,7 +9084,9 @@ button, a, [role="button"], .cal-day { touch-action: manipulation; }
   html.pn-chat .pl-top { margin-top: -42px; min-height: 36px; justify-content: flex-end; pointer-events: none; }
   html.pn-chat .pl-top > * { pointer-events: auto; }
   html.pn-chat .pl-top .pl-clock { width: 36px; height: 36px; }
-  html.pn-chat .pl-thread { padding-bottom: calc(var(--pn-tabs-top) + 96px) !important; scroll-padding-bottom: calc(var(--pn-tabs-top) + 96px); }
+  html.pn-chat .pl-thread { padding-bottom: calc(var(--pn-tabs-top) + 150px) !important; scroll-padding-bottom: calc(var(--pn-tabs-top) + 150px); }
+  .pl-itin .itin-track.pl-itin-track { grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 6px; padding: 20px 12px 22px; }
+  .pl-itin .itin-arrow { width: 32px; height: 32px; }
 }
 /* Trip Match questions on a phone: the page is exactly the room between the header and the tabs (a long answer scrolls inside) */
 @media (max-width: 760px) {
