@@ -135,7 +135,15 @@ function itInfo(panel, doc) {
   } else if (!item.booked) {
     button('Book flights', true, () => openBookFlights({ travellers: item.trip.travellers, stops: item.trip.stops, range: item.trip.dates }));
   }
-  if (actions.children.length) sum.appendChild(actions);
+  // On a laptop the summary is three cards: the trip (name, facts, price), who is going, and the places with the buttons.
+  // On a phone the cards fold away (display: contents) and the parts stay one under the other as before.
+  const card = (cls, ...kids) => { const c = ipNode('div', `it-sum-card ${cls}`); c.append(...kids.filter(Boolean)); return c; };
+  const [title, subLine, facts, price, people, itHead] = parts;
+  sum.replaceChildren(
+    card('it-sum-head', card('it-sum-name', title, subLine), price, facts),
+    card('it-sum-who', people),
+    card('it-sum-trip', itHead, stops, actions.children.length ? actions : null),
+  );
   panel.appendChild(sum);
 
   // What is left to do for this trip, the most urgent first
@@ -782,6 +790,30 @@ function itTransport(panel, doc) {
     if (typeof walletDraw === 'function') walletDraw(doc);      // it draws only once it is in the page
   }
 }
+
+/* ---------- On a laptop the photo beside the itinerary stays where it is while the page scrolls ---------- */
+
+// The photo is sticky; its top is where the page first puts it, so scrolling the text never moves it (the header scrolls away)
+function itPinMedia() {
+  const media = document.querySelector('#itinerary-page .ip-media');
+  if (!media) return;
+  if (window.innerWidth <= 1040) { media.style.top = ''; return; }
+  const top = media.parentElement.getBoundingClientRect().top + (window.scrollY || 0);
+  media.style.top = `${Math.max(16, Math.round(top))}px`;
+}
+const _itShowItinerary = showItinerary;
+showItinerary = function itShowItinerary(...args) {
+  const out = _itShowItinerary.apply(this, args);
+  requestAnimationFrame(itPinMedia);
+  return out;
+};
+const _itRenderMain = ipRenderMain;
+ipRenderMain = function itRenderMain(...args) {
+  const out = _itRenderMain.apply(this, args);
+  requestAnimationFrame(itPinMedia);
+  return out;
+};
+window.addEventListener('resize', () => requestAnimationFrame(itPinMedia));
 
 /* ---------- By land: trains and buses between the trip's cities, and places close enough to add ---------- */
 

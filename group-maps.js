@@ -512,7 +512,7 @@ function showHoverCard(feature, event) {
   if (!canHover()) return;
   if (countryCard.node) return;
   const card = el('div');
-  card.className = 'float-card';
+  card.className = 'float-card is-hover';   // a short preview: the click opens the whole card
   card.style.zIndex = POP_Z;
   card.style.position = 'fixed';
   card.appendChild(visaMapCard(feature, false));

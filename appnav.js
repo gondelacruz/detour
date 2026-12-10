@@ -135,7 +135,9 @@ function pnRow(title, sub, right, onClick) {
 
 function pnGuideCard() {
   const card = dashCard('dash-plain pn-guide-card');
-  card.append(dashTag('New here?'), el('h3', 'Learn what the app can do'), dashSub('A quick look at planning, booking, the map, price tracking and itineraries.'));
+  // a laptop has the website, a phone the app
+  const what = window.innerWidth > 760 ? 'website' : 'app';
+  card.append(dashTag('New here?'), el('h3', `Learn what the ${what} can do`), dashSub('A quick look at planning, booking, the map, price tracking and itineraries.'));
   const go = dashButton('Show me', (e) => { e.stopPropagation(); pnOpenGuide(); });
   card.appendChild(go);
   // the cross takes the card away for good
@@ -346,12 +348,62 @@ const PN_GUIDE = [
   { sel: '[data-tool-panel="dashboard"] .dash-card:not(.pn-guide-card) h3', title: 'Home is yours', text: 'Long-press a card to move or remove it, and ask the AI to add new ones.' },
 ];
 
+// On a laptop the same tour points at the website's own parts: the AI bar, the menu on the left, the top links, the account
+const PN_GUIDE_WEB = [
+  { sel: '.helper-float', title: 'Ask the AI anything', text: 'Type in the bar at the bottom of any page: a quick question about what you see, or "plan 5 days in Portugal in March" and it plans the whole trip and the flights with you.' },
+  { sel: '.side-item[data-tool="plan-my-trip"]', title: 'Plan my trip', text: 'A few questions about who is going, the vibe and the budget, then whole trips to choose from, side by side.' },
+  { sel: '.side-item[data-tool="flights"]', title: 'Book flights together', text: 'Everyone flies from their own city. See the cheapest dates for the whole group, as a list or on a map, with layovers and a second city.' },
+  { sel: '.side-item[data-tool="visa"]', title: 'Explore the world', text: 'A world map by price, visa rules or weather. Hover a country for a preview, click it for the whole card and its cities.' },
+  { sel: '.side-item[data-tool="tracker"]', title: 'Track prices', text: 'Detour checks a route a few times a day, draws its price like a stock and tells you when to book.' },
+  { sel: '.topbar a.tab[data-tab="review"]', title: 'Your trips and itineraries', text: 'Every trip in a calendar, each with a day-by-day plan, stays, transport, places to eat and tips to share.' },
+  { sel: '.topbar .account', title: 'Your account', text: 'Log in to keep your trips, travellers and passports on all your devices.' },
+  { sel: '#dash-edit', title: 'This page is yours', text: 'Edit the dashboard to move or remove cards, and ask the AI to add new ones.' },
+];
+
+// A laptop: the words in a column of their own beside what is lit (right of the menu, below the top links, above the AI bar),
+// and a curved arrow from the nearest edge of the words to the nearest edge of the lit part
+function pnGuideWeb(note, svg, r, pad) {
+  const vh = window.innerHeight;
+  const vw = window.innerWidth;
+  const w = Math.min(420, vw - 48);
+  Object.assign(note.style, { width: `${w}px`, right: 'auto', bottom: 'auto' });
+  let side;
+  if (r.right < vw * 0.35 && r.height < vh * 0.4) side = 'right';
+  else if (r.top < vh * 0.4) side = 'below';
+  else side = 'above';
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  if (side === 'right') { note.style.left = `${clamp(r.right + 170, 24, vw - w - 24)}px`; note.style.top = `${clamp(cy - 30, 100, vh - 300)}px`; }
+  if (side === 'below') { note.style.left = `${clamp(cx - w - 120, 24, vw - w - 24)}px`; note.style.top = `${clamp(r.bottom + 140, 100, vh - 300)}px`; }
+  if (side === 'above') { note.style.left = `${clamp(cx - w / 2, 24, vw - w - 24)}px`; note.style.top = `${clamp(r.top - 300, 100, vh - 300)}px`; }
+  requestAnimationFrame(() => {
+    const n = note.getBoundingClientRect();
+    if (side === 'above' && n.bottom > r.top - 90) note.style.top = `${Math.max(90, r.top - 90 - n.height)}px`;
+    const m = note.getBoundingClientRect();
+    let sx; let sy; let ex; let ey;
+    if (side === 'right') { sx = m.left - 10; sy = m.top + 22; ex = r.right + pad + 10; ey = cy; }
+    if (side === 'below') { sx = clamp(cx, m.left + 30, m.right - 30); sy = m.top - 10; ex = cx; ey = r.bottom + pad + 10; }
+    if (side === 'above') { sx = clamp(cx, m.left + 30, m.right - 30); sy = m.bottom + 10; ex = clamp(cx, r.left + 40, r.right - 40); ey = r.top - pad - 10; }
+    // a gentle bend to one side of the straight line
+    const dx = ex - sx;
+    const dy = ey - sy;
+    const len = Math.hypot(dx, dy) || 1;
+    const bend = Math.min(90, len * 0.35);
+    const qx = (sx + ex) / 2 + (-dy / len) * bend;
+    const qy = (sy + ey) / 2 + (dx / len) * bend;
+    svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+    svg.innerHTML = `<defs><marker id="pn-head" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>`
+      + `<path d="M${sx} ${sy} Q${qx} ${qy} ${ex} ${ey}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 7" marker-end="url(#pn-head)"/>`;
+  });
+}
+
 function pnOpenGuide(step = 0) {
   document.querySelectorAll('.pn-guide').forEach((n) => n.remove());
   const box = el('div');
   box.className = 'pn-guide';
   box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', 'What Detour can do');
+  box.setAttribute('aria-label', window.innerWidth > 760 ? 'What the Detour website can do' : 'What Detour can do');
   const ring = el('div');
   ring.className = 'pn-guide-ring';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -361,7 +413,9 @@ function pnOpenGuide(step = 0) {
   box.append(ring, svg, note);
   const close = () => { box.remove(); window.removeEventListener('resize', redraw); };
   let at = step;
-  const steps = PN_GUIDE.filter((s) => document.querySelector(s.sel));
+  // only the parts that are on screen (a phone's tab bar is hidden on a laptop, the website's menu on a phone)
+  const shown = (sel) => { const n = document.querySelector(sel); if (!n) return false; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const steps = (window.innerWidth > 760 ? PN_GUIDE_WEB : PN_GUIDE).filter((s) => shown(s.sel));
 
   function draw(i) {
     at = i;
@@ -391,9 +445,10 @@ function pnOpenGuide(step = 0) {
     row.append(skip, next);
     note.append(count, h, p, row);
 
-    // the words sit in the middle of the screen, away from what they point at
     const vh = window.innerHeight;
     const vw = window.innerWidth;
+    if (vw > 760) { pnGuideWeb(note, svg, r, pad); return; }
+    // the words sit in the middle of the screen, away from what they point at
     let below = r.top + r.height / 2 < vh * 0.45;
     note.style.top = below ? `${Math.min(vh - 260, r.bottom + 120)}px` : '';
     note.style.bottom = below ? '' : `${Math.max(140, vh - r.top + 110)}px`;
