@@ -1,6 +1,6 @@
 # Detour
 
-Group trip planner for students and budget travelers. Current state: the app shell with a home page, two pages (Plan a trip, Review my plans) with side menus, and the floating helper button. Features come next.
+Group trip planner for students and budget travelers. Current state: the app shell with a home page, two pages (Plan a trip, My trips) with side menus, and the floating helper button. Features come next.
 
 ## Run it
 
@@ -14,6 +14,8 @@ uvicorn server.app:app --reload --port 8000
 ```
 
 Then open http://localhost:8000. Run the tests with `python -m unittest discover -s server/tests -t .`
+
+With the server running, `node tools/smoke_browser.js` opens every main screen in Chromium on an iPhone 13 and a laptop (needs Playwright: `npm i playwright && npx playwright install chromium`). It checks for script errors, sideways scrolling on the phone, the tab bar, the Explore country card's AI button and the AI chat's itinerary card. The AI is never called. `SHOTS=dir` keeps screenshots, `BASE=` points it at another server. GitHub Actions (`.github/workflows/tests.yml`) runs the server tests and this smoke test on every pull request and push to main.
 
 ## API
 

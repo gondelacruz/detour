@@ -1,0 +1,41 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r server/requirements.txt pytest
+      - name: Server tests
+        run: python -m pytest server/tests -q
+      - name: Build the local database
+        run: python -m server.seed
+      - name: Install Playwright with Chromium
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Browser smoke test (phone and laptop)
+        run: |
+          python -m uvicorn server.app:app --port 8000 > uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/api/health > /dev/null && break; sleep 1; done
+          SHOTS=smoke-shots node tools/smoke_browser.js
+      - name: Keep the screenshots and server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: |
+            smoke-shots/
+            uvicorn.log
+          if-no-files-found: ignore
