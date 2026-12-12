@@ -38,10 +38,12 @@ What is in v2 so far:
 - **The trip** (`src/trip/`): tabs Home, Places, Schedule, Bookings, Expenses.
   - Home is the vision board: the cover (with a pencil to edit the board), then blocks (the journey as linked pictures, countdown, route, highlights, note, photos, budget, who is going) that can be moved, made bigger or smaller, removed and added. Without a destination it helps find one: the shortlist, more ideas, or "I know where".
   - Places: places from a pasted link (TikTok, Instagram, Google Maps, any page; `POST /api/link/places`), typed by name, or from the city guide, grouped by stop.
-  - Schedule: the days planned by `POST /api/itinerary/document`, then edited by hand (move, time, notes, add from saved places).
-  - Bookings: a flight for each person from their own city, the legs between stops, where you sleep and tickets, with partner links.
-  - Expenses: what was spent against the estimate, who owes whom with the fewest payments, and import from a Splitwise or Tricount CSV.
-- Explore, AI, Roam and Track say what they will be and open the current site's version meanwhile.
+  - Schedule: "Day by day" like the current site (stops, day numbers, what each day holds, where you sleep), planned by `POST /api/itinerary/document`; a day opens to edit it by hand (move, time, notes, add from saved places).
+  - Bookings: where you sleep (a card per city), a flight for each person from their own city, the legs between stops, and tickets, with partner links.
+  - Expenses: the trip's money (`src/lib/money.ts`): what was set aside (an estimate per part, each editable), what is spent and where it is heading, who paid the big things, who owes whom with the fewest payments, day by day, and Splitwise or Tricount links and CSV import.
+- The tab bar is always shown. Its AI tab raises the AI bar (`src/components/AiBar.tsx`): a screen that talks to the AI (the destination questions) uses that same bar; elsewhere a question opens the current site's AI planner with it.
+- Destination ideas scroll sideways, each with pictures and the trip day by day.
+- Explore, Roam and Track say what they will be and open the current site's version meanwhile.
 
 Trips are kept in the browser (`detour.v2.trips`) and, signed in, on the server as the `trips` item of `/api/me/data`; the newer copy of each trip wins (`src/lib/trips.ts`). Signing in is still done on the current site (the account button); the cookie is shared. Pictures come from Wikipedia in the browser.
 

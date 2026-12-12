@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { IconClock, IconMap, IconPlus, IconSpark } from '../components/Icons';
+import { IconBack, IconBed, IconClock, IconMap, IconPlus, IconSpark } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { ApiError, itineraryDocument } from '../lib/api';
 import { daysBetween, longDate, parse } from '../lib/dates';
-import { dateOfDay, fromDoc, mapsLink, moveItem, NOT_A_SPOT, PARTS, sortItems } from '../lib/schedule';
+import { dateOfDay, fromDoc, mapsLink, moveItem, NOT_A_SPOT, PARTS, sortItems, stopRanges } from '../lib/schedule';
 import { Day, DayItem, PartOfDay, Trip, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
@@ -19,7 +19,7 @@ export default function Schedule() {
   const toast = useToast();
   const [making, setMaking] = useState(false);
   const [error, setError] = useState('');
-  const [dayIndex, setDayIndex] = useState(0);
+  const [dayIndex, setDayIndex] = useState<number | null>(null);   // null: all the days, one under the other
   const [open, setOpen] = useState<DayItem | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -32,7 +32,7 @@ export default function Schedule() {
     try {
       const doc = await itineraryDocument({ trip_id: trip.id, title: trip.title, stops: trip.plan!.stops.map((s) => ({ name: s.name, nights: s.nights })), depart: trip.dates?.start, people: trip.people.length });
       updateTrip(trip.id, (t) => ({ ...t, schedule: fromDoc(doc) }));
-      setDayIndex(0);
+      setDayIndex(null);
       toast('The days are planned. Change anything you like.');
     } catch (err) {
       setError(err instanceof ApiError ? (err.status === 400 ? `${err.message}. Detour doesn't have a city guide for it yet.` : err.message) : 'That took too long or the connection dropped. Try again.');
@@ -55,15 +55,28 @@ export default function Schedule() {
   }
 
   const days = s.days;
+  const setDays = (next: Day[]) => updateTrip(trip.id, (t) => ({ ...t, schedule: { ...t.schedule!, days: next } }));
+  const wanted = trip.dates ? daysBetween(trip.dates.start, trip.dates.end) + 1 : days.length;
+  const outOfDate = wanted !== days.length && (
+    <div className="card missing"><span style={{ flex: 1 }} className="small">Your dates have {wanted} days now; this plan has {days.length}.</span><button className="btn" style={{ padding: '8px 12px' }} disabled={making} onClick={() => confirm('Plan the days again? Changes you made to the schedule are replaced.') && make()}>{making ? 'Planning…' : 'Plan again'}</button></div>
+  );
+  if (dayIndex === null) {
+    return (
+      <>
+        {outOfDate}
+        <DayByDay trip={trip} days={days} onOpen={(i) => { setDayIndex(i); document.querySelector('.page')?.scrollTo({ top: 0 }); }} />
+        <button className="btn ghost small" style={{ margin: '18px auto 0', display: 'flex', textDecoration: 'underline' }} disabled={making} onClick={() => confirm('Plan all the days again? Changes you made are replaced.') && make()}>{making ? 'Planning…' : 'Plan the days again'}</button>
+        {error && <p className="small" role="alert" style={{ color: 'var(--red)', textAlign: 'center' }}>{error}</p>}
+      </>
+    );
+  }
   const di = Math.min(dayIndex, days.length - 1);
   const day = days[di];
   const date = dateOfDay(trip, di);
   const items = sortItems(day?.items || []);
-  const setDays = (next: Day[]) => updateTrip(trip.id, (t) => ({ ...t, schedule: { ...t.schedule!, days: next } }));
   const setItem = (id: string, patch: Partial<DayItem>) => setDays(days.map((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) })));
   const removeItem = (id: string) => setDays(days.map((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) })));
   const addItem = (item: Omit<DayItem, 'id'>) => setDays(days.map((d) => (d.id === day.id ? { ...d, items: [...d.items, { ...item, id: uid() }] } : d)));
-  const wanted = trip.dates ? daysBetween(trip.dates.start, trip.dates.end) + 1 : days.length;
   const tips = s.tips.filter((t) => t.stop === day?.stop).slice(0, 3);
   const used = new Set(days.flatMap((d) => d.items.map((i) => i.name.toLowerCase())));
   const pool = (s.pool[day?.stop] || []).filter((p) => !used.has(p.name.toLowerCase()));
@@ -71,9 +84,8 @@ export default function Schedule() {
 
   return (
     <>
-      {wanted !== days.length && (
-        <div className="card missing"><span style={{ flex: 1 }} className="small">Your dates have {wanted} days now; this plan has {days.length}.</span><button className="btn" style={{ padding: '8px 12px' }} disabled={making} onClick={() => confirm('Plan the days again? Changes you made to the schedule are replaced.') && make()}>{making ? 'Planning…' : 'Plan again'}</button></div>
-      )}
+      {outOfDate}
+      <button className="all-days" onClick={() => setDayIndex(null)}><IconBack />All days</button>
       <div className="day-strip scroll" role="tablist" aria-label="Days">
         {days.map((d, i) => {
           const dd = dateOfDay(trip, i);
@@ -117,8 +129,10 @@ export default function Schedule() {
               {tips.map((t) => <p key={t.text}>{t.text}</p>)}
             </div>
           )}
-          <button className="btn ghost small" style={{ margin: '14px auto 0', display: 'flex', textDecoration: 'underline' }} disabled={making} onClick={() => confirm('Plan all the days again? Changes you made are replaced.') && make()}>{making ? 'Planning…' : 'Plan the days again'}</button>
-          {error && <p className="small" role="alert" style={{ color: 'var(--red)', textAlign: 'center' }}>{error}</p>}
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
+            <button className="btn line" disabled={di === 0} onClick={() => setDayIndex(di - 1)}>Day {di}</button>
+            <button className="btn line" disabled={di === days.length - 1} onClick={() => setDayIndex(di + 1)}>Day {di + 2}</button>
+          </div>
         </>
       )}
       {open && <ItemSheet trip={trip} item={open} days={days} onClose={() => setOpen(null)}
@@ -139,6 +153,62 @@ export default function Schedule() {
         </Sheet>
       )}
     </>
+  );
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const KIND_DOT: Record<string, string> = { sight: '#4a91b5', museum: '#7e6fc4', walk: '#5aa079', view: '#dca03f', market: '#e0864a', food: '#d8695d', trip: '#3f9a9a', travel: '#8a887f', free: '#b5b3aa', stay: '#8a887f', relax: '#b5b3aa', note: '#b5b3aa', flight: '#8a887f' };
+const short = (iso: string) => { const d = parse(iso); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+
+/** All the days, one under the other, grouped by where you sleep: the day's number, its date and name, what is in it, and the
+    night's bed. As on the current site's itinerary; a day opens to be changed. */
+function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i: number) => void }) {
+  const ranges = stopRanges(trip);
+  const stays = (trip.bookings || []).filter((b) => b.kind === 'stay');
+  const areaOf = (stop: string) => (trip.schedule?.stay || []).filter((x) => x.stop === stop).map((x) => x.area).slice(0, 1)[0];
+  let lastStop = '';
+  return (
+    <div className="dbd">
+      <h2 className="serif dbd-title">Day by day</h2>
+      {days.map((d, i) => {
+        const date = dateOfDay(trip, i);
+        const head = d.stop !== lastStop;
+        lastStop = d.stop;
+        const r = ranges.find((x) => x.name === d.stop);
+        const bed = stays.find((b) => b.to === d.stop && (!b.date || !date || (b.date <= date && (!b.until || date < b.until))));
+        const lastDay = i === days.length - 1;
+        const area = areaOf(d.stop);
+        const items = sortItems(d.items).filter((it) => it.kind !== 'stay');
+        return (
+          <div key={d.id}>
+            {head && (
+              <div className="dbd-stop">
+                <b>{d.stop}</b>
+                {r && <span>{r.nights} night{r.nights === 1 ? '' : 's'}{r.checkin && r.checkout ? ` · ${short(r.checkin)} – ${short(r.checkout)}` : ''}</span>}
+                <i />
+              </div>
+            )}
+            <button className="dbd-day" onClick={() => onOpen(i)} aria-label={`Day ${i + 1}: ${d.title}. Open the day`}>
+              <span className="dbd-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span className="dbd-body">
+                {date && <span className="dbd-date">{DOW[parse(date).getDay()]} {parse(date).getDate()} {MON[parse(date).getMonth()]}</span>}
+                <span className="dbd-name">{d.title}</span>
+                {items.length > 0 && (
+                  <ul>
+                    {items.map((it) => (
+                      <li key={it.id}><i style={{ background: KIND_DOT[it.kind] || '#4a91b5' }} /><span>{it.time ? `${it.time} · ` : ''}{it.name}</span>{it.area && <small>{it.area}</small>}</li>
+                    ))}
+                  </ul>
+                )}
+                {!lastDay && (
+                  <span className="dbd-bed"><IconBed />{bed ? bed.title || 'Booked' : `No hotel added yet${area ? ` · try ${area}` : ''}`}</span>
+                )}
+              </span>
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

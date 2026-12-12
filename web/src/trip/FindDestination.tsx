@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { IconHeart, IconPin, IconSpark } from '../components/Icons';
+import { IdeaCard, IdeaRail } from '../components/IdeaCard';
+import { IconPin, IconSpark } from '../components/Icons';
 import { IdeasChat } from '../components/IdeasChat';
-import { Picture } from '../components/Picture';
 import { useToast } from '../components/Toast';
 import { cityInfo, PlaceHit, searchPlaces } from '../lib/api';
 import { withDestination } from '../lib/destination';
@@ -62,20 +62,13 @@ export function FindDestination({ trip }: { trip: Trip }) {
       {shortlist.length > 0 && (
         <>
           <p className="small muted" style={{ margin: '0 2px 10px' }}>{saved.length ? `Your favourites first. Tap the heart to keep one, or go with one.` : 'Ideas from your answers. Tap the heart to keep one, or go with one.'}</p>
-          <div className="shortlist scroll">
+          <IdeaRail>
             {shortlist.map((idea) => (
-              <div key={idea.place} className="card short-card">
-                <Picture name={idea.place} country={idea.kind === 'city' ? idea.country : undefined} style={{ height: 128 }} />
-                <button className={`idea-save${saved.includes(idea.place) ? ' on' : ''}`} aria-pressed={saved.includes(idea.place)} aria-label={`Keep ${idea.place}`}
-                  onClick={() => setVibe({ saved: saved.includes(idea.place) ? saved.filter((x) => x !== idea.place) : [...saved, idea.place] })}><IconHeart on={saved.includes(idea.place)} /></button>
-                <div style={{ padding: '10px 12px 12px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                  <b className="serif" style={{ fontSize: 19 }}>{idea.place}</b>
-                  <span className="small muted" style={{ flex: 1, margin: '4px 0 10px', lineHeight: 1.4 }}>{idea.why}</span>
-                  <button className="btn" style={{ padding: '9px 12px', fontSize: 13 }} disabled={!!busy} onClick={() => choose(idea)}>{busy === idea.place ? 'Opening…' : `Go with ${idea.place}`}</button>
-                </div>
-              </div>
+              <IdeaCard key={idea.place} idea={idea} dates={trip.dates} saved={saved.includes(idea.place)} busy={busy === idea.place}
+                onToggleSave={() => setVibe({ saved: saved.includes(idea.place) ? saved.filter((x) => x !== idea.place) : [...saved, idea.place] })}
+                onChoose={() => choose(idea)} />
             ))}
-          </div>
+          </IdeaRail>
         </>
       )}
       {chatting ? (

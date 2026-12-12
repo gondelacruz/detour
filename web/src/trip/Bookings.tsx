@@ -45,6 +45,37 @@ export default function Bookings() {
   return (
     <>
       <section className="bk">
+        <h2 className="serif">Where you sleep</h2>
+        {ranges.map((r) => {
+          const got = stayAt(r.name);
+          const areas = (trip.schedule?.stay || []).filter((s) => s.stop === r.name).slice(0, 2);
+          const add = () => setForm({ kind: 'stay', to: r.name, date: r.checkin, until: r.checkout, title: '', who: trip.people.map((p) => p.id) });
+          return (
+            <div key={r.name} className="card stay-card">
+              <div className="stay-head">
+                <b className="serif">{r.name}</b>
+                <span className="small muted">{r.nights} night{r.nights === 1 ? '' : 's'}{r.checkin && r.checkout ? ` · ${longDate(r.checkin)} – ${longDate(r.checkout)}` : ''}</span>
+              </div>
+              {got.map((b) => (
+                <button key={b.id} className="stay-got" onClick={() => setForm(b)}>
+                  <span className="ico" style={{ background: '#fdebe3', color: 'var(--red)' }}><IconBed /></span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b>{b.title}</b><span className="small muted">{[b.code, b.price ? euro(b.price) : ''].filter(Boolean).join(' · ') || 'Booked'}</span></span>
+                  <span className="muted">›</span>
+                </button>
+              ))}
+              <button className="stay-add" onClick={add}>
+                <span className="stay-plus"><IconPlus size={14} /></span>
+                <span style={{ flex: 1, minWidth: 0 }}><b>{got.length ? 'Add another place' : 'Add where you stay'}</b><span className="small muted">Hotel, Airbnb, friends or anything else</span></span>
+                <span className="muted">→</span>
+              </button>
+              {!got.length && areas.map((a) => <p key={a.area} className="small stay-area"><b>{a.area}</b>: {a.why}</p>)}
+              <button className="link-btn stay-explore" onClick={() => openLater(async () => (await stayLink(r.name, r.checkin, r.checkout, trip.people.length)).url, fail)}>Explore hotels and areas</button>
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="bk">
         <div className="between"><h2 className="serif">Flights · each from home</h2><span className="small muted">{booked} of {trip.people.length} booked</span></div>
         {trip.people.map((p, i) => {
           const mine = flightsOf(p);
@@ -91,28 +122,6 @@ export default function Bookings() {
         </section>
       )}
 
-      <section className="bk">
-        <h2 className="serif">Where you sleep</h2>
-        {ranges.map((r) => {
-          const got = stayAt(r.name);
-          const areas = (trip.schedule?.stay || []).filter((s) => s.stop === r.name).slice(0, 2);
-          return (
-            <div key={r.name} className="card bk-row" style={{ alignItems: 'flex-start' }}>
-              <span className="ico" style={{ background: '#fdebe3', color: 'var(--red)' }}><IconBed /></span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <b style={{ display: 'block', fontSize: 14 }}>{r.name} · {r.nights} night{r.nights === 1 ? '' : 's'}</b>
-                <span className="small muted" style={{ display: 'block' }}>{r.checkin && r.checkout ? `${longDate(r.checkin)} – ${longDate(r.checkout)}` : 'Dates to pick'}</span>
-                {got.map((b) => <button key={b.id} className="bk-done" onClick={() => setForm(b)}>✓ {b.title}{b.price ? ` · ${euro(b.price)}` : ''}</button>)}
-                {!got.length && areas.map((a) => <span key={a.area} className="small" style={{ display: 'block', marginTop: 4, color: '#4a4944' }}><b>{a.area}</b>: {a.why}</span>)}
-              </span>
-              <span className="bk-actions">
-                {!got.length && <button className="btn" style={{ padding: '8px 12px', fontSize: 12.5 }} onClick={() => openLater(async () => (await stayLink(r.name, r.checkin, r.checkout, trip.people.length)).url, fail)}>Find stays</button>}
-                <button className="btn ghost small" style={{ padding: 0 }} onClick={() => setForm({ kind: 'stay', to: r.name, date: r.checkin, until: r.checkout, title: '', who: trip.people.map((p) => p.id) })}>{got.length ? '+ Another' : 'Add where you stay'}</button>
-              </span>
-            </div>
-          );
-        })}
-      </section>
 
       <section className="bk">
         <div className="between"><h2 className="serif">Tickets and tours</h2><button className="btn ghost small" style={{ padding: 0, color: 'var(--green)' }} onClick={() => setForm({ kind: 'other', title: '', who: trip.people.map((p) => p.id) })}>+ Add</button></div>

@@ -92,7 +92,7 @@ export default function AddTrip() {
         <div className="progress" role="progressbar" aria-valuemin={1} aria-valuemax={7} aria-valuenow={ORDER[step]}><i style={{ width: `${(ORDER[step] / 8) * 100}%` }} /></div>
         <span className="small" style={{ fontWeight: 600, color: 'var(--faint)' }}>{ORDER[step]} of 7</span>
       </div>
-      <div className="scroll" style={{ flex: 1, padding: '10px 20px 40px' }}>
+      <div className="scroll" style={{ flex: 1, padding: '10px 20px calc(110px + env(safe-area-inset-bottom, 0px))' }}>
         {step === 'dates' && (
           <>
             <h1 className="q">Do you have any dates in mind?</h1>
@@ -166,9 +166,8 @@ export default function AddTrip() {
               chat={chat} ideas={ideas} saved={saved}
               onChange={(c, i, t) => { setChat(c); setIdeas(i); if (t) setIdeasTitle(t); }}
               onToggleSave={(place) => setSaved(saved.includes(place) ? saved.filter((x) => x !== place) : [...saved, place])}
-              onChoose={(idea) => choose(idea)}
+              onChoose={(idea) => choose(idea)} picking={picking}
             />
-            {picking && <p className="small muted" style={{ margin: '10px 2px' }}>Opening {picking}…</p>}
             {ideas.length > 0 && (
               <button className="btn line big" style={{ marginTop: 14 }} onClick={() => {
                 const keep = saved.length ? ideas.filter((i) => saved.includes(i.place)) : ideas;

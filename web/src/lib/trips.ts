@@ -43,7 +43,9 @@ export interface Booking {
   id: string; kind: BookingKind; title: string; from?: string; to?: string; date?: string; time?: string; until?: string;
   code?: string; link?: string; price?: number; who?: string[]; note?: string;
 }
-export interface Expense { id: string; what: string; amount: number; paidBy: string; split: string[]; date: string; category: string }
+export interface Expense { id: string; what: string; amount: number; paidBy: string; split: string[]; date: string; category: string; bookingId?: string }
+/** What was set aside for each part of the trip (whole group, euros), and the group's Splitwise or Tricount */
+export interface Money { budget?: Record<string, number>; links?: { splitwise?: string; tricount?: string } }
 
 export interface Trip {
   id: string;
@@ -65,6 +67,7 @@ export interface Trip {
   schedule?: Schedule;
   bookings?: Booking[];
   expenses?: Expense[];
+  money?: Money;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;

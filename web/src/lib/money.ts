@@ -1,4 +1,5 @@
-import { Expense, Person, uid } from './trips';
+import { daysBetween } from './dates';
+import { daysOf, Expense, nightsOf, Person, Trip, uid } from './trips';
 
 // Who owes whom in a trip's expenses, and expenses brought in from Splitwise or Tricount (their CSV exports).
 
@@ -108,3 +109,70 @@ export function importExpenses(text: string, people: Person[]): { expenses: Expe
 }
 
 export const euro = (n: number) => `€${(Math.round(n * 100) / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/* ---------- the trip's budget: what was set aside for each part, against what is spent ---------- */
+
+export const PARTS = [
+  { id: 'Flights', label: 'Flights', color: '#4a91b5', daily: false },
+  { id: 'Stay', label: 'Where you sleep', color: '#5b6fd6', daily: false },
+  { id: 'Food', label: 'Food and drinks', color: '#e0864a', daily: true },
+  { id: 'Transport', label: 'Getting around', color: '#2f9e8f', daily: true },
+  { id: 'Activities', label: 'Things to do', color: '#8a6bbf', daily: true },
+  { id: 'Other', label: 'Other', color: '#a5a39b', daily: true },
+] as const;
+export type PartId = typeof PARTS[number]['id'];
+const DAY_COSTS = { food: 30, transport: 10, fun: 15 };      // euros a day a person when the country's own figures are not known
+
+/** The part of the budget an expense belongs to; categories brought in from Splitwise or Tricount are read by their words. */
+export function partOf(category: string): PartId {
+  const c = (category || '').trim();
+  const known = PARTS.find((p) => p.id.toLowerCase() === c.toLowerCase());
+  if (known) return known.id;
+  if (/flight|plane|airline|air ?fare/i.test(c)) return 'Flights';
+  if (/hotel|stay|hostel|airbnb|accommodation|lodg|rent|apartment/i.test(c)) return 'Stay';
+  if (/food|drink|restaurant|dinner|lunch|breakfast|grocer|bar|caf[eé]|coffee|dining|supermarket/i.test(c)) return 'Food';
+  if (/transport|taxi|uber|bus|train|metro|subway|car|fuel|gas|parking|ferry|tram/i.test(c)) return 'Transport';
+  if (/ticket|museum|tour|activit|entertain|sight|show|concert|excursion/i.test(c)) return 'Activities';
+  return 'Other';
+}
+
+/** A first budget for the whole group, from the country's daily costs (or plain averages), and what is already booked. */
+export function estimateBudget(t: Trip): Record<PartId, number> {
+  const n = Math.max(1, t.people.length);
+  const nights = Math.max(1, nightsOf(t) || 4);
+  const days = nights + 1;
+  const priced = (kind: string) => (t.bookings || []).filter((b) => b.kind === kind && b.price).reduce((s, b) => s + (b.price || 0), 0);
+  const c = t.costs;
+  return {
+    Flights: Math.round(priced('flight')),
+    Stay: Math.round(priced('stay') || (c ? c.stay * nights * n : 0)),
+    Food: Math.round((c ? c.food : DAY_COSTS.food) * days * n),
+    Transport: Math.round((c ? c.transport : DAY_COSTS.transport) * days * n),
+    Activities: Math.round(DAY_COSTS.fun * days * n),
+    Other: 0,
+  };
+}
+
+export interface MoneyView {
+  budget: Record<PartId, number>; spent: Record<PartId, number>; heading: Record<PartId, number>;
+  totalBudget: number; totalSpent: number; totalHeading: number; days: number; gone: number; perDay: number;
+}
+
+/** Where the spending is heading: flights and stays are what was paid (or the budget while nothing is); the daily parts go on at the
+    pace of the days gone by, or the budget before the trip starts. Paying someone back is not spending. */
+export function moneyView(t: Trip, today: string): MoneyView {
+  const budget = { ...estimateBudget(t), ...(t.money?.budget || {}) } as Record<PartId, number>;
+  const spent = Object.fromEntries(PARTS.map((p) => [p.id, 0])) as Record<PartId, number>;
+  (t.expenses || []).filter((e) => e.category !== 'Paid back').forEach((e) => { spent[partOf(e.category)] += e.amount; });
+  const days = Math.max(1, daysOf(t) || 5);
+  const gone = t.dates ? Math.max(0, Math.min(days, daysBetween(t.dates.start, today) + 1)) : 0;
+  const heading = Object.fromEntries(PARTS.map((p) => {
+    const b = budget[p.id] || 0, s = spent[p.id];
+    return [p.id, !p.daily ? (s > 0 ? s : b) : gone > 0 ? Math.round((s / gone) * days) : Math.max(b, s)];
+  })) as Record<PartId, number>;
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, v) => a + (v || 0), 0);
+  return {
+    budget, spent, heading, totalBudget: sum(budget), totalSpent: sum(spent), totalHeading: sum(heading), days, gone,
+    perDay: PARTS.filter((p) => p.daily).reduce((a, p) => a + (budget[p.id] || 0), 0) / days,
+  };
+}
