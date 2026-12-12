@@ -1,0 +1,143 @@
+import { useSyncExternalStore } from 'react';
+import { ApiError, getMe, getMyData, putMyData } from './api';
+import { daysBetween } from './dates';
+
+// ---- The trip ----
+// One trip can be missing pieces: who is going, when, or where. The Board shows it wherever it fits, and the trip page asks for
+// what is missing.
+
+export interface Person { id: string; name: string; from?: string; me?: boolean }
+
+export interface Destination {
+  name: string; kind: 'city' | 'country'; country: string; countryCode?: string; lat?: number; lon?: number;
+}
+
+export interface StopPlan { name: string; nights: number; lat?: number; lon?: number }
+
+export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days';
+export interface Block { id: string; type: BlockType; size: 'half' | 'full'; text?: string; items?: string[] }
+export type Theme = 'paper' | 'night' | 'blossom';
+
+export interface Trip {
+  id: string;
+  title: string;
+  destination?: Destination;
+  /** No destination yet: the feeling the group is after */
+  vibe?: { regions: string[]; feelings: string[] };
+  dates?: { start: string; end: string; flexible: boolean };
+  /** No dates yet: what limits them */
+  dateLimits?: { limits: string[]; months: string[]; note: string };
+  people: Person[];
+  peopleUnsure?: boolean;
+  plan?: { option: string; label: string; stops: StopPlan[] };
+  /** Per person per day in euros, from the server's cost data */
+  costs?: { stay: number; food: number; transport: number };
+  highlights?: string[];
+  board: { theme: Theme; blocks: Block[] };
+  createdAt: string;
+  updatedAt: string;
+  deleted?: boolean;
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+export const nightsOf = (t: Trip) => (t.dates ? daysBetween(t.dates.start, t.dates.end) : t.plan?.stops.reduce((n, s) => n + s.nights, 0) || 0);
+export const daysOf = (t: Trip) => (t.dates ? daysBetween(t.dates.start, t.dates.end) + 1 : nightsOf(t) ? nightsOf(t) + 1 : 0);
+
+/** The blocks a new trip's vision board starts with, from what is known about it. */
+export function defaultBlocks(t: Pick<Trip, 'destination' | 'dates' | 'plan' | 'people' | 'highlights'>): Block[] {
+  const b = (type: BlockType, size: 'half' | 'full', extra: Partial<Block> = {}): Block => ({ id: uid(), type, size, ...extra });
+  const blocks: Block[] = [b('hero', 'full')];
+  if (t.plan && t.plan.stops.length > 1) blocks.push(b('route', 'full'));
+  if (t.dates) blocks.push(b('countdown', 'half'));
+  blocks.push(b('highlights', t.dates ? 'half' : 'full', { items: (t.highlights || []).slice(0, 3) }));
+  if (t.destination) blocks.push(b('photos', 'full'));
+  blocks.push(b('budget', 'half'));
+  blocks.push(b('note', 'half', { text: '' }));
+  if (t.people.length > 1) blocks.push(b('people', 'full'));
+  if (t.dates) blocks.push(b('days', 'full'));
+  return blocks;
+}
+
+// ---- The store ----
+// Kept in this browser (localStorage). Signed in, it is also kept on the server under the "trips" item of /api/me/data, so the
+// phone and the laptop see the same trips: the newer copy of each trip wins.
+
+const LOCAL_KEY = 'detour.v2.trips';
+type Listener = () => void;
+
+let trips: Trip[] = load();
+const listeners = new Set<Listener>();
+let signedIn = false;
+let pushTimer: ReturnType<typeof setTimeout> | undefined;
+
+function load(): Trip[] {
+  try { const v = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+
+function emit(save = true) {
+  if (save) {
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(trips)); } catch { /* storage full: the server copy still counts */ }
+    schedulePush();
+  }
+  listeners.forEach((l) => l());
+}
+
+function schedulePush() {
+  if (!signedIn) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { putMyData('trips', trips).catch(() => { /* tried again on the next change */ }); }, 1200);
+}
+
+/** The newer copy of each trip, from both lists. Deleted trips stay as markers so a deletion reaches the other device. */
+export function mergeTrips(mine: Trip[], theirs: Trip[]): Trip[] {
+  const byId = new Map<string, Trip>();
+  [...theirs, ...mine].forEach((t) => {
+    const have = byId.get(t.id);
+    if (!have || t.updatedAt > have.updatedAt) byId.set(t.id, t);
+  });
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function syncTrips(): Promise<{ signedIn: boolean; email?: string }> {
+  try {
+    const me = await getMe();
+    signedIn = true;
+    const data = await getMyData();
+    const theirs = Array.isArray(data.trips?.value) ? (data.trips.value as Trip[]) : [];
+    const merged = mergeTrips(trips, theirs);
+    if (JSON.stringify(merged) !== JSON.stringify(trips)) { trips = merged; emit(); } else if (JSON.stringify(theirs) !== JSON.stringify(merged)) schedulePush();
+    return { signedIn: true, email: me.user.email };
+  } catch (err) {
+    signedIn = false;
+    if (!(err instanceof ApiError)) console.warn('Trips are kept in this browser only:', err);
+    return { signedIn: false };
+  }
+}
+
+const subscribe = (l: Listener) => { listeners.add(l); return () => listeners.delete(l); };
+const live = () => trips;
+
+export function useTrips(): Trip[] {
+  const all = useSyncExternalStore(subscribe, live);
+  return all.filter((t) => !t.deleted);
+}
+
+export function useTrip(id: string | undefined): Trip | undefined {
+  return useTrips().find((t) => t.id === id);
+}
+
+export function saveTrip(trip: Trip) {
+  const stamped = { ...trip, updatedAt: new Date().toISOString() };
+  trips = trips.some((t) => t.id === trip.id) ? trips.map((t) => (t.id === trip.id ? stamped : t)) : [...trips, stamped];
+  emit();
+  return stamped;
+}
+
+export function updateTrip(id: string, change: (t: Trip) => Trip) {
+  const t = trips.find((x) => x.id === id);
+  if (t) saveTrip(change(t));
+}
+
+export function deleteTrip(id: string) {
+  updateTrip(id, (t) => ({ ...t, deleted: true }));
+}

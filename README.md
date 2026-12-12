@@ -17,6 +17,27 @@ Then open http://localhost:8000. Run the tests with `python -m unittest discover
 
 With the server running, `node tools/smoke_browser.js` opens every main screen in Chromium on an iPhone 13 and a laptop (needs Playwright: `npm i playwright && npx playwright install chromium`). It checks for script errors, sideways scrolling on the phone, the tab bar, the Explore country card's AI button and the AI chat's itinerary card. The AI is never called. `SHOTS=dir` keeps screenshots, `BASE=` points it at another server. GitHub Actions (`.github/workflows/tests.yml`) runs the server tests and this smoke test on every pull request and push to main.
 
+## Detour v2 (the new app, `web/`)
+
+The front end is being rebuilt in React + TypeScript + Vite, in `web/`. The FastAPI server stays as it is and serves the built app at **/v2/**, next to the current site, until v2 does everything the current site does; then it moves to `/`.
+
+```bash
+cd web && npm ci
+npm run build        # web/dist, served by the server at http://localhost:8000/v2/
+npm run dev          # or: a live-reloading copy at http://localhost:5173/v2/ that sends /api to the server on port 8000
+npm test             # unit tests (calendar, trip plans, merging trips between devices)
+```
+
+With the server running and the app built, `node tools/smoke_v2.js` adds trips on a phone and a laptop in Chromium and checks the Board, the Add trip questions, the vision board, and that a signed-in trip reaches another device. CI runs it after `tools/smoke_browser.js`.
+
+What is in v2 so far:
+- **Board** (`src/screens/Board.tsx`): a calendar of the next 12 months (three side by side on a laptop) or a list. Free weekends and public holidays of your home country are dashed stretches with a small "+ Add trip" tag; a trip shows as one picture strip per week row with its name. A "long weekend idea" points at the next holiday that one or two days off turn into a long weekend. Trips without dates wait under "No dates yet".
+- **Add trip** (`src/screens/AddTrip.tsx`): guided questions, each optional: dates (or what limits them), who is coming (your account's common travellers, or a name), where (checked against the server's places, with a picture), and for a country three ways to do it (across it, a couple of cities, one city), sized to the dates. With no destination, the feeling and region instead.
+- **The trip** (`src/trip/`): tabs Home, Places, Schedule, Bookings, Expenses. Home is the vision board: blocks (cover, countdown, route, highlights, note, photos, budget, who is going, day by day) that can be moved, resized, removed and added, and a theme. What the trip still lacks (dates, destination) shows on top. The other tabs come next.
+- Explore, AI, Roam and Track say what they will be and open the current site's version meanwhile.
+
+Trips are kept in the browser (`detour.v2.trips`) and, signed in, on the server as the `trips` item of `/api/me/data`; the newer copy of each trip wins (`src/lib/trips.ts`). Signing in is still done on the current site (the account button); the cookie is shared. Pictures come from Wikipedia in the browser.
+
 ## API
 
 - `GET /api/health`: is the database seeded
