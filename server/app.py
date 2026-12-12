@@ -12,7 +12,7 @@ from datetime import date
 from typing import Any, List, Literal, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
@@ -1277,6 +1277,30 @@ def search(req: SearchRequest, conn=Depends(get_conn)):
 from . import sharing_routes  # noqa: E402
 
 sharing_routes.register(app, get_conn, current_user)
+
+
+# Detour v2, the React app in web/ (built with `npm run build` into web/dist). It lives at /v2/ next to the current site until
+# it does everything the current site does. Any path that is not one of its files is one of its screens, so it gets the app's
+# index.html (the app reads the path itself).
+WEB_DIST = ROOT / "web" / "dist"
+
+
+@app.get("/v2", include_in_schema=False)
+def v2_root():
+    return RedirectResponse("/v2/")
+
+
+@app.get("/v2/{path:path}", include_in_schema=False)
+def v2(path: str):
+    index = WEB_DIST / "index.html"
+    if not index.is_file():
+        return PlainTextResponse("The new app is not built here. Run: cd web && npm ci && npm run build", status_code=503)
+    file = (WEB_DIST / path).resolve()
+    if path and file.is_file() and WEB_DIST.resolve() in file.parents:
+        # Built files have a hash in their name, so they can be kept for a long time
+        cache = "public, max-age=31536000, immutable" if "/assets/" in f"/{path}" else "no-cache"
+        return FileResponse(file, headers={"Cache-Control": cache})
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 # The site itself. Only html, js and css files directly in the repo root are served, so server code,

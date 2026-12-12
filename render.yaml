@@ -5,7 +5,8 @@ services:
     name: detour
     runtime: python
     plan: free
-    buildCommand: pip install -r server/requirements.txt
+    # The v2 app (web/) is built when Node is there; without it the current site still deploys and /v2/ says it is not built
+    buildCommand: pip install -r server/requirements.txt && if command -v npm >/dev/null 2>&1; then (cd web && npm ci && npm run build); else echo "npm not found: /v2/ not built"; fi
     startCommand: uvicorn server.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
 

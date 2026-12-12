@@ -16,7 +16,7 @@ from . import itinerary
 SESSION_DAYS = 30
 MAX_VALUE_BYTES = 1_500_000        # one saved item, e.g. the account with a profile picture
 MAX_KEYS_PER_USER = 20
-DATA_KEYS = {"account", "saved", "booked", "tracked", "currency", "units", "itineraries"}   # what the site may keep per person
+DATA_KEYS = {"account", "saved", "booked", "tracked", "currency", "units", "itineraries", "trips"}   # what the site may keep per person ("trips": the v2 app)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 FAILURE_LIMIT, FAILURE_WINDOW = 5, 15 * 60   # failed log-ins per email and address, per 15 minutes

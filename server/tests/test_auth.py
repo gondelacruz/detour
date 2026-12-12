@@ -102,6 +102,12 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(two.get("/api/me/data").json(), {})                       # the other person sees nothing
         self.assertEqual(TestClient(self.app).get("/api/me/data").status_code, 401)   # nor does a stranger
 
+    def test_v2_trips_are_kept(self):
+        self.register(email="trips@example.com")
+        trips = [{"id": "t1", "title": "Japan in spring", "people": [], "board": {"theme": "paper", "blocks": []}}]
+        self.assertEqual(self.client.put("/api/me/data/trips", json={"value": trips}).status_code, 200)
+        self.assertEqual(self.client.get("/api/me/data").json()["trips"]["value"], trips)
+
     def test_only_known_keys_and_sizes(self):
         self.register(email="size@example.com")
         self.assertEqual(self.client.put("/api/me/data/anything", json={"value": 1}).status_code, 400)
