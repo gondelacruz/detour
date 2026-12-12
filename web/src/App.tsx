@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AiBarProvider } from './components/AiBar';
 import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toast';
 import { loadAccount } from './lib/account';
@@ -26,8 +27,9 @@ export default function App() {
   return (
     <BrowserRouter basename="/v2">
       <ToastProvider>
+        <AiBarProvider>
         <Routes>
-          <Route path="/add" element={<Shell tabs={false}><AddTrip /></Shell>} />
+          <Route path="/add" element={<Shell><AddTrip /></Shell>} />
           <Route path="/trip/:id" element={<Shell><TripLayout /></Shell>}>
             <Route index element={<TripHome />} />
             <Route path="places" element={<Places />} />
@@ -42,6 +44,7 @@ export default function App() {
           <Route path="/track" element={<Shell><NotYet tab="track" /></Shell>} />
           <Route path="*" element={<Navigate to="/board" replace />} />
         </Routes>
+        </AiBarProvider>
       </ToastProvider>
     </BrowserRouter>
   );

@@ -742,3 +742,23 @@ function showPlanner() {
   }
   plannerRender('open');
 }
+
+// The new app (v2, at /v2/) hands a general question over: its AI bar keeps it for one page load, and this opens the planner's
+// conversation with it
+(function plannerTakeFromV2() {
+  let text = '';
+  try { text = sessionStorage.getItem('detour.v2.ask') || ''; sessionStorage.removeItem('detour.v2.ask'); } catch (_) { return; }
+  text = text.trim().slice(0, 1000);
+  if (!text) return;
+  window.addEventListener('load', () => {
+    plannerFresh();
+    location.hash = '#plan/ai-planner';
+    let tries = 0;
+    const send = () => {
+      tries += 1;
+      if (plannerState.ui && plannerTake(text)) return;
+      if (tries < 60) setTimeout(send, 80);
+    };
+    setTimeout(send, 80);
+  });
+})();

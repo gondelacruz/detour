@@ -50,11 +50,19 @@ function nextWeekend() {
   check(await page.locator('.addtag').count() > 0, 'free weekends carry an Add trip tag');
   check(await noSideways(page), 'phone: the Board does not scroll sideways');
   await shot(page, 'board');
+  check(Math.round(await page.evaluate(() => document.querySelector('.top').getBoundingClientRect().height)) === 92, 'the green header is as tall as on the current site');
+  check(Math.round(await page.evaluate(() => document.querySelector('.tabbar').getBoundingClientRect().height)) <= 64, 'the tab bar is short');
+  await page.click('.tab.is-ai');
+  check(await page.locator('.ai-bar input[placeholder="Ask anything"]').isVisible(), 'AI raises the AI bar above the tab bar');
+  await shot(page, 'ai-bar');
+  await page.click('.tab.is-ai');
+  check(await page.locator('.ai-bar').count() === 0, 'and AI again puts it away');
 
   // A free weekend starts a trip with its dates filled in
   const [from, to] = nextWeekend();
   await page.goto(`${BASE}/v2/add?from=${from}`);
   await page.waitForSelector('text=When are you going?');
+  check(await page.locator('.tabbar').isVisible(), 'the tab bar stays while adding a trip');
   check(await page.locator(`[aria-label^="${to}"][aria-pressed="true"]`).count() === 1, 'a Friday from the calendar picks the weekend');
   await page.click('text=Continue');
   // Who: someone new, with the city they fly from and their passport
@@ -95,12 +103,19 @@ function nextWeekend() {
   // Schedule: the days, planned by the city guides
   await page.click('.trip-tabs >> text=Schedule');
   await page.click('button:has-text("Plan the days")');
-  await page.waitForSelector('.timeline li', { timeout: 60000 });
-  check(await page.locator('.day-chip').count() === 3, 'a weekend has three days');
+  await page.waitForSelector('.dbd-day', { timeout: 60000 });
+  check(await page.locator('.dbd-day').count() === 3, 'a weekend has three days, day by day');
+  check(await page.locator('.dbd-stop').count() >= 1 && await page.locator('.dbd-day li').count() >= 2, 'grouped by where you sleep, with what is in each day');
   await shot(page, 'schedule');
+  await page.locator('.dbd-day').first().click();
+  await page.waitForSelector('.timeline li');
+  check(await page.locator('.day-chip').count() === 3, 'a day opens to be changed');
+  await shot(page, 'schedule-day');
   await page.locator('.tl-card').first().click();
   await page.click('[role="dialog"] .day-chip:not([disabled]) >> nth=0');
   check(await page.locator('.toast:has-text("Moved")').count() === 1, 'a spot moves to another day');
+  await page.click('.all-days');
+  check(await page.locator('.dbd-day').count() === 3, 'and back to all the days');
 
   // Places: a Google Maps link and one typed in
   await page.click('.trip-tabs >> text=Places');
@@ -116,20 +131,21 @@ function nextWeekend() {
   // Bookings: each person from home, where everyone sleeps
   await page.click('.trip-tabs >> text=Bookings');
   check(await page.locator('text=Madrid → Lisbon').count() === 1, 'Ana flies from Madrid');
-  check(await page.locator('text=Where you sleep').count() === 1 && await page.locator('button:has-text("Find stays")').count() >= 1, 'stays per place');
+  check(await page.locator('text=Where you sleep').count() === 1 && await page.locator('button:has-text("Explore hotels and areas")').count() >= 1, 'stays per place');
   await page.locator('button:has-text("Add where you stay")').first().click();
   await page.fill('[role="dialog"] input >> nth=0', 'Lisbon Destination Hostel');
   await page.click('[role="dialog"] button:has-text("Add")');
-  check(await page.locator('.bk-done:has-text("Lisbon Destination Hostel")').count() === 1, 'a stay is kept');
+  check(await page.locator('.stay-got:has-text("Lisbon Destination Hostel")').count() === 1, 'a stay is kept');
   await shot(page, 'bookings');
 
   // Expenses: one paid by me for both, and who owes whom
   await page.click('.trip-tabs >> text=Expenses');
-  await page.click('button:has-text("Add an expense")');
-  await page.fill('[role="dialog"] input >> nth=0', 'Dinner in Alfama');
-  await page.fill('[role="dialog"] input >> nth=1', '60');
-  await page.click('[role="dialog"] button:has-text("Add")');
-  check(await page.locator('.bk-row:has-text("owes")').count() === 1 && await page.locator('.bk-row:has-text("€30")').count() >= 1, 'Ana owes half the dinner');
+  check(await page.locator('text=Set aside for the trip').count() === 1 && await page.locator('.budget-line').count() === 6, 'the money starts from what is set aside, part by part');
+  await page.fill('#spend-amount', '60');
+  await page.fill('#spend-what', 'Dinner in Alfama');
+  await page.click('form[aria-label="Add an expense"] button[type="submit"]');
+  check(await page.locator('.settle-row:has-text("owes")').count() === 1 && await page.locator('.settle-row:has-text("€30")').count() === 1, 'Ana owes half the dinner');
+  check(await page.locator('.spend-row:has-text("Dinner in Alfama")').count() === 1, 'the dinner is in the day by day spending');
   await shot(page, 'expenses');
 
   // The Board shows the trip as a picture strip with its name
@@ -151,14 +167,19 @@ function nextWeekend() {
   await page.waitForSelector('.choices >> text=A short flight');
   await page.click('.choices >> text=A short flight');
   await page.waitForSelector('.choices >> text=As cheap as possible');
-  await page.click('.choices >> text=As cheap as possible');
+  check(await page.locator('.ai-bar #ai-text').isVisible() && await page.locator('.ask-bar').count() === 0, 'answers are typed in the app\'s AI bar, not a second one');
+  await page.fill('#ai-text', 'As cheap as possible');
+  await page.press('#ai-text', 'Enter');
   await page.waitForSelector('.idea-card');
   check(await page.locator('.idea-card').count() >= 2, 'the questions end in destination ideas');
+  check(await page.evaluate(() => { const r = document.querySelector('.idea-rail'); return r.scrollWidth > r.clientWidth + 20; }), 'the ideas scroll sideways');
+  await page.waitForSelector('.idea-day:not(.skeleton)', { timeout: 20000 });
+  check(await page.locator('.idea-day:not(.skeleton)').count() >= 2, 'each idea shows its days, with pictures');
   await shot(page, 'ideas');
   await page.locator('.idea-save').first().click();
   await page.click('button:has-text("Decide later")');
   await page.waitForSelector('text=Where to?');
-  check(await page.locator('.short-card').count() >= 1, 'the trip page helps choose from the shortlist');
+  check(await page.locator('.find-dest .idea-card').count() >= 1, 'the trip page helps choose from the shortlist');
   check(await page.locator('text=Somewhere').count() === 0, 'it is not named "Somewhere hot"');
   await shot(page, 'find-destination');
   const tripName = await page.locator('.trip-head h1').innerText();
@@ -181,7 +202,7 @@ function nextWeekend() {
   check(await noSideways(lap.page), 'laptop: the trip fits');
   await shot(lap.page, 'laptop-trip');
   await lap.page.goto(`${BASE}/v2/trip/${portugal.id}/schedule`);
-  await lap.page.waitForSelector('.timeline');
+  await lap.page.waitForSelector('.dbd-day');
   await shot(lap.page, 'laptop-schedule');
   await lap.page.goto(`${BASE}/v2/explore`);
   check(await lap.page.locator('text=Coming to the new app next').count() === 1, 'tabs not rebuilt yet point to the current app');
