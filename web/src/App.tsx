@@ -7,7 +7,10 @@ import { syncTrips } from './lib/trips';
 import AddTrip from './screens/AddTrip';
 import Board from './screens/Board';
 import NotYet from './screens/NotYet';
-import Soon from './trip/Soon';
+import Bookings from './trip/Bookings';
+import Expenses from './trip/Expenses';
+import Places from './trip/Places';
+import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
 import TripLayout from './trip/TripLayout';
 
@@ -27,10 +30,10 @@ export default function App() {
           <Route path="/add" element={<Shell tabs={false}><AddTrip /></Shell>} />
           <Route path="/trip/:id" element={<Shell><TripLayout /></Shell>}>
             <Route index element={<TripHome />} />
-            <Route path="places" element={<Soon tab="places" />} />
-            <Route path="schedule" element={<Soon tab="schedule" />} />
-            <Route path="bookings" element={<Soon tab="bookings" />} />
-            <Route path="expenses" element={<Soon tab="expenses" />} />
+            <Route path="places" element={<Places />} />
+            <Route path="schedule" element={<Schedule />} />
+            <Route path="bookings" element={<Bookings />} />
+            <Route path="expenses" element={<Expenses />} />
           </Route>
           <Route path="/board" element={<Shell><Board /></Shell>} />
           <Route path="/explore" element={<Shell><NotYet tab="explore" /></Shell>} />

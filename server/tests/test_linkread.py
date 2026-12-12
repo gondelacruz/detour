@@ -1,0 +1,80 @@
+"""Reading a pasted link for a trip's Places: Google Maps names, the guarded fetch, and the places the model may name."""
+import json
+import socket
+import unittest
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from server import ai_content, linkread
+from server import app as app_module
+
+
+class LinkRead(unittest.TestCase):
+    def test_google_maps_names(self):
+        self.assertEqual(linkread.maps_place("https://www.google.com/maps/place/Time+Out+Market+Lisboa/@38.7,-9.1,17z"),
+                         "Time Out Market Lisboa")
+        self.assertEqual(linkread.maps_place("https://maps.google.com/?q=Livraria+Lello"), "Livraria Lello")
+        self.assertIsNone(linkread.maps_place("https://maps.google.com/?q=38.7,-9.1"))
+        got = linkread.reply("https://www.google.com/maps/place/Pastéis+de+Belém/", [])
+        self.assertEqual(got["places"], [{"name": "Pastéis de Belém", "area": "", "note": ""}])
+
+    def test_links_that_are_not_read(self):
+        for bad in ("ftp://example.com/x", "https://user:pw@example.com/", "https://example.com:8080/", "x" * 700):
+            with self.assertRaises(linkread.LinkError):
+                linkread.check_url(bad)
+        self.assertEqual(linkread.check_url("example.com/a"), "https://example.com/a")
+        self.assertEqual(linkread.check_url("http://example.com/a"), "https://example.com/a")
+
+    def test_private_addresses_are_never_fetched(self):
+        for address in ("127.0.0.1", "10.0.0.8", "192.168.1.2", "169.254.169.254", "::1"):
+            fake = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 443))]
+            with mock.patch("socket.getaddrinfo", return_value=fake), mock.patch("socket.create_connection") as connect:
+                with self.assertRaises(linkread.LinkError):
+                    linkread.fetch("https://innocent.example/")
+                connect.assert_not_called()
+
+    def test_a_redirect_is_checked_too(self):
+        class Res:
+            status = 302
+            def getheader(self, name, default=None):
+                return "https://internal.example/" if name == "Location" else default
+        addresses = {"public.example": "93.184.216.34", "internal.example": "10.1.2.3"}
+
+        def resolve(host, *a, **k):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (addresses[host], 443))]
+        with mock.patch("socket.getaddrinfo", side_effect=resolve), \
+                mock.patch.object(linkread._PinnedHTTPS, "request"), \
+                mock.patch.object(linkread._PinnedHTTPS, "getresponse", return_value=Res()):
+            with self.assertRaises(linkread.LinkError):
+                linkread.fetch("https://public.example/")
+
+    def test_the_model_names_the_places(self):
+        said = {"source": "tiktok", "title": "10 ramen spots in Tokyo #ichiran #afuri", "text": "", "author": "ramenhunter",
+                "url": "https://www.tiktok.com/@r/video/1", "maps_name": None}
+        answer = json.dumps({"places": [{"name": "Ichiran", "area": "Shibuya", "note": "Solo booths"}, {"name": "Afuri"},
+                                        {"name": "ichiran"}, {"name": ""}]})
+        got = linkread.reply(said["url"], ["Tokyo"], call=lambda *a, **k: answer, reader=lambda url: said)
+        self.assertTrue(got["by_ai"])
+        self.assertEqual([p["name"] for p in got["places"]], ["Ichiran", "Afuri"])
+
+    def test_without_the_model_the_title_is_the_place(self):
+        said = {"source": "web", "title": "Café A Brasileira | Lisbon Guide", "text": "A famous café in Chiado.", "author": "",
+                "url": "https://x.example/", "maps_name": None}
+
+        def broken(*a, **k):
+            raise ai_content.NotConfigured("no")
+        got = linkread.reply(said["url"], [], call=broken, reader=lambda url: said)
+        self.assertEqual(got["places"][0]["name"], "Café A Brasileira")
+        self.assertFalse(got["by_ai"])
+
+    def test_the_endpoint_says_what_is_wrong(self):
+        client = TestClient(app_module.app)
+        res = client.post("/api/link/places", json={"url": "ftp://nope/x"})
+        self.assertEqual(res.status_code, 400)
+        ok = client.post("/api/link/places", json={"url": "https://www.google.com/maps/place/Livraria+Lello/"})
+        self.assertEqual(ok.json()["places"][0]["name"], "Livraria Lello")
+
+
+if __name__ == "__main__":
+    unittest.main()

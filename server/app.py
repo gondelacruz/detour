@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -443,10 +443,25 @@ def destinations(response: Response, conn=Depends(get_conn)):
 
 @app.get("/api/places/search")
 def places_search(q: str = Query(default="", max_length=60), limit: int = Query(default=8, ge=1, le=25),
-                  conn=Depends(get_conn)):
+                  countries: bool = False, conn=Depends(get_conn)):
     """Places that match what someone typed: a city, an airport's name, an airport code or a country (2+ characters).
-    Best match first; each place lists its airports."""
-    return {"query": q, "results": airports.search(conn, q, limit)}
+    Best match first; each place lists its airports. With `countries`, every country whose name starts with the text comes
+    first (the places table holds only some countries as places of their own)."""
+    found = airports.search(conn, q, limit)
+    if countries and len(q.strip()) >= 2:
+        have = {r["name"] for r in found if r["kind"] == "country"}
+        rows = exploreask._country_rows(conn)
+        text = airports.fold(q).strip()
+        extra = []
+        for key, (name, code, point) in sorted(rows.items()):
+            if name in have or not airports.fold(name).startswith(text):
+                continue
+            if (exploreask.FACTS.get(code.upper()) or {}).get("safety") == 2:
+                continue
+            extra.append({"name": name, "kind": "country", "country": name, "country_code": code, "lat": point[0] if point else None,
+                          "lon": point[1] if point else None, "region": None, "iata": None, "is_airport": False, "in_pool": False, "airports": []})
+        found = (extra[:3] + found)[:limit]
+    return {"query": q, "results": found}
 
 
 @app.get("/api/fares")
@@ -828,6 +843,69 @@ def explore_ask(body: ExploreAskRequest, request: Request, conn=Depends(get_conn
         ai_content._count(conn, 1, "chat")
         conn.commit()
     return exploreask.ask(conn, body.text, body.origins, month_hint=body.month, use_ai=use_ai)
+
+
+class TripIdeasMessage(BaseModel):
+    role: Literal["assistant", "user"]
+    text: Annotated[str, StringConstraints(max_length=400)]
+
+
+class TripIdeasRequest(BaseModel):
+    messages: List[TripIdeasMessage] = Field(default_factory=list, max_length=16)
+    months: List[int] = Field(default_factory=list, max_length=12)
+    start: Optional[date] = None
+    end: Optional[date] = None
+    origins: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=12)
+    people: int = Field(default=1, ge=1, le=30)
+    ideas_now: bool = False
+
+
+_ideas_hits = {}
+TRIP_IDEAS_PER_HOUR = int(os.environ.get("DETOUR_TRIP_IDEAS_PER_HOUR", "60"))
+
+
+@app.post("/api/trip-ideas")
+def trip_ideas(body: TripIdeasRequest, request: Request, conn=Depends(get_conn)):
+    """Finding a destination (the v2 app): one more question with answers to tap, or a few destinations with why each fits
+    (server/tripideas.py). The model leads when it is set up and the budget allows; a scripted version answers otherwise."""
+    use_ai = ai_content.configured() and _within_limit(_ideas_hits, request, TRIP_IDEAS_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if use_ai:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    raw = body.model_dump()
+    raw["start"] = body.start.isoformat() if body.start else None
+    raw["end"] = body.end.isoformat() if body.end else None
+    try:
+        return tripideas.reply(conn, raw, use_ai=use_ai)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
+class LinkPlacesRequest(BaseModel):
+    url: Annotated[str, StringConstraints(min_length=4, max_length=600)]
+    cities: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=8)
+
+
+_link_hits = {}
+LINK_PER_HOUR = int(os.environ.get("DETOUR_LINK_READS_PER_HOUR", "40"))
+
+
+@app.post("/api/link/places")
+def link_places(body: LinkPlacesRequest, request: Request, conn=Depends(get_conn)):
+    """The places in a pasted link (a TikTok, YouTube, Instagram, Google Maps or any web page), for a trip's Places in the v2 app
+    (server/linkread.py): {source, title, text, author, url, places: [{name, area, note}], by_ai}. Errors: 400 with what is wrong
+    with the link, 429 for too many."""
+    if not _within_limit(_link_hits, request, LINK_PER_HOUR):
+        raise HTTPException(429, "That is a lot of links. Try again in a little while.")
+    use_ai = ai_content.configured() and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if use_ai:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    try:
+        return linkread.reply(body.url, body.cities, use_ai=use_ai)
+    except linkread.LinkError as err:
+        raise HTTPException(400, err.message)
 
 
 @app.get("/api/dashboard/catalogue")

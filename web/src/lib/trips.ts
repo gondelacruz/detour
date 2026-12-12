@@ -6,7 +6,11 @@ import { daysBetween } from './dates';
 // One trip can be missing pieces: who is going, when, or where. The Board shows it wherever it fits, and the trip page asks for
 // what is missing.
 
-export interface Person { id: string; name: string; from?: string; me?: boolean }
+export interface Person { id: string; name: string; from?: string; passports?: string[]; me?: boolean }
+
+/** A place suggested while there is no destination: the conversation that found it is kept with the trip. */
+export interface Idea { place: string; country: string; kind: 'city' | 'country'; why: string; tags: string[] }
+export interface ChatMsg { role: 'assistant' | 'user'; text: string; choices?: string[] }
 
 export interface Destination {
   name: string; kind: 'city' | 'country'; country: string; countryCode?: string; lat?: number; lon?: number;
@@ -16,17 +20,40 @@ export interface StopPlan { name: string; nights: number; lat?: number; lon?: nu
 
 export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days';
 export interface Block { id: string; type: BlockType; size: 'half' | 'full'; text?: string; items?: string[] }
+/** Kept so trips saved by the first version still read; the board has one look now. */
 export type Theme = 'paper' | 'night' | 'blossom';
+
+// ---- The trip's tabs ----
+
+/** A place the group wants to go to: from the city guide, a pasted link (TikTok, Maps...) or typed in. */
+export interface SavedPlace {
+  id: string; name: string; stop?: string; area?: string; note?: string; kind?: string;
+  source: 'guide' | 'link' | 'typed'; link?: string; via?: string; addedAt: string;
+}
+export type PartOfDay = 'Morning' | 'Afternoon' | 'Late afternoon' | 'Evening' | 'All day';
+export interface DayItem { id: string; when: PartOfDay; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string; placeId?: string }
+export interface Day { id: string; stop: string; title: string; items: DayItem[] }
+export interface PoolPlace { name: string; area?: string; kind?: string; hours?: number; note?: string }
+export interface Schedule {
+  days: Day[]; pool: Record<string, PoolPlace[]>; stay: { stop: string; area: string; why: string }[];
+  tips: { stop: string; text: string }[]; ai: string[]; made: string;
+}
+export type BookingKind = 'flight' | 'train' | 'bus' | 'boat' | 'car' | 'stay' | 'other';
+export interface Booking {
+  id: string; kind: BookingKind; title: string; from?: string; to?: string; date?: string; time?: string; until?: string;
+  code?: string; link?: string; price?: number; who?: string[]; note?: string;
+}
+export interface Expense { id: string; what: string; amount: number; paidBy: string; split: string[]; date: string; category: string }
 
 export interface Trip {
   id: string;
   title: string;
   destination?: Destination;
   /** No destination yet: the feeling the group is after */
-  vibe?: { regions: string[]; feelings: string[] };
+  vibe?: { regions: string[]; feelings: string[]; chat?: ChatMsg[]; ideas?: Idea[]; saved?: string[] };
   dates?: { start: string; end: string; flexible: boolean };
   /** No dates yet: what limits them */
-  dateLimits?: { limits: string[]; months: string[]; note: string };
+  dateLimits?: { limits: string[]; months: string[]; note: string; daysOff?: number };
   people: Person[];
   peopleUnsure?: boolean;
   plan?: { option: string; label: string; stops: StopPlan[] };
@@ -34,6 +61,10 @@ export interface Trip {
   costs?: { stay: number; food: number; transport: number };
   highlights?: string[];
   board: { theme: Theme; blocks: Block[] };
+  places?: SavedPlace[];
+  schedule?: Schedule;
+  bookings?: Booking[];
+  expenses?: Expense[];
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
@@ -54,7 +85,7 @@ export function defaultBlocks(t: Pick<Trip, 'destination' | 'dates' | 'plan' | '
   blocks.push(b('budget', 'half'));
   blocks.push(b('note', 'half', { text: '' }));
   if (t.people.length > 1) blocks.push(b('people', 'full'));
-  if (t.dates) blocks.push(b('days', 'full'));
+  if (t.destination) blocks.push(b('days', 'full'));
   return blocks;
 }
 
