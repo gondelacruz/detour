@@ -1,24 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { IconBack, IconCal, IconClock, IconPin, IconSun } from '../components/Icons';
+import { IdeasChat } from '../components/IdeasChat';
+import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { useAccount } from '../lib/account';
 import { CityInfo, cityInfo, CountryInfo, countryInfo, PlaceHit, searchPlaces } from '../lib/api';
 import { addDays, daysBetween, MONTHS, MONTHS_SHORT, pad, parse, rangeText, todayIso, weekday } from '../lib/dates';
 import { useHolidays } from '../lib/holidays';
 import { countryOptions, dailyCostOf, PlanOption, splitNights, titleFor } from '../lib/plan';
-import { defaultBlocks, Person, saveTrip, Trip, uid } from '../lib/trips';
+import { ChatMsg, defaultBlocks, Idea, Person, saveTrip, Trip, uid } from '../lib/trips';
 
 type Step = 'dates' | 'pick' | 'limits' | 'who' | 'dest' | 'type' | 'check' | 'options' | 'vibe';
 const ORDER: Record<Step, number> = { dates: 1, pick: 2, limits: 2, who: 3, dest: 4, type: 5, vibe: 5, check: 6, options: 7 };
 
-const LIMITS = ['Only in certain months', 'Weekends only (Fri–Sun)', 'No days off left', 'I can take a day off', 'Use public holidays'];
-const REGIONS = ['Europe', 'North Africa', 'Middle East', 'Asia', 'Americas', 'Anywhere'];
-// [feeling, the Wikipedia picture that shows it, the trip's name]
-const FEELINGS: [string, string, string][] = [
-  ['Somewhere hot', 'Seville', 'Somewhere warm'], ['Beach', 'Beach', 'Somewhere by the sea'], ['Snow', 'Snow', 'Somewhere snowy'],
-  ['City break', 'Paris', 'A city break'], ['Nature', 'Nature', 'Into nature'], ['Cheapest', 'Backpacking (travel)', 'Somewhere cheap'],
-];
+// Public holidays are always counted in; taking no days off is what not ticking "I can take some days off" means.
+const LIMITS = ['Only in certain months', 'Weekends only (Fri–Sun)', 'I can take some days off'];
 const AVATARS = ['#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d', '#b0617e'];
 
 /** Add a trip: a few guided questions, each optional, then the trip's board. */
@@ -42,24 +39,48 @@ export default function AddTrip() {
   const [people, setPeople] = useState<Person[]>([]);
   const [unsure, setUnsure] = useState(false);
   const [hit, setHit] = useState<PlaceHit | null>(null);
-  const [regions, setRegions] = useState<string[]>([]);
-  const [feelings, setFeelings] = useState<string[]>([]);
+  const [daysOff, setDaysOff] = useState(2);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
+  const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [ideasTitle, setIdeasTitle] = useState('');
+  const [saved, setSaved] = useState<string[]>([]);
+  const [picking, setPicking] = useState('');
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-  const me: Person = { id: 'me', name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, me: true };
+  const [meEdit, setMeEdit] = useState<Partial<Person>>({});
+  const me: Person = { id: 'me', name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports, me: true, ...meEdit };
   const dates = range.start && range.end ? { start: range.start, end: range.end, flexible } : undefined;
 
   function finish(extra: Partial<Trip>) {
     const now = new Date().toISOString();
     const base = {
       id: uid(), title: 'A new trip', people: [me, ...people], peopleUnsure: unsure || undefined,
-      dates, dateLimits: dates ? undefined : (limits.length || months.length || limitNote ? { limits, months, note: limitNote } : undefined),
+      dates, dateLimits: dates ? undefined : (limits.length || months.length || limitNote ? { limits, months, note: limitNote, daysOff: limits.includes('I can take some days off') ? daysOff : undefined } : undefined),
       createdAt: now, updatedAt: now,
     };
     const t: Trip = { ...base, ...extra, board: { theme: 'paper', blocks: [] } } as Trip;
     t.board.blocks = defaultBlocks(t);
     saveTrip(t);
     navigate(`/trip/${t.id}`, { replace: true });
+  }
+
+  /** An idea picked from the conversation: a city becomes the trip, a country asks how to do it. */
+  async function choose(idea: Idea) {
+    setPicking(idea.place);
+    const found = (await searchPlaces(idea.place).catch(() => [])).find((h) => h.kind === idea.kind && h.country === idea.country)
+      || (await searchPlaces(idea.place).catch(() => [])).find((h) => h.name === idea.place);
+    setPicking('');
+    if (!found) { setHit({ name: idea.place, kind: idea.kind, country: idea.country, country_code: '', lat: 0, lon: 0, region: null, iata: null, is_airport: false }); go('type'); return; }
+    setHit(found);
+    if (found.kind === 'country') { go('options'); return; }
+    const info = await cityInfo(found.name).catch(() => null);
+    finish({
+      title: titleFor(found.name, dates?.start),
+      destination: { name: found.name, kind: 'city', country: found.country, countryCode: found.country_code, lat: found.lat, lon: found.lon },
+      plan: { option: 'city', label: found.name, stops: splitNights(dates ? daysBetween(dates.start, dates.end) : 3, [{ name: found.name, lat: found.lat, lon: found.lon }]) },
+      costs: dailyCostOf(info?.costs), highlights: info?.highlights,
+      vibe: { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas, saved },
+    });
   }
 
   return (
@@ -84,7 +105,7 @@ export default function AddTrip() {
         {step === 'limits' && (
           <>
             <h1 className="q">Anything that limits when you can go?</h1>
-            <p className="sub">Pick all that apply. We'll find dates that fit.</p>
+            <p className="sub">Pick all that apply. Public holidays where you live are always counted in.</p>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
               {LIMITS.map((l) => <button key={l} className={`chip${limits.includes(l) ? ' on' : ''}`} aria-pressed={limits.includes(l)} onClick={() => toggle(limits, setLimits, l)}>{l}</button>)}
             </div>
@@ -96,19 +117,30 @@ export default function AddTrip() {
                 </div>
               </>
             )}
+            {limits.includes('I can take some days off') && (
+              <>
+                <span className="lbl">How many days off?</span>
+                <div className="row stepper" role="group" aria-label="Days off">
+                  <button className="back" aria-label="One day less" disabled={daysOff <= 1} onClick={() => setDaysOff(daysOff - 1)}>−</button>
+                  <b className="serif" style={{ fontSize: 26, minWidth: 40, textAlign: 'center' }} aria-live="polite">{daysOff}</b>
+                  <button className="back" aria-label="One day more" disabled={daysOff >= 30} onClick={() => setDaysOff(daysOff + 1)}>+</button>
+                  <span className="small muted">{daysOff === 1 ? 'day' : 'days'}, on top of weekends</span>
+                </div>
+              </>
+            )}
             <label className="lbl" htmlFor="lim-note">Anything else?</label>
             <input id="lim-note" className="field" placeholder="e.g. exams until 20 May" value={limitNote} onChange={(e) => setLimitNote(e.target.value)} />
             <div style={{ height: 22 }} />
             <button className="btn big" onClick={() => go('who')}>Continue</button>
           </>
         )}
-        {step === 'who' && <Who me={me} people={people} setPeople={setPeople} unsure={unsure} setUnsure={setUnsure} onNext={() => go('dest')} />}
+        {step === 'who' && <Who me={me} setMe={(p) => setMeEdit({ from: p.from, passports: p.passports })} people={people} setPeople={setPeople} unsure={unsure} setUnsure={setUnsure} onNext={() => go('dest')} />}
         {step === 'dest' && (
           <>
             <h1 className="q">Do you have a destination in mind?</h1>
             <p className="sub">It can be a country or a city.</p>
             <button className="big-choice" onClick={() => go('type')}><span className="ico" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}><IconPin /></span><span><b>Yes, I know where</b><small>Type it and we'll check it</small></span></button>
-            <button className="big-choice" onClick={() => go('vibe')}><span className="ico" style={{ background: '#fff4dc', color: '#c98a12' }}><IconSun /></span><span><b>Not yet</b><small>Tell us the feeling, we'll suggest places</small></span></button>
+            <button className="big-choice" onClick={() => go('vibe')}><span className="ico" style={{ background: '#fff4dc', color: '#c98a12' }}><IconSun /></span><span><b>Not yet</b><small>Answer a few questions and get ideas</small></span></button>
           </>
         )}
         {step === 'type' && <TypePlace onPick={(h) => { setHit(h); go('check'); }} />}
@@ -127,26 +159,25 @@ export default function AddTrip() {
         })} />}
         {step === 'vibe' && (
           <>
-            <h1 className="q">What are you in the mood for?</h1>
-            <p className="sub">We'll keep an eye on a few places that fit, for everyone going.</p>
-            <span className="lbl">Where, roughly?</span>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              {REGIONS.map((r) => <button key={r} className={`chip${regions.includes(r) ? ' on' : ''}`} aria-pressed={regions.includes(r)} onClick={() => toggle(regions, setRegions, r)}>{r}</button>)}
-            </div>
-            <span className="lbl">The feeling</span>
-            <div className="vibes">
-              {FEELINGS.map(([f, picture]) => (
-                <button key={f} className={`vibe${feelings.includes(f) ? ' on' : ''}`} aria-pressed={feelings.includes(f)} onClick={() => toggle(feelings, setFeelings, f)}>
-                  <Picture name={picture} alt="" style={{ height: 64 }} />
-                  <span style={{ display: 'block', padding: '7px 9px', font: '600 12.5px var(--sans)' }}>{f}</span>
-                </button>
-              ))}
-            </div>
-            <div style={{ height: 22 }} />
-            <button className="btn big" disabled={!feelings.length && !regions.length} onClick={() => finish({
-              title: (FEELINGS.find(([f]) => f === feelings[0])?.[2]) || `Somewhere in ${regions[0]}`,
-              vibe: { regions, feelings },
-            })}>Make the trip</button>
+            <h1 className="q">Let's find where to go</h1>
+            <p className="sub">A few quick questions, then ideas that fit {people.length ? 'all of you' : 'you'}{dates ? ' and your dates' : ''}.</p>
+            <IdeasChat
+              context={{ start: dates?.start, end: dates?.end, months: months.map((m) => MONTHS_SHORT.indexOf(m) + 1), origins: [me, ...people].map((p) => p.from).filter(Boolean) as string[], people: people.length + 1 }}
+              chat={chat} ideas={ideas} saved={saved}
+              onChange={(c, i, t) => { setChat(c); setIdeas(i); if (t) setIdeasTitle(t); }}
+              onToggleSave={(place) => setSaved(saved.includes(place) ? saved.filter((x) => x !== place) : [...saved, place])}
+              onChoose={(idea) => choose(idea)}
+            />
+            {picking && <p className="small muted" style={{ margin: '10px 2px' }}>Opening {picking}…</p>}
+            {ideas.length > 0 && (
+              <button className="btn line big" style={{ marginTop: 14 }} onClick={() => {
+                const keep = saved.length ? ideas.filter((i) => saved.includes(i.place)) : ideas;
+                finish({
+                  title: ideasTitle || `${keep.slice(0, 2).map((i) => i.place).join(' or ')}${keep.length > 2 ? '…' : ''}?`,
+                  vibe: { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas, saved },
+                });
+              }}>Decide later · keep {saved.length ? `my ${saved.length} favourite${saved.length > 1 ? 's' : ''}` : 'these ideas'}</button>
+            )}
           </>
         )}
       </div>
@@ -216,44 +247,56 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext }: {
   );
 }
 
-function Who({ me, people, setPeople, unsure, setUnsure, onNext }: {
-  me: Person; people: Person[]; setPeople: (p: Person[]) => void; unsure: boolean; setUnsure: (v: boolean) => void; onNext: () => void;
+function Who({ me, setMe, people, setPeople, unsure, setUnsure, onNext }: {
+  me: Person; setMe: (p: Person) => void; people: Person[]; setPeople: (p: Person[]) => void; unsure: boolean; setUnsure: (v: boolean) => void; onNext: () => void;
 }) {
   const account = useAccount();
-  const [name, setName] = useState('');
-  const known = [...account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from })), ...people.filter((p) => !account.friends.some((f) => `f-${f.name}` === p.id))];
+  const [editing, setEditing] = useState<string>('');           // the id of the person whose details are open, or "new"
+  const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports }));
+  const listed = [...saved.map((s) => people.find((p) => p.id === s.id) || s), ...people.filter((p) => !saved.some((s) => s.id === p.id))];
   const on = (id: string) => people.some((p) => p.id === id);
   const flip = (p: Person) => setPeople(on(p.id) ? people.filter((x) => x.id !== p.id) : [...people, p]);
-  const add = () => { const n = name.trim(); if (!n) return; setPeople([...people, { id: uid(), name: n }]); setName(''); };
+  const put = (p: Person) => setPeople(on(p.id) ? people.map((x) => (x.id === p.id ? p : x)) : [...people, p]);
   return (
     <>
       <h1 className="q">Who's coming?</h1>
-      <p className="sub">Everyone gets prices from their own city.</p>
+      <p className="sub">Everyone gets prices from their own city, and visas for their own passport.</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div className="person on"><span className="avatar" style={{ background: 'var(--green)' }}>{me.name[0]}</span><span style={{ flex: 1 }}><b style={{ display: 'block' }}>{me.me && me.name === 'You' ? 'You' : `${me.name} (you)`}</b><span className="small muted">{me.from ? `From ${me.from}` : 'Add your home city in your account'}</span></span><span className="small" style={{ fontWeight: 600, color: 'var(--green)' }}>Going</span></div>
-        {known.map((p, i) => (
-          <button key={p.id} className={`person${on(p.id) ? ' on' : ''}`} aria-pressed={on(p.id)} onClick={() => flip(p)}>
-            <span className="avatar" style={{ background: AVATARS[i % AVATARS.length] }}>{p.name[0]?.toUpperCase()}</span>
-            <span style={{ flex: 1 }}><b style={{ display: 'block' }}>{p.name}</b><span className="small muted">{p.from || 'Home city to add'}</span></span>
-            <span className="small" style={{ fontWeight: 600, color: on(p.id) ? 'var(--green)' : 'var(--muted)' }}>{on(p.id) ? 'Going' : 'Add'}</span>
-          </button>
+        {editing === 'me' ? <PersonForm person={me} nameLocked onSave={(p) => { setMe(p); setEditing(''); }} onCancel={() => setEditing('')} /> : (
+          <div className="person on">
+            <span className="avatar" style={{ background: 'var(--green)' }}>{me.name[0]}</span>
+            <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>{me.name === 'You' ? 'You' : `${me.name} (you)`}</b><span className="small muted">{personLine(me) || 'Add your home city and passport'}</span></span>
+            <button className="btn ghost small" style={{ padding: '4px 0', color: 'var(--green)' }} onClick={() => setEditing('me')}>Edit</button>
+          </div>
+        )}
+        {saved.length > 0 && <span className="k" style={{ margin: '8px 2px 0' }}>Your travellers</span>}
+        {listed.map((p, i) => editing === p.id ? (
+          <PersonForm key={p.id} person={p} onSave={(x) => { put(x); setEditing(''); }} onCancel={() => setEditing('')} />
+        ) : (
+          <div key={p.id} className={`person${on(p.id) ? ' on' : ''}`}>
+            <button className="row" style={{ flex: 1, minWidth: 0, border: 0, background: 'none', padding: 0, textAlign: 'left' }} aria-pressed={on(p.id)} onClick={() => flip(p)}>
+              <span className="avatar" style={{ background: AVATARS[i % AVATARS.length] }}>{p.name[0]?.toUpperCase()}</span>
+              <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>{p.name}</b><span className="small muted">{personLine(p) || 'Home city and passport to add'}</span></span>
+              <span className={`tick${on(p.id) ? ' on' : ''}`} aria-hidden="true">{on(p.id) ? '✓' : '+'}</span>
+            </button>
+            {on(p.id) && <button className="btn ghost small" style={{ padding: '4px 0 4px 8px', color: 'var(--green)' }} onClick={() => setEditing(p.id)}>Edit</button>}
+          </div>
         ))}
-        <form className="row" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <label htmlFor="who-new" className="sr">Add someone by name</label>
-          <input id="who-new" className="field" placeholder="+ Add someone by name" value={name} onChange={(e) => setName(e.target.value)} />
-          {name.trim() && <button className="btn" type="submit">Add</button>}
-        </form>
+        {!account.signedIn && !saved.length && <p className="small muted" style={{ margin: '0 2px' }}>Your saved travellers show here when you are signed in. <a href="/#account/travellers" style={{ color: 'var(--green)', fontWeight: 600 }}>Sign in</a></p>}
+        {editing === 'new' ? <PersonForm onSave={(p) => { setPeople([...people, p]); setEditing(''); }} onCancel={() => setEditing('')} /> : (
+          <button className="add-person" onClick={() => setEditing('new')}>+ Add someone new</button>
+        )}
         <button className="card between" style={{ padding: 14, font: '600 14px var(--sans)', borderColor: unsure ? 'var(--ink)' : undefined }} aria-pressed={unsure} onClick={() => setUnsure(!unsure)}>
           I don't know yet<span className="small muted">{unsure ? 'Fine, add people later' : ''}</span>
         </button>
       </div>
       <div style={{ height: 20 }} />
-      <button className="btn big" onClick={onNext}>Continue</button>
+      <button className="btn big" disabled={!!editing} onClick={onNext}>Continue</button>
     </>
   );
 }
 
-function TypePlace({ onPick }: { onPick: (h: PlaceHit) => void }) {
+export function TypePlace({ onPick }: { onPick: (h: PlaceHit) => void }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PlaceHit[]>([]);
   const [busy, setBusy] = useState(false);
@@ -312,7 +355,7 @@ function Check({ hit, onRetype, onCity, onCountry }: { hit: PlaceHit; onRetype: 
   );
 }
 
-function Options({ hit, dates, onBuild }: { hit: PlaceHit; dates?: { start: string; end: string }; onBuild: (o: PlanOption, info: CountryInfo) => void }) {
+export function Options({ hit, dates, onBuild }: { hit: PlaceHit; dates?: { start: string; end: string }; onBuild: (o: PlanOption, info: CountryInfo) => void }) {
   const [info, setInfo] = useState<CountryInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<'A' | 'B' | 'C' | ''>('');

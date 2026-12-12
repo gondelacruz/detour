@@ -36,7 +36,7 @@ export interface PlaceHit {
   region: string | null; iata: string | null; is_airport: boolean;
 }
 export const searchPlaces = async (q: string) =>
-  q.trim().length < 2 ? [] : (await apiGet<{ results: PlaceHit[] }>('places/search', { q: q.trim(), limit: 8 })).results
+  q.trim().length < 2 ? [] : (await apiGet<{ results: PlaceHit[] }>('places/search', { q: q.trim(), limit: 8, countries: true })).results
     .filter((p) => !p.is_airport || p.kind === 'country' || p.name.toLowerCase().startsWith(q.trim().toLowerCase().slice(0, 3)));
 
 export interface CountryInfo {
@@ -63,3 +63,38 @@ export const getMe = () => apiGet<Me>('me');
 export type UserData = Record<string, { value: unknown; updated_at: string }>;
 export const getMyData = () => apiGet<UserData>('me/data');
 export const putMyData = (key: string, value: unknown) => apiPut<{ updated_at: string }>(`me/data/${key}`, { value });
+
+// ---- Finding a destination (server/tripideas.py) ----
+export interface IdeasAnswer {
+  ask?: { question: string; choices: string[] };
+  say?: string; title?: string; by_ai: boolean;
+  ideas?: { place: string; country: string; kind: 'city' | 'country'; why: string; tags: string[] }[];
+}
+export const tripIdeas = (body: {
+  messages: { role: 'assistant' | 'user'; text: string }[]; months?: number[]; start?: string; end?: string;
+  origins?: string[]; people?: number; ideas_now?: boolean;
+}) => apiPost<IdeasAnswer>('trip-ideas', body, 45000);
+
+// ---- A pasted link's places (server/linkread.py) ----
+export interface LinkPlaces {
+  source: 'tiktok' | 'instagram' | 'youtube' | 'maps' | 'web'; title: string; text: string; author: string; url: string;
+  places: { name: string; area: string; note: string }[]; by_ai: boolean;
+}
+export const linkPlaces = (url: string, cities: string[]) => apiPost<LinkPlaces>('link/places', { url, cities }, 40000);
+
+// ---- The day-by-day plan (server/itinerary.py, the same planner as the current app) ----
+export interface ItineraryDoc {
+  days: { id: string; stop: string; title: string; items: { id: string; when: string; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string }[] }[];
+  pool: Record<string, { name: string; area?: string; kind?: string; hours?: number; note?: string }[]>;
+  stay: { stop: string; area: string; why: string }[];
+  tips: { stop: string; text: string }[];
+  guide: { ai: string[] };
+}
+export const itineraryDocument = (body: { trip_id: string; title: string; stops: { name: string; nights: number }[]; depart?: string; people: number }) =>
+  apiPost<ItineraryDoc>('itinerary/document', body, 90000);
+
+// ---- Where to book (server/links.py): partner links to Aviasales and Booking.com ----
+export const flightLink = (origin: string, destination: string, depart?: string, ret?: string, adults = 1) =>
+  apiGet<{ url: string }>('book/flight', { origin, destination, adults, ...(depart ? { depart } : {}), ...(ret ? { return: ret } : {}) });
+export const stayLink = (city: string, checkin?: string, checkout?: string, adults = 1) =>
+  apiGet<{ url: string }>('book/stay', { city, adults, ...(checkin ? { checkin } : {}), ...(checkout ? { checkout } : {}) });

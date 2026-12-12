@@ -34,9 +34,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   const own = url.origin === self.location.origin;
 
+  // The new app (/v2/) keeps its own pages: never saved as the current app's page, never answered with it
+  if (own && url.pathname.startsWith('/v2')) {
+    if (request.mode === 'navigate') return;
+    if (!url.pathname.startsWith('/v2/assets/')) return;
+  }
+
   if (request.mode === 'navigate' && own) {
     event.respondWith(fetch(request).then((response) => {
-      if (response.ok) { const copy = response.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
+      if (response.ok && url.pathname === '/') { const copy = response.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
       return response;
     }).catch(() => caches.match('/')));
     return;
