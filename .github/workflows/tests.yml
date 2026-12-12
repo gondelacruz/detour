@@ -26,6 +26,13 @@ jobs:
       - name: The v2 app (web/) - type check, unit tests, build
         working-directory: web
         run: npm ci && npm test && npm run build
+      - name: The committed web/dist matches web/src
+        run: |
+          if [ -n "$(git status --porcelain web/dist)" ]; then
+            git status --porcelain web/dist
+            echo "web/dist is out of date: run 'cd web && npm run build' and commit web/dist."
+            exit 1
+          fi
       - name: Build the local database
         run: python -m server.seed
       - name: Install Playwright with Chromium

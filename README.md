@@ -28,6 +28,8 @@ npm run dev          # or: a live-reloading copy at http://localhost:5173/v2/ th
 npm test             # unit tests (calendar, trip plans, merging trips between devices)
 ```
 
+The built app (`web/dist`) is committed, so the server can serve /v2/ without Node installed (Render only installs the Python packages). **After changing anything in `web/src`, run `npm run build` and commit `web/dist` too**; CI fails if the committed build doesn't match the source.
+
 With the server running and the app built, `node tools/smoke_v2.js` adds trips on a phone and a laptop in Chromium and checks the Board, the Add trip questions, the vision board, and that a signed-in trip reaches another device. CI runs it after `tools/smoke_browser.js`.
 
 What is in v2 so far:
