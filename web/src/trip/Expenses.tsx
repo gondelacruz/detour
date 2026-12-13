@@ -1,20 +1,17 @@
 import { useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { IconUpload } from '../components/Icons';
+import { IconPlus, IconUpload } from '../components/Icons';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { longDate, todayIso } from '../lib/dates';
 import { balances, estimateBudget, euro, importExpenses, moneyView, PartId, partOf, PARTS, settle } from '../lib/money';
-import { Booking, Expense, Money, Person, Trip, uid, updateTrip } from '../lib/trips';
+import { Expense, Money, Person, Trip, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
 const AVATARS = ['#1c1c1a', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
 const SPLIT_HOSTS: Record<'splitwise' | 'tricount', RegExp> = { splitwise: /(^|\.)splitwise\.com$/i, tricount: /(^|\.)tricount\.(com|app)$/i };
-const partFor = (b: Booking): PartId => (b.kind === 'flight' ? 'Flights' : b.kind === 'stay' ? 'Stay' : b.kind === 'other' ? 'Activities' : 'Transport');
-const bookingName = (b: Booking) => b.title || (b.kind === 'stay' ? `Stay in ${b.to}` : `${b.from} → ${b.to}`);
 
-/** The trip's money, as on the current site: what was set aside, what is spent and where it is heading, who paid the big things,
-    who owes whom, the budget part by part, the spending day by day, and the group's Splitwise or Tricount. */
+/** The trip's money, as on the current site: what was set aside, what is spent and where it is heading, who owes whom, the budget part by part, the spending day by day, and the group's Splitwise or Tricount. */
 export default function Expenses() {
   const { trip } = useOutletContext<TripContext>();
   const toast = useToast();
@@ -33,17 +30,8 @@ export default function Expenses() {
   const diff = view.totalHeading - view.totalBudget;
   const state = Math.abs(diff) < Math.max(10, view.totalBudget * 0.02) ? ['On budget', 'on'] : diff > 0 ? [`${euro(diff)} over`, 'over'] : [`${euro(-diff)} under`, 'under'];
 
-  // the big things: bookings with a price, and any expense of at least a tenth of the budget (or €100)
-  const big = Math.max(100, Math.round(view.totalBudget / 10));
-  const linked = new Set(expenses.map((e) => e.bookingId).filter(Boolean));
-  const toPay = (trip.bookings || []).filter((b) => b.price && b.price > 0 && !linked.has(b.id));
-  const bigOnes = expenses.filter((e) => e.category !== 'Paid back' && (e.bookingId || e.amount >= big || ['Flights', 'Stay'].includes(partOf(e.category)))).sort((a, b) => b.amount - a.amount);
   const transfers = settle(balances(expenses, people));
 
-  function paidBooking(b: Booking, who: string) {
-    setExpenses([...expenses, { id: uid(), what: bookingName(b), amount: b.price!, paidBy: who, split: b.who?.length ? b.who : people.map((p) => p.id), date: today, category: partFor(b), bookingId: b.id }]);
-    toast(`${nameOf(who)} paid for it`);
-  }
   function bringIn(f: File) {
     f.text().then((text) => {
       const got = importExpenses(text, people);
@@ -58,7 +46,7 @@ export default function Expenses() {
   return (
     <>
       <h2 className="serif money-title">The trip's money</h2>
-      <p className="small muted" style={{ margin: '0 2px 12px' }}>What you set aside, what you spend, and who paid for what{people.length > 1 ? `, for all ${people.length} of you` : ''}.</p>
+      <p className="small muted" style={{ margin: '0 2px 12px' }}>What you set aside, what you spend, and who owes whom{people.length > 1 ? `, for all ${people.length} of you` : ''}.</p>
 
       <section className="money-top" aria-label="Set aside and spent">
         <span className="money-k">Set aside for the trip</span>
@@ -75,28 +63,10 @@ export default function Expenses() {
         <p className="money-note">{view.gone > 0 ? `Day ${view.gone} of ${view.days}: the daily parts are counted at the pace so far.` : 'Flights and stays count once paid. Day by day spending starts counting once the trip begins. Change the budget part by part below.'}</p>
       </section>
 
-      <section className="money-card">
-        <h3>Who paid the big things</h3>
-        {!bigOnes.length && !toPay.length && <p className="small muted" style={{ marginTop: 6 }}>Flights, stays and anything over {euro(big)} show here with who paid. Add a price to a booking, or add an expense below.</p>}
-        {toPay.map((b) => (
-          <div key={b.id} className="big-row">
-            <span className="big-ico" aria-hidden="true">{b.kind === 'stay' ? '🛏' : b.kind === 'flight' ? '✈' : '🎟'}</span>
-            <span className="big-words"><b>{bookingName(b)}</b><small>{euro(b.price!)} · who paid for it?</small></span>
-            <span className="row" style={{ gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              {people.map((p) => <button key={p.id} className="who-chip" style={{ background: colourOf(p.id) }} aria-label={`${nameOf(p.id)} paid for ${bookingName(b)}`} onClick={() => paidBooking(b, p.id)}>{nameOf(p.id)[0]}</button>)}
-            </span>
-          </div>
-        ))}
-        {bigOnes.map((e) => (
-          <button key={e.id} className="big-row" onClick={() => setForm(e)}>
-            <span className="avatar" style={{ background: colourOf(e.paidBy), width: 34, height: 34, fontSize: 13 }}>{nameOf(e.paidBy)[0]}</span>
-            <span className="big-words"><b>{e.what}</b><small>{nameOf(e.paidBy)} paid{e.split.length > 1 ? ` · ${euro(e.amount / e.split.length)} each` : ''}</small></span>
-            <b>{euro(e.amount)}</b>
-          </button>
-        ))}
-        {people.length > 1 && expenses.length > 0 && (
+      {people.length > 1 && expenses.length > 0 && (
+        <section className="money-card">
+          <h3>Who owes whom</h3>
           <div className="settle">
-            <span className="k">Who owes whom</span>
             {transfers.length ? transfers.map((t) => (
               <div key={`${t.from}-${t.to}`} className="settle-row">
                 <span className="avatar" style={{ background: colourOf(t.from), width: 30, height: 30, fontSize: 12 }}>{nameOf(t.from)[0]}</span>
@@ -108,8 +78,8 @@ export default function Expenses() {
               </div>
             )) : <p className="small muted">Everyone is even.</p>}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       <AddExpense people={people} nameOf={nameOf} onAdd={(e) => { setExpenses([...expenses, e]); toast(`${euro(e.amount)} added`); }} />
 
@@ -166,6 +136,19 @@ function BudgetLine({ label, colour, budget, spent, perDay, onChange }: { label:
 
 /** Adding what was paid, in place: the amount, what it was, its part, who paid, for whom, and the day. */
 function AddExpense({ people, nameOf, onAdd }: { people: Person[]; nameOf: (id: string) => string; onAdd: (e: Expense) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button className="card add-spend-card" onClick={() => setOpen(true)}>
+        <span className="add-spend-plus" aria-hidden="true"><IconPlus size={18} /></span>
+        <span><b>Add an expense</b><small>What you paid, who for, and when</small></span>
+      </button>
+    );
+  }
+  return <Sheet title="Add an expense" onClose={() => setOpen(false)}><AddExpenseForm people={people} nameOf={nameOf} onAdd={(e) => { onAdd(e); setOpen(false); }} /></Sheet>;
+}
+
+function AddExpenseForm({ people, nameOf, onAdd }: { people: Person[]; nameOf: (id: string) => string; onAdd: (e: Expense) => void }) {
   const [amount, setAmount] = useState('');
   const [what, setWhat] = useState('');
   const [part, setPart] = useState<PartId>('Food');
@@ -175,14 +158,13 @@ function AddExpense({ people, nameOf, onAdd }: { people: Person[]; nameOf: (id: 
   const n = Number(amount.replace(',', '.'));
   const ok = Number.isFinite(n) && n > 0 && split.length > 0;
   return (
-    <form className="money-card add-spend" aria-label="Add an expense" onSubmit={(e) => {
+    <form className="add-spend" aria-label="Add an expense" onSubmit={(e) => {
       e.preventDefault();
       if (!ok) return;
       onAdd({ id: uid(), what: what.trim() || PARTS.find((p) => p.id === part)!.label, amount: Math.round(n * 100) / 100, paidBy, split, date, category: part });
       setAmount(''); setWhat('');
     }}>
-      <h3>Add an expense</h3>
-      <div className="amount-field"><span>€</span><input id="spend-amount" inputMode="decimal" aria-label="Amount in euros" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+      <div className="amount-field"><span>€</span><input id="spend-amount" autoFocus inputMode="decimal" aria-label="Amount in euros" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
       <input id="spend-what" className="field" placeholder="What was it? (dinner, museum, taxi…)" value={what} onChange={(e) => setWhat(e.target.value)} />
       <div className="row" style={{ flexWrap: 'wrap', gap: 6, margin: '10px 0' }}>
         {PARTS.map((p) => <button type="button" key={p.id} className={`chip${part === p.id ? ' on' : ''}`} style={{ padding: '7px 11px', fontSize: 12.5 }} aria-pressed={part === p.id} onClick={() => setPart(p.id)}>{p.label}</button>)}

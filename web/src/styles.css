@@ -49,9 +49,10 @@ h1, h2, h3, p { margin: 0; }
 .round { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; color: var(--ink); display: grid; place-items: center; flex: none; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
 
 /* The search bar: slim, with the add button inside */
-.search { display: flex; align-items: center; gap: 10px; height: 46px; margin: 18px 20px 0; padding: 0 5px 0 16px; border-radius: 23px; background: #fff; box-shadow: var(--shadow); color: var(--muted); }
+.search-row { display: flex; gap: 10px; margin: 18px 20px 0; }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px; border-radius: 23px; background: #fff; box-shadow: var(--shadow); color: var(--muted); }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 400 15px var(--sans); color: var(--ink); }
-.search .add { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; flex: none; }
+.add-trip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 46px; padding: 0 16px 0 13px; border-radius: 23px; background: var(--ink); color: #fff; font: 600 14px var(--sans); }
 
 /* Chips that pick a view */
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 20px; }
@@ -439,3 +440,23 @@ h1, h2, h3, p { margin: 0; }
 .bk-k { display: block; font: 500 18px/1.2 var(--serif); color: var(--ink); }
 .editing .blk { outline: 2px dashed #d9b3a1; outline-offset: 2px; }
 .blk-note .in { background: #fbf3e4 !important; }
+
+/* Adding an expense: a small card that opens the form as a sheet */
+.add-spend-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 14px; }
+.add-spend-card b { display: block; font-size: 15px; }
+.add-spend-card small { font-size: 12.5px; color: var(--muted); }
+.add-spend-plus { width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; flex: none; }
+
+/* The calendar on a phone: one month, with arrows */
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 12px; }
+.month-nav h2 { font: 500 22px var(--serif); }
+.month-nav .round { width: 40px; height: 40px; box-shadow: var(--shadow); }
+.month-nav .round:disabled { opacity: .35; }
+
+/* The phone's clock and battery: on a trip the photo runs under them, shaded at the top so they stay readable. An installed app
+   draws them in white, so elsewhere a soft dark fade sits behind them (it is 0px tall in a browser tab). */
+.trip-hero::after, .trip-bar-pic .trip-hero::after { content: ""; position: absolute; inset: 0 0 auto 0; height: calc(var(--safe-top) + 90px); background: linear-gradient(180deg, rgba(0,0,0,.42), rgba(0,0,0,0)); pointer-events: none; }
+.shell:not(.under-photo)::before { content: ""; position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: var(--safe-top); background: linear-gradient(180deg, rgba(28,28,26,.7), rgba(28,28,26,.25)); pointer-events: none; }
+.trip-country { display: flex; align-items: center; gap: 8px; }
+.flag { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; line-height: 1; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+.trip-dates { font: 600 14px var(--sans); white-space: nowrap; }
