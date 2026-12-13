@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { IconBack, IconNext, IconPlus, IconSearch, IconUser } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { useAccount } from '../lib/account';
-import { buildCalendar, CalCell, CalTrip, nextLongWeekend } from '../lib/calendar';
-import { daysBetween, parse, rangeText, todayIso } from '../lib/dates';
+import { buildCalendar, CalCell, CalTrip } from '../lib/calendar';
+import { daysBetween, rangeText, todayIso } from '../lib/dates';
 import { useHolidays } from '../lib/holidays';
 import { daysOf, Trip, useTrips } from '../lib/trips';
 
@@ -67,13 +67,19 @@ export default function Board() {
               {upcoming.length ? <Deck trips={upcoming} /> : (
                 <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No trips planned yet</b><p className="small muted" style={{ marginTop: 4 }}>Add one, or pick a free weekend on the calendar.</p></Link>
               )}
-              <div className="pad"><LongWeekend trips={dated} /></div>
             </>
           )}
           {view === 'ideas' && (undated.length ? <Deck trips={undated} /> : (
             <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Add a trip without dates. It waits here until you pick them.</p></Link>
           ))}
-          {view === 'calendar' && <div className="pad" style={{ marginTop: 18 }}><CalendarView trips={dated} /></div>}
+          {view === 'calendar' && (
+            <div className="pad" style={{ marginTop: 18 }}>
+              <CalendarView trips={dated} />
+              <h2 className="h2" style={{ margin: '26px 0 4px' }}>Ideas</h2>
+              <p className="small muted" style={{ marginBottom: 12 }}>Trips with no dates yet.</p>
+              {undated.length ? <TripList trips={undated} /> : <Link to="/add" className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Add a trip without dates. It waits here until you pick them.</p></Link>}
+            </div>
+          )}
           {view === 'past' && (
             <div className="pad" style={{ marginTop: 18 }}>
               {past.length ? <TripList trips={past} /> : <p className="small muted">Trips you have been on show here.</p>}
@@ -122,25 +128,6 @@ function Deck({ trips }: { trips: Trip[] }) {
         );
       })}
     </div>
-  );
-}
-
-function LongWeekend({ trips }: { trips: Trip[] }) {
-  const account = useAccount();
-  const holidays = useHolidays(account.homeCountry, account.ready);
-  const today = todayIso();
-  const calTrips: CalTrip[] = trips.map((t) => ({ id: t.id, title: t.title, start: t.dates!.start, end: t.dates!.end, link: true }));
-  const idea = useMemo(() => nextLongWeekend(today, holidays.list, calTrips), [today, holidays.list, JSON.stringify(calTrips)]);
-  if (!idea) return null;
-  return (
-    <Link to={`/add?from=${idea.start}&to=${idea.end}`} className="card idea">
-      <span className="idea-day">{parse(idea.holiday.date).getDate()}</span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <b style={{ display: 'block', fontSize: 14 }}>Long weekend idea</b>
-        <span className="small muted">{idea.text}</span>
-      </span>
-      <span className="small" style={{ fontWeight: 600, color: 'var(--accent)' }}>Plan it</span>
-    </Link>
   );
 }
 
