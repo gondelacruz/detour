@@ -120,7 +120,6 @@ function useStatusBarFromPhoto(place: string, country?: string) {
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta || !place) return;
-    document.documentElement.classList.add('photo-top');
     const before = meta.getAttribute('content') || '#f2f2ef';
     let live = true;
     meta.setAttribute('content', '#2b2724');
@@ -144,7 +143,7 @@ function useStatusBarFromPhoto(place: string, country?: string) {
       };
       img.src = url;
     });
-    return () => { live = false; meta.setAttribute('content', before); document.documentElement.classList.remove('photo-top'); };
+    return () => { live = false; meta.setAttribute('content', before); };
   }, [place, country]);
 }
 

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Block, Trip, uid, updateTrip } from '../lib/trips';
@@ -41,8 +42,8 @@ function Missing({ trip, onPickDates }: { trip: Trip; onPickDates: () => void })
 
 function DatesSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const [range, setRange] = useState({ start: '', end: '' });
-  const [flexible, setFlexible] = useState(true);
-  return (
+  const [flexible, setFlexible] = useState(false);
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="sheet scroll" role="dialog" aria-label="Pick dates" onClick={(e) => e.stopPropagation()}>
         <PickDates range={range} setRange={setRange} flexible={flexible} setFlexible={setFlexible} onNext={() => {
@@ -57,7 +58,8 @@ function DatesSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
           onClose();
         }} />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
