@@ -1,81 +1,183 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Map as MlMap } from 'maplibre-gl';
+import { MAP_CREDIT, mapStyle } from '../lib/mapstyle';
 import { Picture } from './Picture';
-import { Tiles, tilesFor } from '../lib/tiles';
+import { StaticMap } from './StaticMap';
 
-// The trip on a map: the places in order as round pictures joined by a dashed line, on the tiles lib/tiles.ts picks.
+// The trip on a map that moves: drag it, pinch or use + and − to zoom, tap a pin to see what it is. The places are round
+// pictures, in order joined by a dashed line; flights in are dashed arcs from each home. The map library loads only when a map
+// is on screen. Where it cannot run, a still map stands in.
 
-export interface MapPin { key: string; lat: number; lon: number; label: string; sub?: string; picture: string; country?: string }
+export interface MapPin {
+  key: string; lat: number; lon: number; label: string; sub?: string; picture: string; country?: string;
+  /** A line or two about it, shown when the pin is tapped */
+  info?: string;
+  /** A home: a small dark dot with this letter instead of a picture */
+  initial?: string;
+}
+export interface MapArc { from: { lat: number; lon: number }; to: { lat: number; lon: number } }
 
+/** How the map takes touches: all of them (it fills the screen), two fingers only (it sits in a page that scrolls), or none. */
+export type Gestures = 'full' | 'cooperative' | 'none';
 
-const TILE = 256;
-const worldX = (lon: number, z: number) => ((lon + 180) / 360) * TILE * 2 ** z;
-const worldY = (lat: number, z: number) => {
-  const s = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180);
-  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TILE * 2 ** z;
-};
+let lib: Promise<typeof import('maplibre-gl')> | null = null;
+const loadLib = () => (lib ||= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]).then(([m]) => ((m as unknown as { default?: typeof import('maplibre-gl') }).default || m)));
 
-/** The highest zoom at which every point fits in the box with room around it. */
-function fitZoom(points: { lat: number; lon: number }[], w: number, h: number, maxZoom: number, pad: number) {
-  for (let z = maxZoom; z > 2; z--) {
-    const xs = points.map((p) => worldX(p.lon, z)), ys = points.map((p) => worldY(p.lat, z));
-    if (Math.max(...xs) - Math.min(...xs) <= w - pad * 2 && Math.max(...ys) - Math.min(...ys) <= h - pad * 2) return z;
+const ACCENT = { light: '#b8532f', dark: '#f0b49a' };
+
+/** The way along the earth's surface from a to b, as points: flights drawn as curves. */
+function greatCircle(a: { lat: number; lon: number }, b: { lat: number; lon: number }, n = 64): [number, number][] {
+  const r = Math.PI / 180;
+  const [la1, lo1, la2, lo2] = [a.lat * r, a.lon * r, b.lat * r, b.lon * r];
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2));
+  if (d < 1e-6) return [[a.lon, a.lat], [b.lon, b.lat]];
+  const out: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    const A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2);
+    const y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2);
+    const z = A * Math.sin(la1) + B * Math.sin(la2);
+    out.push([Math.atan2(y, x) / r, Math.atan2(z, Math.sqrt(x * x + y * y)) / r]);
   }
-  return 3;
+  // Keep the line whole across the date line
+  for (let i = 1; i < out.length; i++) { while (out[i][0] - out[i - 1][0] > 180) out[i][0] -= 360; while (out[i][0] - out[i - 1][0] < -180) out[i][0] += 360; }
+  return out;
 }
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0 }: {
+const lineData = (coords: [number, number][][]) => ({ type: 'FeatureCollection' as const, features: coords.filter((c) => c.length > 1).map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: c } })) });
+
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '' }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
-  numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number;
+  numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number; gestures?: Gestures; arcs?: MapArc[]; className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(340);
-  const [src, setSrc] = useState<Tiles | null>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const map = useRef<MlMap | null>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [spots, setSpots] = useState<{ x: number; y: number }[]>([]);
+  const [sel, setSel] = useState('');
+  const fitted = useRef(false);
+  const look = dark ? 'dark' : 'light';
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
+
+  // Where each pin is on screen, kept up as the map moves
+  const frame = useRef(0);
+  const place = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const m = map.current;
+      if (m) setSpots(pinsRef.current.map((p) => { const q = m.project([p.lon, p.lat]); return { x: q.x, y: q.y }; }));
+    });
+  };
+
+  useEffect(() => {
+    let live = true;
+    let m: MlMap | null = null;
+    setReady(false); fitted.current = false;
+    (async () => {
+      const [ml, style] = await Promise.all([loadLib(), mapStyle(look)]);
+      if (!live || !canvas.current) return;
+      m = new ml.Map({
+        container: canvas.current, style, center: [center.lon, center.lat], zoom: 11, attributionControl: false, maxZoom: 18,
+        interactive: gestures !== 'none', cooperativeGestures: gestures === 'cooperative', dragRotate: false, pitchWithRotate: false, touchPitch: false,
+        fadeDuration: 0,
+      });
+      m.touchZoomRotate?.disableRotation();
+      m.on('error', () => { /* a tile that did not load: the rest of the map still works */ });
+      m.on('move', place);
+      m.on('click', () => setSel(''));
+      m.on('load', () => {
+        if (!live || !m) return;
+        const colour = ACCENT[look];
+        m.addSource('route', { type: 'geojson', data: lineData([]) });
+        m.addSource('arcs', { type: 'geojson', data: lineData([]) });
+        m.addLayer({ id: 'arcs', type: 'line', source: 'arcs', paint: { 'line-color': colour, 'line-width': 2, 'line-dasharray': [1.2, 1.6], 'line-opacity': 0.85 }, layout: { 'line-cap': 'round' } });
+        m.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': colour, 'line-width': 2.6, 'line-dasharray': [1.6, 1.4] }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+        setReady(true);
+      });
+      map.current = m;
+    })().catch(() => live && setFailed(true));
+    return () => { live = false; cancelAnimationFrame(frame.current); m?.remove(); map.current = null; };
+  }, [look, gestures]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the canvas the size of its box
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth || 340));
+    const ro = new ResizeObserver(() => { map.current?.resize(); place(); });
     ro.observe(el);
-    setW(el.clientWidth || 340);
     return () => ro.disconnect();
-  }, []);
-  useEffect(() => { let live = true; tilesFor(dark ? 'dark' : 'light').then((t) => live && setSrc(t)); return () => { live = false; }; }, [dark]);
-  const points = pins.length ? pins : [center];
-  const z = Math.min(src?.max_zoom || 19, pins.length > 1 ? fitZoom(points, w, height - padTop - padBottom, maxZoom, 46) : Math.min(maxZoom, 13));
-  // The centre of the map: the middle of the pins, or the city
-  const xs = points.map((p) => worldX(p.lon, z)), ys = points.map((p) => worldY(p.lat, z));
-  const cx = pins.length > 1 ? (Math.min(...xs) + Math.max(...xs)) / 2 : worldX(center.lon, z);
-  const cy = pins.length > 1 ? (Math.min(...ys) + Math.max(...ys)) / 2 : worldY(center.lat, z);
-  const left = cx - w / 2, top = cy - padTop - (height - padTop - padBottom) / 2;
-  const n = 2 ** z;
-  const cells: { x: number; y: number; key: string }[] = [];
-  for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + w) / TILE); tx++) {
-    for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + height) / TILE); ty++) {
-      if (ty >= 0 && ty < n) cells.push({ x: tx, y: ty, key: `${tx}/${ty}` });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sig = `${pins.map((p) => `${p.key}@${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join('|')}#${arcs.map((a) => `${a.from.lat},${a.from.lon}`).join('|')}#${line}`;
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    (m.getSource('route') as import('maplibre-gl').GeoJSONSource | undefined)?.setData(lineData(line && pins.length > 1 ? [pins.filter((p) => !p.initial).map((p) => [p.lon, p.lat] as [number, number])] : []));
+    (m.getSource('arcs') as import('maplibre-gl').GeoJSONSource | undefined)?.setData(lineData(arcs.map((a) => greatCircle(a.from, a.to))));
+    place();
+  }, [ready, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Frame the pins (and the flights) in the part of the map that shows
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    const h = m.getContainer().clientHeight, w = m.getContainer().clientWidth;
+    const room = Math.max(0, h - padTop - padBottom - 120);
+    const top = room > 0 ? padTop + 50 : 30, bottom = room > 0 ? padBottom + 50 : 30;
+    const pts = [...pins, ...arcs.flatMap((a) => [a.from, a.to])];
+    const duration = fitted.current ? 450 : 0;
+    fitted.current = true;
+    if (pts.length > 1) {
+      const lons = pts.map((p) => p.lon), lats = pts.map((p) => p.lat);
+      m.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: { top, bottom, left: Math.min(50, w / 5), right: Math.min(gestures === 'none' ? 50 : 72, w / 4) }, maxZoom, duration });
+    } else {
+      const p = pts[0] || center;
+      m.easeTo({ center: [p.lon, p.lat], zoom: Math.min(maxZoom, 13), padding: { top: room > 0 ? padTop : 0, bottom: room > 0 ? padBottom : 0, left: 0, right: 0 }, duration });
     }
-  }
-  const at = (p: { lat: number; lon: number }) => ({ x: worldX(p.lon, z) - left, y: worldY(p.lat, z) - top });
-  const spots = pins.map(at);
+  }, [ready, sig, padTop, padBottom, maxZoom, gestures]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (failed) return <StaticMap center={center} pins={pins} height={height} maxZoom={maxZoom} line={line} labels={labels} numbers={numbers} dark={dark} padTop={padTop} padBottom={padBottom} />;
+  const picked = pins.find((p) => p.key === sel);
+  let n = 0;
   return (
-    <div ref={box} className={`tmap${dark ? ' dark' : ''}`} style={{ height }} role="img" aria-label={pins.length ? `Map: ${pins.map((p) => p.label).join(', ')}` : 'Map'}>
-      <div className="tmap-tiles" aria-hidden="true">
-        {src && cells.map((c) => (
-          <img key={c.key} alt="" draggable={false} loading="lazy"
-            src={src.url.replace('{s}', 'abcd'[(((c.x + c.y) % 4) + 4) % 4]).replace('{r}', '@2x').replace('{z}', String(z)).replace('{x}', String(((c.x % n) + n) % n)).replace('{y}', String(c.y))}
-            style={{ left: c.x * TILE - left, top: c.y * TILE - top }} />
-        ))}
-      </div>
-      {line && spots.length > 1 && (
-        <svg className="tmap-line" width={w} height={height} aria-hidden="true">
-          <path d={spots.map((s, i) => `${i ? 'L' : 'M'}${s.x.toFixed(1)} ${s.y.toFixed(1)}`).join(' ')} fill="none" stroke={dark ? '#f0b49a' : 'var(--accent)'} strokeWidth="2.5" strokeDasharray="7 6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-      {pins.map((p, i) => (
-        <div key={p.key} className={`tmap-pin${spots[i].x > w * 0.62 ? ' left' : ''}`} style={{ left: spots[i].x, top: spots[i].y }}>
-          <span className="tmap-dot"><Picture name={p.picture} country={p.country} alt="" />{numbers && <i>{i + 1}</i>}</span>
-          {labels && <span className="tmap-label"><b>{p.label}</b>{p.sub && <small>{p.sub}</small>}</span>}
+    <div ref={box} className={`tmap live${dark ? ' dark' : ''} ${className}`} style={{ height }}>
+      <div ref={canvas} className="tmap-canvas" aria-label={pins.length ? `Map: ${pins.map((p) => p.label).join(', ')}` : 'Map'} />
+      {ready && pins.map((p, i) => {
+        const s = spots[i];
+        if (!s) return null;
+        const num = p.initial ? 0 : ++n;
+        return (
+          <button key={p.key} className={`tmap-pin${p.initial ? ' home' : ''}${sel === p.key ? ' on' : ''}${s.x > (box.current?.clientWidth || 0) * 0.62 ? ' left' : ''}`} style={{ left: s.x, top: s.y }}
+            onClick={(e) => { e.stopPropagation(); setSel(sel === p.key ? '' : p.key); }} aria-label={p.label}>
+            {p.initial ? <span className="tmap-home">{p.initial}</span>
+              : <span className="tmap-dot"><Picture name={p.picture} country={p.country} alt="" />{numbers && <i>{num}</i>}</span>}
+            {(labels || sel === p.key || p.initial) && <span className="tmap-label"><b>{p.label}</b>{p.sub && <small>{p.sub}</small>}</span>}
+          </button>
+        );
+      })}
+      {gestures !== 'none' && ready && (
+        <div className="tmap-zoom" style={{ top: padTop + 12 }}>
+          <button aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>+</button>
+          <button aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>−</button>
         </div>
-      ))}
-      <span className="tmap-credit">{src?.attribution || '© OpenStreetMap contributors'}</span>
+      )}
+      {picked && (
+        <div className="tmap-card" style={{ bottom: padBottom + 14 }} onClick={(e) => e.stopPropagation()}>
+          {!picked.initial && <Picture name={picked.picture} country={picked.country} alt="" />}
+          <span className="tmap-card-txt">
+            {picked.sub && <small>{picked.sub}</small>}
+            <b>{picked.label}</b>
+            {picked.info && <p>{picked.info}</p>}
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${picked.label} ${picked.country || ''}`.trim())}`} target="_blank" rel="noreferrer">Open in Maps</a>
+          </span>
+          <button className="tmap-card-x" aria-label="Close" onClick={() => setSel('')}>×</button>
+        </div>
+      )}
+      <span className="tmap-credit" style={{ bottom: padBottom + 4 }}>{MAP_CREDIT}</span>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { feelingOf, pickedOf } from '../lib/cover';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useOutletContext } from 'react-router-dom';
 import { Flag } from '../components/Flag';
@@ -54,12 +55,15 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
   const when = trip.dates ? rangeText(trip.dates.start, trip.dates.end) : monthName(trip) || 'No dates yet';
   const line = [when, trip.people.length === 1 ? 'just you' : `${trip.people.length} of you`, b.trip && `under ${euros(b.trip)} each`].filter(Boolean).join(' · ');
   const ideas = ideasOf(trip);
-  const cover = ideas[0]?.place;
+  // A plain picture of the feeling the trip is after ("by the beach"), else the first place in the running
+  const feeling = feelingOf(trip);
+  const own = pickedOf(trip)[0];
+  const cover = feeling || ideas[0]?.place;
   return (
     <div className="it-top-wrap">
     <div className={`it-top${cover ? ' has-pic' : ''}`}>
       {cover && <span className="it-lip" aria-hidden="true" />}
-      {cover && <Picture name={cover} also={[...ideas.slice(1, 4).map((i) => i.place), ideas[0].country]} country={ideas[0].kind === 'city' ? ideas[0].country : undefined} alt="" className="it-top-pic" />}
+      {cover && <Picture src={own} name={cover} also={feeling ? [] : [...ideas.slice(1, 4).map((i) => i.place), ideas[0].country]} country={!feeling && ideas[0].kind === 'city' ? ideas[0].country : undefined} alt="" className="it-top-pic" />}
       <div className="idea-bar">
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
         <button className="idea-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title}</h1><small>{line}</small></button>
@@ -360,6 +364,7 @@ function Comments({ trip, place, onClose }: { trip: Trip; place: string; onClose
 export function IdeaTrackers() {
   const { trip } = useOutletContext<TripContext>();
   const toast = useToast();
+  const navigate = useNavigate();
   const account = useAccount();
   const ideas = ideasOf(trip);
   const facts = useFacts(trip, ideas);
@@ -383,7 +388,11 @@ export function IdeaTrackers() {
 
   async function track(idea: Idea) {
     const f = facts[idea.place];
-    if (!f?.city || !monthKey) return;
+    // Say what is missing rather than greying the button out
+    if (signedOut) { toast('Sign in to track flights and get price alerts'); window.location.href = '/#account'; return; }
+    if (!monthKey) { toast('Pick a month or dates first, in Dates'); navigate(`/trip/${trip.id}/dates`); return; }
+    if (!f) { toast('Still getting the flights for this place. Try again in a moment.'); return; }
+    if (!f.city) { toast(`No airport found for ${idea.place} yet`); return; }
     setBusy(idea.place);
     try {
       for (const o of origins) {
@@ -418,7 +427,7 @@ export function IdeaTrackers() {
                 <Picture name={idea.place} country={idea.kind === 'city' ? idea.country : undefined} alt="" className="trk-pic" />
                 <span className="trk-name"><b>{idea.place}</b><small>{f?.country || idea.country}{cheapest?.place === idea.place && ideas.length > 1 ? ' · cheapest for the group' : ''}{idea.kind === 'country' && f?.city ? ` · to ${f.city}` : ''}</small></span>
                 {any ? <span className="trk-alert">{target ? `Alert under ${euros(target)}` : 'Tracking'}</span>
-                  : <button className="trk-btn" disabled={signedOut || !f?.city || !monthKey || busy === idea.place} onClick={() => track(idea)}>{busy === idea.place ? '…' : 'Track'}</button>}
+                  : <button className="trk-btn" disabled={busy === idea.place} onClick={() => track(idea)}>{busy === idea.place ? '…' : 'Track'}</button>}
               </div>
               {(f?.fares || origins.map((o) => ({ ...o, fare: undefined }))).map(({ person, origin, fare }) => {
                 const r = routeOf(origin, f?.city);

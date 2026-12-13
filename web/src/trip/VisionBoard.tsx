@@ -5,7 +5,7 @@ import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { MapPin, TripMap } from '../components/TripMap';
-import { CityJourney, CountryJourney, FilmJourney } from '../components/Journey';
+import { CityJourney, CountryJourney, FlightsJourney, SummaryJourney } from '../components/Journey';
 import { daysBetween, longDate, MONTHS_SHORT, parse, todayIso } from '../lib/dates';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Block, BlockSize, BlockType, BoardLayout, daysOf, Person, Trip, uid, updateTrip } from '../lib/trips';
@@ -25,7 +25,7 @@ export const BLOCK_NAMES: Record<BlockType, string> = {
 /** The looks each block offers. The first is the one it starts with. */
 export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   hero: [],
-  days: [{ id: 'map', name: 'Map' }, { id: 'film', name: 'Day by day' }, { id: 'rail', name: 'Day by day, side by side' }],
+  days: [{ id: 'map', name: 'Map' }, { id: 'summary', name: "What we're doing" }, { id: 'flights', name: 'Flights in' }],
   countdown: [{ id: 'big', name: 'Big number' }, { id: 'ring', name: 'Ring' }, { id: 'calendar', name: 'Calendar' }],
   note: [{ id: 'quote', name: 'Quote' }, { id: 'sticky', name: 'Sticky note' }],
   highlights: [{ id: 'numbered', name: 'Numbered list' }, { id: 'tiles', name: 'Picture tiles' }],
@@ -36,7 +36,8 @@ export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   people: [{ id: 'avatars', name: 'Avatars' }, { id: 'list', name: 'List' }],
 };
 const SIZES: { id: BlockSize; name: string }[] = [{ id: 'half', name: 'Half' }, { id: 'full', name: 'Full width' }, { id: 'hero', name: 'Hero' }];
-const styleOf = (b: Block) => (STYLES[b.type].some((s) => s.id === b.style) ? b.style! : STYLES[b.type][0]?.id);
+// The journey's old day-by-day looks became the short summary
+const styleOf = (b: Block) => (b.type === 'days' && (b.style === 'film' || b.style === 'rail') ? 'summary' : STYLES[b.type].some((s) => s.id === b.style) ? b.style! : STYLES[b.type][0]?.id);
 const shown = (blocks: Block[]) => blocks.filter((b) => b.type !== 'hero');
 
 /** On a white card, or straight on the page. Unless the group chose, big words and pictures sit on the page in a story. */
@@ -123,7 +124,6 @@ export function VisionBoard({ trip, blocks, layout, editing = false, onBlocks, o
   trip: Trip; blocks: Block[]; layout: BoardLayout; editing?: boolean; onBlocks?: (b: Block[]) => void; onOpen?: (id: string) => void; onEmpty?: () => void;
 }) {
   const list = shown(blocks).filter((b) => editing || hasContent(b, trip));
-  const names = pictureNames(trip);
   const els = useRef<Record<string, HTMLDivElement | null>>({});
   const grab = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const [dragging, setDragging] = useState('');
@@ -178,10 +178,8 @@ export function VisionBoard({ trip, blocks, layout, editing = false, onBlocks, o
     setDragging('');
   };
 
-  // Moodboard: pictures of the place go between the tiles, one after every second block
   const tiles: React.ReactNode[] = [];
-  let p = 0;
-  list.forEach((b, i) => {
+  list.forEach((b) => {
     tiles.push(
       <div key={b.id} ref={(el) => { els.current[b.id] = el; }} className={`vb-slot ${b.size}${editing ? ' editing' : ''}${dragging === b.id ? ' dragging' : ''}`}>
         {editing && (
@@ -197,7 +195,6 @@ export function VisionBoard({ trip, blocks, layout, editing = false, onBlocks, o
         {editing ? <div className="vb-in" onClick={() => onOpen?.(b.id)}><BlockFrame block={b} trip={trip} layout={layout} /></div> : <BlockFrame block={b} trip={trip} layout={layout} />}
       </div>,
     );
-    if (layout === 'mood' && !editing && i % 2 === 1 && names[p]) { const n = names[p++]; tiles.push(<Picture key={`pic-${n}`} name={n} country={trip.destination?.country} alt="" className="vb-moodpic" />); }
   });
   return <div className={`vb ${layout}${editing ? ' is-editing' : ''}`}>{tiles}</div>;
 }
@@ -462,8 +459,8 @@ function Days({ trip, style, compact }: { trip: Trip; style: string; compact: bo
   const many = stops.length > 1;
   const dest = trip.destination;
   const center = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : stops[0] ? { lat: stops[0].lat, lon: stops[0].lon } : undefined;
-  if (style === 'rail') return <FilmJourney trip={trip} compact={compact} across />;
-  if (style === 'film' || !center) return <FilmJourney trip={trip} compact={compact} />;
+  if (style === 'flights') return <FlightsJourney trip={trip} compact={compact} />;
+  if (style === 'summary' || !center) return <SummaryJourney trip={trip} compact={compact} />;
   if (many || dest?.kind === 'country') return <CountryJourney trip={trip} compact={compact} />;
   return <CityJourney trip={trip} compact={compact} />;
 }

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAccount } from '../lib/account';
+import { searchPlaces } from '../lib/api';
+import { originsOf } from '../lib/ideaFacts';
 import { useSpotsAt } from '../lib/geo';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Trip } from '../lib/trips';
@@ -171,49 +174,80 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
   );
 }
 
-// ---- Day by day ----
+// ---- What we are doing ----
 
-/** The trip as big photos down the page, left and right, each with a big number and a line of what it is, joined by a dotted
-    line: a day each once the days are planned, else the things to do. */
-export function FilmJourney({ trip, compact, across }: { trip: Trip; compact?: boolean; across?: boolean }) {
+const KIND_NAMES: Record<string, string> = {
+  museum: 'Museums', sight: 'Sights', walk: 'Wandering', view: 'Viewpoints', market: 'Markets', food: 'Food and drink', trip: 'Day trips',
+};
+
+/** The trip in a few lines, in the order it happens: for one city, the kinds of things the group will do (museums, a hike, the
+    markets) with a few of each; for a trip with stops, the stops with their nights and what is on in each. Short on purpose. */
+export function SummaryJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
   const days = trip.schedule?.days || [];
-  const rows = days.length
-    ? days.map((d) => ({ name: sortItems(d.items).find((x) => !NOT_A_SPOT.has(x.kind))?.name || d.stop, sub: d.title, where: d.stop }))
-    : thingsToDo(trip, 6).map((x) => ({ name: x.name, sub: '', where: trip.destination?.name || '' }));
-  const list = rows.slice(0, compact ? 3 : 7);
-  if (!list.length) return null;
-  if (across) {
-    // Side by side: a card a day to swipe through, on a dotted line with the day's number
-    return (
-      <ol className="jy-rail">
-        {rows.slice(0, 10).map((r, i) => (
-          <li key={`${r.name}-${i}`}>
-            <span className="jy-rail-num"><b>{String(i + 1).padStart(2, '0')}</b>{i < Math.min(rows.length, 10) - 1 && <i aria-hidden="true" />}</span>
-            <Picture name={r.name} country={trip.destination?.country} alt="" />
-            <strong>{r.name}</strong>
-            {r.sub && <small>{r.sub}</small>}
-          </li>
-        ))}
-      </ol>
-    );
+  const stops = trip.plan?.stops || [];
+  const country = trip.destination?.country;
+  type Row = { key: string; title: string; line: string; picture: string; where?: string };
+  let rows: Row[] = [];
+  if (stops.length > 1) {
+    rows = stops.map((s) => {
+      const spots = [...new Set(days.filter((d) => d.stop === s.name).flatMap((d) => sortItems(d.items).filter((x) => !NOT_A_SPOT.has(x.kind)).map((x) => x.name)))];
+      return { key: s.name, title: s.name, line: [`${s.nights} night${s.nights === 1 ? '' : 's'}`, spots.slice(0, 2).join(', ')].filter(Boolean).join(' · '), picture: s.name, where: country };
+    });
+  } else {
+    const groups = new Map<string, string[]>();
+    days.forEach((d) => sortItems(d.items).forEach((x) => {
+      if (NOT_A_SPOT.has(x.kind)) return;
+      const k = KIND_NAMES[x.kind] ? x.kind : 'sight';
+      const list = groups.get(k) || [];
+      if (!list.includes(x.name)) list.push(x.name);
+      groups.set(k, list);
+    }));
+    rows = [...groups.entries()].map(([k, names]) => ({ key: k, title: KIND_NAMES[k], line: names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : ''), picture: names[0], where: trip.destination?.name }));
+    // Nothing planned yet: the group's own top things, one a line
+    if (!rows.length) rows = thingsToDo(trip, 5).map((x) => ({ key: x.name, title: x.name, line: '', picture: x.name, where: trip.destination?.name }));
   }
+  const list = rows.slice(0, compact ? 3 : 5);
+  if (!list.length) return null;
   return (
-    <ol className={`jy-film${compact ? ' compact' : ''}`}>
+    <ol className={`jy-sum${compact ? ' compact' : ''}`}>
       {list.map((r, i) => (
-        <li key={`${r.name}-${i}`} className={i % 2 ? 'right' : ''}>
-          <Picture name={r.name} country={trip.destination?.country} alt="" />
-          <span className="jy-film-txt">
-            <b>{String(i + 1).padStart(2, '0')}</b>
-            <strong>{r.name}</strong>
-            {r.sub && <small>{r.sub}</small>}
-          </span>
-          {i < list.length - 1 && (
-            <svg className="jy-film-line" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-              <path d={i % 2 ? 'M70 0 C 70 18, 30 12, 30 30' : 'M30 0 C 30 18, 70 12, 70 30'} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeDasharray="1.5 7" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            </svg>
-          )}
+        <li key={r.key}>
+          <span className="jy-sum-pic"><Picture name={r.picture} country={r.where} alt="" /><i>{i + 1}</i></span>
+          <span className="jy-sum-txt"><b>{r.title}</b>{r.line && <small>{r.line}</small>}</span>
         </li>
       ))}
     </ol>
   );
+}
+
+// ---- The flights in ----
+
+const homes = new Map<string, Promise<{ lat: number; lon: number } | null>>();
+const whereIs = (city: string) => {
+  if (!homes.has(city)) homes.set(city, searchPlaces(city).then((r) => (r[0] ? { lat: r[0].lat, lon: r[0].lon } : null)).catch(() => null));
+  return homes.get(city)!;
+};
+
+/** Everyone's flight in: a dashed arc from each home city to the place, on a map. */
+export function FlightsJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
+  const account = useAccount();
+  const origins = originsOf(trip, account.homeCity);
+  const dest = trip.destination;
+  const first = trip.plan?.stops?.find((s) => s.lat != null && s.lon != null);
+  const to = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : first ? { lat: first.lat!, lon: first.lon! } : null;
+  const cities = [...new Set(origins.map((o) => o.origin))];
+  const [found, setFound] = useState<Record<string, { lat: number; lon: number } | null>>({});
+  useEffect(() => {
+    let live = true;
+    cities.forEach((c) => whereIs(c).then((p) => live && setFound((now) => ({ ...now, [c]: p }))));
+    return () => { live = false; };
+  }, [cities.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!to) return null;
+  if (!cities.length) return <p className="empty-block">Add where everyone flies from in Who's going to see the flights in.</p>;
+  const from = cities.filter((c) => found[c]).map((c) => ({ city: c, ...found[c]!, who: origins.filter((o) => o.origin === c).map((o) => (o.person.me ? 'You' : o.person.name)) }));
+  const pins: MapPin[] = [
+    ...from.map((f) => ({ key: `home-${f.city}`, lat: f.lat, lon: f.lon, label: f.city, sub: f.who.join(', '), picture: f.city, initial: f.who[0]?.[0]?.toUpperCase() || '·' })),
+    { key: 'to', ...to, label: dest?.name || first?.name || '', picture: dest?.name || first?.name || '', country: dest?.kind === 'city' ? dest.country : undefined },
+  ];
+  return <TripMap center={to} pins={pins} arcs={from.map((f) => ({ from: f, to }))} line={false} numbers={false} labels height={compact ? 220 : 300} maxZoom={6} />;
 }

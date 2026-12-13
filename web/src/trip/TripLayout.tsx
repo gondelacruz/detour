@@ -10,7 +10,10 @@ import { rangeText } from '../lib/dates';
 import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
 import { IdeaHeader } from './IdeaTrip';
-import { HeroLayer, HeroMode, heroNames, useHeight, usePull } from './TripHero';
+import { hasMap, heroDeck, HeroLayer, HeroMode, useHeight, usePull } from './TripHero';
+import { CoverPicker } from '../components/CoverPicker';
+import { IconPencil } from '../components/Icons';
+import { pickedOf } from '../lib/cover';
 
 export const TRIP_TABS = [
   { to: '', label: 'Vision board' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
@@ -42,6 +45,7 @@ export default function TripLayout() {
   const layerH = Math.round(wrapH * 0.82);
   const pull = usePull(sheet, Math.max(0, layerH - slot - 6));
   const [at, setAt] = useState(0);
+  const [picking, setPicking] = useState(false);
   const lip = useRef<HTMLSpanElement>(null);
   const onScroll = () => {
     const el = sheet.current, l = lip.current;
@@ -72,6 +76,8 @@ export default function TripLayout() {
     );
   }
   const going = trip.people.length;
+  const map = hasMap(trip, heroMode);
+  const deck = heroDeck(trip);
   const stops = trip.plan?.stops || [];
   return (
     <div className="trip-wrap" ref={wrap}>
@@ -79,7 +85,7 @@ export default function TripLayout() {
       <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
         <div className="trip-bar-pic" aria-hidden="true">
           <span className="trip-bar-lip" ref={lip} />
-          <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
+          <Picture src={pickedOf(trip)[0]} name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
         </div>
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
         <b className="trip-bar-title" aria-hidden={!stuck}>{trip.title}</b>
@@ -95,14 +101,26 @@ export default function TripLayout() {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
-      <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...pull.handlers}
+      {picking && <CoverPicker trip={trip} onClose={() => setPicking(false)} />}
+      <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...(map ? pull.handlers : {})}
         onClick={(e) => {
-          // A tap on the picture (above the page) shows the next one; with the page pulled down, a tap on the page closes it
+          // A tap on the picture (above the page) shows the next one; on the map, it pulls the page down to show the map; with the
+          // page pulled down, a tap on the page puts it back
           const t = e.target as HTMLElement;
           if (pull.open && t.closest('.trip-sheet')) { e.preventDefault(); pull.setOpen(false); return; }
-          if ((t === e.currentTarget || t === space.current) && heroMode === 'pics') setAt((n) => (n + 1) % Math.max(1, heroNames(trip).length));
+          if (t !== e.currentTarget && t !== space.current) return;
+          if (map) pull.setOpen(true);
+          else setAt((n) => (n + 1) % deck.length);
         }}>
-        <div className="hero-space trip-hero" ref={space} aria-hidden="true" />
+        <div className="hero-space trip-hero" ref={space}>
+          {!map && (
+            <div className="hero-tools">
+              {deck.length > 1 && <span className="hero-dots" aria-hidden="true">{deck.map((_, i) => <i key={i} className={i === at % deck.length ? 'on' : ''} />)}</span>}
+              <button className="hero-pen" aria-label="Choose the trip's pictures" onClick={(e) => { e.stopPropagation(); setPicking(true); }}><IconPencil /></button>
+            </div>
+          )}
+          {map && !pull.open && <button className="hero-expand" onClick={(e) => { e.stopPropagation(); pull.setOpen(true); }}>Open the map</button>}
+        </div>
         <div className="trip-sheet" ref={sheet}>
           <span className="handle" aria-hidden="true" />
           <div className="trip-title">
