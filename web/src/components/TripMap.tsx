@@ -2,13 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiGet } from '../lib/api';
 import { Picture } from './Picture';
 
-// The trip drawn on a map: the city (or the country) in ink on the app's own background, with the places in order as round
-// pictures joined by a dashed line. The map is the tile provider the server names (/api/map/config), OpenStreetMap's own without
-// one, turned to grey and pressed onto the page colour so streets and blocks read like a drawing.
+// The trip on a map: the places in order as round pictures joined by a dashed line. The map is the tile provider the server
+// names (/api/map/config), else CARTO's Voyager map of OpenStreetMap, sharp on phone screens.
 
 export interface MapPin { key: string; lat: number; lon: number; label: string; sub?: string; picture: string; country?: string }
 
-const OSM = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', max_zoom: 19 };
+const OSM = { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attribution: '© OpenStreetMap contributors © CARTO', max_zoom: 19 };
 let tiles: Promise<typeof OSM> | null = null;
 const tileSource = () => (tiles ||= apiGet<{ tiles: typeof OSM | null }>('map/config').then((b) => ({ ...OSM, ...(b.tiles || {}) })).catch(() => OSM));
 
@@ -61,20 +60,10 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
   const spots = pins.map(at);
   return (
     <div ref={box} className="tmap" style={{ height }} role="img" aria-label={pins.length ? `Map: ${pins.map((p) => p.label).join(', ')}` : 'Map'}>
-      {/* Ink: grey, then a steep curve, so the land and streets go to white (the page colour, once multiplied) and buildings,
-          street edges, water and names go to black */}
-      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
-        <filter id="tmap-ink" colorInterpolationFilters="sRGB">
-          <feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0.3 0.59 0.11 0 0  0.3 0.59 0.11 0 0  0 0 0 1 0" />
-          <feComponentTransfer>
-            <feFuncR type="linear" slope="11" intercept="-9.25" /><feFuncG type="linear" slope="11" intercept="-9.25" /><feFuncB type="linear" slope="11" intercept="-9.25" />
-          </feComponentTransfer>
-        </filter>
-      </svg>
       <div className="tmap-tiles" aria-hidden="true">
         {src && cells.map((c) => (
           <img key={c.key} alt="" draggable={false} loading="lazy"
-            src={src.url.replace('{s}', 'a').replace('{z}', String(z)).replace('{x}', String(((c.x % n) + n) % n)).replace('{y}', String(c.y))}
+            src={src.url.replace('{s}', 'abcd'[(((c.x + c.y) % 4) + 4) % 4]).replace('{r}', '@2x').replace('{z}', String(z)).replace('{x}', String(((c.x % n) + n) % n)).replace('{y}', String(c.y))}
             style={{ left: c.x * TILE - left, top: c.y * TILE - top }} />
         ))}
       </div>

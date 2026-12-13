@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { IconBack, IconBed, IconClock, IconMap, IconPlus, IconSpark } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
+import { SpotsMap } from '../components/SpotsMap';
 import { useToast } from '../components/Toast';
 import { ApiError, itineraryDocument } from '../lib/api';
 import { daysBetween, longDate, parse } from '../lib/dates';
@@ -102,6 +103,10 @@ export default function Schedule() {
             <span className="k" style={{ color: 'var(--accent)' }}>Day {di + 1}{date ? ` · ${longDate(date)}` : ''} · {day.stop}</span>
             <h2 className="serif" style={{ fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{day.title}</h2>
           </div>
+          {items.some((it) => !NOT_A_SPOT.has(it.kind)) && (
+            <SpotsMap trip={trip} height={230} labels={false}
+              spots={items.filter((it) => !NOT_A_SPOT.has(it.kind)).map((it) => ({ name: it.name, lat: it.lat, lon: it.lon, stop: day.stop }))} />
+          )}
           <ol className="timeline">
             {items.map((it, n) => {
               const spot = !NOT_A_SPOT.has(it.kind);
@@ -129,10 +134,6 @@ export default function Schedule() {
               {tips.map((t) => <p key={t.text}>{t.text}</p>)}
             </div>
           )}
-          <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
-            <button className="btn line" disabled={di === 0} onClick={() => setDayIndex(di - 1)}>Day {di}</button>
-            <button className="btn line" disabled={di === days.length - 1} onClick={() => setDayIndex(di + 1)}>Day {di + 2}</button>
-          </div>
         </>
       )}
       {open && <ItemSheet trip={trip} item={open} days={days} onClose={() => setOpen(null)}
@@ -169,6 +170,9 @@ function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i:
   let lastStop = '';
   return (
     <div className="dbd">
+      <SpotsMap trip={trip} height={300} legend labels={false}
+        spots={days.map((d, i) => ({ day: i + 1, stop: d.stop, item: sortItems(d.items).find((it) => !NOT_A_SPOT.has(it.kind)) })).filter((x) => x.item)
+          .map((x) => ({ name: x.item!.name, sub: `Day ${x.day}`, lat: x.item!.lat, lon: x.item!.lon, stop: x.stop }))} />
       <h2 className="serif dbd-title">Day by day</h2>
       {days.map((d, i) => {
         const date = dateOfDay(trip, i);

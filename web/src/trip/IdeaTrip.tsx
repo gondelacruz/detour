@@ -192,17 +192,17 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
 
   return (
     <article className="it-card" aria-label={idea.place}>
+      <Picture name={pictures[0] || where} also={[...pictures.slice(1), idea.country]} country={idea.kind === 'city' ? idea.place : idea.country} alt="" className="it-bg" />
       <div className="it-scroll" ref={scroller}>
         <div className="it-cover">
-          <Picture name={pictures[0] || where} also={pictures.slice(1)} country={idea.kind === 'city' ? idea.place : idea.country} alt="" className="it-cover-pic" />
           <span className="it-cover-top"><LikedBy trip={trip} place={idea.place} /></span>
           <span className="it-cover-txt">
             <span className="idea-country"><Flag country={facts?.country || idea.country} size={18} />{idea.kind === 'city' ? facts?.country || idea.country : 'All around'}</span>
             <b>{idea.place}</b>
-            <button className="it-more" onClick={() => scroller.current?.scrollTo({ top: scroller.current.clientHeight - 40, behavior: 'smooth' })}>
-              <IconDown />Scroll for more
-            </button>
           </span>
+          <button className="it-more" aria-label={`More about ${idea.place}`} onClick={() => scroller.current?.scrollTo({ top: scroller.current.clientHeight - 60, behavior: 'smooth' })}>
+            <IconDown />
+          </button>
         </div>
         <div className="it-content">
           <span className="handle" aria-hidden="true" />
