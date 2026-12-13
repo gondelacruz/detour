@@ -51,10 +51,10 @@ export function Journey({ nodes, compact = false }: { nodes: JourneyNode[]; comp
       <svg width={w} height={height} className="journey-lines" aria-hidden="true">
         <defs>
           <marker id="jarrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M1 1 9 5 1 9" fill="none" stroke="var(--green-dark)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M1 1 9 5 1 9" fill="none" stroke="var(--accent-dark)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </marker>
         </defs>
-        {arrows.map((d, i) => <path key={i} d={d} fill="none" stroke="var(--green-dark)" strokeOpacity=".75" strokeWidth="2" strokeDasharray="5 6" strokeLinecap="round" markerEnd="url(#jarrow)" />)}
+        {arrows.map((d, i) => <path key={i} d={d} fill="none" stroke="var(--accent-dark)" strokeOpacity=".75" strokeWidth="2" strokeDasharray="5 6" strokeLinecap="round" markerEnd="url(#jarrow)" />)}
       </svg>
       {nodes.map((n, i) => (
         <div key={n.key} role="listitem" className="polaroid" style={{ left: pos[i].x, top: pos[i].y, width: cardW, transform: `rotate(${[-2.2, 1.8, -1.2, 2.4][i % 4]}deg)` }}>

@@ -1,8 +1,6 @@
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { useAccount } from '../lib/account';
+import { NavLink, useLocation } from 'react-router-dom';
 import { AiBar, useAi } from './AiBar';
-import { IconBell, IconBoard, IconPlane, IconSearch, IconSpark, IconTrend, IconUser } from './Icons';
-import { useToast } from './Toast';
+import { IconBoard, IconPlane, IconSearch, IconSpark, IconTrend } from './Icons';
 
 const TABS = [
   { to: '/board', label: 'Board', icon: <IconBoard /> },
@@ -12,23 +10,13 @@ const TABS = [
   { to: '/track', label: 'Track', icon: <IconTrend /> },
 ];
 
-/** The green header with the logo and the account button, the panel the screen sits in, the AI bar and the tab bar, which is
-    always there, as on the current site. */
+/** The frame every screen sits in: the screen itself (which draws its own top), the AI bar and the floating tab bar. */
 export function Shell({ children }: { children: React.ReactNode }) {
-  const account = useAccount();
-  const toast = useToast();
   const ai = useAi();
   const { pathname } = useLocation();
   const onTrip = pathname.startsWith('/trip/') || pathname === '/add';
   return (
     <div className="shell">
-      <header className="top">
-        <Link to="/board" className="logo" aria-label="Detour, the Board">DETOUR</Link>
-        <div className="top-actions">
-          <button className="round-btn soft" aria-label="Notifications" onClick={() => toast('Nothing new. Changes to your trips will show here.')}><IconBell /></button>
-          <a className="round-btn" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'} href="/#account/profile"><IconUser /></a>
-        </div>
-      </header>
       <main className="panel"><div className="panel-inner">{children}</div></main>
       <AiBar />
       <nav className="tabbar" aria-label="Main">

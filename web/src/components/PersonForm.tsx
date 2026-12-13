@@ -28,7 +28,7 @@ export function PersonForm({ person, onSave, onCancel, nameLocked }: {
       )}
       <span className="lbl" style={{ margin: 0 }}>Flying from</span>
       {from ? (
-        <span className="pill" style={{ background: 'var(--green-soft)', color: 'var(--green-dark)', alignSelf: 'flex-start', padding: '8px 12px', fontSize: 13 }}>
+        <span className="pill" style={{ background: 'var(--accent-soft)', color: 'var(--accent-dark)', alignSelf: 'flex-start', padding: '8px 12px', fontSize: 13 }}>
           {from}<button type="button" className="btn ghost" style={{ padding: 0 }} aria-label={`Remove ${from}`} onClick={() => setFrom('')}><IconClose size={13} /></button>
         </span>
       ) : <PlaceSearch id={`pf-from-${key}`} label="Flying from" placeholder="Their home city" kind="city" onPick={(h) => setFrom(h.name)} />}
@@ -53,7 +53,7 @@ export function PersonForm({ person, onSave, onCancel, nameLocked }: {
       </div>
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn green" disabled={!name.trim()}>{person ? 'Save' : 'Add'}</button>
+        <button type="submit" className="btn" disabled={!name.trim()}>{person ? 'Save' : 'Add'}</button>
       </div>
     </form>
   );

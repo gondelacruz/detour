@@ -97,7 +97,7 @@ export default function AddTrip() {
           <>
             <h1 className="q">Do you have any dates in mind?</h1>
             <p className="sub">A rough idea is fine. We'll work around holidays and weekends.</p>
-            <button className="big-choice" onClick={() => go('pick')}><span className="ico" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}><IconCal /></span><span><b>Yes, I have dates</b><small>Exact or flexible</small></span></button>
+            <button className="big-choice" onClick={() => go('pick')}><span className="ico" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}><IconCal /></span><span><b>Yes, I have dates</b><small>Exact or flexible</small></span></button>
             <button className="big-choice" onClick={() => { setRange({ start: '', end: '' }); go('limits'); }}><span className="ico" style={{ background: '#fdebe3', color: 'var(--red)' }}><IconClock /></span><span><b>Not yet</b><small>Tell us what limits your dates</small></span></button>
           </>
         )}
@@ -139,7 +139,7 @@ export default function AddTrip() {
           <>
             <h1 className="q">Do you have a destination in mind?</h1>
             <p className="sub">It can be a country or a city.</p>
-            <button className="big-choice" onClick={() => go('type')}><span className="ico" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}><IconPin /></span><span><b>Yes, I know where</b><small>Type it and we'll check it</small></span></button>
+            <button className="big-choice" onClick={() => go('type')}><span className="ico" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}><IconPin /></span><span><b>Yes, I know where</b><small>Type it and we'll check it</small></span></button>
             <button className="big-choice" onClick={() => go('vibe')}><span className="ico" style={{ background: '#fff4dc', color: '#c98a12' }}><IconSun /></span><span><b>Not yet</b><small>Answer a few questions and get ideas</small></span></button>
           </>
         )}
@@ -225,7 +225,7 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext }: {
             const hol = holidayOn.get(date);
             return (
               <button key={date} className="pick-day" disabled={date < today} aria-pressed={edge || !!inRange} aria-label={`${date}${hol ? `, ${hol}` : ''}`} onClick={() => tap(date)} style={{
-                background: edge ? 'var(--green)' : inRange ? '#d6eadf' : 'transparent', color: edge ? '#fff' : date < today ? '#c9c7bf' : hol ? 'var(--red)' : 'var(--ink)',
+                background: edge ? 'var(--accent)' : inRange ? '#f4ddd2' : 'transparent', color: edge ? '#fff' : date < today ? '#c9c7bf' : hol ? 'var(--red)' : 'var(--ink)',
                 fontWeight: edge || hol ? 700 : 500, borderRadius: edge || !inRange ? 12 : 0,
               }}>{i + 1}</button>
             );
@@ -234,7 +234,7 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext }: {
       </div>
       <button className="card between" style={{ width: '100%', marginTop: 14, padding: '14px 16px', font: '600 14px var(--sans)' }} role="switch" aria-checked={flexible} onClick={() => setFlexible(!flexible)}>
         My dates can move a couple of days
-        <span className="switch" style={{ background: flexible ? 'var(--green)' : '#d4d2ca', ['--knob' as string]: flexible ? '21px' : '3px' }} />
+        <span className="switch" style={{ background: flexible ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: flexible ? '21px' : '3px' }} />
       </button>
       <p className="small muted" style={{ margin: '14px 2px 20px', fontSize: 13 }}>
         {range.start && range.end
@@ -263,9 +263,9 @@ function Who({ me, setMe, people, setPeople, unsure, setUnsure, onNext }: {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {editing === 'me' ? <PersonForm person={me} nameLocked onSave={(p) => { setMe(p); setEditing(''); }} onCancel={() => setEditing('')} /> : (
           <div className="person on">
-            <span className="avatar" style={{ background: 'var(--green)' }}>{me.name[0]}</span>
+            <span className="avatar" style={{ background: 'var(--accent)' }}>{me.name[0]}</span>
             <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>{me.name === 'You' ? 'You' : `${me.name} (you)`}</b><span className="small muted">{personLine(me) || 'Add your home city and passport'}</span></span>
-            <button className="btn ghost small" style={{ padding: '4px 0', color: 'var(--green)' }} onClick={() => setEditing('me')}>Edit</button>
+            <button className="btn ghost small" style={{ padding: '4px 0', color: 'var(--accent)' }} onClick={() => setEditing('me')}>Edit</button>
           </div>
         )}
         {saved.length > 0 && <span className="k" style={{ margin: '8px 2px 0' }}>Your travellers</span>}
@@ -278,10 +278,10 @@ function Who({ me, setMe, people, setPeople, unsure, setUnsure, onNext }: {
               <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>{p.name}</b><span className="small muted">{personLine(p) || 'Home city and passport to add'}</span></span>
               <span className={`tick${on(p.id) ? ' on' : ''}`} aria-hidden="true">{on(p.id) ? '✓' : '+'}</span>
             </button>
-            {on(p.id) && <button className="btn ghost small" style={{ padding: '4px 0 4px 8px', color: 'var(--green)' }} onClick={() => setEditing(p.id)}>Edit</button>}
+            {on(p.id) && <button className="btn ghost small" style={{ padding: '4px 0 4px 8px', color: 'var(--accent)' }} onClick={() => setEditing(p.id)}>Edit</button>}
           </div>
         ))}
-        {!account.signedIn && !saved.length && <p className="small muted" style={{ margin: '0 2px' }}>Your saved travellers show here when you are signed in. <a href="/#account/travellers" style={{ color: 'var(--green)', fontWeight: 600 }}>Sign in</a></p>}
+        {!account.signedIn && !saved.length && <p className="small muted" style={{ margin: '0 2px' }}>Your saved travellers show here when you are signed in. <a href="/#account/travellers" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</a></p>}
         {editing === 'new' ? <PersonForm onSave={(p) => { setPeople([...people, p]); setEditing(''); }} onCancel={() => setEditing('')} /> : (
           <button className="add-person" onClick={() => setEditing('new')}>+ Add someone new</button>
         )}
@@ -375,7 +375,7 @@ export function Options({ hit, dates, onBuild }: { hit: PlaceHit; dates?: { star
         <button key={o.id} className={`option${chosen === o.id ? ' on' : ''}`} aria-pressed={chosen === o.id} onClick={() => setChosen(o.id)}>
           <span className="pics">{o.stops.concat(o.stops).slice(0, 3).map((s, i) => <Picture key={i} name={s.name} country={hit.name} alt="" />)}</span>
           <span style={{ display: 'block', padding: '12px 14px 14px' }}>
-            <span className="between"><span className="k" style={{ color: 'var(--green)' }}>Option {o.id}</span><span className="small muted" style={{ fontWeight: 600 }}>{o.days} days</span></span>
+            <span className="between"><span className="k" style={{ color: 'var(--accent)' }}>Option {o.id}</span><span className="small muted" style={{ fontWeight: 600 }}>{o.days} days</span></span>
             <b className="serif" style={{ display: 'block', fontSize: 20, margin: '4px 0 8px' }}>{o.title}</b>
             <span className="row" style={{ flexWrap: 'wrap', gap: 6 }}>{(o.id === 'C' ? cityChoices.map((c) => c.name) : o.stops.map((s) => `${s.name} · ${s.nights}n`)).map((n, i) => <span key={n} className="pill" style={{ background: '#f1efe8' }}>{o.id === 'C' && i ? `or ${n}` : n}</span>)}</span>
           </span>

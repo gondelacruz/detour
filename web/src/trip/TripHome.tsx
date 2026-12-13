@@ -5,14 +5,14 @@ import { Journey } from '../components/Journey';
 import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { picturesOf } from '../lib/pictures';
-import { daysBetween, longDate, rangeText, todayIso } from '../lib/dates';
+import { daysBetween, longDate, todayIso } from '../lib/dates';
 import { journeyNodes } from '../lib/schedule';
 import { Block, BlockType, daysOf, defaultBlocks, Person, Trip, uid, updateTrip } from '../lib/trips';
 import { PickDates } from '../screens/AddTrip';
 import { FindDestination } from './FindDestination';
 import { TripContext } from './TripLayout';
 
-const AVATARS = ['#2f7a55', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
+const AVATARS = ['#1c1c1a', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
 const BLOCK_NAMES: Record<BlockType, string> = {
   hero: 'Cover', countdown: 'Countdown', route: 'Map of the route', highlights: 'Highlights', note: 'Note', photos: 'Photos', budget: 'Budget', people: 'Who is going', days: 'The journey',
 };
@@ -31,15 +31,16 @@ export default function TripHome() {
     <div className="tboard">
       {!trip.destination && <FindDestination trip={trip} />}
       <Missing trip={trip} onPickDates={() => setPickingDates(true)} />
+      <div className="vb-head">
+        <h2 className="h2">Vision board</h2>
+        <button className={`vb-edit${editing ? ' on' : ''}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
+          {editing ? <><IconCheck size={15} />Done</> : <><IconPencil />Edit</>}
+        </button>
+      </div>
       <div className={`board-grid${editing ? ' editing' : ''}`}>
-        {blocks.map((b, i) => (
-          <div key={b.id} className={`blk ${b.size} blk-${b.type}${b.type === 'hero' ? ' hero-blk' : ''}`}>
-            {b.type === 'hero' && (
-              <button className="board-pencil" aria-label={editing ? 'Done editing the board' : 'Edit the board'} aria-pressed={editing} onClick={() => setEditing(!editing)}>
-                {editing ? <IconCheck size={18} /> : <IconPencil />}
-              </button>
-            )}
-            {editing && b.type !== 'hero' && (
+        {blocks.map((b, i) => b.type === 'hero' ? null : (
+          <div key={b.id} className={`blk ${b.size} blk-${b.type}`}>
+            {editing && (
               <div className="blk-ctrl" role="group" aria-label={BLOCK_NAMES[b.type]}>
                 {i > 1 && <button aria-label={`Move ${BLOCK_NAMES[b.type]} up`} onClick={() => move(i, -1)}><IconUp /></button>}
                 {i < blocks.length - 1 && <button aria-label={`Move ${BLOCK_NAMES[b.type]} down`} onClick={() => move(i, 1)}><IconDown /></button>}
@@ -50,11 +51,11 @@ export default function TripHome() {
             <BlockView block={b} trip={trip} editing={editing} onChange={(patch) => change(b.id, patch)} />
           </div>
         ))}
-        {editing && (
+      {editing && (
           <button className="blk full add-blk" onClick={() => setAdding(true)}><IconPlus />Add a block</button>
         )}
       </div>
-      {!blocks.length && (
+      {!blocks.some((b) => b.type !== 'hero') && !editing && (
         <button className="empty-board" style={{ width: '100%', background: 'none' }} onClick={() => setBlocks(defaultBlocks(trip))}>The board is empty. Tap to start it again.</button>
       )}
       {adding && (
@@ -117,7 +118,7 @@ function DatesSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
 
 function BlockView({ block, trip, editing, onChange }: { block: Block; trip: Trip; editing: boolean; onChange: (p: Partial<Block>) => void }) {
   switch (block.type) {
-    case 'hero': return <Hero trip={trip} />;
+    case 'hero': return null;
     case 'countdown': return <Countdown trip={trip} />;
     case 'route': return <Route trip={trip} />;
     case 'highlights': return <Highlights block={block} editing={editing} onChange={onChange} />;
@@ -129,33 +130,12 @@ function BlockView({ block, trip, editing, onChange }: { block: Block; trip: Tri
   }
 }
 
-const placeOf = (t: Trip) => t.destination?.name || t.vibe?.saved?.[0] || t.vibe?.ideas?.[0]?.place || t.title;
-
-function Hero({ trip }: { trip: Trip }) {
-  const days = daysOf(trip);
-  const togo = trip.dates ? daysBetween(todayIso(), trip.dates.start) : null;
-  const kicker = [days ? `${days} days` : '', trip.people.length > 1 ? `${trip.people.length} of you` : '', togo && togo > 0 ? `${togo} days to go` : ''].filter(Boolean).join(' · ');
-  return (
-    <div className="hero" style={{ position: 'relative' }}>
-      <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} style={{ position: 'absolute', inset: 0 }} />
-      <div className="shade">
-        {kicker && <span className="k" style={{ color: '#fff', opacity: .9 }}>{kicker}</span>}
-        <b className="serif" style={{ display: 'block', fontSize: 32, lineHeight: 1.05, margin: '4px 0 6px' }}>{trip.title}</b>
-        <div className="between">
-          <span className="small">{trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'Dates to pick'}</span>
-          <span className="row" style={{ gap: 0 }}>{trip.people.map((p, i) => <span key={p.id} className="avatar" title={p.name} style={{ width: 28, height: 28, fontSize: 11.5, background: AVATARS[i % AVATARS.length], border: '2px solid #fff', marginLeft: i ? -7 : 0 }}>{p.name[0]?.toUpperCase()}</span>)}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Countdown({ trip }: { trip: Trip }) {
   if (!trip.dates) return <div className="in empty-block">Pick dates to start the countdown.</div>;
   const n = daysBetween(todayIso(), trip.dates.start);
   return (
     <div className="in">
-      <span className="k">Countdown</span>
+      <span className="bk-k">Countdown</span>
       <b className="serif" style={{ display: 'block', fontSize: 40, lineHeight: 1.1, marginTop: 6 }}>{n > 0 ? n : n === 0 ? 'Today' : '—'}</b>
       <span className="small muted">{n > 0 ? `days until ${longDate(trip.dates.start)}` : n === 0 ? 'Have a great trip' : 'This trip has started'}</span>
     </div>
@@ -165,7 +145,7 @@ function Countdown({ trip }: { trip: Trip }) {
 /** The stops on a small drawn map: placed by their latitude and longitude, joined by a dashed line. */
 function Route({ trip }: { trip: Trip }) {
   const stops = (trip.plan?.stops || []).filter((s) => s.lat != null && s.lon != null);
-  if (stops.length < 2) return <div className="in"><span className="k">The route</span><p className="empty-block" style={{ marginTop: 6 }}>{trip.plan?.stops.map((s) => `${s.name} · ${s.nights} nights`).join(' → ') || 'Add places to see the route.'}</p></div>;
+  if (stops.length < 2) return <div className="in"><span className="bk-k">The route</span><p className="empty-block" style={{ marginTop: 6 }}>{trip.plan?.stops.map((s) => `${s.name} · ${s.nights} nights`).join(' → ') || 'Add places to see the route.'}</p></div>;
   const lats = stops.map((s) => s.lat!), lons = stops.map((s) => s.lon!);
   const [minLat, maxLat, minLon, maxLon] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
   const W = 320, H = 150, P = 30;
@@ -174,13 +154,13 @@ function Route({ trip }: { trip: Trip }) {
   const pts = stops.map((s) => [sx(s.lon!), sy(s.lat!)] as const);
   return (
     <div className="in">
-      <span className="k">The route</span>
-      <b className="serif" style={{ display: 'block', fontSize: 19, margin: '2px 0 4px' }}>{stops.map((s) => s.name).join(' → ')}</b>
+      <span className="bk-k">The route</span>
+      <span className="small muted" style={{ display: 'block', margin: '2px 0 4px' }}>{stops.map((s) => s.name).join(' → ')}</span>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ maxHeight: 190, display: 'block' }} role="img" aria-label={`Route: ${stops.map((s) => `${s.name}, ${s.nights} nights`).join('; ')}`}>
-        <path d={pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')} fill="none" stroke="var(--green)" strokeWidth="2.5" strokeDasharray="6 6" />
+        <path d={pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeDasharray="6 6" />
         {pts.map(([x, y], i) => (
           <g key={stops[i].name}>
-            <circle cx={x} cy={y} r={i === 0 ? 7 : 5.5} fill={i === 0 ? 'var(--orange)' : 'var(--green)'} stroke="#fff" strokeWidth="2" />
+            <circle cx={x} cy={y} r={i === 0 ? 7 : 5.5} fill={i === 0 ? 'var(--orange)' : 'var(--accent)'} stroke="#fff" strokeWidth="2" />
             <text x={x} y={y - 11} textAnchor="middle" fontSize="11" fontWeight="600" fill="currentColor">{stops[i].name} · {stops[i].nights}</text>
           </g>
         ))}
@@ -195,7 +175,7 @@ function Highlights({ block, editing, onChange }: { block: Block; editing: boole
   const [text, setText] = useState('');
   return (
     <div className="in">
-      <span className="k">Highlights</span>
+      <span className="bk-k">Highlights</span>
       {items.length ? (
         <ol style={{ margin: '8px 0 0', paddingLeft: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
           {items.map((it, i) => (
@@ -205,7 +185,7 @@ function Highlights({ block, editing, onChange }: { block: Block; editing: boole
             </li>
           ))}
         </ol>
-      ) : !editing && <p className="empty-block" style={{ marginTop: 6 }}>What everyone wants to do. Tap the pencil on the cover to add some.</p>}
+      ) : !editing && <p className="empty-block" style={{ marginTop: 6 }}>What everyone wants to do. Tap Edit to add some.</p>}
       {editing && (
         <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onChange({ items: [...items, text.trim()] }); setText(''); } }}>
           <label className="sr" htmlFor={`hl-${block.id}`}>Add a highlight</label>
@@ -227,7 +207,7 @@ function Note({ block, editing, onChange }: { block: Block; editing: boolean; on
   }
   return (
     <div className="in" style={{ background: '#fff8e1', color: '#1f1f1d', height: '100%' }}>
-      {block.text ? <p className="serif" style={{ fontStyle: 'italic', fontSize: 18, lineHeight: 1.3 }}>"{block.text}"</p> : <p className="empty-block">A note for the group. Tap the pencil on the cover to write one.</p>}
+      {block.text ? <p className="serif" style={{ fontStyle: 'italic', fontSize: 18, lineHeight: 1.3 }}>"{block.text}"</p> : <p className="empty-block">A note for the group. Tap Edit to write one.</p>}
     </div>
   );
 }
@@ -239,7 +219,7 @@ function Photos({ trip }: { trip: Trip }) {
   if (!title) return <div className="in empty-block">Photos come once there is a destination.</div>;
   return (
     <div className="in">
-      <span className="k">The mood</span>
+      <span className="bk-k">The mood</span>
       <div className="collage">
         {(urls || []).slice(0, 5).map((u, i) => <Picture key={u} name={title} src={u} alt={`${title}, picture ${i + 1}`} className={`c${i}`} />)}
         {urls && !urls.length && <span className="empty-block" style={{ gridColumn: 'span 3' }}>No pictures found for {title}.</span>}
@@ -250,7 +230,7 @@ function Photos({ trip }: { trip: Trip }) {
 
 function Budget({ trip }: { trip: Trip }) {
   const days = daysOf(trip) || 7;
-  if (!trip.costs) return <div className="in"><span className="k">Budget each</span><p className="empty-block" style={{ marginTop: 6 }}>Shows once there is a destination.</p></div>;
+  if (!trip.costs) return <div className="in"><span className="bk-k">Budget each</span><p className="empty-block" style={{ marginTop: 6 }}>Shows once there is a destination.</p></div>;
   const parts = [
     { label: 'Stay', value: trip.costs.stay * Math.max(1, days - 1), color: '#5b6fd6' },
     { label: 'Food', value: trip.costs.food * days, color: '#e0864a' },
@@ -259,7 +239,7 @@ function Budget({ trip }: { trip: Trip }) {
   const total = parts.reduce((n, p) => n + p.value, 0);
   return (
     <div className="in">
-      <span className="k">Budget each</span>
+      <span className="bk-k">Budget each</span>
       <b className="serif" style={{ display: 'block', fontSize: 28, margin: '4px 0 2px' }}>€{total.toLocaleString('en-GB')}</b>
       <span className="small muted">{days} days, without flights</span>
       <div style={{ display: 'flex', height: 8, borderRadius: 9, overflow: 'hidden', margin: '10px 0 8px' }}>
@@ -275,7 +255,7 @@ function People({ trip }: { trip: Trip }) {
   const save = (p: Person) => { updateTrip(trip.id, (t) => ({ ...t, people: t.people.some((x) => x.id === p.id) ? t.people.map((x) => (x.id === p.id ? p : x)) : [...t.people, p], peopleUnsure: false })); setEditing(''); };
   return (
     <div className="in">
-      <div className="between"><span className="k">Who is going</span>{!editing && <button className="btn ghost small" style={{ padding: 0, color: 'var(--green)' }} onClick={() => setEditing('new')}>+ Add someone</button>}</div>
+      <div className="between"><span className="bk-k">Who is going</span>{!editing && <button className="btn ghost small" style={{ padding: 0, color: 'var(--accent)' }} onClick={() => setEditing('new')}>+ Add someone</button>}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
         {trip.people.map((p, i) => editing === p.id ? <PersonForm key={p.id} person={p} nameLocked={p.me} onSave={save} onCancel={() => setEditing('')} /> : (
           <button key={p.id} className="row person-row" onClick={() => setEditing(p.id)} aria-label={`${p.name}: edit home city and passport`}>
@@ -298,10 +278,10 @@ function Days({ trip }: { trip: Trip }) {
     <div className="in">
       <div className="between" style={{ marginBottom: 12 }}>
         <span>
-          <span className="k">The journey</span>
+          <span className="bk-k">The journey</span>
           <b className="serif" style={{ display: 'block', fontSize: 20 }}>{trip.schedule ? `${trip.schedule.days.length} days, step by step` : nodes.map((n) => n.title).slice(0, 3).join(', ')}</b>
         </span>
-        <Link to={`/trip/${trip.id}/schedule`} className="small" style={{ fontWeight: 600, color: 'var(--green)' }}>{trip.schedule ? 'Schedule' : 'Plan the days'}</Link>
+        <Link to={`/trip/${trip.id}/schedule`} className="small" style={{ fontWeight: 600, color: 'var(--accent)' }}>{trip.schedule ? 'Schedule' : 'Plan the days'}</Link>
       </div>
       <Journey nodes={nodes} />
     </div>

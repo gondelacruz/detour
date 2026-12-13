@@ -49,7 +49,7 @@ export function FindDestination({ trip }: { trip: Trip }) {
     <section className="find-dest" aria-label="Where to?">
       <div className="between" style={{ alignItems: 'flex-end', marginBottom: 10 }}>
         <span>
-          <span className="k" style={{ color: 'var(--green)' }}>No destination yet</span>
+          <span className="k" style={{ color: 'var(--accent)' }}>No destination yet</span>
           <h2 className="serif" style={{ fontSize: 26, lineHeight: 1.1, marginTop: 2 }}>Where to?</h2>
         </span>
         <button className="btn line" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => setTyping(!typing)}><IconPin />I know where</button>
