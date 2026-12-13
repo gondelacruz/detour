@@ -1,29 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { IconClose, IconPencil, IconPlus } from '../components/Icons';
-import { Journey } from '../components/Journey';
+import { IconCheck, IconNext, IconPencil, IconPlus } from '../components/Icons';
 import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
+import { MapPin, TripMap } from '../components/TripMap';
 import { daysBetween, longDate, MONTHS_SHORT, parse, todayIso } from '../lib/dates';
-import { picturesOf } from '../lib/pictures';
-import { journeyNodes } from '../lib/schedule';
+import { useGeocoded } from '../lib/geo';
+import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Block, BlockSize, BlockType, BoardLayout, daysOf, Person, Trip, uid, updateTrip } from '../lib/trips';
 
-// The vision board: blocks the group picks, each in one of a few looks, laid out as a story (read top to bottom) or a moodboard
-// (tiles in two columns, with pictures of the place between them). The same board serves a trip, and each place an idea trip is
-// weighing up, so it takes the trip to draw from and hands its changes back.
+// The vision board: blocks the group picks, each in one of a few looks, on a white card or straight on the page, laid out as a
+// story (read top to bottom) or a moodboard (tiles in two columns, with pictures of the place between them). Edit happens on the
+// board itself: pick the layout first, then drag blocks by their handle, or tap the pencil to change a block's look and size.
+// The same board serves a trip, and each place an idea trip is weighing up, so it takes the trip to draw from and hands changes back.
 
 export const AVATARS = ['#1c1c1a', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
 
 export const BLOCK_NAMES: Record<BlockType, string> = {
-  hero: 'Cover', countdown: 'Countdown', note: 'Group quote', highlights: 'Top things to do', places: 'Places we want', photos: 'Photos',
-  route: 'The route', budget: 'Budget', people: "Who's going", days: 'The journey',
+  hero: 'Cover', days: 'The journey', countdown: 'Countdown', note: 'Group quote', highlights: 'Top things to do', places: 'Places we want',
+  photos: 'Photos', route: 'The route', budget: 'Budget', people: "Who's going",
 };
 
 /** The looks each block offers. The first is the one it starts with. */
 export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   hero: [],
+  days: [{ id: 'map', name: 'Map' }, { id: 'list', name: 'Day list' }],
   countdown: [{ id: 'big', name: 'Big number' }, { id: 'ring', name: 'Ring' }, { id: 'calendar', name: 'Calendar' }],
   note: [{ id: 'quote', name: 'Quote' }, { id: 'sticky', name: 'Sticky note' }],
   highlights: [{ id: 'numbered', name: 'Numbered list' }, { id: 'tiles', name: 'Picture tiles' }],
@@ -32,13 +34,32 @@ export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   route: [{ id: 'map', name: 'Map' }, { id: 'line', name: 'Line' }],
   budget: [{ id: 'ring', name: 'Ring' }, { id: 'bars', name: 'Bars' }],
   people: [{ id: 'avatars', name: 'Avatars' }, { id: 'list', name: 'List' }],
-  days: [{ id: 'journey', name: 'Journey' }, { id: 'list', name: 'Day list' }],
 };
 const SIZES: { id: BlockSize; name: string }[] = [{ id: 'half', name: 'Half' }, { id: 'full', name: 'Full width' }, { id: 'hero', name: 'Hero' }];
 const styleOf = (b: Block) => (STYLES[b.type].some((s) => s.id === b.style) ? b.style! : STYLES[b.type][0]?.id);
-const styleName = (b: Block) => STYLES[b.type].find((s) => s.id === styleOf(b))?.name || '';
-const sizeName = (b: Block) => SIZES.find((s) => s.id === b.size)?.name || 'Full width';
 const shown = (blocks: Block[]) => blocks.filter((b) => b.type !== 'hero');
+
+/** On a white card, or straight on the page. Unless the group chose, big words and pictures sit on the page in a story. */
+export function onCard(b: Block, layout: BoardLayout) {
+  if (b.bg) return b.bg === 'card';
+  if (layout === 'mood' || b.size === 'half') return true;
+  const s = styleOf(b);
+  return !(b.type === 'countdown' || b.type === 'note' || b.type === 'photos' || b.type === 'days' || (b.type === 'places' && s === 'rail') || (b.type === 'highlights' && s === 'tiles') || (b.type === 'route' && s === 'map'));
+}
+
+/** Whether a block has anything to show yet. Off the edit mode, one that has not is left off the board. */
+function hasContent(b: Block, t: Trip) {
+  switch (b.type) {
+    case 'countdown': return !!t.dates;
+    case 'note': return !!b.text;
+    case 'highlights': return !!b.items?.length;
+    case 'places': return !!t.places?.length;
+    case 'photos': case 'days': return !!t.destination;
+    case 'route': return (t.plan?.stops.length || 0) > 1;
+    case 'budget': return !!t.costs;
+    default: return true;
+  }
+}
 
 /** A new block of a type, in its first look and the size that suits it. */
 export function newBlock(type: BlockType): Block {
@@ -46,75 +67,167 @@ export function newBlock(type: BlockType): Block {
   return { id: uid(), type, size: half ? 'half' : 'full', style: STYLES[type][0]?.id, items: type === 'highlights' ? [] : undefined, text: type === 'note' ? '' : undefined };
 }
 
-function usePictures(title?: string, count = 6) {
-  const [urls, setUrls] = useState<string[] | null>(null);
-  useEffect(() => { let live = true; setUrls(null); if (title) picturesOf(title, count).then((u) => live && setUrls(u)); return () => { live = false; }; }, [title, count]);
-  return urls;
+/** Names of things in a trip that make good pictures: the place, then what there is to do there. */
+const pictureNames = (t: Trip) => [...new Set([t.destination?.name, ...(t.highlights || []), ...(t.places || []).map((p) => p.name)].filter(Boolean) as string[])];
+
+// ---- The board, with its own edit mode ----
+
+/** The board with its heading and Edit button: Edit asks for the layout, then the blocks can be moved and changed in place. */
+export function EditableBoard({ trip, blocks, layout, onBlocks, onLayout, heading = 'Vision board', note }: {
+  trip: Trip; blocks: Block[]; layout: BoardLayout; onBlocks: (b: Block[]) => void; onLayout: (l: BoardLayout) => void; heading?: string; note?: React.ReactNode;
+}) {
+  const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState('');
+  const [adding, setAdding] = useState(false);
+  const current = blocks.find((b) => b.id === open);
+  return (
+    <>
+      <div className="vb-head">
+        <h2 className="h2">{heading}</h2>
+        {note}
+        {editing
+          ? <button className="vb-edit on" onClick={() => setEditing(false)}><IconCheck size={15} />Done</button>
+          : <button className="vb-edit" onClick={() => setPicking(true)}><IconPencil />Edit</button>}
+      </div>
+      {editing && <p className="vb-hint">Drag a block by <span aria-hidden="true">⠿</span> to move it. The pencil changes its look and size. <button className="vb-link" style={{ margin: 0 }} onClick={() => setPicking(true)}>Change the layout</button></p>}
+      <VisionBoard trip={trip} blocks={blocks} layout={layout} editing={editing} onBlocks={onBlocks} onOpen={setOpen} onEmpty={() => { setEditing(true); setAdding(true); }} />
+      {editing && <button className="vbe-add" onClick={() => setAdding(true)}><IconPlus />Add a block</button>}
+      {picking && <LayoutPicker trip={trip} layout={layout} onClose={() => setPicking(false)} onPick={(l) => { onLayout(l); setPicking(false); setEditing(true); }} />}
+      {current && (
+        <BlockSheet trip={trip} block={current} layout={layout} onClose={() => setOpen('')}
+          onChange={(patch) => onBlocks(blocks.map((b) => (b.id === current.id ? { ...b, ...patch } : b)))}
+          onRemove={() => { onBlocks(blocks.filter((b) => b.id !== current.id)); setOpen(''); }} />
+      )}
+      {adding && (
+        <Sheet title="Add a block" onClose={() => setAdding(false)}>
+          <div className="vbe-types">
+            {(Object.keys(BLOCK_NAMES) as BlockType[]).filter((t) => t !== 'hero').map((type) => (
+              <button key={type} onClick={() => { const b = newBlock(type); onBlocks([...blocks, b]); setAdding(false); setOpen(b.id); }}>{BLOCK_NAMES[type]}</button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
 }
 
-// ---- The board ----
+export function VisionBoard({ trip, blocks, layout, editing = false, onBlocks, onOpen, onEmpty }: {
+  trip: Trip; blocks: Block[]; layout: BoardLayout; editing?: boolean; onBlocks?: (b: Block[]) => void; onOpen?: (id: string) => void; onEmpty?: () => void;
+}) {
+  const list = shown(blocks).filter((b) => editing || hasContent(b, trip));
+  const names = pictureNames(trip);
+  const els = useRef<Record<string, HTMLDivElement | null>>({});
+  const grab = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const [dragging, setDragging] = useState('');
+  if (!list.length) return <button className="empty-board" style={{ width: '100%', background: 'none' }} onClick={onEmpty}>The board is empty. Tap to add blocks.</button>;
 
-export function VisionBoard({ trip, blocks, layout, onEdit }: { trip: Trip; blocks: Block[]; layout: BoardLayout; onEdit?: () => void }) {
-  const list = shown(blocks);
-  const pics = usePictures(layout === 'mood' ? trip.destination?.name : undefined, 8);
-  if (!list.length) {
-    return <button className="empty-board" onClick={onEdit}>The board is empty. Tap to add blocks.</button>;
-  }
-  if (layout === 'mood') {
-    // Pictures of the place go between the tiles: one after every second block, while there are some.
-    const tiles: React.ReactNode[] = [];
-    let p = 1;
-    list.forEach((b, i) => {
-      tiles.push(<BlockFrame key={b.id} block={b} trip={trip} layout="mood" />);
-      if (i % 2 === 1 && pics && pics[p]) { const u = pics[p++]; tiles.push(<Picture key={u} name={trip.destination!.name} src={u} alt="" className="vb-moodpic" />); }
-    });
-    return <div className="vb mood">{tiles}</div>;
-  }
-  return <div className="vb story">{list.map((b) => <BlockFrame key={b.id} block={b} trip={trip} layout="story" />)}</div>;
+  const all = shown(blocks);
+  const moveTo = (id: string, to: number) => {
+    if (!onBlocks) return;
+    const others = all.filter((b) => b.id !== id);
+    others.splice(Math.max(0, Math.min(others.length, to)), 0, all.find((b) => b.id === id)!);
+    onBlocks([...blocks.filter((b) => b.type === 'hero'), ...others]);
+  };
+  // Dragging: the block follows the finger, and takes the place of the one it is pulled past the middle of
+  const down = (e: React.PointerEvent, id: string) => {
+    const el = els.current[id];
+    if (!el) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    grab.current = { id, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(id);
+  };
+  const move = (e: React.PointerEvent) => {
+    const g = grab.current;
+    const el = g && els.current[g.id];
+    if (!g || !el) return;
+    const from = all.findIndex((b) => b.id === g.id);
+    for (const [i, b] of all.entries()) {
+      const o = els.current[b.id];
+      if (b.id === g.id || !o) continue;
+      const r = o.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const past = i > from ? (e.clientY > cy || (r.width < el.offsetWidth * 1.5 && e.clientX > cx)) : (e.clientY < cy || (r.width < el.offsetWidth * 1.5 && e.clientX < cx));
+      if (past) moveTo(g.id, i);
+      break;
+    }
+    el.style.transform = '';
+    const nat = el.getBoundingClientRect();
+    el.style.transform = `translate(${e.clientX - g.dx - nat.left}px, ${e.clientY - g.dy - nat.top}px)`;
+    const box = el.closest('.trip-scroll, .it-scroll');
+    if (box) {
+      const b = box.getBoundingClientRect();
+      if (e.clientY < b.top + 90) box.scrollBy(0, -14);
+      else if (e.clientY > b.bottom - 140) box.scrollBy(0, 14);
+    }
+  };
+  const up = () => {
+    const g = grab.current;
+    if (g && els.current[g.id]) els.current[g.id]!.style.transform = '';
+    grab.current = null;
+    setDragging('');
+  };
+
+  // Moodboard: pictures of the place go between the tiles, one after every second block
+  const tiles: React.ReactNode[] = [];
+  let p = 0;
+  list.forEach((b, i) => {
+    tiles.push(
+      <div key={b.id} ref={(el) => { els.current[b.id] = el; }} className={`vb-slot ${b.size}${editing ? ' editing' : ''}${dragging === b.id ? ' dragging' : ''}`}>
+        {editing && (
+          <div className="vb-tools">
+            <button className="grip" aria-label={`Move ${BLOCK_NAMES[b.type]}: drag, or use the arrow keys`} onPointerDown={(e) => down(e, b.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+              onKeyDown={(e) => { const i = all.findIndex((x) => x.id === b.id); if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); moveTo(b.id, i - 1); } if (e.key === 'ArrowDown' && i < all.length - 1) { e.preventDefault(); moveTo(b.id, i + 1); } }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7" /><circle cx="15" cy="6" r="1.7" /><circle cx="9" cy="12" r="1.7" /><circle cx="15" cy="12" r="1.7" /><circle cx="9" cy="18" r="1.7" /><circle cx="15" cy="18" r="1.7" /></svg>
+            </button>
+            <button aria-label={`Change ${BLOCK_NAMES[b.type]}`} onClick={() => onOpen?.(b.id)}><IconPencil /></button>
+          </div>
+        )}
+        <BlockFrame block={b} trip={trip} layout={layout} />
+      </div>,
+    );
+    if (layout === 'mood' && !editing && i % 2 === 1 && names[p]) { const n = names[p++]; tiles.push(<Picture key={`pic-${n}`} name={n} country={trip.destination?.country} alt="" className="vb-moodpic" />); }
+  });
+  return <div className={`vb ${layout}${editing ? ' is-editing' : ''}`}>{tiles}</div>;
 }
 
-/** Story, full width: a heading then the block, open on the page like a magazine. Half, or a moodboard tile: a white card. */
+/** A block in its frame: a heading, then the block on a white card or open on the page. A hero countdown or quote sits on a photo. */
 function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout: BoardLayout }) {
   const style = styleOf(block);
-  const tile = layout === 'mood' || block.size === 'half';
-  const hero = block.size === 'hero';
+  const card = onCard(block, layout);
+  const half = block.size === 'half';
   const big = block.type === 'countdown' || block.type === 'note';
-  const cls = `vb-blk ${block.size} t-${block.type} s-${style}`;
-  const body = <BlockBody block={block} trip={trip} compact={tile && !hero} />;
-  if (hero && big && trip.destination) {
+  const cls = `vb-blk t-${block.type} s-${style}${card ? ' carded' : ''}`;
+  const body = hasContent(block, trip) ? <BlockBody block={block} trip={trip} compact={half} /> : <p className="empty-block">{EMPTY[block.type]}</p>;
+  const link = block.type === 'places' && trip.places?.length && !half ? <Link to={`/trip/${trip.id}/places`}>See all</Link>
+    : block.type === 'days' && trip.destination && !half ? <Link to={`/trip/${trip.id}/schedule`}>The days</Link> : null;
+  if (block.size === 'hero' && big && trip.destination) {
     return (
       <section className={`${cls} vb-photo`} aria-label={BLOCK_NAMES[block.type]}>
-        <Picture name={trip.destination.name} country={trip.destination.country} className="vb-photo-pic" alt="" />
+        <Picture name={pictureNames(trip)[1] || trip.destination.name} country={trip.destination.country} className="vb-photo-pic" alt="" />
         <div className="vb-photo-in">{body}</div>
       </section>
     );
   }
-  if (tile) {
-    return (
-      <section className={`${cls} vb-tile`} aria-label={BLOCK_NAMES[block.type]}>
-        {!big && <span className="vb-k">{BLOCK_NAMES[block.type]}</span>}
-        {body}
-      </section>
-    );
-  }
-  if (big) return <section className={cls} aria-label={BLOCK_NAMES[block.type]}>{body}</section>;
-  const open = (block.type === 'places' && style === 'rail') || block.type === 'photos' || (block.type === 'highlights' && style === 'tiles');
-  return (
-    <section className={cls} aria-label={BLOCK_NAMES[block.type]}>
-      <div className="vb-h">
-        <h3>{BLOCK_NAMES[block.type]}</h3>
-        {block.type === 'places' && trip.places?.length ? <Link to={`/trip/${trip.id}/places`}>See all</Link> : null}
-        {block.type === 'days' && trip.destination ? <Link to={`/trip/${trip.id}/schedule`}>{trip.schedule ? 'Schedule' : 'Plan the days'}</Link> : null}
-      </div>
-      {open ? body : <div className="vb-card">{body}</div>}
-    </section>
-  );
+  const title = big ? null : half || (card && layout === 'mood') ? <span className="vb-k">{BLOCK_NAMES[block.type]}</span> : <div className="vb-h"><h3>{BLOCK_NAMES[block.type]}</h3>{link}</div>;
+  if (card && (half || layout === 'mood')) return <section className={`${cls} vb-tile`} aria-label={BLOCK_NAMES[block.type]}>{title}{body}</section>;
+  return <section className={cls} aria-label={BLOCK_NAMES[block.type]}>{title}{card ? <div className="vb-card">{body}</div> : body}</section>;
 }
+
+const EMPTY: Record<BlockType, string> = {
+  hero: '', days: 'Shows the trip on a map.', countdown: 'Pick dates to start the countdown.', note: 'A line for the group: tap the pencil to write it.',
+  highlights: 'What everyone most wants to do: tap the pencil to add them.', places: 'Places you save show here.', photos: 'Pictures of the place.',
+  route: 'Shows when the trip has more than one stop.', budget: 'Shows what it costs each.', people: '',
+};
 
 function BlockBody({ block, trip, compact }: { block: Block; trip: Trip; compact: boolean }) {
   const style = styleOf(block);
   switch (block.type) {
     case 'hero': return null;
+    case 'days': return <Days trip={trip} style={style} compact={compact} />;
     case 'countdown': return <Countdown trip={trip} style={style} compact={compact} />;
     case 'note': return <Note trip={trip} block={block} style={style} />;
     case 'highlights': return <Highlights trip={trip} block={block} style={style} />;
@@ -123,7 +236,6 @@ function BlockBody({ block, trip, compact }: { block: Block; trip: Trip; compact
     case 'route': return <Route trip={trip} style={style} />;
     case 'budget': return <Budget trip={trip} style={style} compact={compact} />;
     case 'people': return <People trip={trip} style={style} />;
-    case 'days': return <Days trip={trip} style={style} />;
   }
 }
 
@@ -231,45 +343,29 @@ function Places({ trip, style }: { trip: Trip; style: string }) {
   );
 }
 
+
 function Photos({ trip, style }: { trip: Trip; style: string }) {
-  const title = trip.destination?.name;
-  const urls = usePictures(title, 6);
-  if (!title) return <p className="empty-block">Photos come once there is a place.</p>;
-  if (urls && !urls.length) return <p className="empty-block">No pictures found for {title}.</p>;
-  const list = urls || ['', '', ''];
-  if (style === 'single') return <Picture name={title} src={list[0] || undefined} alt={title} className="ph-single" />;
-  if (style === 'rail') return <div className="ph-rail">{list.map((u, i) => <Picture key={u || i} name={title} src={u || undefined} alt={`${title}, picture ${i + 1}`} />)}</div>;
-  return <div className="collage">{list.slice(0, 5).map((u, i) => <Picture key={u || i} name={title} src={u || undefined} alt={`${title}, picture ${i + 1}`} className={`c${i}`} />)}</div>;
+  const names = pictureNames(trip).slice(0, 6);
+  const country = trip.destination?.country;
+  if (style === 'single') return <Picture name={names[0]} country={country} alt={names[0]} className="ph-single" />;
+  if (style === 'rail') return <div className="ph-rail">{names.map((n) => <figure key={n}><Picture name={n} country={country} alt="" /><figcaption>{n}</figcaption></figure>)}</div>;
+  return <div className="collage">{names.slice(0, 5).map((n, i) => <Picture key={n} name={n} country={country} alt={n} className={`c${i}`} />)}</div>;
 }
+
+const stopPins = (t: Trip): MapPin[] => (t.plan?.stops || []).filter((s) => s.lat != null && s.lon != null)
+  .map((s) => ({ key: s.name, lat: s.lat!, lon: s.lon!, label: s.name, sub: `${s.nights} night${s.nights === 1 ? '' : 's'}`, picture: s.name, country: t.destination?.country }));
 
 function Route({ trip, style }: { trip: Trip; style: string }) {
   const all = trip.plan?.stops || [];
-  if (!all.length) return <p className="empty-block">Add places to see the route.</p>;
-  const stops = all.filter((s) => s.lat != null && s.lon != null);
-  if (style === 'line' || stops.length < 2) {
+  const pins = stopPins(trip);
+  if (style === 'line' || pins.length < 2) {
     return (
       <ol className="rt-line">
         {all.map((s) => <li key={s.name}><i /><b>{s.name}</b><small>{s.nights} night{s.nights === 1 ? '' : 's'}</small></li>)}
       </ol>
     );
   }
-  const lats = stops.map((s) => s.lat!), lons = stops.map((s) => s.lon!);
-  const [minLat, maxLat, minLon, maxLon] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
-  const W = 320, H = 150, P = 30;
-  const sx = (lon: number) => P + ((lon - minLon) / Math.max(maxLon - minLon, 0.5)) * (W - 2 * P);
-  const sy = (lat: number) => H - P - ((lat - minLat) / Math.max(maxLat - minLat, 0.5)) * (H - 2 * P);
-  const pts = stops.map((s) => [sx(s.lon!), sy(s.lat!)] as const);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ maxHeight: 190, display: 'block' }} role="img" aria-label={`Route: ${stops.map((s) => `${s.name}, ${s.nights} nights`).join('; ')}`}>
-      <path d={pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeDasharray="6 6" />
-      {pts.map(([x, y], i) => (
-        <g key={stops[i].name}>
-          <circle cx={x} cy={y} r={i === 0 ? 7 : 5.5} fill={i === 0 ? 'var(--ink)' : 'var(--accent)'} stroke="#fff" strokeWidth="2" />
-          <text x={x} y={y - 11} textAnchor="middle" fontSize="11" fontWeight="600" fill="currentColor">{stops[i].name} · {stops[i].nights}</text>
-        </g>
-      ))}
-    </svg>
-  );
+  return <TripMap center={pins[0]} pins={pins} height={300} maxZoom={9} />;
 }
 
 function Budget({ trip, style, compact }: { trip: Trip; style: string; compact: boolean }) {
@@ -349,121 +445,108 @@ export function PeopleSheet({ trip, onClose }: { trip: Trip; onClose: () => void
   );
 }
 
-function Days({ trip, style }: { trip: Trip; style: string }) {
-  const nodes = journeyNodes(trip);
-  if (!nodes.length) return <p className="empty-block">The journey shows once the trip has a place.</p>;
-  if (style === 'list' && trip.schedule) {
-    return <ol className="dy-list">{trip.schedule.days.map((d, i) => <li key={d.id}><b>Day {i + 1}</b><span>{d.title}</span><small>{d.stop}</small></li>)}</ol>;
+
+/** The journey: the stops on a map of the country, or for one city, the city in ink with the days' main spots pinned on it. */
+function Days({ trip, style, compact }: { trip: Trip; style: string; compact: boolean }) {
+  const stops = stopPins(trip);
+  const many = stops.length > 1;
+  const dest = trip.destination;
+  const center = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : stops[0] ? { lat: stops[0].lat, lon: stops[0].lon } : undefined;
+  // One city: a spot a day when the days are planned, else the places and highlights
+  const spots = trip.schedule?.days.length
+    ? trip.schedule.days.map((d, i) => ({ day: i + 1, item: sortItems(d.items).find((it) => !NOT_A_SPOT.has(it.kind)) })).filter((x) => x.item).slice(0, 7).map((x) => ({ name: x.item!.name, sub: `Day ${x.day}`, lat: x.item!.lat, lon: x.item!.lon }))
+    : [...(trip.places || []).map((p) => p.name), ...(trip.highlights || [])].slice(0, 6).map((name) => ({ name, sub: '', lat: undefined as number | undefined, lon: undefined as number | undefined }));
+  const found = useGeocoded(many || style === 'list' ? [] : spots.filter((s) => s.lat == null).map((s) => s.name), many ? undefined : center);
+  if (style === 'list' || !center) {
+    if (trip.schedule?.days.length) return <ol className="dy-list">{trip.schedule.days.map((d, i) => <li key={d.id}><b>Day {i + 1}</b><span>{d.title}</span><small>{d.stop}</small></li>)}</ol>;
+    return <ol className="rt-line">{(trip.plan?.stops || []).map((s) => <li key={s.name}><i /><b>{s.name}</b><small>{s.nights} night{s.nights === 1 ? '' : 's'}</small></li>)}</ol>;
   }
-  return <Journey nodes={nodes} />;
-}
-
-// ---- The edit page ----
-
-/** The whole board to edit: its layout, then its blocks, which can be dragged into order, removed, or tapped to change. */
-export function BoardEditor({ trip, blocks, layout, onBlocks, onLayout, onClose }: {
-  trip: Trip; blocks: Block[]; layout: BoardLayout; onBlocks: (b: Block[]) => void; onLayout: (l: BoardLayout) => void; onClose: () => void;
-}) {
-  const [open, setOpen] = useState<string>('');
-  const [adding, setAdding] = useState(false);
-  const [drag, setDrag] = useState<string>('');
-  const rows = useRef<Record<string, HTMLLIElement | null>>({});
-  const list = shown(blocks);
-  const hidden = blocks.filter((b) => b.type === 'hero');
-  const setList = (next: Block[]) => onBlocks([...hidden, ...next]);
-  const moveTo = (id: string, to: number) => {
-    const next = list.filter((b) => b.id !== id);
-    next.splice(Math.max(0, Math.min(next.length, to)), 0, list.find((b) => b.id === id)!);
-    setList(next);
-  };
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !open && !adding) onClose(); };
-    document.addEventListener('keydown', key);
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = ''; };
-  }, [open, adding, onClose]);
-  // Dragging by the handle: the row moves to wherever the finger is over another row.
-  const onMove = (e: React.PointerEvent) => {
-    if (!drag) return;
-    const over = list.findIndex((b) => { const r = rows.current[b.id]?.getBoundingClientRect(); return r && e.clientY >= r.top && e.clientY <= r.bottom; });
-    const from = list.findIndex((b) => b.id === drag);
-    if (over >= 0 && over !== from) moveTo(drag, over);
-  };
-  const current = blocks.find((b) => b.id === open);
+  if (many) return <TripMap center={center} pins={stops} height={compact ? 220 : 340} maxZoom={9} />;
+  const pins: MapPin[] = spots.map((s) => {
+    const at = s.lat != null && s.lon != null ? { lat: s.lat, lon: s.lon } : found[s.name];
+    return at ? { key: s.name, ...at, label: s.name, sub: s.sub, picture: s.name, country: dest?.name } : null;
+  }).filter(Boolean) as MapPin[];
   return (
-    <div className="vb-editor" role="dialog" aria-label="Edit the vision board">
-      <div className="vbe-top">
-        <span><small>{trip.destination?.name || trip.title}</small><b>Edit the vision board</b></span>
-        <button className="btn" onClick={onClose}>Done</button>
-      </div>
-      <span className="vbe-k">Layout</span>
-      <div className="vbe-layouts">
-        {(['story', 'mood'] as BoardLayout[]).map((l) => (
-          <button key={l} aria-pressed={layout === l} className={layout === l ? 'on' : ''} onClick={() => onLayout(l)}>
-            <span className={`lay lay-${l}`} aria-hidden="true">{l === 'story' ? <><i /><i /><i /><i className="two"><b /><b /></i></> : <><i /><i /><i /><i /></>}</span>
-            <span className="name">{l === 'story' ? 'Story' : 'Moodboard'}</span>
-          </button>
-        ))}
-      </div>
-      <span className="vbe-k">Blocks · tap one to change its style and size</span>
-      <ul className="vbe-list" onPointerMove={onMove} onPointerUp={() => setDrag('')} onPointerCancel={() => setDrag('')}>
-        {list.map((b, i) => (
-          <li key={b.id} ref={(el) => { rows.current[b.id] = el; }} className={drag === b.id ? 'dragging' : ''}>
-            <button className="grip" aria-label={`Move ${BLOCK_NAMES[b.type]}: use the arrow keys`}
-              onPointerDown={(e) => { e.preventDefault(); (e.currentTarget.parentElement?.parentElement as HTMLElement | null)?.setPointerCapture?.(e.pointerId); setDrag(b.id); }}
-              onKeyDown={(e) => { if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); moveTo(b.id, i - 1); } if (e.key === 'ArrowDown' && i < list.length - 1) { e.preventDefault(); moveTo(b.id, i + 1); } }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
-            </button>
-            <button className="vbe-row" onClick={() => setOpen(b.id)}>
-              <span className="mark" aria-hidden="true"><StyleThumb type={b.type} style={styleOf(b)} small /></span>
-              <span className="txt"><b>{BLOCK_NAMES[b.type]}</b><small>{[styleName(b), sizeName(b)].filter(Boolean).join(' · ')}</small></span>
-            </button>
-            <button className="x" aria-label={`Remove ${BLOCK_NAMES[b.type]}`} onClick={() => setList(list.filter((x) => x.id !== b.id))}><IconClose size={14} /></button>
-          </li>
-        ))}
-      </ul>
-      <button className="vbe-add" onClick={() => setAdding(true)}><IconPlus />Add a block</button>
-      {current && (
-        <BlockSheet trip={trip} block={current} onClose={() => setOpen('')}
-          onChange={(patch) => onBlocks(blocks.map((b) => (b.id === current.id ? { ...b, ...patch } : b)))}
-          onRemove={() => { onBlocks(blocks.filter((b) => b.id !== current.id)); setOpen(''); }} />
-      )}
-      {adding && (
-        <Sheet title="Add a block" onClose={() => setAdding(false)}>
-          <div className="vbe-types">
-            {(Object.keys(BLOCK_NAMES) as BlockType[]).filter((t) => t !== 'hero').map((type) => (
-              <button key={type} onClick={() => { const b = newBlock(type); setList([...list, b]); setAdding(false); setOpen(b.id); }}>
-                <span className="mark" aria-hidden="true"><StyleThumb type={type} style={STYLES[type][0].id} small /></span>
-                {BLOCK_NAMES[type]}
-              </button>
-            ))}
-          </div>
-        </Sheet>
+    <div className="journey-map">
+      <TripMap center={center} pins={pins} height={compact ? 220 : 360} maxZoom={15} line={!!trip.schedule} labels={compact ? false : pins.length <= 3} />
+      {!compact && spots.length > 0 && (
+        <ol className="jm-legend">
+          {spots.map((s) => { const n = pins.findIndex((p) => p.key === s.name); return <li key={s.name}><i>{n >= 0 ? n + 1 : '·'}</i><span>{s.sub && <small>{s.sub}</small>}{s.name}</span></li>; })}
+        </ol>
       )}
     </div>
   );
 }
 
-/** One block: its look, its size, what it says (for the ones with words), a preview, and a way to take it off the board. */
-function BlockSheet({ trip, block, onChange, onRemove, onClose }: { trip: Trip; block: Block; onChange: (p: Partial<Block>) => void; onRemove: () => void; onClose: () => void }) {
+// ---- Editing ----
+
+/** Edit starts here: the two ways a board can look, drawn with this trip's own pictures. Picking one starts the edit mode. */
+function LayoutPicker({ trip, layout, onPick, onClose }: { trip: Trip; layout: BoardLayout; onPick: (l: BoardLayout) => void; onClose: () => void }) {
+  const names = pictureNames(trip);
+  const country = trip.destination?.country;
+  const pic = (i: number, cls = '') => <Picture name={names[i % Math.max(1, names.length)] || trip.title} country={country} alt="" className={cls} />;
+  return (
+    <Sheet title="How should the board look?" onClose={onClose}>
+      <div className="lp-grid">
+        <button className={`lp ${layout === 'story' ? 'on' : ''}`} aria-pressed={layout === 'story'} onClick={() => onPick('story')}>
+          <span className="lp-demo story" aria-hidden="true">
+            <span className="lp-num">18<small>days to go</small></span>
+            <span className="lp-quote">“Rooftops, then eat everything.”</span>
+            <span className="lp-card"><i><b>1</b>{pic(1)}</i><i><b>2</b>{pic(2)}</i></span>
+            <span className="lp-rail">{pic(3)}{pic(4)}</span>
+          </span>
+          <b>Story</b>
+          <small>One column, read top to bottom like a magazine</small>
+        </button>
+        <button className={`lp ${layout === 'mood' ? 'on' : ''}`} aria-pressed={layout === 'mood'} onClick={() => onPick('mood')}>
+          <span className="lp-demo mood" aria-hidden="true">
+            <span className="lp-tile big">{pic(0)}</span>
+            <span className="lp-tile num">18</span>
+            <span className="lp-tile">{pic(2)}</span>
+            <span className="lp-tile quote">“Eat everything.”</span>
+            <span className="lp-tile">{pic(3)}</span>
+          </span>
+          <b>Moodboard</b>
+          <small>Tiles side by side, with pictures between them</small>
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** One block: its look, changed with the arrows on either side of it; its size and background below; its words; and Remove. */
+function BlockSheet({ trip, block, layout, onChange, onRemove, onClose }: {
+  trip: Trip; block: Block; layout: BoardLayout; onChange: (p: Partial<Block>) => void; onRemove: () => void; onClose: () => void;
+}) {
   const [text, setText] = useState('');
   const items = block.items || [];
+  const styles = STYLES[block.type];
+  const at = Math.max(0, styles.findIndex((s) => s.id === styleOf(block)));
+  const turn = (by: number) => onChange({ style: styles[(at + by + styles.length) % styles.length].id });
+  const card = onCard(block, layout);
   return (
     <Sheet title={BLOCK_NAMES[block.type]} onClose={onClose}>
-      {STYLES[block.type].length > 1 && <>
-        <span className="vbe-k">Style</span>
-        <div className="vbe-styles">
-          {STYLES[block.type].map((s) => (
-            <button key={s.id} aria-pressed={styleOf(block) === s.id} className={styleOf(block) === s.id ? 'on' : ''} onClick={() => onChange({ style: s.id })}>
-              <span className="thumb" aria-hidden="true"><StyleThumb type={block.type} style={s.id} /></span>
-              <span>{s.name}</span>
-            </button>
-          ))}
+      <div className="bs-stage">
+        {styles.length > 1 && <button className="bs-arrow" aria-label="The look before" onClick={() => turn(-1)}><IconNext /></button>}
+        <div className={`bs-preview ${block.size}`}>
+          <div className={`vb ${layout}`}><div className={`vb-slot ${block.size}`}><BlockFrame block={block} trip={trip} layout={layout} /></div></div>
         </div>
-      </>}
+        {styles.length > 1 && <button className="bs-arrow next" aria-label="The next look" onClick={() => turn(1)}><IconNext /></button>}
+      </div>
+      {styles.length > 1 && (
+        <div className="bs-dots" aria-live="polite">
+          <b>{styles[at].name}</b>
+          <span aria-hidden="true">{styles.map((s, i) => <i key={s.id} className={i === at ? 'on' : ''} />)}</span>
+        </div>
+      )}
       <span className="vbe-k">Size</span>
       <div className="vbe-sizes">
         {SIZES.map((s) => <button key={s.id} aria-pressed={block.size === s.id} className={`chip${block.size === s.id ? ' on' : ''}`} onClick={() => onChange({ size: s.id })}>{s.name}</button>)}
+      </div>
+      <span className="vbe-k">Background</span>
+      <div className="vbe-sizes">
+        <button aria-pressed={card} className={`chip${card ? ' on' : ''}`} onClick={() => onChange({ bg: 'card' })}>White card</button>
+        <button aria-pressed={!card} className={`chip${!card ? ' on' : ''}`} onClick={() => onChange({ bg: 'none' })}>No card</button>
       </div>
       {block.type === 'note' && <>
         <label className="vbe-k" htmlFor={`note-${block.id}`}>The words</label>
@@ -472,7 +555,7 @@ function BlockSheet({ trip, block, onChange, onRemove, onClose }: { trip: Trip; 
       {block.type === 'highlights' && <>
         <span className="vbe-k">The list</span>
         <ul className="vbe-items">
-          {items.map((it, i) => <li key={`${it}-${i}`}><span>{i + 1}. {it}</span><button aria-label={`Remove ${it}`} onClick={() => onChange({ items: items.filter((_, j) => j !== i) })}><IconClose size={13} /></button></li>)}
+          {items.map((it, i) => <li key={`${it}-${i}`}><span>{i + 1}. {it}</span><button aria-label={`Remove ${it}`} onClick={() => onChange({ items: items.filter((_, j) => j !== i) })}>×</button></li>)}
         </ul>
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onChange({ items: [...items, text.trim()] }); setText(''); } }}>
           <label className="sr" htmlFor={`hl-${block.id}`}>Add one</label>
@@ -480,32 +563,7 @@ function BlockSheet({ trip, block, onChange, onRemove, onClose }: { trip: Trip; 
           <button className="btn" disabled={!text.trim()}>Add</button>
         </form>
       </>}
-      <span className="vbe-k">Preview</span>
-      <div className="vbe-preview"><div className="vb story"><BlockFrame block={block} trip={trip} layout="story" /></div></div>
       <button className="vbe-remove" onClick={onRemove}>Remove this block</button>
     </Sheet>
   );
-}
-
-/** A small drawing of a block's look, for the edit page. */
-function StyleThumb({ type, style, small }: { type: BlockType; style?: string; small?: boolean }) {
-  const s = small ? 0.6 : 1;
-  switch (`${type}:${style}`) {
-    case 'countdown:big': return <b className="th-num" style={{ fontSize: 44 * s }}>18</b>;
-    case 'countdown:ring': return <svg width={60 * s} height={60 * s} viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="#eceae3" strokeWidth="4" /><circle cx="18" cy="18" r="14" fill="none" stroke="var(--accent)" strokeWidth="4" strokeDasharray="62 100" strokeLinecap="round" transform="rotate(-90 18 18)" /><text x="18" y="22" textAnchor="middle" fontSize="11" fontFamily="Newsreader, Georgia, serif" fill="#1c1c1a">18</text></svg>;
-    case 'countdown:calendar': return <span className="leaf" style={{ transform: `scale(${s})` }}><i>DEC</i><b>31</b></span>;
-    case 'note:quote': return <b className="th-num" style={{ fontSize: 52 * s, fontStyle: 'italic' }}>“</b>;
-    case 'note:sticky': return <span className="th-sticky" style={{ width: 48 * s, height: 48 * s }} />;
-    case 'highlights:numbered': return <span className="th-lines"><i>1</i><i>2</i><i>3</i></span>;
-    case 'highlights:tiles': case 'photos:collage': return <span className="th-grid" style={{ width: 54 * s, height: 44 * s }}><i /><i /><i /><i /></span>;
-    case 'places:rail': case 'photos:rail': return <span className="th-rail" style={{ width: 60 * s, height: 36 * s }}><i /><i /><i /></span>;
-    case 'places:list': case 'people:list': case 'days:list': return <span className="th-rows" style={{ width: 52 * s }}><i /><i /><i /></span>;
-    case 'photos:single': return <span className="th-one" style={{ width: 58 * s, height: 42 * s }} />;
-    case 'route:map': return <svg width={60 * s} height={40 * s} viewBox="0 0 60 40"><path d="M8 30 26 12 40 24 54 8" fill="none" stroke="var(--accent)" strokeWidth="3" strokeDasharray="5 4" /><circle cx="8" cy="30" r="4" fill="#1c1c1a" /><circle cx="54" cy="8" r="4" fill="var(--accent)" /></svg>;
-    case 'route:line': case 'days:journey': return <svg width={60 * s} height={30 * s} viewBox="0 0 60 30"><path d="M6 15h48" stroke="#d6d4cc" strokeWidth="3" /><circle cx="6" cy="15" r="5" fill="#1c1c1a" /><circle cx="30" cy="15" r="5" fill="var(--accent)" /><circle cx="54" cy="15" r="5" fill="var(--accent)" /></svg>;
-    case 'budget:ring': return <svg width={56 * s} height={56 * s} viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="#5b6fd6" strokeWidth="5" strokeDasharray="40 100" transform="rotate(-90 18 18)" /><circle cx="18" cy="18" r="14" fill="none" stroke="#e0864a" strokeWidth="5" strokeDasharray="28 100" strokeDashoffset="-41" transform="rotate(-90 18 18)" /><circle cx="18" cy="18" r="14" fill="none" stroke="#2f9e8f" strokeWidth="5" strokeDasharray="17 100" strokeDashoffset="-70" transform="rotate(-90 18 18)" /></svg>;
-    case 'budget:bars': return <span className="th-bars" style={{ width: 56 * s }}><i style={{ width: '50%', background: '#5b6fd6' }} /><i style={{ width: '30%', background: '#e0864a' }} /><i style={{ width: '20%', background: '#2f9e8f' }} /></span>;
-    case 'people:avatars': return <span className="th-av" style={{ transform: `scale(${s})` }}><i /><i /><i /></span>;
-    default: return <b className="th-num" style={{ fontSize: 30 * s }}>·</b>;
-  }
 }

@@ -15,7 +15,7 @@ export function fromDoc(doc: ItineraryDoc): Schedule {
   return {
     days: doc.days.map((d) => ({
       id: d.id || uid(), stop: d.stop, title: d.title,
-      items: d.items.map((i): DayItem => ({ id: i.id || uid(), when: part(i.when), time: i.time, kind: i.kind, name: i.name, area: i.area || undefined, hours: i.hours, note: i.note || undefined })),
+      items: d.items.map((i): DayItem => ({ id: i.id || uid(), when: part(i.when), time: i.time, kind: i.kind, name: i.name, area: i.area || undefined, hours: i.hours, note: i.note || undefined, lat: i.lat ?? undefined, lon: i.lon ?? undefined })),
     })),
     pool: doc.pool || {}, stay: doc.stay || [], tips: (doc.tips || []).map((t) => ({ stop: t.stop, text: t.text })),
     ai: doc.guide?.ai || [], made: new Date().toISOString(),

@@ -18,9 +18,9 @@ describe('defaultBlocks', () => {
     const blocks = defaultBlocks({ people: [{ id: 'me', name: 'You', me: true }], plan: { option: 'B', label: '', stops: [{ name: 'Tokyo', nights: 4 }, { name: 'Kyoto', nights: 3 }] } });
     expect(blocks.map((b) => b.type)).toEqual(['hero', 'note', 'highlights', 'route', 'budget', 'people']);
   });
-  it('with a place and dates, counts down first and ends with the journey', () => {
+  it('with a place and dates, opens on the journey, then counts down', () => {
     const blocks = defaultBlocks({ people: [], destination: { name: 'Lisbon', kind: 'city', country: 'Portugal' }, dates: { start: '2027-01-01', end: '2027-01-05', flexible: false } });
-    expect(blocks.map((b) => b.type)).toEqual(['hero', 'countdown', 'note', 'highlights', 'places', 'photos', 'budget', 'people', 'days']);
+    expect(blocks.map((b) => b.type)).toEqual(['hero', 'days', 'countdown', 'note', 'highlights', 'places', 'photos', 'budget', 'people']);
     expect(blocks.find((b) => b.type === 'budget')?.size).toBe('half');
   });
 });

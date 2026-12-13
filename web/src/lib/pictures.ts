@@ -9,7 +9,8 @@ async function lookup(title: string): Promise<string | null> {
     const page = await res.json();
     if (page.type === 'disambiguation') return null;
     const src: string | undefined = page.originalimage?.source || page.thumbnail?.source;
-    if (!src) return null;
+    // A country's or region's page often leads with its flag, coat of arms or a locator map: not a picture of the place
+    if (!src || /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|\.svg/i.test(src)) return null;
     // Ask for a width that suits a phone card
     return src.replace(/\/(\d+)px-/, '/960px-');
   } catch {

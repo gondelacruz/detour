@@ -8,8 +8,10 @@ const GRADIENTS = [
 ];
 const gradientFor = (name: string) => GRADIENTS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % GRADIENTS.length];
 
-export function Picture({ name, country, src, className = '', style, alt }: {
+export function Picture({ name, country, src, className = '', style, alt, also }: {
   name: string; country?: string; src?: string; className?: string; style?: React.CSSProperties; alt?: string;
+  /** Other names to try, in order, when the first has no picture */
+  also?: string[];
 }) {
   const [url, setUrl] = useState<string | null>(src || null);
   const [broken, setBroken] = useState(false);
@@ -17,9 +19,16 @@ export function Picture({ name, country, src, className = '', style, alt }: {
     if (src) { setUrl(src); return; }
     let live = true;
     setUrl(null); setBroken(false);
-    pictureOf(name, country).then((u) => { if (live) setUrl(u); });
+    (async () => {
+      for (const n of [name, ...(also || [])]) {
+        const u = await pictureOf(n, country);
+        if (!live) return;
+        if (u) { setUrl(u); return; }
+      }
+    })();
     return () => { live = false; };
-  }, [name, country, src]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, country, src, (also || []).join('|')]);
   return (
     <div className={`pic ${className}`} style={{ background: gradientFor(name), ...style }}>
       {url && !broken && <img src={url} alt={alt ?? name} loading="lazy" onError={() => setBroken(true)} />}

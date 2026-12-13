@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { IconBed, IconBus, IconPlane, IconPlus, IconTicket, IconTrain } from '../components/Icons';
+import { IconBed, IconBus, IconCheck, IconPlane, IconPlus, IconSearch, IconTicket, IconTrain } from '../components/Icons';
 import { PersonForm } from '../components/PersonForm';
 import { openLater, Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
@@ -24,6 +24,7 @@ export default function Bookings() {
   const toast = useToast();
   const [form, setForm] = useState<Partial<Booking> | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
+  const [flight, setFlight] = useState<Partial<Booking> | null>(null);
   const bookings = trip.bookings || [];
   const ranges = stopRanges(trip);
   const first = ranges[0]?.name, last = ranges[ranges.length - 1]?.name;
@@ -76,27 +77,13 @@ export default function Bookings() {
       </section>
 
       <section className="bk">
-        <div className="between"><h2 className="serif">Flights · each from home</h2><span className="small muted">{booked} of {trip.people.length} booked</span></div>
-        {trip.people.map((p, i) => {
-          const mine = flightsOf(p);
-          return (
-            <div key={p.id} className="card bk-row">
-              <span className="avatar" style={{ background: AVATARS[i % AVATARS.length], width: 36, height: 36, fontSize: 13 }}>{p.name[0]?.toUpperCase()}</span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <b style={{ display: 'block', fontSize: 14 }}>{p.me && p.name !== 'You' ? `${p.name} (you)` : p.name}{p.from ? ` · ${p.from} → ${first}` : ''}</b>
-                {mine.length ? mine.map((b) => <button key={b.id} className="bk-done" onClick={() => setForm(b)}>✓ {b.title}{b.date ? `, ${longDate(b.date)}` : ''}{b.code ? ` · ${b.code}` : ''}</button>)
-                  : <span className="small muted">{p.from ? (trip.dates ? `${longDate(trip.dates.start)} – ${longDate(trip.dates.end)}` : 'Dates to pick') : (p.me ? 'Where do you fly from?' : 'Where do they fly from?')}</span>}
-              </span>
-              {p.from ? (
-                <span className="bk-actions">
-                  {!mine.length && <button className="btn" style={{ padding: '8px 12px', fontSize: 12.5 }} onClick={() => openLater(async () => (await flightLink(p.from!, first!, trip.dates?.start, trip.dates ? trip.dates.end : undefined)).url, fail)}>See flights</button>}
-                  <button className="btn ghost small" style={{ padding: 0 }} onClick={() => setForm({ kind: 'flight', who: [p.id], from: p.from, to: first, date: trip.dates?.start, title: `${p.from} → ${first}` })}>{mine.length ? '+ Another' : 'I booked it'}</button>
-                </span>
-              ) : <button className="btn line" style={{ padding: '7px 12px', fontSize: 12.5 }} onClick={() => setPerson(p)}>Add city</button>}
-            </div>
-          );
-        })}
-        {last && first !== last && <p className="small muted" style={{ margin: '2px 2px 0' }}>The trip ends in {last}: book the way home from there.</p>}
+        <div className="between"><h2 className="serif">Flights</h2><span className="small muted">{booked} of {trip.people.length} booked</span></div>
+        {trip.people.map((p, i) => (
+          <FlightCard key={p.id} trip={trip} person={p} color={AVATARS[i % AVATARS.length]} to={first!} home={last!} flights={flightsOf(p)}
+            onFind={() => openLater(async () => (await flightLink(p.from!, first!, trip.dates?.start, trip.dates ? trip.dates.end : undefined)).url, fail)}
+            onBooked={(b) => setFlight(b || { kind: 'flight', who: [p.id], from: p.from, to: first, date: trip.dates?.start, back: { date: trip.dates?.end } })}
+            onHome={() => setPerson(p)} />
+        ))}
       </section>
 
       {legs.length > 0 && (
@@ -136,6 +123,7 @@ export default function Bookings() {
       </section>
       {spent > 0 && <p className="small muted" style={{ textAlign: 'center', marginTop: 10 }}>{euro(spent)} booked so far.</p>}
 
+      {flight && <FlightForm value={flight} trip={trip} onSave={(b) => { save(b); setFlight(null); }} onRemove={flight.id ? () => { remove(flight.id!); setFlight(null); } : undefined} onClose={() => setFlight(null)} />}
       {form && <BookingForm value={form} trip={trip} onSave={save} onRemove={form.id ? () => remove(form.id!) : undefined} onClose={() => setForm(null)} />}
       {person && (
         <Sheet title={`Where ${person.me ? 'do you' : `does ${person.name}`} fly from?`} onClose={() => setPerson(null)}>
@@ -180,6 +168,102 @@ function BookingForm({ value, trip, onSave, onRemove, onClose }: {
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
         {onRemove ? <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button> : <span />}
         <button className="btn" disabled={!title} onClick={() => onSave({ id: b.id || uid(), kind: b.kind || 'other', ...b, title } as Booking)}><IconPlus size={14} />{value.id ? 'Save' : 'Add'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** One person's flights, drawn like a boarding pass: home to the trip and back. Booked, the pass shows the flights and the code. */
+function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, onHome }: {
+  trip: TripContext['trip']; person: Person; color: string; to: string; home: string; flights: Booking[];
+  onFind: () => void; onBooked: (b?: Booking) => void; onHome: () => void;
+}) {
+  const name = person.me ? (person.name === 'You' ? 'You' : `${person.name} (you)`) : person.name;
+  const b = flights[0];
+  const out = b?.date || trip.dates?.start, back = b?.back?.date || trip.dates?.end;
+  return (
+    <div className={`fl-card${b ? ' booked' : ''}`}>
+      <div className="fl-who">
+        <span className="avatar" style={{ background: color, width: 32, height: 32, fontSize: 12.5 }}>{person.name[0]?.toUpperCase()}</span>
+        <b>{name}</b>
+        <span className={`fl-status${b ? ' ok' : ''}`}>{b ? 'Booked' : person.from ? 'To book' : 'Home city?'}</span>
+      </div>
+      {person.from ? (
+        <>
+          <div className="fl-route">
+            <span><small>From</small><b>{person.from}</b><small>{out ? longDate(out) : 'Date to pick'}</small></span>
+            <span className="fl-line" aria-hidden="true"><i /><IconPlane /><i /></span>
+            <span className="end"><small>To</small><b>{to}</b><small>{back ? `back ${longDate(back)}${home !== to ? ` from ${home}` : ''}` : ''}</small></span>
+          </div>
+          {b ? (
+            <button className="fl-ticket" onClick={() => onBooked(b)} aria-label={`${name}'s flights: change`}>
+              <span className="fl-leg"><small>Out</small><b>{[b.flightNo, b.time].filter(Boolean).join(' · ') || longDate(b.date || '') || 'Booked'}</b></span>
+              {(b.back?.flightNo || b.back?.time || b.back?.date) && <span className="fl-leg"><small>Back</small><b>{[b.back.flightNo, b.back.time].filter(Boolean).join(' · ') || (b.back.date ? longDate(b.back.date) : '')}</b></span>}
+              <span className="fl-leg ref"><small>Booking</small><b>{b.code || '—'}</b></span>
+              {b.price ? <span className="fl-leg"><small>Paid</small><b>{euro(b.price)}</b></span> : null}
+            </button>
+          ) : (
+            <div className="fl-actions">
+              <button className="btn" onClick={onFind}><IconSearch size={16} />Find flights</button>
+              <button className="btn line" onClick={() => onBooked()}>I've booked</button>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="fl-actions"><button className="btn line" onClick={onHome}>Add {person.me ? 'your' : 'their'} home city</button></div>
+      )}
+    </div>
+  );
+}
+
+/** Booked flights: the way out and the way back, the booking code and what it cost, and who it is for. */
+function FlightForm({ value, trip, onSave, onRemove, onClose }: {
+  value: Partial<Booking>; trip: TripContext['trip']; onSave: (b: Booking) => void; onRemove?: () => void; onClose: () => void;
+}) {
+  const [b, setB] = useState<Partial<Booking>>(value);
+  const [oneWay, setOneWay] = useState(!!value.id && !value.back);
+  const set = (patch: Partial<Booking>) => setB({ ...b, ...patch });
+  const setBack = (patch: NonNullable<Booking['back']>) => setB({ ...b, back: { ...(b.back || {}), ...patch } });
+  const who = (b.who || []).map((id) => trip.people.find((p) => p.id === id)).filter(Boolean) as Person[];
+  return (
+    <Sheet title={who.length === 1 ? (who[0].me ? 'Your flights' : `${who[0].name}'s flights`) : 'The flights'} onClose={onClose}>
+      <div className="ff-leg">
+        <div className="ff-head"><span className="ff-k">Out</span><b>{b.from || 'Home'} → {b.to || 'There'}</b></div>
+        <div className="ff-grid">
+          <label>Date<input type="date" className="field" value={b.date || ''} onChange={(e) => set({ date: e.target.value })} /></label>
+          <label>Time<input type="time" className="field" value={b.time || ''} onChange={(e) => set({ time: e.target.value })} /></label>
+          <label className="wide">Flight<input className="field" value={b.flightNo || ''} placeholder="e.g. TP 1023" onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} /></label>
+        </div>
+      </div>
+      <div className="ff-leg">
+        <div className="ff-head"><span className="ff-k">Back</span><b>{b.to || 'There'} → {b.from || 'Home'}</b>
+          <label className="ff-oneway"><input type="checkbox" checked={oneWay} onChange={(e) => setOneWay(e.target.checked)} /> One way</label>
+        </div>
+        {!oneWay && (
+          <div className="ff-grid">
+            <label>Date<input type="date" className="field" value={b.back?.date || ''} onChange={(e) => setBack({ date: e.target.value })} /></label>
+            <label>Time<input type="time" className="field" value={b.back?.time || ''} onChange={(e) => setBack({ time: e.target.value })} /></label>
+            <label className="wide">Flight<input className="field" value={b.back?.flightNo || ''} placeholder="e.g. TP 1026" onChange={(e) => setBack({ flightNo: e.target.value.toUpperCase() })} /></label>
+          </div>
+        )}
+      </div>
+      <div className="ff-grid" style={{ marginTop: 4 }}>
+        <label>Booking code<input className="field" value={b.code || ''} placeholder="ABC123" onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></label>
+        <label>Price (€, total)<input type="number" inputMode="decimal" min="0" step="0.01" className="field" value={b.price ?? ''} onChange={(e) => set({ price: e.target.value ? Number(e.target.value) : undefined })} /></label>
+      </div>
+      <span className="k" style={{ display: 'block', margin: '14px 0 6px' }}>On this booking</span>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+        {trip.people.map((p) => {
+          const on = (b.who || []).includes(p.id);
+          return <button key={p.id} className={`chip${on ? ' on' : ''}`} style={{ padding: '7px 11px', fontSize: 12.5 }} aria-pressed={on} onClick={() => set({ who: on ? (b.who || []).filter((x) => x !== p.id) : [...(b.who || []), p.id] })}>{p.me && p.name === 'You' ? 'You' : p.name}</button>;
+        })}
+      </div>
+      <div className="row" style={{ justifyContent: 'space-between', marginTop: 18 }}>
+        {onRemove ? <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button> : <span />}
+        <button className="btn" onClick={() => onSave({
+          id: b.id || uid(), kind: 'flight', ...b, back: oneWay ? undefined : b.back,
+          title: b.flightNo || `${b.from || ''} → ${b.to || ''}`,
+        } as Booking)}><IconCheck size={15} />Save</button>
       </div>
     </Sheet>
   );
