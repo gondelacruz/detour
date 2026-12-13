@@ -16,7 +16,7 @@ const KINDS: { id: BookingKind; label: string }[] = [
   { id: 'car', label: 'Car' }, { id: 'stay', label: 'Stay' }, { id: 'other', label: 'Ticket or tour' },
 ];
 const kindIcon = (k: BookingKind) => (k === 'stay' ? <IconBed /> : k === 'train' ? <IconTrain /> : k === 'bus' ? <IconBus /> : k === 'flight' ? <IconPlane /> : <IconTicket />);
-const AVATARS = ['#2f7a55', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
+const AVATARS = ['#1c1c1a', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
 
 /** Everything to book: each person's flights from home, getting between places, where everyone sleeps, and any other ticket. */
 export default function Bookings() {
@@ -31,7 +31,7 @@ export default function Bookings() {
   const remove = (id: string) => { updateTrip(trip.id, (t) => ({ ...t, bookings: (t.bookings || []).filter((x) => x.id !== id) })); setForm(null); };
   const fail = (msg: string) => toast(msg);
 
-  if (!trip.destination) return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>Then flights and stays show here. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--green)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
+  if (!trip.destination) return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>Then flights and stays show here. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
 
   const legs = ranges.slice(1).map((r, i) => ({ from: ranges[i].name, to: r.name, date: r.checkin }));
   const isLeg = (b: Booking) => b.kind !== 'stay' && b.kind !== 'other' && legs.some((l) => l.from === b.from && l.to === b.to);
@@ -124,7 +124,7 @@ export default function Bookings() {
 
 
       <section className="bk">
-        <div className="between"><h2 className="serif">Tickets and tours</h2><button className="btn ghost small" style={{ padding: 0, color: 'var(--green)' }} onClick={() => setForm({ kind: 'other', title: '', who: trip.people.map((p) => p.id) })}>+ Add</button></div>
+        <div className="between"><h2 className="serif">Tickets and tours</h2><button className="btn ghost small" style={{ padding: 0, color: 'var(--accent)' }} onClick={() => setForm({ kind: 'other', title: '', who: trip.people.map((p) => p.id) })}>+ Add</button></div>
         {other.map((b) => (
           <button key={b.id} className="card bk-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => setForm(b)}>
             <span className="ico" style={{ background: '#f1efe8' }}>{kindIcon(b.kind)}</span>
@@ -176,10 +176,10 @@ function BookingForm({ value, trip, onSave, onRemove, onClose }: {
           return <button key={p.id} className={`chip${on ? ' on' : ''}`} style={{ padding: '7px 11px', fontSize: 12.5 }} aria-pressed={on} onClick={() => set({ who: on ? (b.who || []).filter((x) => x !== p.id) : [...(b.who || []), p.id] })}>{p.me && p.name === 'You' ? 'You' : p.name}</button>;
         })}
       </div>
-      {b.link && /^https:\/\//.test(b.link) && <a className="small" href={b.link} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, color: 'var(--green)', fontWeight: 600 }}>Open the link</a>}
+      {b.link && /^https:\/\//.test(b.link) && <a className="small" href={b.link} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, color: 'var(--accent)', fontWeight: 600 }}>Open the link</a>}
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
         {onRemove ? <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button> : <span />}
-        <button className="btn green" disabled={!title} onClick={() => onSave({ id: b.id || uid(), kind: b.kind || 'other', ...b, title } as Booking)}><IconPlus size={14} />{value.id ? 'Save' : 'Add'}</button>
+        <button className="btn" disabled={!title} onClick={() => onSave({ id: b.id || uid(), kind: b.kind || 'other', ...b, title } as Booking)}><IconPlus size={14} />{value.id ? 'Save' : 'Add'}</button>
       </div>
     </Sheet>
   );

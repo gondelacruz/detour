@@ -1,53 +1,93 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { IconBack } from '../components/Icons';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { IconBack, IconMore } from '../components/Icons';
+import { Picture } from '../components/Picture';
 import { useToast } from '../components/Toast';
+import { rangeText } from '../lib/dates';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
 
 export const TRIP_TABS = [
-  { to: '', label: 'Home' }, { to: 'places', label: 'Places' }, { to: 'schedule', label: 'Schedule' },
+  { to: '', label: 'Vision board' }, { to: 'places', label: 'Places' }, { to: 'schedule', label: 'Schedule' },
   { to: 'bookings', label: 'Bookings' }, { to: 'expenses', label: 'Expenses' },
 ];
 
 export interface TripContext { trip: Trip }
 
-/** A trip: its name, its tabs, and the tab's page. */
+const placeOf = (t: Trip) => t.destination?.name || t.vibe?.saved?.[0] || t.vibe?.ideas?.[0]?.place || t.title;
+
+/** A trip: its picture across the top, then a rounded sheet with its name, its sections and the section's page. Scrolled up, the
+    top of the picture stays as a band, with the name next to the back button. */
 export default function TripLayout() {
   const { id } = useParams();
   const trip = useTrip(id);
   const navigate = useNavigate();
   const toast = useToast();
+  const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
+  const [stuck, setStuck] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const lip = useRef<HTMLSpanElement>(null);
+  const onScroll = () => {
+    const el = sheet.current, l = lip.current;
+    if (!el || !l) return;
+    // The sheet's rounded top stops under a band of the picture (the bar's lip, drawn just like it) and the page scrolls beneath
+    setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
+  };
+  useEffect(() => { setMenu(false); }, [pathname]);
   if (!trip) {
     return (
-      <div className="page" style={{ paddingTop: 30, textAlign: 'center' }}>
-        <h1 className="serif" style={{ fontSize: 24 }}>This trip is not here</h1>
-        <p className="muted" style={{ margin: '8px 0 18px' }}>It may have been deleted, or it was made on another device before you signed in.</p>
-        <Link to="/board" className="btn">Back to the Board</Link>
+      <div className="screen" style={{ paddingTop: 60, textAlign: 'center' }}>
+        <h1 className="serif" style={{ fontSize: 26 }}>This trip is not here</h1>
+        <p className="muted" style={{ margin: '8px 20px 18px' }}>It may have been deleted, or it was made on another device before you signed in.</p>
+        <Link to="/board" className="btn">Back to your trips</Link>
       </div>
     );
   }
+  const going = trip.people.length;
+  const stops = trip.plan?.stops || [];
   return (
-    <>
-      <div className="trip-head">
-        <Link to="/board" className="back" aria-label="Back to the Board"><IconBack /></Link>
-        <h1>{trip.title}</h1>
-        <button className="back" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)} style={{ fontWeight: 700 }}>⋯</button>
+    <div className="trip-wrap">
+      <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
+        <div className="trip-bar-pic" aria-hidden="true">
+          <span className="trip-bar-lip" ref={lip} />
+          <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
+        </div>
+        <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
+        <b className="trip-bar-title" aria-hidden={!stuck}>{trip.title}</b>
+        <button className="round" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)}><IconMore /></button>
       </div>
       {menu && (
-        <div className="card" style={{ position: 'absolute', right: 16, top: 62, zIndex: 30, padding: 6, boxShadow: '0 10px 30px rgba(0,0,0,.12)' }} role="menu">
+        <div className="card trip-menu" role="menu">
           <button role="menuitem" className="btn ghost" onClick={() => {
             if (!confirm(`Delete "${trip.title}"? This removes it from every device.`)) return;
             deleteTrip(trip.id); toast('Trip deleted'); navigate('/board');
           }} style={{ color: 'var(--red)' }}>Delete trip</button>
         </div>
       )}
-      <nav className="trip-tabs" aria-label="Trip">
-        {TRIP_TABS.map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
-      </nav>
-      <div className="page scroll" style={{ paddingTop: 2 }}>
-        <Outlet context={{ trip } satisfies TripContext} />
+      <div className="trip-scroll scroll" ref={scroller} onScroll={onScroll}>
+        <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
+        <div className="trip-sheet" ref={sheet}>
+          <span className="handle" aria-hidden="true" />
+          <div className="trip-title">
+            <div style={{ minWidth: 0 }}>
+              <h1>{trip.title}</h1>
+              <p>{trip.destination ? (trip.destination.kind === 'city' ? trip.destination.country : 'Around the country') : 'Destination to pick'}</p>
+            </div>
+            <div className="trip-facts">
+              <span className="glass-pill light">{trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet'}</span>
+              <span className="small">{going === 1 ? 'Just you' : `${going} going`}</span>
+            </div>
+          </div>
+          {stops.length > 1 && <p className="trip-route">{stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
+          <nav className="chips trip-chips" aria-label="Trip">
+            {TRIP_TABS.map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
+          </nav>
+          <div className="trip-body">
+            <Outlet context={{ trip } satisfies TripContext} />
+          </div>
+        </div>
       </div>
-    </>
+    </div>
   );
 }

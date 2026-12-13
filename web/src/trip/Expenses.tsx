@@ -8,7 +8,7 @@ import { balances, estimateBudget, euro, importExpenses, moneyView, PartId, part
 import { Booking, Expense, Money, Person, Trip, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
-const AVATARS = ['#2f7a55', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
+const AVATARS = ['#1c1c1a', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '#c2452d'];
 const SPLIT_HOSTS: Record<'splitwise' | 'tricount', RegExp> = { splitwise: /(^|\.)splitwise\.com$/i, tricount: /(^|\.)tricount\.(com|app)$/i };
 const partFor = (b: Booking): PartId => (b.kind === 'flight' ? 'Flights' : b.kind === 'stay' ? 'Stay' : b.kind === 'other' ? 'Activities' : 'Transport');
 const bookingName = (b: Booking) => b.title || (b.kind === 'stay' ? `Stay in ${b.to}` : `${b.from} → ${b.to}`);
@@ -284,7 +284,7 @@ function ExpenseForm({ value, people, onSave, onRemove, onClose }: {
       )}
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
         {onRemove ? <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button> : <span />}
-        <button className="btn green" disabled={!ok} onClick={() => onSave({ ...(e as Expense), id: e.id || uid(), what: e.what!.trim(), amount: Math.round(n * 100) / 100, paidBy: e.paidBy!, split: e.split!, date: e.date || todayIso(), category: e.category || 'Other' })}>Save</button>
+        <button className="btn" disabled={!ok} onClick={() => onSave({ ...(e as Expense), id: e.id || uid(), what: e.what!.trim(), amount: Math.round(n * 100) / 100, paidBy: e.paidBy!, split: e.split!, date: e.date || todayIso(), category: e.category || 'Other' })}>Save</button>
       </div>
     </Sheet>
   );

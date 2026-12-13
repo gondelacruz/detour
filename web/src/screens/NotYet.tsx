@@ -9,10 +9,9 @@ const TABS = {
 export default function NotYet({ tab }: { tab: keyof typeof TABS }) {
   const t = TABS[tab];
   return (
-    <div className="page scroll" style={{ paddingTop: 22 }}>
-      <h1 className="serif" style={{ fontSize: 28 }}>{t.title}</h1>
-      <p className="muted" style={{ margin: '8px 0 18px', maxWidth: 460 }}>{t.what}</p>
-      <div className="empty-board" style={{ textAlign: 'left' }}>
+    <div className="screen scroll">
+      <div className="screen-top"><div><h1>{t.title}</h1><p style={{ maxWidth: 460 }}>{t.what}</p></div></div>
+      <div className="empty-board" style={{ textAlign: 'left', margin: '20px 20px 0' }}>
         <b style={{ display: 'block' }}>Coming to the new app next</b>
         <p className="small muted" style={{ margin: '4px 0 14px' }}>Until then, the current app has it.</p>
         <a className="btn" href={t.link}>{t.linkText}</a>

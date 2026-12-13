@@ -24,7 +24,7 @@ export default function Schedule() {
   const [adding, setAdding] = useState(false);
 
   if (!trip.destination || !trip.plan?.stops.length) {
-    return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>The days are planned from where you go. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--green)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
+    return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>The days are planned from where you go. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
   }
 
   async function make() {
@@ -49,7 +49,7 @@ export default function Schedule() {
         <h2 className="serif" style={{ fontSize: 24, margin: '12px 0 6px' }}>Plan the days</h2>
         <p className="muted" style={{ fontSize: 14, lineHeight: 1.45 }}>A day-by-day plan for {trip.plan.stops.map((x) => x.name).join(', ')}{trip.dates ? `, from ${longDate(trip.dates.start)}` : ''}, from Detour's city guides. Move, add or remove anything after.</p>
         {error && <p className="small" role="alert" style={{ color: 'var(--red)', marginTop: 10 }}>{error}</p>}
-        <button className="btn big green" style={{ marginTop: 16 }} disabled={making} onClick={make}>{making ? 'Planning… a new city can take a minute' : 'Plan the days'}</button>
+        <button className="btn big" style={{ marginTop: 16 }} disabled={making} onClick={make}>{making ? 'Planning… a new city can take a minute' : 'Plan the days'}</button>
       </div>
     );
   }
@@ -99,7 +99,7 @@ export default function Schedule() {
       {day && (
         <>
           <div className="day-head">
-            <span className="k" style={{ color: 'var(--green)' }}>Day {di + 1}{date ? ` · ${longDate(date)}` : ''} · {day.stop}</span>
+            <span className="k" style={{ color: 'var(--accent)' }}>Day {di + 1}{date ? ` · ${longDate(date)}` : ''} · {day.stop}</span>
             <h2 className="serif" style={{ fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{day.title}</h2>
           </div>
           <ol className="timeline">
@@ -111,7 +111,7 @@ export default function Schedule() {
                   <button className="tl-card" onClick={() => setOpen(it)}>
                     {spot && <Picture name={it.name} country={day.stop} alt="" style={{ width: 74, height: 74, borderRadius: 14, flex: 'none' }} />}
                     <span style={{ minWidth: 0, flex: 1 }}>
-                      <span className="small" style={{ color: 'var(--green)', fontWeight: 700 }}>{it.time || it.when}{it.hours ? ` · ${it.hours} h` : ''}</span>
+                      <span className="small" style={{ color: 'var(--accent)', fontWeight: 700 }}>{it.time || it.when}{it.hours ? ` · ${it.hours} h` : ''}</span>
                       <b style={{ display: 'block', fontSize: 15, margin: '1px 0 2px' }}>{it.name}</b>
                       <span className="small muted" style={{ display: 'block' }}>{[KIND_LABEL[it.kind], it.area].filter(Boolean).join(' · ')}</span>
                       {it.note && <span className="small" style={{ display: 'block', marginTop: 4, color: '#4a4944' }}>{it.note}</span>}
@@ -248,7 +248,7 @@ function ItemSheet({ trip, item, days, stop, onClose, onSave, onMove, onRemove }
       </div>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button>
-        <button className="btn green" onClick={() => onSave({ when, time: time || undefined, note: note || undefined })}>Save</button>
+        <button className="btn" onClick={() => onSave({ when, time: time || undefined, note: note || undefined })}>Save</button>
       </div>
       {trip.schedule?.ai.includes(stop) && <p className="small muted" style={{ marginTop: 10 }}>The {stop} guide was written by an AI model. Check opening times before you go.</p>}
     </Sheet>

@@ -1,63 +1,146 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { IconCal, IconList } from '../components/Icons';
+import { IconPlus, IconSearch, IconUser } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { useAccount } from '../lib/account';
 import { buildCalendar, CalCell, CalTrip, nextLongWeekend } from '../lib/calendar';
-import { parse, rangeText, todayIso } from '../lib/dates';
+import { daysBetween, parse, rangeText, todayIso } from '../lib/dates';
 import { useHolidays } from '../lib/holidays';
 import { daysOf, Trip, useTrips } from '../lib/trips';
 
 const MONTHS_SHOWN = 12;
 
-/** Board: every trip on a calendar (or in a list), the free days to fill, and the trips that have no dates yet. */
+type View = 'upcoming' | 'ideas' | 'calendar' | 'past';
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'upcoming', label: 'Upcoming' }, { id: 'ideas', label: 'Ideas' }, { id: 'calendar', label: 'Calendar' }, { id: 'past', label: 'Past' },
+];
+const VIEW_KEY = 'detour.v2.boardView';
+const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some((x) => x.id === v) ? (v as View) : 'upcoming'; };
+
+/** Home: where to next, a slim search, and your trips as big picture cards to swipe through (or on a calendar). */
 export default function Board() {
-  const [view, setView] = useState<'cal' | 'list'>(() => (localStorage.getItem('detour.v2.boardView') === 'list' ? 'list' : 'cal'));
-  const choose = (v: 'cal' | 'list') => { setView(v); localStorage.setItem('detour.v2.boardView', v); };
+  const [view, setView] = useState<View>(savedView);
+  const [q, setQ] = useState('');
+  const choose = (v: View) => { setView(v); localStorage.setItem(VIEW_KEY, v); };
+  const account = useAccount();
   const trips = useTrips();
+  const today = todayIso();
   const dated = trips.filter((t) => t.dates).sort((a, b) => a.dates!.start.localeCompare(b.dates!.start));
+  const upcoming = dated.filter((t) => t.dates!.end >= today);
+  const past = dated.filter((t) => t.dates!.end < today).reverse();
   const undated = trips.filter((t) => !t.dates);
+  const needle = q.trim().toLowerCase();
+  const found = needle ? trips.filter((t) => [t.title, t.destination?.name, t.destination?.country].some((x) => x?.toLowerCase().includes(needle))) : [];
+  const line = [upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'trip' : 'trips'} coming up` : 'Nothing booked yet', undated.length ? `${undated.length} ${undated.length === 1 ? 'idea' : 'ideas'}` : ''].filter(Boolean).join(' · ');
   return (
-    <>
-      <div className="between" style={{ padding: '16px 16px 10px' }}>
-        <div className="seg-toggle" role="group" aria-label="View">
-          <button className={view === 'cal' ? 'on' : ''} aria-pressed={view === 'cal'} onClick={() => choose('cal')}><IconCal />Calendar</button>
-          <button className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => choose('list')}><IconList />List</button>
+    <div className="screen scroll">
+      <div className="screen-top">
+        <div>
+          <h1>Where to next?</h1>
+          <p>{line}</p>
         </div>
-        <Link to="/add" className="btn"><span style={{ fontSize: 18, lineHeight: 1 }}>+</span>Add trip</Link>
+        <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
+          {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
+        </a>
       </div>
-      <div className="page scroll">
-        {view === 'cal' ? <CalendarView trips={dated} /> : <ListView trips={dated} />}
-        <h2 className="serif" style={{ fontSize: 22, margin: '26px 2px 4px' }}>No dates yet</h2>
-        <p className="small muted" style={{ margin: '0 2px 12px' }}>Ideas and trips still taking shape.</p>
-        {undated.length ? (
-          <div className="nodates">
-            {undated.map((t) => (
-              <Link key={t.id} to={`/trip/${t.id}`} className="card nd-card">
-                <Picture name={t.destination?.name || t.vibe?.feelings[0] || t.title} country={t.destination?.country} />
-                <div className="body">
-                  <b className="serif" style={{ display: 'block', fontSize: 16 }}>{t.title}</b>
-                  <span className="small muted">{undatedLine(t)}</span>
-                </div>
-              </Link>
-            ))}
+      <div className="search" role="search">
+        <IconSearch size={18} />
+        <label htmlFor="trip-search" className="sr">Search your trips</label>
+        <input id="trip-search" type="search" placeholder="Search your trips" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+        <Link to="/add" className="add" aria-label="Add a trip"><IconPlus size={18} /></Link>
+      </div>
+
+      {needle ? (
+        <div className="pad" style={{ marginTop: 22 }}>
+          <h2 className="h2" style={{ marginBottom: 12 }}>{found.length ? `${found.length} found` : 'Nothing found'}</h2>
+          {found.length ? <TripList trips={found} /> : <p className="small muted">No trip has "{q.trim()}" in its name or place.</p>}
+        </div>
+      ) : (
+        <>
+          <h2 className="h2 pad" style={{ margin: '24px 0 12px' }}>Your trips</h2>
+          <div className="chips" role="group" aria-label="Show">
+            {VIEWS.map((v) => <button key={v.id} className={view === v.id ? 'on' : ''} aria-pressed={view === v.id} onClick={() => choose(v.id)}>{v.label}</button>)}
           </div>
-        ) : (
-          <Link to="/add" className="empty-board" style={{ display: 'block' }}>
-            <b className="serif" style={{ fontSize: 18 }}>Somewhere, someday?</b>
-            <p className="small muted" style={{ marginTop: 4 }}>Add a trip without dates. It waits here until you pick them.</p>
-          </Link>
-        )}
-      </div>
-    </>
+          {view === 'upcoming' && (
+            <>
+              {upcoming.length ? <Deck trips={upcoming} /> : (
+                <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No trips planned yet</b><p className="small muted" style={{ marginTop: 4 }}>Add one, or pick a free weekend on the calendar.</p></Link>
+              )}
+              <div className="pad"><LongWeekend trips={dated} /></div>
+            </>
+          )}
+          {view === 'ideas' && (undated.length ? <Deck trips={undated} /> : (
+            <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Add a trip without dates. It waits here until you pick them.</p></Link>
+          ))}
+          {view === 'calendar' && <div className="pad" style={{ marginTop: 18 }}><CalendarView trips={dated} /></div>}
+          {view === 'past' && (
+            <div className="pad" style={{ marginTop: 18 }}>
+              {past.length ? <TripList trips={past} /> : <p className="small muted">Trips you have been on show here.</p>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
 function undatedLine(t: Trip) {
-  const who = t.people.length > 1 ? ` · with ${t.people.filter((p) => !p.me).map((p) => p.name).join(', ')}` : '';
-  if (t.dateLimits?.months.length) return `${t.dateLimits.months.join(', ')}${who}`;
-  if (!t.destination) return `No destination yet${who}`;
-  return `Dates to pick${who}`;
+  if (t.dateLimits?.months.length) return t.dateLimits.months.join(', ');
+  if (!t.destination) return 'No destination yet';
+  return 'Dates to pick';
+}
+
+function cardLine(t: Trip) {
+  if (t.dates) {
+    const n = daysBetween(todayIso(), t.dates.start);
+    if (t.dates.end < todayIso()) return 'Done';
+    return n > 1 ? `In ${n} days` : n === 1 ? 'Tomorrow' : 'On now';
+  }
+  return 'No dates yet';
+}
+
+/** Big picture cards side by side: swipe for the next. The whole card opens the trip. */
+function Deck({ trips }: { trips: Trip[] }) {
+  return (
+    <div className="deck" aria-label="Trips">
+      {trips.map((t) => {
+        const who = t.people.filter((p) => !p.me).map((p) => p.name);
+        return (
+          <Link key={t.id} to={`/trip/${t.id}`} className="trip-card">
+            <Picture name={t.destination?.name || t.vibe?.feelings[0] || t.title} country={t.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
+            <span className="trip-card-when">{cardLine(t)}</span>
+            <span className="trip-card-txt">
+              {t.destination && t.destination.kind === 'city' && <small>{t.destination.country}</small>}
+              <b>{t.title}</b>
+              <span className="trip-card-meta">
+                <span className="glass-pill">{t.dates ? rangeText(t.dates.start, t.dates.end) : undatedLine(t)}</span>
+                <span>{[daysOf(t) ? `${daysOf(t)} days` : '', who.length ? `with ${who.join(', ')}` : ''].filter(Boolean).join(' · ')}</span>
+              </span>
+            </span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function LongWeekend({ trips }: { trips: Trip[] }) {
+  const account = useAccount();
+  const holidays = useHolidays(account.homeCountry, account.ready);
+  const today = todayIso();
+  const calTrips: CalTrip[] = trips.map((t) => ({ id: t.id, title: t.title, start: t.dates!.start, end: t.dates!.end, link: true }));
+  const idea = useMemo(() => nextLongWeekend(today, holidays.list, calTrips), [today, holidays.list, JSON.stringify(calTrips)]);
+  if (!idea) return null;
+  return (
+    <Link to={`/add?from=${idea.start}&to=${idea.end}`} className="card idea">
+      <span className="idea-day">{parse(idea.holiday.date).getDate()}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <b style={{ display: 'block', fontSize: 14 }}>Long weekend idea</b>
+        <span className="small muted">{idea.text}</span>
+      </span>
+      <span className="small" style={{ fontWeight: 600, color: 'var(--accent)' }}>Plan it</span>
+    </Link>
+  );
 }
 
 function CalendarView({ trips }: { trips: Trip[] }) {
@@ -68,23 +151,12 @@ function CalendarView({ trips }: { trips: Trip[] }) {
   const calTrips: CalTrip[] = trips.map((t) => ({ id: t.id, title: t.title, start: t.dates!.start, end: t.dates!.end, link: true, picture: t.destination?.name }));
   const holidayMap = useMemo(() => new Map(holidays.list.map((h) => [h.date, h.name])), [holidays.list]);
   const months = useMemo(() => buildCalendar(today, MONTHS_SHOWN, holidayMap, calTrips), [today, holidayMap, JSON.stringify(calTrips)]);
-  const idea = useMemo(() => nextLongWeekend(today, holidays.list, calTrips), [today, holidays.list, JSON.stringify(calTrips)]);
   const tripOf = (id: string) => trips.find((t) => t.id === id)!;
   const addFrom = (date: string) => navigate(`/add?from=${date}`);
   return (
     <>
-      {idea && (
-        <Link to={`/add?from=${idea.start}&to=${idea.end}`} className="card idea">
-          <span className="idea-day">{parse(idea.holiday.date).getDate()}</span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <b style={{ display: 'block', fontSize: 14 }}>Long weekend idea</b>
-            <span className="small muted">{idea.text}</span>
-          </span>
-          <span className="small" style={{ fontWeight: 600, color: 'var(--green)' }}>Plan it</span>
-        </Link>
-      )}
       <div className="legend">
-        <span><i style={{ width: 14, height: 10, border: '1.5px dashed #9cc7b0', borderRadius: 4, background: '#f1f7f3' }} />Free weekend · tap to add a trip</span>
+        <span><i style={{ width: 14, height: 10, border: '1.5px dashed #e3b8a3', borderRadius: 4, background: '#fbf1ec' }} />Free weekend · tap to add a trip</span>
         {holidays.country && <span><i style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--red)' }} />Holiday ({holidays.country})</span>}
       </div>
       <div className="months">
@@ -127,25 +199,16 @@ function Cell({ c, trip, onAdd }: { c: CalCell; trip?: Trip; onAdd: (date: strin
   return <span className={cls} title={c.holiday}>{c.day}</span>;
 }
 
-function ListView({ trips }: { trips: Trip[] }) {
-  if (!trips.length) {
-    return (
-      <Link to="/add" className="empty-board" style={{ display: 'block' }}>
-        <b className="serif" style={{ fontSize: 18 }}>No trips planned yet</b>
-        <p className="small muted" style={{ marginTop: 4 }}>Add one, or tap a free weekend on the calendar.</p>
-      </Link>
-    );
-  }
+function TripList({ trips }: { trips: Trip[] }) {
   return (
     <>
-      <h2 className="serif" style={{ fontSize: 22, margin: '2px 2px 10px' }}>Coming up</h2>
       {trips.map((t) => (
         <Link key={t.id} to={`/trip/${t.id}`} className="card listcard">
           <Picture name={t.destination?.name || t.title} country={t.destination?.country} />
           <span style={{ minWidth: 0, paddingTop: 6 }}>
-            <span className="k" style={{ color: 'var(--green)' }}>{daysOf(t)} days</span>
-            <b className="serif" style={{ display: 'block', fontSize: 19, margin: '2px 0 4px' }}>{t.title}</b>
-            <span className="small muted">{rangeText(t.dates!.start, t.dates!.end)} · {t.people.map((p) => p.name).join(', ')}</span>
+            <span className="small muted">{t.dates ? `${rangeText(t.dates.start, t.dates.end)} · ${daysOf(t)} days` : undatedLine(t)}</span>
+            <b className="serif" style={{ display: 'block', fontSize: 20, margin: '2px 0 4px' }}>{t.title}</b>
+            <span className="small muted">{t.people.map((p) => p.name).join(', ')}</span>
           </span>
         </Link>
       ))}

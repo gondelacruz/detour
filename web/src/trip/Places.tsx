@@ -88,7 +88,7 @@ export default function Places() {
         <div className="card" style={{ padding: 14, marginTop: 12 }}>
           <span className="pill" style={{ background: SOURCE[found.source].bg, color: SOURCE[found.source].ink }}>{SOURCE[found.source].label}</span>
           {found.title && <p className="small muted" style={{ margin: '8px 0 4px' }}>"{found.title.slice(0, 140)}{found.title.length > 140 ? '…' : ''}"</p>}
-          <span className="k" style={{ display: 'block', margin: '10px 0 8px', color: 'var(--green)' }}>Found {found.places.length} place{found.places.length > 1 ? 's' : ''}</span>
+          <span className="k" style={{ display: 'block', margin: '10px 0 8px', color: 'var(--accent)' }}>Found {found.places.length} place{found.places.length > 1 ? 's' : ''}</span>
           <div className="pick-list">
             {found.places.map((p, i) => (
               <button key={p.name} aria-pressed={picked.has(i)} onClick={() => { const n = new Set(picked); if (n.has(i)) n.delete(i); else n.add(i); setPicked(n); }}>
@@ -134,7 +134,7 @@ export default function Places() {
                   {(p.area || p.note) && <span className="small muted">{[p.area, p.note].filter(Boolean).join(' · ')}</span>}
                   <span className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
                     <span className="pill" style={{ padding: '3px 8px', fontSize: 10.5, background: '#f1efe8' }}>{p.via || (p.source === 'guide' ? 'City guide' : 'Added by hand')}</span>
-                    {onDay(p) > 0 && <span className="pill" style={{ padding: '3px 8px', fontSize: 10.5, background: 'var(--green-soft)', color: 'var(--green-dark)' }}>Day {onDay(p)}</span>}
+                    {onDay(p) > 0 && <span className="pill" style={{ padding: '3px 8px', fontSize: 10.5, background: 'var(--accent-soft)', color: 'var(--accent-dark)' }}>Day {onDay(p)}</span>}
                   </span>
                 </span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
