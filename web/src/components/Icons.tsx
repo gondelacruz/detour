@@ -1,7 +1,8 @@
 // Line icons, drawn with currentColor. Decorative: the button or link around them carries the name.
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
 
-export const IconBoard = () => <svg width="22" height="22" viewBox="0 0 24 24" {...P}><rect x="4" y="4" width="16" height="12" rx="3" /><path d="M8 20h8" /></svg>;
+export const IconBoard = () => <svg width="22" height="22" viewBox="0 0 24 24" {...P}><rect x="3.5" y="3.5" width="7" height="9" rx="2" /><rect x="13.5" y="3.5" width="7" height="5" rx="2" /><rect x="13.5" y="11.5" width="7" height="9" rx="2" /><rect x="3.5" y="15.5" width="7" height="5" rx="2" /></svg>;
+export const IconGlobe = () => <svg width="22" height="22" viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z" /></svg>;
 export const IconSearch = ({ size = 22 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>;
 export const IconSpark = () => <svg width="22" height="22" viewBox="0 0 24 24" {...P}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg>;
 export const IconPlane = () => <svg width="22" height="22" viewBox="0 0 24 24" {...P}><path d="M21 3 3 10.5l7 2.5 2.5 7z" /><path d="m10 13 5-5" /></svg>;

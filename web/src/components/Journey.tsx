@@ -44,8 +44,6 @@ function walk<T extends { lat: number; lon: number }>(list: T[]): T[] {
   return out;
 }
 
-const fmt = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(2)}° ${v >= 0 ? pos : neg}`;
-
 export function CityJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
   const dest = trip.destination!;
   const stop = trip.plan?.stops[0];
@@ -58,12 +56,6 @@ export function CityJourney({ trip, compact }: { trip: Trip; compact?: boolean }
   const pins: MapPin[] = walk(things.map((x) => (found[x.name] && near(found[x.name]!) ? { key: x.name, ...found[x.name]!, label: x.name, picture: x.name, country: dest.country } : null)).filter(Boolean) as MapPin[]);
   return (
     <div className="jy-city">
-      {!compact && (
-        <div className="jy-head">
-          <span>The journey · {fmt(center.lat, 'N', 'S')}, {fmt(center.lon, 'E', 'W')}</span>
-          <b>{dest.name}</b>
-        </div>
-      )}
       <TripMap center={center} pins={pins} height={compact ? 210 : 300} maxZoom={15} labels={false} numbers={false} dark
         tiles={{ url: DARK, attribution: DARK_CREDIT, max_zoom: 19 }} />
       {!compact && things.length > 0 && (
@@ -159,11 +151,9 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
 
   if (shape === null) return <TripMap center={stops[0] || { lat: 0, lon: 0 }} pins={stops.map((s) => ({ key: s.name, lat: s.lat, lon: s.lon, label: s.name, sub: `${s.nights} night${s.nights === 1 ? '' : 's'}`, picture: s.name, country: name }))} height={compact ? 220 : 340} maxZoom={9} />;
   const pts = drawn ? stops.map((s) => ({ ...s, ...drawn.at(s.lon, s.lat) })) : [];
-  const nights = stops.reduce((n, s) => n + s.nights, 0);
   const home = trip.people.find((p) => p.me)?.from;
   return (
     <div className="jy-country" ref={box}>
-      {!compact && <div className="jy-head"><span>The journey{nights ? ` · ${nights} nights` : ''}</span><b>{name}</b></div>}
       <div className="jy-shape" style={{ height: drawn?.h || (compact ? 240 : 360) }}>
         {drawn && (
           <svg width={w} height={drawn.h} aria-hidden="true">
@@ -181,5 +171,37 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
         ))}
       </div>
     </div>
+  );
+}
+
+// ---- Day by day ----
+
+/** The trip as big photos down the page, left and right, each with a big number and a line of what it is, joined by a dotted
+    line: a day each once the days are planned, else the things to do. */
+export function FilmJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
+  const days = trip.schedule?.days || [];
+  const rows = days.length
+    ? days.map((d) => ({ name: sortItems(d.items).find((x) => !NOT_A_SPOT.has(x.kind))?.name || d.stop, sub: d.title, where: d.stop }))
+    : thingsToDo(trip, 6).map((x) => ({ name: x.name, sub: '', where: trip.destination?.name || '' }));
+  const list = rows.slice(0, compact ? 3 : 7);
+  if (!list.length) return null;
+  return (
+    <ol className={`jy-film${compact ? ' compact' : ''}`}>
+      {list.map((r, i) => (
+        <li key={`${r.name}-${i}`} className={i % 2 ? 'right' : ''}>
+          <Picture name={r.name} country={trip.destination?.country} alt="" />
+          <span className="jy-film-txt">
+            <b>{String(i + 1).padStart(2, '0')}</b>
+            <strong>{r.name}</strong>
+            {r.sub && <small>{r.sub}</small>}
+          </span>
+          {i < list.length - 1 && (
+            <svg className="jy-film-line" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+              <path d={i % 2 ? 'M70 0 C 70 18, 30 12, 30 30' : 'M30 0 C 30 18, 70 12, 70 30'} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeDasharray="1.5 7" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }

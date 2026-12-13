@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useOutletContext } from 'react-router-dom';
 import { Flag } from '../components/Flag';
-import { IconBack, IconDown, IconHeart, IconMore, IconPencil, IconPlus, IconSend, IconSpark } from '../components/Icons';
+import { IconBack, IconDown, IconHeart, IconMore, IconPlus, IconSend, IconSpark } from '../components/Icons';
 import { RenameSheet } from '../components/RenameSheet';
 import { IdeaStop, previewOf } from '../components/IdeaCard';
 import { Picture } from '../components/Picture';
@@ -56,11 +56,13 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
   const ideas = ideasOf(trip);
   const cover = ideas[0]?.place;
   return (
+    <div className="it-top-wrap">
     <div className={`it-top${cover ? ' has-pic' : ''}`}>
+      {cover && <span className="it-lip" aria-hidden="true" />}
       {cover && <Picture name={cover} also={[...ideas.slice(1, 4).map((i) => i.place), ideas[0].country]} country={ideas[0].kind === 'city' ? ideas[0].country : undefined} alt="" className="it-top-pic" />}
       <div className="idea-bar">
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
-        <button className="idea-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title} <IconPencil /></h1><small>{line}</small></button>
+        <button className="idea-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title}</h1><small>{line}</small></button>
         <button className="round" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)}><IconMore /></button>
       </div>
       {menu && (
@@ -73,7 +75,8 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
-      <nav className="idea-tabs" aria-label="Trip">
+    </div>
+      <nav className="chips trip-chips idea-chips" aria-label="Trip">
         {IDEA_TABS.map((t) => <NavLink key={t.label} end to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
       </nav>
     </div>
@@ -205,7 +208,7 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
           const r = e.currentTarget.getBoundingClientRect();
           setShown((n) => (e.clientX < r.left + r.width / 3 ? (n - 1 + deck.length) % deck.length : (n + 1) % deck.length));
         }}>
-          {deck.length > 1 && <span className="it-bars" aria-hidden="true">{deck.map((d, i) => <i key={d} className={i === shown ? 'on' : ''} />)}</span>}
+          {deck.length > 1 && <span className="hero-dots it-dots" aria-hidden="true">{deck.map((d, i) => <i key={d} className={i === shown ? 'on' : ''} />)}</span>}
           <span className="it-cover-top"><LikedBy trip={trip} place={idea.place} /></span>
           <span className="it-cover-txt">
             <span className="idea-country"><Flag country={facts?.country || idea.country} size={18} />{idea.kind === 'city' ? facts?.country || idea.country : 'All around'}</span>

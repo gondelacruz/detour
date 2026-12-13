@@ -1,15 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { apiGet } from '../lib/api';
 import { Picture } from './Picture';
 
-// The trip on a map: the places in order as round pictures joined by a dashed line. The map is the tile provider the server
-// names (/api/map/config), else CARTO's Voyager map of OpenStreetMap, sharp on phone screens.
+// The trip on a map: the places in order as round pictures joined by a dashed line, on CARTO's Voyager map of OpenStreetMap
+// (sharp on phone screens, and no key needed). The provider the old site can name on the server (/api/map/config) is not used
+// here: set without its key it draws "API key required" over every tile.
 
 export interface MapPin { key: string; lat: number; lon: number; label: string; sub?: string; picture: string; country?: string }
 
 const OSM = { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attribution: '© OpenStreetMap contributors © CARTO', max_zoom: 19 };
-let tiles: Promise<typeof OSM> | null = null;
-const tileSource = () => (tiles ||= apiGet<{ tiles: typeof OSM | null }>('map/config').then((b) => ({ ...OSM, ...(b.tiles || {}) })).catch(() => OSM));
 
 const TILE = 256;
 const worldX = (lon: number, z: number) => ((lon + 180) / 360) * TILE * 2 ** z;
@@ -27,9 +25,9 @@ function fitZoom(points: { lat: number; lon: number }[], w: number, h: number, m
   return 3;
 }
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, tiles: own }: {
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, tiles: own, padTop = 0, padBottom = 0 }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
-  numbers?: boolean; dark?: boolean; tiles?: typeof OSM;
+  numbers?: boolean; dark?: boolean; tiles?: typeof OSM; padTop?: number; padBottom?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(340);
@@ -42,14 +40,14 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     setW(el.clientWidth || 340);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => { if (own) setSrc(own); else tileSource().then(setSrc); }, [own?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSrc(own || OSM); }, [own?.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const points = pins.length ? pins : [center];
-  const z = Math.min(src?.max_zoom || 19, pins.length > 1 ? fitZoom(points, w, height, maxZoom, 46) : Math.min(maxZoom, 13));
+  const z = Math.min(src?.max_zoom || 19, pins.length > 1 ? fitZoom(points, w, height - padTop - padBottom, maxZoom, 46) : Math.min(maxZoom, 13));
   // The centre of the map: the middle of the pins, or the city
   const xs = points.map((p) => worldX(p.lon, z)), ys = points.map((p) => worldY(p.lat, z));
   const cx = pins.length > 1 ? (Math.min(...xs) + Math.max(...xs)) / 2 : worldX(center.lon, z);
   const cy = pins.length > 1 ? (Math.min(...ys) + Math.max(...ys)) / 2 : worldY(center.lat, z);
-  const left = cx - w / 2, top = cy - height / 2;
+  const left = cx - w / 2, top = cy - padTop - (height - padTop - padBottom) / 2;
   const n = 2 ** z;
   const cells: { x: number; y: number; key: string }[] = [];
   for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + w) / TILE); tx++) {
