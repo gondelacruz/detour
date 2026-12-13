@@ -5,6 +5,7 @@ import { Flag } from '../components/Flag';
 import { Picture } from '../components/Picture';
 import { useToast } from '../components/Toast';
 import { rangeText } from '../lib/dates';
+import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
 
 export const TRIP_TABS = [
@@ -36,6 +37,7 @@ export default function TripLayout() {
     setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
   useEffect(() => { setMenu(false); }, [pathname]);
+  useStatusBarFromPhoto(trip ? placeOf(trip) : '', trip?.destination?.kind === 'city' ? trip.destination.country : undefined);
   if (!trip) {
     return (
       <div className="screen" style={{ paddingTop: 60, textAlign: 'center' }}>
@@ -91,4 +93,37 @@ export default function TripLayout() {
       </div>
     </div>
   );
+}
+
+/** Where the phone does not let the page draw under its clock (a browser tab, Android), the bar above the page takes the colour of
+    the top of the trip's photo, darkened like the photo's top shade, so the photo seems to run up behind the clock. */
+function useStatusBarFromPhoto(place: string, country?: string) {
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta || !place) return;
+    const before = meta.getAttribute('content') || '#f2f2ef';
+    let live = true;
+    meta.setAttribute('content', '#2b2724');
+    pictureOf(place, country).then((url) => {
+      if (!url || !live) return;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 24; c.height = 4;
+          const g = c.getContext('2d');
+          if (!g) return;
+          g.drawImage(img, 0, 0, img.naturalWidth, Math.max(1, img.naturalHeight * 0.12), 0, 0, 24, 4);
+          const d = g.getImageData(0, 0, 24, 4).data;
+          let r = 0, gr = 0, b = 0;
+          for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+          const n = d.length / 4, dark = (v: number) => Math.round((v / n) * 0.58).toString(16).padStart(2, '0');
+          if (live) meta.setAttribute('content', `#${dark(r)}${dark(gr)}${dark(b)}`);
+        } catch { /* the picture's server did not allow reading it: keep the dark default */ }
+      };
+      img.src = url;
+    });
+    return () => { live = false; meta.setAttribute('content', before); };
+  }, [place, country]);
 }
