@@ -10,7 +10,7 @@ import { rangeText } from '../lib/dates';
 import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
 import { IdeaHeader } from './IdeaTrip';
-import { HeroMode, TripHero, usePullToOpen } from './TripHero';
+import { HeroLayer, HeroMode, heroNames, useHeight, usePull } from './TripHero';
 
 export const TRIP_TABS = [
   { to: '', label: 'Vision board' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
@@ -32,13 +32,16 @@ export default function TripLayout() {
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const planning = useAutoFill(trip);
-  const [full, setFull] = useState(false);
-  const pull = usePullToOpen(() => setFull(true));
   const tab = pathname.split('/')[3] || '';
   const heroMode: HeroMode = tab === 'schedule' ? 'schedule' : tab === 'places' ? 'places' : 'pics';
   const [stuck, setStuck] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const [wrap, wrapH] = useHeight<HTMLDivElement>();
+  const [space, slot] = useHeight<HTMLDivElement>();
+  const layerH = Math.round(wrapH * 0.82);
+  const pull = usePull(sheet, Math.max(0, layerH - slot - 6));
+  const [at, setAt] = useState(0);
   const lip = useRef<HTMLSpanElement>(null);
   const onScroll = () => {
     const el = sheet.current, l = lip.current;
@@ -46,7 +49,7 @@ export default function TripLayout() {
     // The sheet's rounded top stops under a band of the picture (the bar's lip, drawn just like it) and the page scrolls beneath
     setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
-  useEffect(() => { setMenu(false); setFull(false); }, [pathname]);
+  useEffect(() => { setMenu(false); pull.setOpen(false); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useStatusBarFromPhoto(trip?.destination ? placeOf(trip) : '', trip?.destination?.kind === 'city' ? trip.destination.country : undefined);
   if (!trip) {
     return (
@@ -71,7 +74,8 @@ export default function TripLayout() {
   const going = trip.people.length;
   const stops = trip.plan?.stops || [];
   return (
-    <div className="trip-wrap">
+    <div className="trip-wrap" ref={wrap}>
+      <HeroLayer trip={trip} mode={heroMode} height={layerH} shown={slot + pull.shift} at={at} open={pull.open} />
       <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
         <div className="trip-bar-pic" aria-hidden="true">
           <span className="trip-bar-lip" ref={lip} />
@@ -91,8 +95,14 @@ export default function TripLayout() {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
-      <div className="trip-scroll scroll" ref={scroller} onScroll={onScroll} {...pull}>
-        <TripHero trip={trip} mode={heroMode} full={full} onFull={setFull} />
+      <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...pull.handlers}
+        onClick={(e) => {
+          // A tap on the picture (above the page) shows the next one; with the page pulled down, a tap on the page closes it
+          const t = e.target as HTMLElement;
+          if (pull.open && t.closest('.trip-sheet')) { e.preventDefault(); pull.setOpen(false); return; }
+          if ((t === e.currentTarget || t === space.current) && heroMode === 'pics') setAt((n) => (n + 1) % Math.max(1, heroNames(trip).length));
+        }}>
+        <div className="hero-space trip-hero" ref={space} aria-hidden="true" />
         <div className="trip-sheet" ref={sheet}>
           <span className="handle" aria-hidden="true" />
           <div className="trip-title">

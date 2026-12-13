@@ -11,8 +11,6 @@ import { MapPin, TripMap } from './TripMap';
 // - a trip with stops, or a whole country: the country's real outline in dark grey, a photo for each stop with its nights,
 //   the dashed route between them and the flight in from home.
 
-const DARK = 'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png';
-const DARK_CREDIT = '© OpenStreetMap contributors © CARTO';
 
 /** What there is to do in the trip, the group's own picks first, without order: places, highlights, then the plan's spots. */
 export function thingsToDo(t: Trip, max = 8): { name: string; day?: number }[] {
@@ -56,8 +54,7 @@ export function CityJourney({ trip, compact }: { trip: Trip; compact?: boolean }
   const pins: MapPin[] = walk(things.map((x) => (found[x.name] && near(found[x.name]!) ? { key: x.name, ...found[x.name]!, label: x.name, picture: x.name, country: dest.country } : null)).filter(Boolean) as MapPin[]);
   return (
     <div className="jy-city">
-      <TripMap center={center} pins={pins} height={compact ? 210 : 300} maxZoom={15} labels={false} numbers={false} dark
-        tiles={{ url: DARK, attribution: DARK_CREDIT, max_zoom: 19 }} />
+      <TripMap center={center} pins={pins} height={compact ? 210 : 300} maxZoom={15} labels={false} numbers={false} dark />
       {!compact && things.length > 0 && (
         <div className="jy-cards">
           {things.map((x) => (
@@ -178,13 +175,28 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
 
 /** The trip as big photos down the page, left and right, each with a big number and a line of what it is, joined by a dotted
     line: a day each once the days are planned, else the things to do. */
-export function FilmJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
+export function FilmJourney({ trip, compact, across }: { trip: Trip; compact?: boolean; across?: boolean }) {
   const days = trip.schedule?.days || [];
   const rows = days.length
     ? days.map((d) => ({ name: sortItems(d.items).find((x) => !NOT_A_SPOT.has(x.kind))?.name || d.stop, sub: d.title, where: d.stop }))
     : thingsToDo(trip, 6).map((x) => ({ name: x.name, sub: '', where: trip.destination?.name || '' }));
   const list = rows.slice(0, compact ? 3 : 7);
   if (!list.length) return null;
+  if (across) {
+    // Side by side: a card a day to swipe through, on a dotted line with the day's number
+    return (
+      <ol className="jy-rail">
+        {rows.slice(0, 10).map((r, i) => (
+          <li key={`${r.name}-${i}`}>
+            <span className="jy-rail-num"><b>{String(i + 1).padStart(2, '0')}</b>{i < Math.min(rows.length, 10) - 1 && <i aria-hidden="true" />}</span>
+            <Picture name={r.name} country={trip.destination?.country} alt="" />
+            <strong>{r.name}</strong>
+            {r.sub && <small>{r.sub}</small>}
+          </li>
+        ))}
+      </ol>
+    );
+  }
   return (
     <ol className={`jy-film${compact ? ' compact' : ''}`}>
       {list.map((r, i) => (

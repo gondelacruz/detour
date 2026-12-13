@@ -98,42 +98,81 @@ export function IdeaDestinations() {
     if (ideas.some((i) => i.place === idea.place)) { toast(`${idea.place} is already here`); return; }
     updateTrip(trip.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: [...ideasOf(t), idea] } }));
   };
-  async function suggest() {
-    setSuggesting(true);
-    try {
-      const vibe = trip.vibe;
-      const said = vibe?.chat?.filter((m) => m.role === 'user').map((m) => ({ role: 'user' as const, text: m.text })) || [];
-      const messages = said.length ? said : [{ role: 'user' as const, text: [trip.title, ...(vibe?.feelings || []), ...(vibe?.regions || [])].join('. ') }];
-      const got = await tripIdeas({
-        messages, ideas_now: true, start: trip.dates?.start, end: trip.dates?.end, people: trip.people.length,
-        months: tripMonth(trip) ? [tripMonth(trip)!] : undefined, origins: originsOf(trip).map((o) => o.origin),
-      });
-      const known = new Set(ideas.map((i) => i.place));
-      const fresh = (got.ideas || []).filter((i) => !known.has(i.place)).slice(0, 4);
-      if (!fresh.length) { toast('No new places just now'); return; }
-      updateTrip(trip.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: [...ideasOf(t), ...fresh] } }));
-      toast(`${fresh.length} places added`);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Could not get ideas just now');
-    } finally {
-      setSuggesting(false);
-    }
-  }
   return (
     <div className="idea-page">
       <div className="it-deck">
         {ideas.map((idea) => <IdeaCard key={idea.place} trip={trip} idea={idea} facts={facts[idea.place]} />)}
         <div className="it-card it-add">
           <button onClick={() => setAdding(true)}><IconPlus size={22} /><b>Add a place</b><small>One you have in mind</small></button>
-          <button onClick={suggest} disabled={suggesting}><IconSpark /><b>{suggesting ? 'Finding some…' : 'Suggest places'}</b><small>From what you said you want</small></button>
+          <button onClick={() => setSuggesting(true)}><IconSpark /><b>Suggest places</b><small>From what you said you want</small></button>
         </div>
       </div>
+      {suggesting && <SuggestSheet trip={trip} known={ideas.map((i) => i.place)} onClose={() => setSuggesting(false)}
+        onAdd={(list) => { updateTrip(trip.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: [...ideasOf(t), ...list] } })); setSuggesting(false); toast(`${list.length} place${list.length === 1 ? '' : 's'} added`); }} />}
       {adding && (
         <Sheet title="Add a place" onClose={() => setAdding(false)}>
           <TypePlace onPick={(h) => { addIdea({ place: h.name, country: h.country, kind: h.kind, why: '', tags: [] }); setAdding(false); toast(`${h.name} added`); }} />
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Places Detour suggests for the trip, a dozen or so, to pick from: each with its picture, why it fits and its tags. */
+function SuggestSheet({ trip, known, onAdd, onClose }: { trip: Trip; known: string[]; onAdd: (ideas: Idea[]) => void; onClose: () => void }) {
+  const [found, setFound] = useState<Idea[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    const vibe = trip.vibe;
+    const said = vibe?.chat?.filter((m) => m.role === 'user').map((m) => ({ role: 'user' as const, text: m.text })) || [];
+    const base = said.length ? said : [{ role: 'user' as const, text: [trip.title, ...(vibe?.feelings || []), ...(vibe?.regions || [])].join('. ') }];
+    const ask = (messages: typeof base) => tripIdeas({
+      messages, ideas_now: true, start: trip.dates?.start, end: trip.dates?.end, people: trip.people.length,
+      months: tripMonth(trip) ? [tripMonth(trip)!] : undefined, origins: originsOf(trip).map((o) => o.origin),
+    });
+    const seen = new Set(known);
+    const keep = (list: Idea[]) => list.filter((i) => !seen.has(i.place) && (seen.add(i.place), true));
+    (async () => {
+      try {
+        const first = keep((await ask(base)).ideas || []);
+        if (!live) return;
+        setFound(first);
+        // A second round for more to choose from, unlike the first
+        const more = await ask([...base, { role: 'user', text: `More ideas, different from: ${[...seen].join(', ')}.` }]).catch(() => null);
+        if (live && more) setFound((now) => [...now, ...keep(more.ideas || [])]);
+      } catch (err) {
+        if (live) setError(err instanceof ApiError ? err.message : 'Could not get ideas just now. Try again.');
+      } finally {
+        if (live) setBusy(false);
+      }
+    })();
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (p: string) => setPicked((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; });
+  return (
+    <Sheet title="Places for this trip" onClose={onClose}>
+      {!found.length && busy && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Finding places that fit…</p>}
+      {error && <p className="small" role="alert" style={{ color: 'var(--red)' }}>{error}</p>}
+      {!busy && !found.length && !error && <p className="small muted">No new places just now.</p>}
+      <div className="sg-grid">
+        {found.map((i) => (
+          <button key={i.place} className={`sg-card${picked.has(i.place) ? ' on' : ''}`} aria-pressed={picked.has(i.place)} onClick={() => toggle(i.place)}>
+            <Picture name={i.place} also={[i.country]} country={i.kind === 'city' ? i.country : undefined} alt="" />
+            <span className="sg-tick" aria-hidden="true">{picked.has(i.place) ? '✓' : ''}</span>
+            <span className="sg-txt"><small>{i.kind === 'city' ? i.country : 'All around'}</small><b>{i.place}</b>{i.why && <span>{i.why}</span>}</span>
+          </button>
+        ))}
+      </div>
+      {found.length > 0 && busy && <p className="small muted" style={{ textAlign: 'center', margin: '10px 0' }}>Finding a few more…</p>}
+      {found.length > 0 && (
+        <button className="btn big sg-add" disabled={!picked.size} onClick={() => onAdd(found.filter((i) => picked.has(i.place)))}>
+          {picked.size ? `Add ${picked.size} place${picked.size === 1 ? '' : 's'}` : 'Pick the ones you like'}
+        </button>
+      )}
+    </Sheet>
   );
 }
 

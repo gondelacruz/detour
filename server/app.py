@@ -1240,8 +1240,11 @@ def tile_config():
 
 @app.get("/api/map/config")
 def map_config():
-    """What the itinerary map needs to know: {tiles: {url, attribution, max_zoom} or null (use OpenStreetMap's)}."""
-    return {"tiles": tile_config()}
+    """What the maps need to know: {tiles: {url, attribution, max_zoom} or null (use OpenStreetMap's)} for the itinerary map,
+    and carto_key: the CARTO basemaps key (DETOUR_CARTO_KEY) the v2 app's maps add to CARTO's tiles, or null (it then uses
+    tiles that need no key). CARTO's raster tiles draw "API key required" without one; a key is free from carto.com/basemaps.
+    Like any tile key it is visible to whoever opens a map."""
+    return {"tiles": tile_config(), "carto_key": os.environ.get("DETOUR_CARTO_KEY", "").strip() or None}
 
 
 _find_hits = {}   # client address -> times of its recent restaurant and hotel searches that went out to SerpApi
