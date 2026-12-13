@@ -51,8 +51,25 @@ export const countryInfo = (name: string) => apiGet<CountryInfo>('explore/countr
 export interface CityInfo {
   name: string; country: string; lat: number; lon: number; curated: boolean; wiki?: string; highlights: string[];
   costs?: { stay: number; food: number; transport: number };
+  /** Typical weather (averages, never a forecast); month is there when one was asked for */
+  climate?: { month?: { name: string; high: number; low: number; rain_mm: number } | null; best_months?: string[] } | null;
 }
-export const cityInfo = (name: string) => apiGet<CityInfo>('explore/city', { name });
+export const cityInfo = (name: string, month?: number) => apiGet<CityInfo>('explore/city', month ? { name, month } : { name });
+
+// ---- Flights, visas and price tracking ----
+export interface Fare { flight: number; stay: number; kind: string; link?: string; departs_on?: string; transfers?: number }
+/** Return fares (when nights > 0) from one city to every destination, per person */
+export const faresFrom = (origin: string, nights: number, depart?: string) =>
+  apiGet<{ origin: string; fares: Record<string, Fare> }>('fares', depart ? { origin, nights, depart } : { origin, nights });
+export interface VisaCheck { label: string; group: 'free' | 'electronic' | 'visa' | 'banned'; days?: number | null }
+export const visaFor = (passport: string, destination: string) => apiGet<VisaCheck>(`visa/${encodeURIComponent(passport)}/${encodeURIComponent(destination)}`);
+export interface TrackedRoute {
+  id: number; origin: string; destination: string; month: string; target_eur: number | null;
+  latest: { price_eur: number; day: string; departs_on: string; link: string | null } | null;
+  change_week_eur: number | null; lowest_eur: number | null; below_target: boolean;
+}
+export const trackedRoutes = () => apiGet<{ limit: number; routes: TrackedRoute[] }>('tracking');
+export const trackRoute = (body: { origin: string; destination: string; month: string; target_eur?: number }) => apiPost<{ id: number }>('tracking', body);
 
 export interface HolidayList { country: string; code: string; holidays: { start: string; end: string; name: string; estimated: boolean }[] }
 export const holidaysFor = (country: string) => apiGet<HolidayList>('holidays', { country, months: 18, limit: 20 });

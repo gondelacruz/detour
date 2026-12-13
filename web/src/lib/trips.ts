@@ -6,7 +6,11 @@ import { daysBetween } from './dates';
 // One trip can be missing pieces: who is going, when, or where. The Board shows it wherever it fits, and the trip page asks for
 // what is missing.
 
-export interface Person { id: string; name: string; from?: string; passports?: string[]; me?: boolean }
+export interface Person {
+  id: string; name: string; from?: string; passports?: string[]; me?: boolean;
+  /** What they can spend, each, in euros: on flights, and on the whole trip (flights included) */
+  budgetFlight?: number; budgetTrip?: number;
+}
 
 /** A place suggested while there is no destination: the conversation that found it is kept with the trip. */
 export interface Idea { place: string; country: string; kind: 'city' | 'country'; why: string; tags: string[] }
@@ -18,8 +22,12 @@ export interface Destination {
 
 export interface StopPlan { name: string; nights: number; lat?: number; lon?: number }
 
-export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days';
-export interface Block { id: string; type: BlockType; size: 'half' | 'full'; text?: string; items?: string[] }
+export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days' | 'places';
+export type BlockSize = 'half' | 'full' | 'hero';
+/** One block of the vision board. Its style is one of a few looks its type offers (see VisionBoard.tsx); none = the first. */
+export interface Block { id: string; type: BlockType; size: BlockSize; style?: string; text?: string; items?: string[] }
+/** Story: one column, read top to bottom, like a magazine. Moodboard: two columns of tiles with the photos between them. */
+export type BoardLayout = 'story' | 'mood';
 /** Kept so trips saved by the first version still read; the board has one look now. */
 export type Theme = 'paper' | 'night' | 'blossom';
 
@@ -62,7 +70,9 @@ export interface Trip {
   /** Per person per day in euros, from the server's cost data */
   costs?: { stay: number; food: number; transport: number };
   highlights?: string[];
-  board: { theme: Theme; blocks: Block[] };
+  board: { theme: Theme; blocks: Block[]; layout?: BoardLayout };
+  /** No destination yet: what the group thinks of each place in the running, by the place's name */
+  picks?: Record<string, PlacePick>;
   places?: SavedPlace[];
   schedule?: Schedule;
   bookings?: Booking[];
@@ -73,21 +83,25 @@ export interface Trip {
   deleted?: boolean;
 }
 
+/** A place in the running: who likes it, what was said about it, and its own small vision board (made first, then anyone's to edit) */
+export interface PlacePick { likes: string[]; comments: { id: string; who: string; text: string; at: string }[]; blocks?: Block[]; layout?: BoardLayout }
+
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const nightsOf = (t: Trip) => (t.dates ? daysBetween(t.dates.start, t.dates.end) : t.plan?.stops.reduce((n, s) => n + s.nights, 0) || 0);
 export const daysOf = (t: Trip) => (t.dates ? daysBetween(t.dates.start, t.dates.end) + 1 : nightsOf(t) ? nightsOf(t) + 1 : 0);
 
-/** The blocks a new trip's vision board starts with, from what is known about it. */
+/** The blocks a new trip's vision board starts with, from what is known about it: a story read top to bottom. */
 export function defaultBlocks(t: Pick<Trip, 'destination' | 'dates' | 'plan' | 'people' | 'highlights'>): Block[] {
-  const b = (type: BlockType, size: 'half' | 'full', extra: Partial<Block> = {}): Block => ({ id: uid(), type, size, ...extra });
+  const b = (type: BlockType, size: BlockSize, extra: Partial<Block> = {}): Block => ({ id: uid(), type, size, ...extra });
   const blocks: Block[] = [b('hero', 'full')];
+  if (t.dates) blocks.push(b('countdown', 'full', { style: 'big' }));
+  blocks.push(b('note', 'full', { style: 'quote', text: '' }));
+  blocks.push(b('highlights', 'full', { style: 'numbered', items: (t.highlights || []).slice(0, 3) }));
+  if (t.destination) blocks.push(b('places', 'full', { style: 'rail' }));
+  if (t.destination) blocks.push(b('photos', 'full', { style: 'collage' }));
   if (t.plan && t.plan.stops.length > 1) blocks.push(b('route', 'full'));
-  if (t.dates) blocks.push(b('countdown', 'half'));
-  blocks.push(b('highlights', t.dates ? 'half' : 'full', { items: (t.highlights || []).slice(0, 3) }));
-  if (t.destination) blocks.push(b('photos', 'full'));
-  blocks.push(b('budget', 'half'));
-  blocks.push(b('note', 'half', { text: '' }));
-  if (t.people.length > 1) blocks.push(b('people', 'full'));
+  blocks.push(b('budget', 'half', { style: 'ring' }));
+  blocks.push(b('people', 'half', { style: 'avatars' }));
   if (t.destination) blocks.push(b('days', 'full'));
   return blocks;
 }

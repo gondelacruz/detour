@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast';
 import { rangeText } from '../lib/dates';
 import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
+import { IdeaHeader } from './IdeaTrip';
 
 export const TRIP_TABS = [
   { to: '', label: 'Vision board' }, { to: 'places', label: 'Places' }, { to: 'schedule', label: 'Schedule' },
@@ -37,13 +38,24 @@ export default function TripLayout() {
     setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
   useEffect(() => { setMenu(false); }, [pathname]);
-  useStatusBarFromPhoto(trip ? placeOf(trip) : '', trip?.destination?.kind === 'city' ? trip.destination.country : undefined);
+  useStatusBarFromPhoto(trip?.destination ? placeOf(trip) : '', trip?.destination?.kind === 'city' ? trip.destination.country : undefined);
   if (!trip) {
     return (
       <div className="screen" style={{ paddingTop: 60, textAlign: 'center' }}>
         <h1 className="serif" style={{ fontSize: 26 }}>This trip is not here</h1>
         <p className="muted" style={{ margin: '8px 20px 18px' }}>It may have been deleted, or it was made on another device before you signed in.</p>
         <Link to="/board" className="btn">Back to your trips</Link>
+      </div>
+    );
+  }
+  if (!trip.destination) {
+    // No place yet: the places in the running, side by side, under a plain header
+    return (
+      <div className="trip-wrap">
+        <div className="trip-scroll scroll idea-scroll">
+          <IdeaHeader trip={trip} />
+          <div className="it-body"><Outlet context={{ trip } satisfies TripContext} /></div>
+        </div>
       </div>
     );
   }
