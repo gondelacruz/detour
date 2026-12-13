@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useOutletContext } from 'react-router-dom';
 import { Flag } from '../components/Flag';
@@ -52,8 +53,11 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
   const b = budgetsOf(trip);
   const when = trip.dates ? rangeText(trip.dates.start, trip.dates.end) : monthName(trip) || 'No dates yet';
   const line = [when, trip.people.length === 1 ? 'just you' : `${trip.people.length} of you`, b.trip && `under ${euros(b.trip)} each`].filter(Boolean).join(' · ');
+  const ideas = ideasOf(trip);
+  const cover = ideas[0]?.place;
   return (
-    <div className="it-top">
+    <div className={`it-top${cover ? ' has-pic' : ''}`}>
+      {cover && <Picture name={cover} also={[...ideas.slice(1, 4).map((i) => i.place), ideas[0].country]} country={ideas[0].kind === 'city' ? ideas[0].country : undefined} alt="" className="it-top-pic" />}
       <div className="idea-bar">
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
         <button className="idea-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title} <IconPencil /></h1><small>{line}</small></button>
@@ -176,7 +180,9 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
   const over = overFor(trip, facts);
   const month = monthName(trip);
   // The card's picture: something to do there (a country's own page picture is often its flag), then the place
-  const pictures = [...highlights.slice(0, 2), where, idea.place];
+  const pictures = [...new Set([...highlights.slice(0, 5), where, idea.place])];
+  const [shown, setShown] = useState(0);
+  const deck = pictures.slice(0, 6);
 
   async function goWith() {
     setGoing(idea.place);
@@ -192,9 +198,14 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
 
   return (
     <article className="it-card" aria-label={idea.place}>
-      <Picture name={pictures[0] || where} also={[...pictures.slice(1), idea.country]} country={idea.kind === 'city' ? idea.place : idea.country} alt="" className="it-bg" />
+      <Picture key={deck[shown]} name={deck[shown] || where} also={[...pictures.filter((x) => x !== deck[shown]), idea.country]} country={idea.kind === 'city' ? idea.place : idea.country} alt="" className="it-bg" />
       <div className="it-scroll" ref={scroller}>
-        <div className="it-cover">
+        <div className="it-cover" onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, a')) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          setShown((n) => (e.clientX < r.left + r.width / 3 ? (n - 1 + deck.length) % deck.length : (n + 1) % deck.length));
+        }}>
+          {deck.length > 1 && <span className="it-bars" aria-hidden="true">{deck.map((d, i) => <i key={d} className={i === shown ? 'on' : ''} />)}</span>}
           <span className="it-cover-top"><LikedBy trip={trip} place={idea.place} /></span>
           <span className="it-cover-txt">
             <span className="idea-country"><Flag country={facts?.country || idea.country} size={18} />{idea.kind === 'city' ? facts?.country || idea.country : 'All around'}</span>
@@ -253,8 +264,8 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
         </div>
       </div>
       {talking && <Comments trip={trip} place={idea.place} onClose={() => setTalking(false)} />}
-      {country && (
-        <div className="sheet-back" onClick={() => setCountry(null)}>
+      {country && createPortal(
+        <div className="sheet-back" onClick={(e) => { e.stopPropagation(); setCountry(null); }}>
           <div className="sheet scroll" role="dialog" aria-label={`A ${country.name} trip`} onClick={(e) => e.stopPropagation()}>
             <Options hit={country} dates={trip.dates} onBuild={(option, info) => {
               updateTrip(trip.id, (t) => keepBoard(withDestination(t, country, { option, info }), pickOf(t, idea.place)));
@@ -262,7 +273,8 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
               toast(`${country.name} it is`);
             }} />
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </article>
   );
@@ -393,7 +405,7 @@ export function IdeaDates() {
   const { trip } = useOutletContext<TripContext>();
   const [changing, setChanging] = useState(!trip.dates);
   const [range, setRange] = useState({ start: trip.dates?.start || '', end: trip.dates?.end || '' });
-  const [flexible, setFlexible] = useState(trip.dates?.flexible ?? true);
+  const [flexible, setFlexible] = useState(trip.dates?.flexible ?? false);
   const limits = trip.dateLimits ? [...trip.dateLimits.limits, ...trip.dateLimits.months, trip.dateLimits.note].filter(Boolean) : [];
   return (
     <div className="idea-page">

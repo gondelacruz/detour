@@ -32,7 +32,7 @@ export default function AddTrip() {
 
   // What has been answered
   const [range, setRange] = useState<{ start: string; end: string }>(() => from ? { start: from, end: to || (weekday(from) === 4 ? addDays(from, 2) : from) } : { start: '', end: '' });
-  const [flexible, setFlexible] = useState(true);
+  const [flexible, setFlexible] = useState(false);
   const [limits, setLimits] = useState<string[]>([]);
   const [months, setMonths] = useState<string[]>([]);
   const [limitNote, setLimitNote] = useState('');

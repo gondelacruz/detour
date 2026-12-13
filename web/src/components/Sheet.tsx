@@ -1,15 +1,17 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { IconClose } from './Icons';
 
-/** A panel that slides up from the bottom (centred on a laptop). Escape or a tap outside closes it. */
+/** A panel that slides up from the bottom (centred on a laptop). Escape or a tap outside closes it. Drawn at the page's top
+    level, so a card with a blur or a transform around it does not shrink its dark background to the card. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [onClose]);
-  return (
-    <div className="sheet-back" onClick={onClose}>
+  return createPortal(
+    <div className="sheet-back" onClick={(e) => { e.stopPropagation(); onClose(); }}>
       <div className="sheet scroll" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="between" style={{ marginBottom: 12 }}>
           <h2 className="serif" style={{ fontSize: 22 }}>{title}</h2>
@@ -17,7 +19,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

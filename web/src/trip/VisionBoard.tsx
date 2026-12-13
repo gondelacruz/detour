@@ -5,8 +5,8 @@ import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { MapPin, TripMap } from '../components/TripMap';
+import { CityJourney, CountryJourney } from '../components/Journey';
 import { daysBetween, longDate, MONTHS_SHORT, parse, todayIso } from '../lib/dates';
-import { useGeocoded } from '../lib/geo';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Block, BlockSize, BlockType, BoardLayout, daysOf, Person, Trip, uid, updateTrip } from '../lib/trips';
 
@@ -48,11 +48,18 @@ export function onCard(b: Block, layout: BoardLayout) {
 }
 
 /** Whether a block has anything to show yet. Off the edit mode, one that has not is left off the board. */
+/** The top things to do: the group's own list, else Detour's first go from the trip's highlights, places and plan. */
+function topThings(b: Block, t: Trip): string[] {
+  if (b.items?.length) return b.items;
+  const plan = (t.schedule?.days || []).flatMap((d) => sortItems(d.items).filter((i) => !NOT_A_SPOT.has(i.kind)).map((i) => i.name));
+  return [...new Set([...(t.highlights || []), ...(t.places || []).map((p) => p.name), ...plan])].slice(0, 3);
+}
+
 function hasContent(b: Block, t: Trip) {
   switch (b.type) {
     case 'countdown': return !!t.dates;
     case 'note': return !!b.text;
-    case 'highlights': return !!b.items?.length;
+    case 'highlights': return !!topThings(b, t).length;
     case 'places': return !!t.places?.length;
     case 'photos': case 'days': return !!t.destination;
     case 'route': return (t.plan?.stops.length || 0) > 1;
@@ -86,11 +93,11 @@ export function EditableBoard({ trip, blocks, layout, onBlocks, onLayout, headin
       <div className="vb-head">
         <h2 className="h2">{heading}</h2>
         {note}
+        {editing && <button className="vb-edit" onClick={() => setPicking(true)}>Layout</button>}
         {editing
           ? <button className="vb-edit on" onClick={() => setEditing(false)}><IconCheck size={15} />Done</button>
           : <button className="vb-edit" onClick={() => setPicking(true)}><IconPencil />Edit</button>}
       </div>
-      {editing && <p className="vb-hint">Drag a block by <span aria-hidden="true">⠿</span> to move it. The pencil changes its look and size. <button className="vb-link" style={{ margin: 0 }} onClick={() => setPicking(true)}>Change the layout</button></p>}
       <VisionBoard trip={trip} blocks={blocks} layout={layout} editing={editing} onBlocks={onBlocks} onOpen={setOpen} onEmpty={() => { setEditing(true); setAdding(true); }} />
       {editing && <button className="vbe-add" onClick={() => setAdding(true)}><IconPlus />Add a block</button>}
       {picking && <LayoutPicker trip={trip} layout={layout} onClose={() => setPicking(false)} onPick={(l) => { onLayout(l); setPicking(false); setEditing(true); }} />}
@@ -201,6 +208,7 @@ function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout:
   const card = onCard(block, layout);
   const half = block.size === 'half';
   const big = block.type === 'countdown' || block.type === 'note';
+  const ownHead = block.type === 'days' && !half && style !== 'list' && !!trip.destination;
   const cls = `vb-blk t-${block.type} s-${style}${card ? ' carded' : ''}`;
   const body = hasContent(block, trip) ? <BlockBody block={block} trip={trip} compact={half} /> : <p className="empty-block">{EMPTY[block.type]}</p>;
   const link = block.type === 'places' && trip.places?.length && !half ? <Link to={`/trip/${trip.id}/places`}>See all</Link>
@@ -213,7 +221,7 @@ function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout:
       </section>
     );
   }
-  const title = big ? null : half || (card && layout === 'mood') ? <span className="vb-k">{BLOCK_NAMES[block.type]}</span> : <div className="vb-h"><h3>{BLOCK_NAMES[block.type]}</h3>{link}</div>;
+  const title = big || ownHead ? null : half || (card && layout === 'mood') ? <span className="vb-k">{BLOCK_NAMES[block.type]}</span> : <div className="vb-h"><h3>{BLOCK_NAMES[block.type]}</h3>{link}</div>;
   if (card && (half || layout === 'mood')) return <section className={`${cls} vb-tile`} aria-label={BLOCK_NAMES[block.type]}>{title}<div className="vb-tile-body">{body}</div></section>;
   return <section className={cls} aria-label={BLOCK_NAMES[block.type]}>{title}{card ? <div className="vb-card">{body}</div> : body}</section>;
 }
@@ -297,7 +305,7 @@ function Note({ trip, block, style }: { trip: Trip; block: Block; style: string 
 }
 
 function Highlights({ trip, block, style }: { trip: Trip; block: Block; style: string }) {
-  const items = block.items || [];
+  const items = topThings(block, trip);
   if (!items.length) return <p className="empty-block">What everyone most wants to do. Add them in Edit.</p>;
   const country = trip.destination?.country;
   if (style === 'tiles') {
@@ -454,30 +462,12 @@ function Days({ trip, style, compact }: { trip: Trip; style: string; compact: bo
   const many = stops.length > 1;
   const dest = trip.destination;
   const center = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : stops[0] ? { lat: stops[0].lat, lon: stops[0].lon } : undefined;
-  // One city: a spot a day when the days are planned, else the places and highlights
-  const spots = trip.schedule?.days.length
-    ? trip.schedule.days.map((d, i) => ({ day: i + 1, item: sortItems(d.items).find((it) => !NOT_A_SPOT.has(it.kind)) })).filter((x) => x.item).slice(0, 7).map((x) => ({ name: x.item!.name, sub: `Day ${x.day}`, lat: x.item!.lat, lon: x.item!.lon }))
-    : [...(trip.places || []).map((p) => p.name), ...(trip.highlights || [])].slice(0, 6).map((name) => ({ name, sub: '', lat: undefined as number | undefined, lon: undefined as number | undefined }));
-  const found = useGeocoded(many || style === 'list' ? [] : spots.filter((s) => s.lat == null).map((s) => s.name), many ? undefined : center);
   if (style === 'list' || !center) {
     if (trip.schedule?.days.length) return <ol className="dy-list">{trip.schedule.days.map((d, i) => <li key={d.id}><b>Day {i + 1}</b><span>{d.title}</span><small>{d.stop}</small></li>)}</ol>;
     return <ol className="rt-line">{(trip.plan?.stops || []).map((s) => <li key={s.name}><i /><b>{s.name}</b><small>{s.nights} night{s.nights === 1 ? '' : 's'}</small></li>)}</ol>;
   }
-  if (many) return <TripMap center={center} pins={stops} height={compact ? 220 : 340} maxZoom={9} />;
-  const pins: MapPin[] = spots.map((s) => {
-    const at = s.lat != null && s.lon != null ? { lat: s.lat, lon: s.lon } : found[s.name];
-    return at ? { key: s.name, ...at, label: s.name, sub: s.sub, picture: s.name, country: dest?.name } : null;
-  }).filter(Boolean) as MapPin[];
-  return (
-    <div className="journey-map">
-      <TripMap center={center} pins={pins} height={compact ? 220 : 360} maxZoom={15} line={!!trip.schedule} labels={compact ? false : pins.length <= 3} />
-      {!compact && spots.length > 0 && (
-        <ol className="jm-legend">
-          {spots.map((s) => { const n = pins.findIndex((p) => p.key === s.name); return <li key={s.name}><i>{n >= 0 ? n + 1 : '·'}</i><span>{s.sub && <small>{s.sub}</small>}{s.name}</span></li>; })}
-        </ol>
-      )}
-    </div>
-  );
+  if (many || dest?.kind === 'country') return <CountryJourney trip={trip} compact={compact} />;
+  return <CityJourney trip={trip} compact={compact} />;
 }
 
 // ---- Editing ----
@@ -521,7 +511,7 @@ function BlockSheet({ trip, block, layout, onChange, onRemove, onClose }: {
   trip: Trip; block: Block; layout: BoardLayout; onChange: (p: Partial<Block>) => void; onRemove: () => void; onClose: () => void;
 }) {
   const [text, setText] = useState('');
-  const items = block.items || [];
+  const items = block.type === 'highlights' ? topThings(block, trip) : block.items || [];
   const styles = STYLES[block.type];
   const at = Math.max(0, styles.findIndex((s) => s.id === styleOf(block)));
   const turn = (by: number) => onChange({ style: styles[(at + by + styles.length) % styles.length].id });
