@@ -18,13 +18,38 @@ async function lookup(title: string): Promise<string | null> {
   }
 }
 
-/** The main picture of a place: tries "Kyoto", then "Kyoto, Japan". */
+const NOT_A_PHOTO = /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|logo|icon|\.svg/i;
+
+/** The picture of the best Wikipedia match for words that are not a page's title ("Sunset at the Miradouro, Lisbon"). */
+async function search(words: string): Promise<string | null> {
+  try {
+    const q = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: words, gsrlimit: '6', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '960', format: 'json', origin: '*' });
+    const res = await fetch(`https://en.wikipedia.org/w/api.php?${q}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const pages = Object.values(data.query?.pages || {}) as { index: number; thumbnail?: { source: string } }[];
+    const hit = pages.sort((a, b) => a.index - b.index).find((p) => p.thumbnail?.source && !NOT_A_PHOTO.test(p.thumbnail.source));
+    return hit?.thumbnail?.source || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The main picture of a place: tries "Kyoto", then "Kyoto, Japan", then a search for the words. */
 export function pictureOf(name: string, country?: string): Promise<string | null> {
   const key = `${name}|${country || ''}`;
   if (!cache.has(key)) {
-    cache.set(key, (async () => (await lookup(name)) || (country ? lookup(`${name}, ${country}`) : null))());
+    cache.set(key, (async () => (await lookup(name)) || (country ? await lookup(`${name}, ${country}`) : null) || search(country ? `${name} ${country}` : name))());
   }
   return cache.get(key)!;
+}
+
+/** A picture for something with none of its own: one of the pictures of where it is, a different one for each name. */
+export async function standIn(name: string, where: string): Promise<string | null> {
+  const list = await picturesOf(where, 12);
+  if (!list.length) return pictureOf(where);
+  const n = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return list[n % list.length];
 }
 
 const listCache = new Map<string, Promise<string[]>>();

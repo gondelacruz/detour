@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { pictureOf } from '../lib/pictures';
+import { pictureOf, standIn } from '../lib/pictures';
 
 // A place's picture, from Wikipedia. Until it loads, or when there is none, a soft gradient picked from the name stands in.
 const GRADIENTS = [
@@ -25,6 +25,8 @@ export function Picture({ name, country, src, className = '', style, alt, also }
         if (!live) return;
         if (u) { setUrl(u); return; }
       }
+      // Nothing for it anywhere: a picture of where it is rather than a coloured square
+      if (country && country !== name) { const u = await standIn(name, country); if (live && u) setUrl(u); }
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

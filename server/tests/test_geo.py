@@ -246,8 +246,10 @@ class Tiles(unittest.TestCase):
 
     def test_the_endpoint(self):
         client = TestClient(app_module.app)
-        with mock.patch.dict(os.environ, {"DETOUR_TILE_URL": ""}):
-            self.assertEqual(client.get("/api/map/config").json(), {"tiles": None})
+        with mock.patch.dict(os.environ, {"DETOUR_TILE_URL": "", "DETOUR_CARTO_KEY": ""}):
+            self.assertEqual(client.get("/api/map/config").json(), {"tiles": None, "carto_key": None})
+        with mock.patch.dict(os.environ, {"DETOUR_CARTO_KEY": " abc "}):
+            self.assertEqual(client.get("/api/map/config").json()["carto_key"], "abc")
         with mock.patch.dict(os.environ, {"DETOUR_TILE_URL": "https://t.example/{z}/{x}/{y}.png"}):
             tiles = client.get("/api/map/config").json()["tiles"]
         self.assertEqual((tiles["url"], tiles["max_zoom"]), ("https://t.example/{z}/{x}/{y}.png", 19))

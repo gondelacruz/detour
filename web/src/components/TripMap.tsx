@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Picture } from './Picture';
+import { Tiles, tilesFor } from '../lib/tiles';
 
-// The trip on a map: the places in order as round pictures joined by a dashed line, on CARTO's Voyager map of OpenStreetMap
-// (sharp on phone screens, and no key needed). The provider the old site can name on the server (/api/map/config) is not used
-// here: set without its key it draws "API key required" over every tile.
+// The trip on a map: the places in order as round pictures joined by a dashed line, on the tiles lib/tiles.ts picks.
 
 export interface MapPin { key: string; lat: number; lon: number; label: string; sub?: string; picture: string; country?: string }
 
-const OSM = { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attribution: '© OpenStreetMap contributors © CARTO', max_zoom: 19 };
 
 const TILE = 256;
 const worldX = (lon: number, z: number) => ((lon + 180) / 360) * TILE * 2 ** z;
@@ -25,13 +23,13 @@ function fitZoom(points: { lat: number; lon: number }[], w: number, h: number, m
   return 3;
 }
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, tiles: own, padTop = 0, padBottom = 0 }: {
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0 }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
-  numbers?: boolean; dark?: boolean; tiles?: typeof OSM; padTop?: number; padBottom?: number;
+  numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(340);
-  const [src, setSrc] = useState<typeof OSM | null>(null);
+  const [src, setSrc] = useState<Tiles | null>(null);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -40,7 +38,7 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     setW(el.clientWidth || 340);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => { setSrc(own || OSM); }, [own?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let live = true; tilesFor(dark ? 'dark' : 'light').then((t) => live && setSrc(t)); return () => { live = false; }; }, [dark]);
   const points = pins.length ? pins : [center];
   const z = Math.min(src?.max_zoom || 19, pins.length > 1 ? fitZoom(points, w, height - padTop - padBottom, maxZoom, 46) : Math.min(maxZoom, 13));
   // The centre of the map: the middle of the pins, or the city
@@ -77,7 +75,7 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
           {labels && <span className="tmap-label"><b>{p.label}</b>{p.sub && <small>{p.sub}</small>}</span>}
         </div>
       ))}
-      <span className="tmap-credit">{src?.attribution || OSM.attribution}</span>
+      <span className="tmap-credit">{src?.attribution || '© OpenStreetMap contributors'}</span>
     </div>
   );
 }

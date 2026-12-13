@@ -25,7 +25,7 @@ export const BLOCK_NAMES: Record<BlockType, string> = {
 /** The looks each block offers. The first is the one it starts with. */
 export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   hero: [],
-  days: [{ id: 'map', name: 'Map' }, { id: 'film', name: 'Day by day' }],
+  days: [{ id: 'map', name: 'Map' }, { id: 'film', name: 'Day by day' }, { id: 'rail', name: 'Day by day, side by side' }],
   countdown: [{ id: 'big', name: 'Big number' }, { id: 'ring', name: 'Ring' }, { id: 'calendar', name: 'Calendar' }],
   note: [{ id: 'quote', name: 'Quote' }, { id: 'sticky', name: 'Sticky note' }],
   highlights: [{ id: 'numbered', name: 'Numbered list' }, { id: 'tiles', name: 'Picture tiles' }],
@@ -91,14 +91,15 @@ export function EditableBoard({ trip, blocks, layout, onBlocks, onLayout, headin
   return (
     <>
       {(heading || note) && <div className="vb-head">{heading && <h2 className="h2">{heading}</h2>}{note}</div>}
-      <VisionBoard trip={trip} blocks={blocks} layout={layout} editing={editing} onBlocks={onBlocks} onOpen={setOpen} onEmpty={() => { setEditing(true); setAdding(true); }} />
-      {editing && <button className="vbe-add" onClick={() => setAdding(true)}><IconPlus />Add a block</button>}
-      {editing ? (
-        <div className="vb-foot editing">
-          <button className="vb-edit" onClick={() => setPicking(true)}>Layout</button>
+      {editing && (
+        <div className="vb-top">
+          <button className="vb-edit" onClick={() => setPicking(true)}>Edit layout</button>
           <button className="vb-edit on" onClick={() => setEditing(false)}><IconCheck size={15} />Done</button>
         </div>
-      ) : <div className="vb-foot"><button className="vb-edit" onClick={() => setPicking(true)}><IconPencil />Edit the board</button></div>}
+      )}
+      <VisionBoard trip={trip} blocks={blocks} layout={layout} editing={editing} onBlocks={onBlocks} onOpen={setOpen} onEmpty={() => { setEditing(true); setAdding(true); }} />
+      {editing && <button className="vbe-add" onClick={() => setAdding(true)}><IconPlus />Add a block</button>}
+      {!editing && <div className="vb-foot"><button className="vb-edit" onClick={() => setPicking(true)}><IconPencil />Edit the board</button></div>}
       {picking && <LayoutPicker trip={trip} layout={layout} onClose={() => setPicking(false)} onPick={(l) => { onLayout(l); setPicking(false); setEditing(true); }} />}
       {current && (
         <BlockSheet trip={trip} block={current} layout={layout} onClose={() => setOpen('')}
@@ -461,6 +462,7 @@ function Days({ trip, style, compact }: { trip: Trip; style: string; compact: bo
   const many = stops.length > 1;
   const dest = trip.destination;
   const center = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : stops[0] ? { lat: stops[0].lat, lon: stops[0].lon } : undefined;
+  if (style === 'rail') return <FilmJourney trip={trip} compact={compact} across />;
   if (style === 'film' || !center) return <FilmJourney trip={trip} compact={compact} />;
   if (many || dest?.kind === 'country') return <CountryJourney trip={trip} compact={compact} />;
   return <CityJourney trip={trip} compact={compact} />;
