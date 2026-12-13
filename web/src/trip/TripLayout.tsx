@@ -26,12 +26,13 @@ export default function TripLayout() {
   const [menu, setMenu] = useState(false);
   const [stuck, setStuck] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const lip = useRef<HTMLSpanElement>(null);
   const onScroll = () => {
-    const box = scroller.current, h = title.current;
-    if (!box || !h) return;
-    // The bar takes the name once the big name has gone under it
-    setStuck(h.getBoundingClientRect().bottom < box.getBoundingClientRect().top + 76);
+    const el = sheet.current, l = lip.current;
+    if (!el || !l) return;
+    // The sheet's rounded top stops under a band of the picture (the bar's lip, drawn just like it) and the page scrolls beneath
+    setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
   useEffect(() => { setMenu(false); }, [pathname]);
   if (!trip) {
@@ -49,6 +50,7 @@ export default function TripLayout() {
     <div className="trip-wrap">
       <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
         <div className="trip-bar-pic" aria-hidden="true">
+          <span className="trip-bar-lip" ref={lip} />
           <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
         </div>
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
@@ -65,11 +67,11 @@ export default function TripLayout() {
       )}
       <div className="trip-scroll scroll" ref={scroller} onScroll={onScroll}>
         <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
-        <div className="trip-sheet">
+        <div className="trip-sheet" ref={sheet}>
           <span className="handle" aria-hidden="true" />
           <div className="trip-title">
             <div style={{ minWidth: 0 }}>
-              <h1 ref={title}>{trip.title}</h1>
+              <h1>{trip.title}</h1>
               <p>{trip.destination ? (trip.destination.kind === 'city' ? trip.destination.country : 'Around the country') : 'Destination to pick'}</p>
             </div>
             <div className="trip-facts">

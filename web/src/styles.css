@@ -404,16 +404,19 @@ h1, h2, h3, p { margin: 0; }
 .trip-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .trip-scroll { flex: 1; min-height: 0; padding-bottom: calc(108px + var(--safe-bottom)); }
 .trip-hero { height: calc(300px + var(--safe-top)); }
-.trip-bar { position: absolute; z-index: 15; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: calc(14px + var(--safe-top)) 16px 16px; pointer-events: none; transition: background .2s, box-shadow .2s; }
+.trip-bar { position: absolute; z-index: 15; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: calc(14px + var(--safe-top)) 16px 38px; pointer-events: none; transition: background .2s, box-shadow .2s; }
 .trip-bar > * { pointer-events: auto; }
 .trip-bar .round { transition: box-shadow .2s; }
-.trip-bar-title { position: relative; flex: 1; min-width: 0; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.35); font: 500 22px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(10px); transition: opacity .2s, transform .25s; }
+.trip-bar-title { position: relative; flex: 1; min-width: 0; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.45); font: 500 22px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(10px); transition: opacity .2s, transform .25s; }
 .trip-bar.stuck .trip-bar-title { opacity: 1; transform: none; }
-/* Scrolled: the top of the picture stays as a band behind the back button and the name */
-.trip-bar-pic { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 24px 24px; opacity: 0; transition: opacity .2s; box-shadow: 0 8px 24px rgba(0,0,0,.12); pointer-events: none !important; }
-.trip-bar-pic .trip-hero { position: absolute; top: 0; left: 0; right: 0; }
-.trip-bar-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.38)); }
-.trip-bar.stuck .trip-bar-pic { opacity: 1; }
+/* Scrolled: the sheet's rounded top stops under a band of the picture, and the page scrolls beneath it. The band shows the
+   same slice of the picture that was there when the sheet reached it (hero 300 - sheet overlap 34 - lip 68 = 198px up). */
+.trip-bar-pic { position: absolute; inset: 0; overflow: hidden; visibility: hidden; pointer-events: none !important; }
+.trip-bar-pic .trip-hero { position: absolute; top: -198px; left: 0; right: 0; }
+.trip-bar-lip { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 28px; background: var(--bg); border-radius: 32px 32px 0 0; }
+.trip-bar-lip::after { content: ""; position: absolute; top: 10px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #d6d4cc; }
+.trip-bar.stuck .trip-bar-pic { visibility: visible; }
+@media (min-width: 900px) { .trip-bar-pic .trip-hero { top: -278px; } }
 .trip-bar .round { position: relative; }
 .trip-menu { position: absolute; z-index: 30; right: 16px; top: calc(66px + var(--safe-top)); padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.14); }
 .trip-sheet { position: relative; margin-top: -34px; background: var(--bg); border-radius: 32px 32px 0 0; padding: 10px 0 0; min-height: 60vh; }
