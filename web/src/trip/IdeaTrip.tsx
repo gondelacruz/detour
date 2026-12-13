@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useOutletContext } from 'react-router-dom';
 import { Flag } from '../components/Flag';
-import { IconBack, IconHeart, IconMore, IconPlus, IconSend, IconSpark } from '../components/Icons';
+import { IconBack, IconDown, IconHeart, IconMore, IconPencil, IconPlus, IconSend, IconSpark } from '../components/Icons';
+import { RenameSheet } from '../components/RenameSheet';
 import { IdeaStop, previewOf } from '../components/IdeaCard';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
@@ -14,7 +15,7 @@ import { Facts, monthName, originsOf, tripMonth, useFacts } from '../lib/ideaFac
 import { Block, BoardLayout, defaultBlocks, deleteTrip, Idea, Person, PlacePick, Trip, uid, updateTrip } from '../lib/trips';
 import { Options, PickDates, TypePlace } from '../screens/AddTrip';
 import { TripContext } from './TripLayout';
-import { AVATARS, BoardEditor, newBlock, PeopleSheet, VisionBoard } from './VisionBoard';
+import { AVATARS, EditableBoard, newBlock, PeopleSheet } from './VisionBoard';
 
 // A trip with no place yet. The group weighs up a few places side by side, like profiles: each with its flights, weather, cost and
 // visas, a rough plan, and a vision board of its own. The tabs: the places, flight trackers, the dates, and who is in (with budgets).
@@ -47,6 +48,7 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const b = budgetsOf(trip);
   const when = trip.dates ? rangeText(trip.dates.start, trip.dates.end) : monthName(trip) || 'No dates yet';
   const line = [when, trip.people.length === 1 ? 'just you' : `${trip.people.length} of you`, b.trip && `under ${euros(b.trip)} each`].filter(Boolean).join(' · ');
@@ -54,17 +56,19 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
     <div className="it-top">
       <div className="idea-bar">
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
-        <span className="idea-name"><h1>{trip.title}</h1><small>{line}</small></span>
+        <button className="idea-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title} <IconPencil /></h1><small>{line}</small></button>
         <button className="round" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)}><IconMore /></button>
       </div>
       {menu && (
         <div className="card trip-menu" role="menu">
+          <button role="menuitem" className="btn ghost" onClick={() => { setMenu(false); setRenaming(true); }}>Rename trip</button>
           <button role="menuitem" className="btn ghost" style={{ color: 'var(--red)' }} onClick={() => {
             if (!confirm(`Delete "${trip.title}"? This removes it from every device.`)) return;
             deleteTrip(trip.id); toast('Trip deleted'); navigate('/board');
           }}>Delete trip</button>
         </div>
       )}
+      {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
       <nav className="idea-tabs" aria-label="Trip">
         {IDEA_TABS.map((t) => <NavLink key={t.label} end to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
       </nav>
@@ -74,22 +78,15 @@ export function IdeaHeader({ trip }: { trip: Trip }) {
 
 // ---- Destinations ----
 
+/** The places in the running, one big card each, side by side. A card is its picture and name; scrolled, the card itself
+    scrolls to show the place in full, ending with Like, Comment and Go with it. */
 export function IdeaDestinations() {
   const { trip } = useOutletContext<TripContext>();
   const toast = useToast();
   const ideas = ideasOf(trip);
   const facts = useFacts(trip, ideas);
-  const [at, setAt] = useState(0);
   const [adding, setAdding] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
-  const deck = useRef<HTMLDivElement>(null);
-  const onScroll = () => {
-    const el = deck.current;
-    if (!el) return;
-    const card = el.querySelector<HTMLElement>('.it-card');
-    if (!card) return;
-    setAt(Math.max(0, Math.min(ideas.length - 1, Math.round(el.scrollLeft / (card.offsetWidth + 12)))));
-  };
   const addIdea = (idea: Idea) => {
     if (ideas.some((i) => i.place === idea.place)) { toast(`${idea.place} is already here`); return; }
     updateTrip(trip.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: [...ideasOf(t), idea] } }));
@@ -115,35 +112,15 @@ export function IdeaDestinations() {
       setSuggesting(false);
     }
   }
-  const current = ideas[Math.min(at, ideas.length - 1)];
   return (
     <div className="idea-page">
-      {ideas.length ? (
-        <div className="deck idea-deck" ref={deck} onScroll={onScroll}>
-          {ideas.map((idea, i) => (
-            <IdeaDeckCard key={idea.place} trip={trip} idea={idea} facts={facts[idea.place]} onOpen={() => {
-              deck.current?.querySelectorAll('.it-card')[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-              setAt(i);
-              setTimeout(() => document.getElementById('idea-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
-            }} />
-          ))}
-          <div className="it-card idea-add">
-            <button onClick={() => setAdding(true)}><IconPlus size={22} /><b>Add a place</b><small>One you have in mind</small></button>
-            <button onClick={suggest} disabled={suggesting}><IconSpark /><b>{suggesting ? 'Finding some…' : 'Suggest places'}</b><small>From what you said you want</small></button>
-          </div>
+      <div className="it-deck">
+        {ideas.map((idea) => <IdeaCard key={idea.place} trip={trip} idea={idea} facts={facts[idea.place]} />)}
+        <div className="it-card it-add">
+          <button onClick={() => setAdding(true)}><IconPlus size={22} /><b>Add a place</b><small>One you have in mind</small></button>
+          <button onClick={suggest} disabled={suggesting}><IconSpark /><b>{suggesting ? 'Finding some…' : 'Suggest places'}</b><small>From what you said you want</small></button>
         </div>
-      ) : (
-        <div className="idea-empty">
-          <b className="serif">Which places are you thinking of?</b>
-          <p className="small muted">Add the ones in the running. Each gets its flights, weather, cost and a board, so you can pick together.</p>
-          <div className="row" style={{ gap: 8, marginTop: 12, justifyContent: 'center' }}>
-            <button className="btn" onClick={() => setAdding(true)}><IconPlus />Add a place</button>
-            <button className="btn line" onClick={suggest} disabled={suggesting}><IconSpark />{suggesting ? 'Finding some…' : 'Suggest places'}</button>
-          </div>
-        </div>
-      )}
-      {ideas.length > 1 && <div className="idea-dots" aria-hidden="true">{ideas.map((i, n) => <i key={i.place} className={n === at ? 'on' : ''} />)}</div>}
-      {current && <IdeaDetail key={current.place} trip={trip} idea={current} facts={facts[current.place]} />}
+      </div>
       {adding && (
         <Sheet title="Add a place" onClose={() => setAdding(false)}>
           <TypePlace onPick={(h) => { addIdea({ place: h.name, country: h.country, kind: h.kind, why: '', tags: [] }); setAdding(false); toast(`${h.name} added`); }} />
@@ -155,7 +132,7 @@ export function IdeaDestinations() {
 
 function LikedBy({ trip, place }: { trip: Trip; place: string }) {
   const likes = pickOf(trip, place).likes.filter((id) => id === 'me' || trip.people.some((p) => p.id === id));
-  if (!likes.length) return <span className="idea-likes none">No likes yet</span>;
+  if (!likes.length) return null;
   const names = likes.map((id) => nameOf(trip, id));
   return (
     <span className="idea-likes">
@@ -165,41 +142,24 @@ function LikedBy({ trip, place }: { trip: Trip; place: string }) {
   );
 }
 
-function IdeaDeckCard({ trip, idea, facts, onOpen }: { trip: Trip; idea: Idea; facts?: Facts; onOpen: () => void }) {
-  const month = monthName(trip);
-  return (
-    <button className="trip-card it-card" onClick={onOpen} aria-label={`${idea.place}: see more`}>
-      <Picture name={idea.place} country={idea.kind === 'city' ? idea.country : undefined} alt="" className="trip-card-pic" />
-      <span className="idea-card-top"><LikedBy trip={trip} place={idea.place} /></span>
-      <span className="trip-card-txt">
-        <span className="idea-country"><Flag country={facts?.country || idea.country} size={18} />{idea.kind === 'city' ? facts?.country || idea.country : 'All around'}</span>
-        <b>{idea.place}</b>
-        <span className="idea-kpis">
-          <span><small>Flights from</small><b>{facts ? euros(facts.flightFrom) : '…'}</b></span>
-          <span><small>{month || 'Weather'}</small><b>{facts ? (facts.high != null ? `${facts.high}°` : '—') : '…'}</b></span>
-          <span><small>Each</small><b>{facts ? (facts.each ? `~${euros(facts.each)}` : '—') : '…'}</b></span>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** Below the cards: the place in the middle, in full. */
-function IdeaDetail({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts }) {
+/** One place in the running, in full: its picture, then (scrolled inside the card) its numbers, what to do, a rough plan and its
+    own vision board, made by Detour first and the group's to change. */
+function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts }) {
   const toast = useToast();
   const me = meOf(trip);
   const pick = pickOf(trip, idea.place);
   const liked = pick.likes.includes(me);
   const [stops, setStops] = useState<IdeaStop[] | null>(null);
-  const [editing, setEditing] = useState(false);
   const [talking, setTalking] = useState(false);
   const [going, setGoing] = useState('');
   const [country, setCountry] = useState<PlaceHit | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { let live = true; previewOf(idea, trip.dates).then((s) => live && setStops(s)); return () => { live = false; }; }, [idea, trip.dates]);
   const highlights = (stops || []).flatMap((s) => s.highlights);
-  // Its own board: the AI's first go (why it fits, what to do, pictures, cost, who) until anyone changes it
+  const where = idea.kind === 'city' ? idea.place : stops?.[0]?.name || idea.place;
+  // Its own board: Detour's first go (why it fits, what to do, pictures, cost, who) until anyone changes it
   const board = useMemo<Trip>(() => ({
-    ...trip, destination: { name: idea.kind === 'city' ? idea.place : stops?.[0]?.name || idea.place, kind: idea.kind, country: facts?.country || idea.country },
+    ...trip, destination: { name: where, kind: idea.kind, country: facts?.country || idea.country },
     highlights, costs: facts?.costs, places: [], plan: stops && stops.length > 1 ? { option: 'B', label: '', stops: stops.map((s) => ({ name: s.name, nights: s.to - s.from + 1 })) } : undefined, schedule: undefined,
   }), [trip, idea, facts, stops]); // eslint-disable-line react-hooks/exhaustive-deps
   const aiBlocks: Block[] = useMemo(() => [
@@ -213,19 +173,10 @@ function IdeaDetail({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Fac
   const layout = pick.layout || 'story';
   const save = (change: (p: PlacePick) => PlacePick) => updateTrip(trip.id, (t) => setPick(t, idea.place, change));
   const days = stops?.length ? stops[stops.length - 1].to : 0;
-  // Like, comment and go: shown once the page is scrolled down to this place, not over its card
-  const section = useRef<HTMLElement>(null);
-  const [inView, setInView] = useState(false);
-  useEffect(() => {
-    const el = section.current, box = el?.closest('.trip-scroll');
-    if (!el || !box) return;
-    const check = () => setInView(el.getBoundingClientRect().top < box.getBoundingClientRect().top + box.clientHeight * 0.45);
-    check();
-    box.addEventListener('scroll', check, { passive: true });
-    return () => box.removeEventListener('scroll', check);
-  }, []);
-  const likeCount = pick.likes.length;
   const over = overFor(trip, facts);
+  const month = monthName(trip);
+  // The card's picture: something to do there (a country's own page picture is often its flag), then the place
+  const pictures = [...highlights.slice(0, 2), where, idea.place];
 
   async function goWith() {
     setGoing(idea.place);
@@ -240,51 +191,67 @@ function IdeaDetail({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Fac
   }
 
   return (
-    <section id="idea-detail" ref={section} className="idea-detail" aria-label={idea.place}>
-      <div className="idea-detail-head">
-        <h2>{idea.place}</h2>
-        <span className="small muted">{likeCount ? `${likeCount} of ${trip.people.length} like it` : 'Nobody has liked it yet'}</span>
-      </div>
-      <div className="kpi-grid">
-        <div><small>Flights from</small><b>{facts ? euros(facts.flightFrom) : '…'}</b><small>{facts?.fares.length ? facts.fares.map((f) => f.origin).join(', ') : 'Add where everyone flies from'}</small></div>
-        <div><small>{facts?.month || 'Weather'}</small><b>{facts?.high != null ? `${facts.high}° · ${facts.weather}` : facts ? '—' : '…'}</b><small>{facts?.month ? 'a usual day' : 'Pick a month to see it'}</small></div>
-        <div><small>A night, each</small><b>{facts?.nightEach != null ? `~${euros(facts.nightEach)}` : facts ? '—' : '…'}</b><small>{over.length ? `Over ${listNames(over.map((p) => (p.me ? 'your' : `${p.name}'s`)))} budget` : budgetsOf(trip).trip ? `Fits ${trip.people.length > 1 ? `all ${trip.people.length} budgets` : 'your budget'}` : facts?.each ? `~${euros(facts.each)} for the trip` : ''}</small></div>
-        <div><small>Visa</small><b>{facts?.visa?.label || (facts ? '—' : '…')}</b><small>{facts?.visa?.who || 'Add passports in Who\'s in'}</small></div>
-      </div>
-      {idea.tags.length > 0 && <div className="it-tags">{idea.tags.map((t) => <span key={t}>{t}</span>)}</div>}
-
-      {stops && stops.length > 0 && (
-        <>
-          <h3 className="idea-h">{days ? `${days} days, roughly` : 'Roughly'}</h3>
-          <div className="idea-days">
-            {stops.map((s) => (
-              <div key={s.name}><b>{s.from === s.to ? `Day ${s.from}` : `Days ${s.from}–${s.to}`}</b><span>{stops.length > 1 ? `${s.name}: ` : ''}{s.highlights.slice(0, 3).join(', ') || 'Time to wander'}</span></div>
-            ))}
+    <article className="it-card" aria-label={idea.place}>
+      <div className="it-scroll" ref={scroller}>
+        <div className="it-cover">
+          <Picture name={pictures[0] || where} also={pictures.slice(1)} country={idea.kind === 'city' ? idea.place : idea.country} alt="" className="it-cover-pic" />
+          <span className="it-cover-top"><LikedBy trip={trip} place={idea.place} /></span>
+          <span className="it-cover-txt">
+            <span className="idea-country"><Flag country={facts?.country || idea.country} size={18} />{idea.kind === 'city' ? facts?.country || idea.country : 'All around'}</span>
+            <b>{idea.place}</b>
+            <button className="it-more" onClick={() => scroller.current?.scrollTo({ top: scroller.current.clientHeight - 40, behavior: 'smooth' })}>
+              <IconDown />Scroll for more
+            </button>
+          </span>
+        </div>
+        <div className="it-content">
+          <span className="handle" aria-hidden="true" />
+          <div className="kpi-grid">
+            <div><small>Flights from</small><b>{facts ? euros(facts.flightFrom) : '…'}</b><small>{facts?.fares.length ? facts.fares.map((f) => f.origin).join(', ') : 'Add where everyone flies from'}</small></div>
+            <div><small>{month || 'Weather'}</small><b>{facts?.high != null ? `${facts.high}° · ${facts.weather}` : facts ? '—' : '…'}</b><small>{facts?.month ? 'a usual day' : 'Pick a month to see it'}</small></div>
+            <div><small>Each, all in</small><b>{facts?.each ? `~${euros(facts.each)}` : facts ? '—' : '…'}</b><small>{over.length ? `Over ${listNames(over.map((p) => (p.me ? 'your' : `${p.name}'s`)))} budget` : budgetsOf(trip).trip ? `Fits ${trip.people.length > 1 ? `all ${trip.people.length} budgets` : 'your budget'}` : facts?.nightEach != null ? `~${euros(facts.nightEach)} a night` : ''}</small></div>
+            <div><small>Visa</small><b>{facts?.visa?.label || (facts ? '—' : '…')}</b><small>{facts?.visa?.who || 'Add passports in Who\'s in'}</small></div>
           </div>
-        </>
-      )}
+          {idea.tags.length > 0 && <div className="it-tags">{idea.tags.map((t) => <span key={t}>{t}</span>)}</div>}
 
-      <div className="vb-head" style={{ marginTop: 26 }}>
-        <h3 className="idea-h" style={{ margin: 0 }}>Its vision board</h3>
-        <span className="small muted">{pick.blocks ? 'Made by the group' : 'Made by AI'} · <button className="vb-link" style={{ margin: 0, color: 'var(--ink)' }} onClick={() => setEditing(true)}>Edit</button></span>
+          {highlights.length > 0 && (
+            <>
+              <h3 className="idea-h">Things to do</h3>
+              <div className="it-things">
+                {highlights.slice(0, 8).map((h) => <figure key={h}><Picture name={h} country={where} alt="" /><figcaption>{h}</figcaption></figure>)}
+              </div>
+            </>
+          )}
+
+          {stops && stops.length > 0 && (
+            <>
+              <h3 className="idea-h">{days ? `${days} days, roughly` : 'Roughly'}</h3>
+              <div className="idea-days">
+                {stops.map((s) => (
+                  <div key={s.name}><b>{s.from === s.to ? `Day ${s.from}` : `Days ${s.from}–${s.to}`}</b><span>{stops.length > 1 ? `${s.name}: ` : ''}{s.highlights.slice(0, 3).join(', ') || 'Time to wander'}</span></div>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="it-board">
+            <EditableBoard trip={board} blocks={blocks} layout={layout} heading="Its vision board"
+              note={<span className="small muted it-made">{pick.blocks ? 'By the group' : 'By Detour'}</span>}
+              onBlocks={(next) => save((p) => ({ ...p, blocks: next }))} onLayout={(l: BoardLayout) => save((p) => ({ ...p, blocks: p.blocks || blocks, layout: l }))} />
+          </div>
+
+          <button className="idea-remove" onClick={() => {
+            if (!confirm(`Take ${idea.place} off the list?`)) return;
+            updateTrip(trip.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: ideasOf(t).filter((i) => i.place !== idea.place) } }));
+          }}>Take {idea.place} off the list</button>
+
+          <div className="it-actions">
+            <button className={liked ? 'on' : ''} aria-pressed={liked} onClick={() => save((p) => ({ ...p, likes: liked ? p.likes.filter((x) => x !== me) : [...p.likes, me] }))}><IconHeart on={liked} />{liked ? 'Liked' : 'Like'}</button>
+            <button onClick={() => setTalking(true)}>Comment{pick.comments.length ? ` · ${pick.comments.length}` : ''}</button>
+            <button className="go" onClick={goWith} disabled={!!going}>{going ? 'One moment…' : `Go with ${idea.place}`}</button>
+          </div>
+        </div>
       </div>
-      <VisionBoard trip={board} blocks={blocks} layout={layout} onEdit={() => setEditing(true)} />
-
-      <button className="idea-remove" onClick={() => {
-        if (!confirm(`Take ${idea.place} off the list?`)) return;
-        updateTrip(trip.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: ideasOf(t).filter((i) => i.place !== idea.place) } }));
-      }}>Take {idea.place} off the list</button>
-
-      <div className={`idea-actions${inView ? ' show' : ''}`}>
-        <button className={liked ? 'on' : ''} aria-pressed={liked} onClick={() => save((p) => ({ ...p, likes: liked ? p.likes.filter((x) => x !== me) : [...p.likes, me] }))}><IconHeart on={liked} />{liked ? 'Liked' : 'Like'}</button>
-        <button onClick={() => setTalking(true)}>Comment{pick.comments.length ? ` · ${pick.comments.length}` : ''}</button>
-        <button className="go" onClick={goWith} disabled={!!going}>{going ? 'One moment…' : `Go with ${idea.place}`}</button>
-      </div>
-
-      {editing && (
-        <BoardEditor trip={board} blocks={blocks} layout={layout} onClose={() => setEditing(false)}
-          onBlocks={(next) => save((p) => ({ ...p, blocks: next }))} onLayout={(l: BoardLayout) => save((p) => ({ ...p, blocks: p.blocks || blocks, layout: l }))} />
-      )}
       {talking && <Comments trip={trip} place={idea.place} onClose={() => setTalking(false)} />}
       {country && (
         <div className="sheet-back" onClick={() => setCountry(null)}>
@@ -297,7 +264,7 @@ function IdeaDetail({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Fac
           </div>
         </div>
       )}
-    </section>
+    </article>
   );
 }
 

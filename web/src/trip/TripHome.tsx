@@ -1,32 +1,23 @@
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { IconPencil } from '../components/Icons';
 import { Block, Trip, uid, updateTrip } from '../lib/trips';
 import { PickDates } from '../screens/AddTrip';
 import { IdeaDestinations } from './IdeaTrip';
 import { TripContext } from './TripLayout';
-import { BoardEditor, VisionBoard } from './VisionBoard';
+import { EditableBoard } from './VisionBoard';
 
 /** The trip's home: its vision board, and what it still lacks. */
 export default function TripHome() {
   const { trip } = useOutletContext<TripContext>();
-  const [editing, setEditing] = useState(false);
   const [pickingDates, setPickingDates] = useState(false);
   const layout = trip.board.layout || 'story';
   if (!trip.destination) return <IdeaDestinations />;
   return (
     <div className="tboard">
       <Missing trip={trip} onPickDates={() => setPickingDates(true)} />
-      <div className="vb-head">
-        <h2 className="h2">Vision board</h2>
-        <button className="vb-edit" onClick={() => setEditing(true)}><IconPencil />Edit</button>
-      </div>
-      <VisionBoard trip={trip} blocks={trip.board.blocks} layout={layout} onEdit={() => setEditing(true)} />
-      {editing && (
-        <BoardEditor trip={trip} blocks={trip.board.blocks} layout={layout} onClose={() => setEditing(false)}
-          onBlocks={(blocks) => updateTrip(trip.id, (t) => ({ ...t, board: { ...t.board, blocks } }))}
-          onLayout={(l) => updateTrip(trip.id, (t) => ({ ...t, board: { ...t.board, layout: l } }))} />
-      )}
+      <EditableBoard trip={trip} blocks={trip.board.blocks} layout={layout}
+        onBlocks={(blocks) => updateTrip(trip.id, (t) => ({ ...t, board: { ...t.board, blocks } }))}
+        onLayout={(l) => updateTrip(trip.id, (t) => ({ ...t, board: { ...t.board, layout: l } }))} />
       {pickingDates && <DatesSheet trip={trip} onClose={() => setPickingDates(false)} />}
     </div>
   );

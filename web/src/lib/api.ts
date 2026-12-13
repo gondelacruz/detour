@@ -101,7 +101,7 @@ export const linkPlaces = (url: string, cities: string[]) => apiPost<LinkPlaces>
 
 // ---- The day-by-day plan (server/itinerary.py, the same planner as the current app) ----
 export interface ItineraryDoc {
-  days: { id: string; stop: string; title: string; items: { id: string; when: string; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string }[] }[];
+  days: { id: string; stop: string; title: string; items: { id: string; when: string; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string; lat?: number; lon?: number }[] }[];
   pool: Record<string, { name: string; area?: string; kind?: string; hours?: number; note?: string }[]>;
   stay: { stop: string; area: string; why: string }[];
   tips: { stop: string; text: string }[];

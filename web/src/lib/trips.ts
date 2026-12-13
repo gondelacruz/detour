@@ -25,7 +25,7 @@ export interface StopPlan { name: string; nights: number; lat?: number; lon?: nu
 export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days' | 'places';
 export type BlockSize = 'half' | 'full' | 'hero';
 /** One block of the vision board. Its style is one of a few looks its type offers (see VisionBoard.tsx); none = the first. */
-export interface Block { id: string; type: BlockType; size: BlockSize; style?: string; text?: string; items?: string[] }
+export interface Block { id: string; type: BlockType; size: BlockSize; style?: string; bg?: 'card' | 'none'; text?: string; items?: string[] }
 /** Story: one column, read top to bottom, like a magazine. Moodboard: two columns of tiles with the photos between them. */
 export type BoardLayout = 'story' | 'mood';
 /** Kept so trips saved by the first version still read; the board has one look now. */
@@ -39,7 +39,7 @@ export interface SavedPlace {
   source: 'guide' | 'link' | 'typed'; link?: string; via?: string; addedAt: string;
 }
 export type PartOfDay = 'Morning' | 'Afternoon' | 'Late afternoon' | 'Evening' | 'All day';
-export interface DayItem { id: string; when: PartOfDay; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string; placeId?: string }
+export interface DayItem { id: string; when: PartOfDay; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string; placeId?: string; lat?: number; lon?: number }
 export interface Day { id: string; stop: string; title: string; items: DayItem[] }
 export interface PoolPlace { name: string; area?: string; kind?: string; hours?: number; note?: string }
 export interface Schedule {
@@ -50,6 +50,8 @@ export type BookingKind = 'flight' | 'train' | 'bus' | 'boat' | 'car' | 'stay' |
 export interface Booking {
   id: string; kind: BookingKind; title: string; from?: string; to?: string; date?: string; time?: string; until?: string;
   code?: string; link?: string; price?: number; who?: string[]; note?: string;
+  /** A flight: its number, and the way back when the booking is a return */
+  flightNo?: string; back?: { date?: string; time?: string; flightNo?: string };
 }
 export interface Expense { id: string; what: string; amount: number; paidBy: string; split: string[]; date: string; category: string; bookingId?: string }
 /** What was set aside for each part of the trip (whole group, euros), and the group's Splitwise or Tricount */
@@ -73,6 +75,8 @@ export interface Trip {
   board: { theme: Theme; blocks: Block[]; layout?: BoardLayout };
   /** No destination yet: what the group thinks of each place in the running, by the place's name */
   picks?: Record<string, PlacePick>;
+  /** What Detour filled in by itself once, so it is not done again after the group clears it */
+  auto?: { schedule?: boolean; places?: boolean };
   places?: SavedPlace[];
   schedule?: Schedule;
   bookings?: Booking[];
@@ -94,15 +98,16 @@ export const daysOf = (t: Trip) => (t.dates ? daysBetween(t.dates.start, t.dates
 export function defaultBlocks(t: Pick<Trip, 'destination' | 'dates' | 'plan' | 'people' | 'highlights'>): Block[] {
   const b = (type: BlockType, size: BlockSize, extra: Partial<Block> = {}): Block => ({ id: uid(), type, size, ...extra });
   const blocks: Block[] = [b('hero', 'full')];
+  // With a place, the board opens on the journey: the trip drawn on a map
+  if (t.destination) blocks.push(b('days', 'full', { style: 'map' }));
   if (t.dates) blocks.push(b('countdown', 'full', { style: 'big' }));
   blocks.push(b('note', 'full', { style: 'quote', text: '' }));
   blocks.push(b('highlights', 'full', { style: 'numbered', items: (t.highlights || []).slice(0, 3) }));
   if (t.destination) blocks.push(b('places', 'full', { style: 'rail' }));
   if (t.destination) blocks.push(b('photos', 'full', { style: 'collage' }));
-  if (t.plan && t.plan.stops.length > 1) blocks.push(b('route', 'full'));
+  if (!t.destination && t.plan && t.plan.stops.length > 1) blocks.push(b('route', 'full'));
   blocks.push(b('budget', 'half', { style: 'ring' }));
   blocks.push(b('people', 'half', { style: 'avatars' }));
-  if (t.destination) blocks.push(b('days', 'full'));
   return blocks;
 }
 

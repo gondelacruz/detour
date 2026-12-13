@@ -114,7 +114,7 @@ function Deck({ trips }: { trips: Trip[] }) {
         const who = t.people.filter((p) => !p.me).map((p) => p.name);
         return (
           <Link key={t.id} to={`/trip/${t.id}`} className="trip-card">
-            <Picture name={t.destination?.name || t.vibe?.feelings[0] || t.title} country={t.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
+            <Picture name={coverOf(t)} also={(t.vibe?.ideas || []).slice(1, 4).map((i) => i.place)} country={t.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
             <span className="trip-card-when">{cardLine(t)}</span>
             <span className="trip-card-txt">
               {t.destination && t.destination.kind === 'city' && <small>{t.destination.country}</small>}
@@ -174,7 +174,7 @@ function Cell({ c, trip, onAdd }: { c: CalCell; trip?: Trip; onAdd: (date: strin
       <Link to={`/trip/${c.trip.id}`} className="c tc" aria-label={`${c.trip.title}, ${c.date}`}>
         {c.segment && (
           <span className="strip" style={{ width: `calc(${c.segment.length * 100}% - 2px)` }}>
-            <Picture name={trip?.destination?.name || c.trip.title} country={trip?.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
+            <Picture name={trip ? coverOf(trip) : c.trip.title} country={trip?.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
             <span className="strip-txt">{c.segment.title && <b>{c.segment.title}</b>}{c.segment.sub && <small>{c.segment.sub}</small>}</span>
           </span>
         )}
@@ -197,7 +197,7 @@ function TripList({ trips }: { trips: Trip[] }) {
     <>
       {trips.map((t) => (
         <Link key={t.id} to={`/trip/${t.id}`} className="card listcard">
-          <Picture name={t.destination?.name || t.title} country={t.destination?.country} />
+          <Picture name={coverOf(t)} country={t.destination?.country} />
           <span style={{ minWidth: 0, paddingTop: 6 }}>
             <span className="small muted">{t.dates ? `${rangeText(t.dates.start, t.dates.end)} · ${daysOf(t)} days` : undatedLine(t)}</span>
             <b className="serif" style={{ display: 'block', fontSize: 20, margin: '2px 0 4px' }}>{t.title}</b>
@@ -221,3 +221,6 @@ function useWide() {
   }, []);
   return wide;
 }
+
+/** The trip's picture: its place, or for a trip still choosing, the first place in the running (a picture of something, always). */
+const coverOf = (t: Trip) => t.destination?.name || t.vibe?.saved?.[0] || t.vibe?.ideas?.[0]?.place || t.title;

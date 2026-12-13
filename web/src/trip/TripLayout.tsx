@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { IconBack, IconMore } from '../components/Icons';
+import { IconBack, IconMore, IconPencil } from '../components/Icons';
+import { RenameSheet } from '../components/RenameSheet';
+import { useAutoFill } from '../lib/autofill';
 import { Flag } from '../components/Flag';
 import { Picture } from '../components/Picture';
 import { useToast } from '../components/Toast';
@@ -10,7 +12,7 @@ import { deleteTrip, Trip, useTrip } from '../lib/trips';
 import { IdeaHeader } from './IdeaTrip';
 
 export const TRIP_TABS = [
-  { to: '', label: 'Vision board' }, { to: 'places', label: 'Places' }, { to: 'schedule', label: 'Schedule' },
+  { to: '', label: 'Vision board' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
   { to: 'bookings', label: 'Bookings' }, { to: 'expenses', label: 'Expenses' },
 ];
 
@@ -27,6 +29,8 @@ export default function TripLayout() {
   const toast = useToast();
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const planning = useAutoFill(trip);
   const [stuck, setStuck] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -52,7 +56,7 @@ export default function TripLayout() {
     // No place yet: the places in the running, side by side, under a plain header
     return (
       <div className="trip-wrap">
-        <div className="trip-scroll scroll idea-scroll">
+        <div className={`trip-scroll scroll idea-scroll${pathname.replace(/\/$/, '') === `/trip/${trip.id}` ? ' fixed' : ''}`}>
           <IdeaHeader trip={trip} />
           <div className="it-body"><Outlet context={{ trip } satisfies TripContext} /></div>
         </div>
@@ -74,19 +78,21 @@ export default function TripLayout() {
       </div>
       {menu && (
         <div className="card trip-menu" role="menu">
+          <button role="menuitem" className="btn ghost" onClick={() => { setMenu(false); setRenaming(true); }}>Rename trip</button>
           <button role="menuitem" className="btn ghost" onClick={() => {
             if (!confirm(`Delete "${trip.title}"? This removes it from every device.`)) return;
             deleteTrip(trip.id); toast('Trip deleted'); navigate('/board');
           }} style={{ color: 'var(--red)' }}>Delete trip</button>
         </div>
       )}
+      {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
       <div className="trip-scroll scroll" ref={scroller} onScroll={onScroll}>
         <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
         <div className="trip-sheet" ref={sheet}>
           <span className="handle" aria-hidden="true" />
           <div className="trip-title">
             <div style={{ minWidth: 0 }}>
-              <h1>{trip.title}</h1>
+              <button className="trip-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title}</h1><IconPencil /></button>
               <p className="trip-country">{trip.destination ? <><Flag code={trip.destination.countryCode} country={trip.destination.country} />{trip.destination.kind === 'city' ? trip.destination.country : `Around ${trip.destination.country}`}</> : 'Destination to pick'}</p>
             </div>
             <div className="trip-facts">
@@ -99,6 +105,7 @@ export default function TripLayout() {
             {TRIP_TABS.map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
           </nav>
           <div className="trip-body">
+            {planning && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Planning your days and places from Detour's guides…</p>}
             <Outlet context={{ trip } satisfies TripContext} />
           </div>
         </div>
@@ -139,3 +146,4 @@ function useStatusBarFromPhoto(place: string, country?: string) {
     return () => { live = false; meta.setAttribute('content', before); };
   }, [place, country]);
 }
+
