@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { IconPlus, IconSearch, IconUser } from '../components/Icons';
+import { IconBack, IconNext, IconPlus, IconSearch, IconUser } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { useAccount } from '../lib/account';
 import { buildCalendar, CalCell, CalTrip, nextLongWeekend } from '../lib/calendar';
@@ -43,11 +43,13 @@ export default function Board() {
           {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
         </a>
       </div>
-      <div className="search" role="search">
-        <IconSearch size={18} />
-        <label htmlFor="trip-search" className="sr">Search your trips</label>
-        <input id="trip-search" type="search" placeholder="Search your trips" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-        <Link to="/add" className="add" aria-label="Add a trip"><IconPlus size={18} /></Link>
+      <div className="search-row">
+        <div className="search" role="search">
+          <IconSearch size={18} />
+          <label htmlFor="trip-search" className="sr">Search your trips</label>
+          <input id="trip-search" type="search" placeholder="Search trips" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+        </div>
+        <Link to="/add" className="add-trip"><IconPlus size={16} />Add trip</Link>
       </div>
 
       {needle ? (
@@ -57,8 +59,7 @@ export default function Board() {
         </div>
       ) : (
         <>
-          <h2 className="h2 pad" style={{ margin: '24px 0 12px' }}>Your trips</h2>
-          <div className="chips" role="group" aria-label="Show">
+          <div className="chips" role="group" aria-label="Your trips" style={{ marginTop: 18 }}>
             {VIEWS.map((v) => <button key={v.id} className={view === v.id ? 'on' : ''} aria-pressed={view === v.id} onClick={() => choose(v.id)}>{v.label}</button>)}
           </div>
           {view === 'upcoming' && (
@@ -152,17 +153,22 @@ function CalendarView({ trips }: { trips: Trip[] }) {
   const holidayMap = useMemo(() => new Map(holidays.list.map((h) => [h.date, h.name])), [holidays.list]);
   const months = useMemo(() => buildCalendar(today, MONTHS_SHOWN, holidayMap, calTrips), [today, holidayMap, JSON.stringify(calTrips)]);
   const tripOf = (id: string) => trips.find((t) => t.id === id)!;
+  const wide = useWide();
+  const [shown, setShown] = useState(0);
   const addFrom = (date: string) => navigate(`/add?from=${date}`);
   return (
     <>
-      <div className="legend">
-        <span><i style={{ width: 14, height: 10, border: '1.5px dashed #e3b8a3', borderRadius: 4, background: '#fbf1ec' }} />Free weekend · tap to add a trip</span>
-        {holidays.country && <span><i style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--red)' }} />Holiday ({holidays.country})</span>}
-      </div>
+      {!wide && (
+        <div className="month-nav">
+          <button className="round" aria-label="Previous month" disabled={shown === 0} onClick={() => setShown(shown - 1)}><IconBack /></button>
+          <h2>{months[shown]?.title}</h2>
+          <button className="round" aria-label="Next month" disabled={shown >= months.length - 1} onClick={() => setShown(shown + 1)}><IconNext /></button>
+        </div>
+      )}
       <div className="months">
-        {months.map((m) => (
+        {(wide ? months : months.slice(shown, shown + 1)).map((m) => (
           <section key={m.key} className="month" aria-label={m.title}>
-            <h2>{m.title}</h2>
+            {wide && <h2>{m.title}</h2>}
             <div className="wk" aria-hidden="true"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
             <div className="grid7">
               {m.cells.map((c) => <Cell key={c.key} c={c} trip={c.kind === 'trip' ? tripOf(c.trip.id) : undefined} onAdd={addFrom} />)}
@@ -214,4 +220,17 @@ function TripList({ trips }: { trips: Trip[] }) {
       ))}
     </>
   );
+}
+
+/** A laptop has room for several months side by side; a phone shows one at a time, with arrows. */
+function useWide() {
+  const q = '(min-width: 900px)';
+  const [wide, setWide] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
 }

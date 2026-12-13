@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { IconBack, IconMore } from '../components/Icons';
+import { Flag } from '../components/Flag';
 import { Picture } from '../components/Picture';
 import { useToast } from '../components/Toast';
 import { rangeText } from '../lib/dates';
@@ -72,10 +73,10 @@ export default function TripLayout() {
           <div className="trip-title">
             <div style={{ minWidth: 0 }}>
               <h1>{trip.title}</h1>
-              <p>{trip.destination ? (trip.destination.kind === 'city' ? trip.destination.country : 'Around the country') : 'Destination to pick'}</p>
+              <p className="trip-country">{trip.destination ? <><Flag code={trip.destination.countryCode} country={trip.destination.country} />{trip.destination.kind === 'city' ? trip.destination.country : `Around ${trip.destination.country}`}</> : 'Destination to pick'}</p>
             </div>
             <div className="trip-facts">
-              <span className="glass-pill light">{trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet'}</span>
+              <span className="trip-dates">{trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet'}</span>
               <span className="small">{going === 1 ? 'Just you' : `${going} going`}</span>
             </div>
           </div>

@@ -16,7 +16,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   const onTrip = pathname.startsWith('/trip/') || pathname === '/add';
   return (
-    <div className="shell">
+    <div className={`shell${pathname.startsWith('/trip/') ? ' under-photo' : ''}`}>
       <main className="panel"><div className="panel-inner">{children}</div></main>
       <AiBar />
       <nav className="tabbar" aria-label="Main">

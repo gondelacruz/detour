@@ -32,3 +32,4 @@ export const IconMap = () => <svg width="16" height="16" viewBox="0 0 24 24" {..
 export const IconHeart = ({ on = false }: { on?: boolean }) => <svg width="17" height="17" viewBox="0 0 24 24" {...P} fill={on ? 'currentColor' : 'none'}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>;
 export const IconSend = () => <svg width="17" height="17" viewBox="0 0 24 24" {...P}><path d="M4 12 20 4l-6 16-3-7z" /></svg>;
 export const IconMore = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>;
+export const IconNext = () => <svg width="18" height="18" viewBox="0 0 24 24" {...P}><path d="m9 5 7 7-7 7" /></svg>;
