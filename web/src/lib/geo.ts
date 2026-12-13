@@ -27,19 +27,25 @@ function lookup(name: string, near: { lat: number; lon: number }): Promise<Point
   return next;
 }
 
+type Near = { lat: number; lon: number };
+
 /** Where each name is, near a point; filled in as the answers come. A name not found stays off the map. */
-export function useGeocoded(names: string[], near?: { lat: number; lon: number }): Record<string, Point> {
-  const [found, setFound] = useState<Record<string, Point>>(() => (near ? Object.fromEntries(names.filter((n) => keyOf(n, near) in saved).map((n) => [n, saved[keyOf(n, near)]])) : {}));
-  const sig = names.join('|') + (near ? `@${near.lat},${near.lon}` : '');
+export function useGeocoded(names: string[], near?: Near): Record<string, Point> {
+  return useSpotsAt(near ? names.map((name) => ({ name, near })) : []);
+}
+
+/** The same, each name near its own point (a spot near the city of its day). */
+export function useSpotsAt(list: { name: string; near: Near }[]): Record<string, Point> {
+  const [found, setFound] = useState<Record<string, Point>>(() => Object.fromEntries(list.filter((q) => keyOf(q.name, q.near) in saved).map((q) => [q.name, saved[keyOf(q.name, q.near)]])));
+  const sig = list.map((q) => keyOf(q.name, q.near)).join('|');
   useEffect(() => {
-    if (!near) return;
     let live = true;
     (async () => {
-      for (const n of names) {
+      for (const q of list) {
         try {
-          const p = await lookup(n, near);
+          const p = await lookup(q.name, q.near);
           if (!live) return;
-          setFound((now) => ({ ...now, [n]: p }));
+          setFound((now) => (now[q.name] === p ? now : { ...now, [q.name]: p }));
         } catch { return; /* the server is busy or rate-limited: try again next time */ }
       }
     })();

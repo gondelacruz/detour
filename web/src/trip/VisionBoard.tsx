@@ -183,10 +183,11 @@ export function VisionBoard({ trip, blocks, layout, editing = false, onBlocks, o
               onKeyDown={(e) => { const i = all.findIndex((x) => x.id === b.id); if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); moveTo(b.id, i - 1); } if (e.key === 'ArrowDown' && i < all.length - 1) { e.preventDefault(); moveTo(b.id, i + 1); } }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7" /><circle cx="15" cy="6" r="1.7" /><circle cx="9" cy="12" r="1.7" /><circle cx="15" cy="12" r="1.7" /><circle cx="9" cy="18" r="1.7" /><circle cx="15" cy="18" r="1.7" /></svg>
             </button>
-            <button aria-label={`Change ${BLOCK_NAMES[b.type]}`} onClick={() => onOpen?.(b.id)}><IconPencil /></button>
+            <span className="vb-tname">{BLOCK_NAMES[b.type]}</span>
+            <button className="pen" aria-label={`Change ${BLOCK_NAMES[b.type]}`} onClick={() => onOpen?.(b.id)}><IconPencil /></button>
           </div>
         )}
-        <BlockFrame block={b} trip={trip} layout={layout} />
+        {editing ? <div className="vb-in" onClick={() => onOpen?.(b.id)}><BlockFrame block={b} trip={trip} layout={layout} /></div> : <BlockFrame block={b} trip={trip} layout={layout} />}
       </div>,
     );
     if (layout === 'mood' && !editing && i % 2 === 1 && names[p]) { const n = names[p++]; tiles.push(<Picture key={`pic-${n}`} name={n} country={trip.destination?.country} alt="" className="vb-moodpic" />); }
@@ -213,7 +214,7 @@ function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout:
     );
   }
   const title = big ? null : half || (card && layout === 'mood') ? <span className="vb-k">{BLOCK_NAMES[block.type]}</span> : <div className="vb-h"><h3>{BLOCK_NAMES[block.type]}</h3>{link}</div>;
-  if (card && (half || layout === 'mood')) return <section className={`${cls} vb-tile`} aria-label={BLOCK_NAMES[block.type]}>{title}{body}</section>;
+  if (card && (half || layout === 'mood')) return <section className={`${cls} vb-tile`} aria-label={BLOCK_NAMES[block.type]}>{title}<div className="vb-tile-body">{body}</div></section>;
   return <section className={cls} aria-label={BLOCK_NAMES[block.type]}>{title}{card ? <div className="vb-card">{body}</div> : body}</section>;
 }
 
@@ -417,6 +418,7 @@ function People({ trip, style }: { trip: Trip; style: string }) {
       ) : (
         <div className="pp-av">
           <span className="stack">{trip.people.slice(0, 5).map((p, i) => <span key={p.id} className="avatar" style={{ background: AVATARS[i % AVATARS.length] }}>{p.name[0]?.toUpperCase()}</span>)}</span>
+          <b className="pp-names">{trip.people.slice(0, 4).map((p) => (p.me ? 'You' : p.name)).join(', ')}{trip.people.length > 4 ? ` +${trip.people.length - 4}` : ''}</b>
           <span className="small muted">{label}</span>
         </div>
       )}

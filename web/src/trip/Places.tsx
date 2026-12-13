@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { IconClose, IconLink, IconMap, IconPlus } from '../components/Icons';
 import { Picture } from '../components/Picture';
+import { SpotsMap } from '../components/SpotsMap';
 import { useToast } from '../components/Toast';
 import { ApiError, LinkPlaces, linkPlaces } from '../lib/api';
 import { mapsLink, sortItems } from '../lib/schedule';
@@ -117,6 +118,11 @@ export default function Places() {
         <input id="place-typed" className="field" style={{ padding: '12px 14px', fontSize: 15 }} placeholder="+ Add a place by name" value={typed} onChange={(e) => setTyped(e.target.value)} />
         {typed.trim() && <button className="btn" type="submit">Add</button>}
       </form>
+      {shown.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <SpotsMap trip={trip} height={260} line={false} labels={false} spots={shown.slice(0, 12).map((p) => ({ name: p.name, stop: p.stop }))} />
+        </div>
+      )}
       {places.length > 0 && (
         <div className="filters scroll" role="group" aria-label="Show">
           {['All', ...(stops.length > 1 ? stops : []), 'From links'].map((f) => <button key={f} className={`chip${filter === f ? ' on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>)}
