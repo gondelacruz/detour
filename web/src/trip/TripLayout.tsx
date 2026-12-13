@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { IconBack, IconMore, IconPencil } from '../components/Icons';
+import { IconBack, IconMore } from '../components/Icons';
 import { RenameSheet } from '../components/RenameSheet';
 import { useAutoFill } from '../lib/autofill';
 import { Flag } from '../components/Flag';
@@ -10,6 +10,7 @@ import { rangeText } from '../lib/dates';
 import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
 import { IdeaHeader } from './IdeaTrip';
+import { HeroMode, TripHero, usePullToOpen } from './TripHero';
 
 export const TRIP_TABS = [
   { to: '', label: 'Vision board' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
@@ -31,6 +32,10 @@ export default function TripLayout() {
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const planning = useAutoFill(trip);
+  const [full, setFull] = useState(false);
+  const pull = usePullToOpen(() => setFull(true));
+  const tab = pathname.split('/')[3] || '';
+  const heroMode: HeroMode = tab === 'schedule' ? 'schedule' : tab === 'places' ? 'places' : 'pics';
   const [stuck, setStuck] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -41,7 +46,7 @@ export default function TripLayout() {
     // The sheet's rounded top stops under a band of the picture (the bar's lip, drawn just like it) and the page scrolls beneath
     setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
-  useEffect(() => { setMenu(false); }, [pathname]);
+  useEffect(() => { setMenu(false); setFull(false); }, [pathname]);
   useStatusBarFromPhoto(trip?.destination ? placeOf(trip) : '', trip?.destination?.kind === 'city' ? trip.destination.country : undefined);
   if (!trip) {
     return (
@@ -86,19 +91,16 @@ export default function TripLayout() {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
-      <div className="trip-scroll scroll" ref={scroller} onScroll={onScroll}>
-        <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
+      <div className="trip-scroll scroll" ref={scroller} onScroll={onScroll} {...pull}>
+        <TripHero trip={trip} mode={heroMode} full={full} onFull={setFull} />
         <div className="trip-sheet" ref={sheet}>
           <span className="handle" aria-hidden="true" />
           <div className="trip-title">
-            <div style={{ minWidth: 0 }}>
-              <button className="trip-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title}</h1><IconPencil /></button>
-              <p className="trip-country">{trip.destination ? <><Flag code={trip.destination.countryCode} country={trip.destination.country} />{trip.destination.kind === 'city' ? trip.destination.country : `Around ${trip.destination.country}`}</> : 'Destination to pick'}</p>
-            </div>
-            <div className="trip-facts">
-              <span className="trip-dates">{trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet'}</span>
-              <span className="small">{going === 1 ? 'Just you' : `${going} going`}</span>
-            </div>
+            <h1>{trip.title}</h1>
+            <p className="trip-country">
+              <Flag code={trip.destination.countryCode} country={trip.destination.country} />
+              <span>{[trip.destination.kind === 'city' ? trip.destination.country : `Around ${trip.destination.country}`, trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet', going === 1 ? 'Just you' : `${going} going`].join(' · ')}</span>
+            </p>
           </div>
           {stops.length > 1 && <p className="trip-route">{stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
           <nav className="chips trip-chips" aria-label="Trip">

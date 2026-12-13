@@ -1,12 +1,12 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { AiBar, useAi } from './AiBar';
-import { IconBoard, IconPlane, IconSearch, IconSpark, IconTrend } from './Icons';
+import { IconBoard, IconGlobe, IconSearch, IconSpark, IconTrend } from './Icons';
 
 const TABS = [
   { to: '/board', label: 'Board', icon: <IconBoard /> },
   { to: '/explore', label: 'Explore', icon: <IconSearch /> },
   { to: '', label: 'AI', icon: <IconSpark /> },
-  { to: '/roam', label: 'Roam', icon: <IconPlane /> },
+  { to: '/roam', label: 'Roam', icon: <IconGlobe /> },
   { to: '/track', label: 'Track', icon: <IconTrend /> },
 ];
 

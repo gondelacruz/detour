@@ -386,9 +386,9 @@ h1, h2, h3, p { margin: 0; }
 .pad-box { display: block; margin: 20px 20px 0; }
 
 /* Home: big picture cards to swipe through; the neighbours peek in at the sides. The whole card opens the trip. */
-.deck { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; padding: 20px 32px 26px; scroll-padding: 0 32px; }
+.deck { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; padding: 20px 32px 56px; margin-bottom: -30px; scroll-padding: 0 32px; }
 .deck::-webkit-scrollbar { display: none; }
-.trip-card { position: relative; flex: none; width: min(calc(100vw - 64px), 360px); height: clamp(340px, 52vh, 460px); border-radius: 30px; overflow: hidden; scroll-snap-align: center; box-shadow: 0 18px 40px rgba(40,30,20,.18); color: #fff; }
+.trip-card { position: relative; flex: none; width: min(calc(100vw - 64px), 360px); height: clamp(340px, 52vh, 460px); border-radius: 30px; overflow: hidden; scroll-snap-align: center; box-shadow: 0 12px 28px rgba(40,30,20,.15); color: #fff; }
 .trip-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.16) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 45%, rgba(0,0,0,.66) 100%); pointer-events: none; }
 .trip-card-when { position: absolute; z-index: 1; top: 16px; left: 16px; padding: 7px 12px; border-radius: 99px; background: rgba(255,255,255,.92); color: var(--ink); font: 600 12px var(--sans); }
 .trip-card-txt { position: absolute; z-index: 1; left: 20px; right: 20px; bottom: 22px; display: grid; }
@@ -425,8 +425,8 @@ h1, h2, h3, p { margin: 0; }
 .trip-menu { position: absolute; z-index: 30; right: 16px; top: calc(66px + var(--safe-top)); padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.14); }
 .trip-sheet { position: relative; margin-top: -34px; background: var(--bg); border-radius: 32px 32px 0 0; padding: 10px 0 0; min-height: 60vh; }
 .handle { display: block; width: 40px; height: 4px; border-radius: 2px; background: #d6d4cc; margin: 0 auto 14px; }
-.trip-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 0 20px; }
-.trip-title h1 { font: 500 32px/1.1 var(--serif); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.trip-title { padding: 0 20px; min-width: 0; }
+.trip-title h1 { font: 500 30px/1.15 var(--serif); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trip-title p { margin-top: 5px; font-size: 14.5px; color: var(--muted); }
 .trip-facts { flex: none; display: grid; justify-items: end; gap: 8px; padding-top: 4px; }
 .trip-route { margin: 12px 20px 0; font-size: 13.5px; color: #4f4d47; white-space: pre-wrap; }
@@ -457,7 +457,8 @@ h1, h2, h3, p { margin: 0; }
 /* The phone's clock and battery sit on the app's own background; a trip's photo gets a soft shade at its top, and the bar
    behind the clock takes the photo's colour (see TripLayout). */
 .trip-hero::after, .trip-bar-pic .trip-hero::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 110px; background: linear-gradient(180deg, rgba(0,0,0,.42), rgba(0,0,0,0)); pointer-events: none; }
-.trip-country { display: flex; align-items: center; gap: 8px; }
+.trip-country { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.trip-country span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flag { display: inline-block; flex: none; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.1); background: #e6e4dd; }
 .flag img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .trip-dates { font: 600 14px var(--sans); white-space: nowrap; }
@@ -569,17 +570,15 @@ h1, h2, h3, p { margin: 0; }
 /* A trip with no place yet: the places in the running side by side, and the tabs Trackers, Dates and Who's in */
 .idea-scroll { background: var(--bg); }
 .it-top { padding: calc(12px + var(--safe-top)) 0 0; position: relative; }
-.it-top.has-pic { padding-bottom: 14px; color: #fff; isolation: isolate; }
+.it-top.has-pic { padding-bottom: 58px; color: #fff; isolation: isolate; }
+.it-lip { position: absolute; z-index: 0; left: 0; right: 0; bottom: -1px; height: 30px; background: var(--bg); border-radius: 30px 30px 0 0; }
+.idea-chips { margin-top: 2px; }
+.it-top:not(.has-pic) + .idea-chips { margin-top: 16px; }
 .it-top-pic { position: absolute !important; inset: 0; z-index: -1; }
 .it-top.has-pic::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.3)); }
 .it-top.has-pic .idea-name, .it-top.has-pic .idea-name h1 { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.3); }
 .it-top.has-pic .idea-name small { color: rgba(255,255,255,.82); }
-.it-top.has-pic .idea-tabs { background: rgba(255,255,255,.18); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.it-top.has-pic .idea-tabs a { color: rgba(255,255,255,.9); }
-.it-top.has-pic .idea-tabs a.active { color: var(--ink); }
-.it-bars { position: absolute; z-index: 2; top: 8px; left: 14px; right: 14px; display: flex; gap: 4px; pointer-events: none; }
-.it-bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.4); }
-.it-bars i.on { background: #fff; }
+.hero-dots.it-dots { right: 20px; bottom: 54px; }
 .it-cover { cursor: pointer; }
 .idea-bar { display: flex; align-items: center; gap: 12px; padding: 0 16px; }
 .idea-bar .round { box-shadow: var(--shadow); }
@@ -770,7 +769,7 @@ h1, h2, h3, p { margin: 0; }
 .it-scroll { position: relative; }
 .it-cover { position: relative; height: 100%; color: #fff; }
 .it-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.18) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 50%, rgba(0,0,0,.66) 100%); pointer-events: none; }
-.it-cover-top { position: absolute; z-index: 1; top: 20px; left: 14px; right: 14px; }
+.it-cover-top { position: absolute; z-index: 1; top: 14px; left: 14px; right: 14px; }
 .it-cover-txt { position: absolute; z-index: 1; left: 22px; right: 22px; bottom: 44px; display: grid; gap: 4px; }
 .it-cover-txt > b { font: 500 42px/1.02 var(--serif); text-shadow: 0 1px 10px rgba(0,0,0,.25); }
 .it-more { position: absolute; z-index: 1; left: 50%; bottom: 10px; width: 32px; height: 26px; margin-left: -16px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: rgba(255,255,255,.9); filter: drop-shadow(0 1px 4px rgba(0,0,0,.4)); animation: it-nudge 2.2s ease-in-out infinite; }
@@ -863,3 +862,41 @@ h1, h2, h3, p { margin: 0; }
 .jy-label small { font-size: 11px; color: var(--muted); }
 .vb-tile .jy-dot { width: 36px; height: 36px; border-width: 2px; }
 .vb-tile .jy-stop { transform: translate(-18px, -18px); }
+.add-exp { display: flex; justify-content: center; margin: 4px 0 16px; }
+.add-exp .btn { padding: 11px 18px; font-size: 14px; gap: 6px; }
+.jy-film { list-style: none; margin: 0; padding: 0; }
+.jy-film li { position: relative; display: flex; align-items: center; gap: 14px; }
+.jy-film li.right { flex-direction: row-reverse; text-align: right; }
+.jy-film li > .pic { flex: none; width: 58%; height: 150px; border-radius: 22px; box-shadow: 0 10px 24px rgba(40,30,20,.14); }
+.jy-film-txt { flex: 1; min-width: 0; display: grid; }
+.jy-film-txt b { font: 400 42px/.9 var(--serif); color: var(--accent); }
+.jy-film-txt strong { margin-top: 5px; font: 500 17px/1.15 var(--serif); }
+.jy-film-txt small { margin-top: 2px; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.jy-film-line { display: block; position: absolute; left: 0; right: 0; bottom: -30px; width: 100%; height: 30px; }
+.jy-film li + li { margin-top: 30px; }
+.jy-film.compact li > .pic { height: 74px; border-radius: 14px; width: 52%; }
+.jy-film.compact .jy-film-txt b { font-size: 26px; }
+.jy-film.compact .jy-film-txt strong { font-size: 13.5px; }
+.jy-film.compact .jy-film-txt small { display: none; }
+.jy-film.compact li + li { margin-top: 18px; }
+.jy-film.compact .jy-film-line { bottom: -18px; height: 18px; }
+.vb-foot { display: flex; justify-content: center; gap: 8px; margin: 22px 0 6px; }
+.vb-foot.editing { position: sticky; z-index: 9; bottom: calc(84px + var(--safe-bottom)); margin-top: 14px; }
+.vb-foot.editing .vb-edit { height: 42px; padding: 0 18px; box-shadow: 0 8px 22px rgba(30,28,24,.18); }
+
+/* The top of a trip: pictures to tap through, or the map on Schedule and Places; pulled down it opens full screen */
+.hero { position: relative; overflow: hidden; background: #2b2724; }
+.hero-pic { position: absolute !important; inset: 0; }
+.hero-tap { position: absolute; inset: 0; z-index: 1; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hero-dots { position: absolute; z-index: 2; right: 18px; bottom: 48px; display: flex; gap: 5px; pointer-events: none; }
+.hero-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.45); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.hero-dots i.on { background: #fff; }
+.hero.is-map { background: #e9e6df; cursor: pointer; }
+.hero .spots-map, .hero-full .spots-map { margin: 0; }
+.hero .tmap, .hero-full .tmap { border-radius: 0; }
+.hero.is-map::after { display: none; }
+.hero-full { position: fixed; inset: 0; z-index: 45; background: #111; animation: hero-in .22s ease-out; }
+.hero-full.is-map { background: #e9e6df; }
+.hero-full .hero-dots { bottom: calc(26px + var(--safe-bottom)); }
+.hero-close { position: absolute; z-index: 3; top: calc(14px + var(--safe-top)); right: 16px; }
+@keyframes hero-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }

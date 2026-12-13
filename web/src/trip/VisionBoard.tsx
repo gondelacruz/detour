@@ -5,7 +5,7 @@ import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { MapPin, TripMap } from '../components/TripMap';
-import { CityJourney, CountryJourney } from '../components/Journey';
+import { CityJourney, CountryJourney, FilmJourney } from '../components/Journey';
 import { daysBetween, longDate, MONTHS_SHORT, parse, todayIso } from '../lib/dates';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Block, BlockSize, BlockType, BoardLayout, daysOf, Person, Trip, uid, updateTrip } from '../lib/trips';
@@ -25,7 +25,7 @@ export const BLOCK_NAMES: Record<BlockType, string> = {
 /** The looks each block offers. The first is the one it starts with. */
 export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   hero: [],
-  days: [{ id: 'map', name: 'Map' }, { id: 'list', name: 'Day list' }],
+  days: [{ id: 'map', name: 'Map' }, { id: 'film', name: 'Day by day' }],
   countdown: [{ id: 'big', name: 'Big number' }, { id: 'ring', name: 'Ring' }, { id: 'calendar', name: 'Calendar' }],
   note: [{ id: 'quote', name: 'Quote' }, { id: 'sticky', name: 'Sticky note' }],
   highlights: [{ id: 'numbered', name: 'Numbered list' }, { id: 'tiles', name: 'Picture tiles' }],
@@ -80,7 +80,7 @@ const pictureNames = (t: Trip) => [...new Set([t.destination?.name, ...(t.highli
 // ---- The board, with its own edit mode ----
 
 /** The board with its heading and Edit button: Edit asks for the layout, then the blocks can be moved and changed in place. */
-export function EditableBoard({ trip, blocks, layout, onBlocks, onLayout, heading = 'Vision board', note }: {
+export function EditableBoard({ trip, blocks, layout, onBlocks, onLayout, heading, note }: {
   trip: Trip; blocks: Block[]; layout: BoardLayout; onBlocks: (b: Block[]) => void; onLayout: (l: BoardLayout) => void; heading?: string; note?: React.ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
@@ -90,16 +90,15 @@ export function EditableBoard({ trip, blocks, layout, onBlocks, onLayout, headin
   const current = blocks.find((b) => b.id === open);
   return (
     <>
-      <div className="vb-head">
-        <h2 className="h2">{heading}</h2>
-        {note}
-        {editing && <button className="vb-edit" onClick={() => setPicking(true)}>Layout</button>}
-        {editing
-          ? <button className="vb-edit on" onClick={() => setEditing(false)}><IconCheck size={15} />Done</button>
-          : <button className="vb-edit" onClick={() => setPicking(true)}><IconPencil />Edit</button>}
-      </div>
+      {(heading || note) && <div className="vb-head">{heading && <h2 className="h2">{heading}</h2>}{note}</div>}
       <VisionBoard trip={trip} blocks={blocks} layout={layout} editing={editing} onBlocks={onBlocks} onOpen={setOpen} onEmpty={() => { setEditing(true); setAdding(true); }} />
       {editing && <button className="vbe-add" onClick={() => setAdding(true)}><IconPlus />Add a block</button>}
+      {editing ? (
+        <div className="vb-foot editing">
+          <button className="vb-edit" onClick={() => setPicking(true)}>Layout</button>
+          <button className="vb-edit on" onClick={() => setEditing(false)}><IconCheck size={15} />Done</button>
+        </div>
+      ) : <div className="vb-foot"><button className="vb-edit" onClick={() => setPicking(true)}><IconPencil />Edit the board</button></div>}
       {picking && <LayoutPicker trip={trip} layout={layout} onClose={() => setPicking(false)} onPick={(l) => { onLayout(l); setPicking(false); setEditing(true); }} />}
       {current && (
         <BlockSheet trip={trip} block={current} layout={layout} onClose={() => setOpen('')}
@@ -208,7 +207,7 @@ function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout:
   const card = onCard(block, layout);
   const half = block.size === 'half';
   const big = block.type === 'countdown' || block.type === 'note';
-  const ownHead = block.type === 'days' && !half && style !== 'list' && !!trip.destination;
+  const ownHead = block.type === 'days' && !half && !!trip.destination;
   const cls = `vb-blk t-${block.type} s-${style}${card ? ' carded' : ''}`;
   const body = hasContent(block, trip) ? <BlockBody block={block} trip={trip} compact={half} /> : <p className="empty-block">{EMPTY[block.type]}</p>;
   const link = block.type === 'places' && trip.places?.length && !half ? <Link to={`/trip/${trip.id}/places`}>See all</Link>
@@ -462,10 +461,7 @@ function Days({ trip, style, compact }: { trip: Trip; style: string; compact: bo
   const many = stops.length > 1;
   const dest = trip.destination;
   const center = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : stops[0] ? { lat: stops[0].lat, lon: stops[0].lon } : undefined;
-  if (style === 'list' || !center) {
-    if (trip.schedule?.days.length) return <ol className="dy-list">{trip.schedule.days.map((d, i) => <li key={d.id}><b>Day {i + 1}</b><span>{d.title}</span><small>{d.stop}</small></li>)}</ol>;
-    return <ol className="rt-line">{(trip.plan?.stops || []).map((s) => <li key={s.name}><i /><b>{s.name}</b><small>{s.nights} night{s.nights === 1 ? '' : 's'}</small></li>)}</ol>;
-  }
+  if (style === 'film' || !center) return <FilmJourney trip={trip} compact={compact} />;
   if (many || dest?.kind === 'country') return <CountryJourney trip={trip} compact={compact} />;
   return <CityJourney trip={trip} compact={compact} />;
 }

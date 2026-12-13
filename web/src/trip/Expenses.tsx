@@ -139,10 +139,7 @@ function AddExpense({ people, nameOf, onAdd }: { people: Person[]; nameOf: (id: 
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
-      <button className="card add-spend-card" onClick={() => setOpen(true)}>
-        <span className="add-spend-plus" aria-hidden="true"><IconPlus size={18} /></span>
-        <span><b>Add an expense</b><small>What you paid, who for, and when</small></span>
-      </button>
+      <div className="add-exp"><button className="btn" onClick={() => setOpen(true)}><IconPlus size={16} />Add an expense</button></div>
     );
   }
   return <Sheet title="Add an expense" onClose={() => setOpen(false)}><AddExpenseForm people={people} nameOf={nameOf} onAdd={(e) => { onAdd(e); setOpen(false); }} /></Sheet>;
