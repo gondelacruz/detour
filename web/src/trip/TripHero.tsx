@@ -1,51 +1,52 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Picture } from '../components/Picture';
 import { Spot, SpotsMap } from '../components/SpotsMap';
+import { coverNames, pickedOf } from '../lib/cover';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Trip } from '../lib/trips';
 
-// The top of a trip: pictures of the place to tap through, or on Schedule and Places the map of what is in them. It lies behind
-// the page at its full size; the page covers all but its top. Pulled down from the top, the page slides down and more of the
-// picture or map shows, without it changing size.
+// The top of a trip: its pictures to tap through (the group's own pick, else the place and what there is to do there), or on
+// Schedule and Places the map of what is in them. The layer lies behind the page at its full size; the page covers all but its
+// top. On the map pages the page pulls down to show more of the map, which then moves and zooms like any map.
 
 export type HeroMode = 'pics' | 'schedule' | 'places';
 
 const placeOf = (t: Trip) => t.destination?.name || t.title;
 const countryOf = (t: Trip) => (t.destination?.kind === 'city' ? t.destination.country : t.destination?.name);
 
-/** The pictures of the trip: the place, then what there is to do there. */
-export function heroNames(t: Trip): string[] {
-  return [...new Set([placeOf(t), ...(t.highlights || []), ...(t.places || []).map((p) => p.name)])].slice(0, 7);
+/** The pictures at the top: the group's own pick (addresses), else names to find pictures of. */
+export function heroDeck(t: Trip): { src?: string; name: string }[] {
+  const picked = pickedOf(t);
+  return picked.length ? picked.map((src, i) => ({ src, name: `${t.title} ${i + 1}` })) : coverNames(t).map((name) => ({ name }));
 }
 
 function spotsOf(t: Trip, mode: HeroMode): Spot[] {
   if (mode === 'schedule') {
     return (t.schedule?.days || []).map((d, i) => ({ i, d, it: sortItems(d.items).find((x) => !NOT_A_SPOT.has(x.kind)) })).filter((x) => x.it)
-      .map(({ i, d, it }) => ({ name: it!.name, sub: `Day ${i + 1}`, lat: it!.lat, lon: it!.lon, stop: d.stop }));
+      .map(({ i, d, it }) => ({ name: it!.name, sub: `Day ${i + 1} · ${it!.when}`, info: it!.note || d.title, lat: it!.lat, lon: it!.lon, stop: d.stop }));
   }
-  return (t.places || []).slice(0, 14).map((p) => ({ name: p.name, stop: p.stop }));
+  return (t.places || []).slice(0, 14).map((p) => ({ name: p.name, stop: p.stop, sub: [p.kind, p.area || p.stop].filter(Boolean).join(' · ') || undefined, info: p.note }));
 }
 
 export const hasMap = (t: Trip, mode: HeroMode) => mode !== 'pics' && spotsOf(t, mode).length > 0;
 
 /** The layer behind the page: `height` tall, of which the top `shown` pixels show above the page. */
 export function HeroLayer({ trip, mode, height, shown, at, open }: { trip: Trip; mode: HeroMode; height: number; shown: number; at: number; open: boolean }) {
-  const names = heroNames(trip);
-  const n = names.length;
   if (hasMap(trip, mode)) {
     // Keep the pins clear of the round buttons on top, and in the part that shows until the page is pulled down
     const buttons = document.querySelector('.trip-bar .round')?.getBoundingClientRect().bottom || 70;
     return (
-      <div className="hero-layer is-map" style={{ height }}>
+      <div className={`hero-layer is-map${open ? ' open' : ''}`} style={{ height }}>
         {height > 0 && <SpotsMap trip={trip} spots={spotsOf(trip, mode)} height={height} line={mode === 'schedule'} labels={open}
-          padTop={buttons} padBottom={Math.max(0, height - shown + 34)} />}
+          padTop={buttons} padBottom={Math.max(0, height - shown + 24)} gestures="full" />}
       </div>
     );
   }
+  const deck = heroDeck(trip);
+  const pic = deck[at % deck.length];
   return (
     <div className="hero-layer" style={{ height }}>
-      <Picture key={names[at % n]} name={names[at % n]} also={[placeOf(trip)]} country={countryOf(trip)} alt="" className="hero-pic" />
-      {n > 1 && <span className="hero-dots" style={{ top: shown - 62 }} aria-hidden="true">{names.map((x, i) => <i key={x} className={i === at % n ? 'on' : ''} />)}</span>}
+      <Picture key={pic.src || pic.name} src={pic.src} name={pic.name} also={[placeOf(trip)]} country={countryOf(trip)} alt="" className="hero-pic" />
     </div>
   );
 }

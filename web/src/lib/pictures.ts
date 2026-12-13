@@ -2,6 +2,27 @@
 
 const cache = new Map<string, Promise<string | null>>();
 
+/** A Wikimedia picture's address at a width for a phone (960px, one of the widths Wikimedia keeps ready), on its long-standing
+    host, without the tracking words Wikipedia's API adds. */
+export function tidy(src: string, width = 960): string {
+  let u = src.startsWith('//') ? `https:${src}` : src;
+  u = u.replace('://thumb.wikimedia.org/', '://upload.wikimedia.org/').replace(/\?utm_[^#]*$/, '');
+  return /\/thumb\//.test(u) ? u.replace(/\/(\d+)px-/, `/${width}px-`) : u;
+}
+
+// For a trip that is a feeling rather than a place ("Somewhere by the beach"): one picture that says it plainly, from a
+// Wikipedia page whose main picture is just that.
+const THEMES: [RegExp, string][] = [
+  [/beach|playa|sea\b|seaside|coast|island|tropic|surf|sun\b|sunny|swim/i, 'Navagio'],
+  [/ski|snow|winter|christmas market/i, 'Zermatt'],
+  [/lake/i, 'Lake Bled'],
+  [/mountain|alps|hik|trek|camp|outdoor|nature/i, 'Moraine Lake'],
+  [/desert|dune|sahara/i, 'Erg Chebbi'],
+  [/road ?trip|drive|van\b|campervan/i, 'Big Sur'],
+  [/village|countryside|wine|vineyard|slow/i, 'Cinque Terre'],
+];
+export const themeOf = (text: string): string | null => THEMES.find(([re]) => re.test(text))?.[1] || null;
+
 async function lookup(title: string): Promise<string | null> {
   try {
     const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
@@ -11,8 +32,7 @@ async function lookup(title: string): Promise<string | null> {
     const src: string | undefined = page.originalimage?.source || page.thumbnail?.source;
     // A country's or region's page often leads with its flag, coat of arms or a locator map: not a picture of the place
     if (!src || /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|\.svg/i.test(src)) return null;
-    // Ask for a width that suits a phone card
-    return src.replace(/\/(\d+)px-/, '/960px-');
+    return tidy(src);
   } catch {
     return null;
   }
@@ -29,7 +49,7 @@ async function search(words: string): Promise<string | null> {
     const data = await res.json();
     const pages = Object.values(data.query?.pages || {}) as { index: number; thumbnail?: { source: string } }[];
     const hit = pages.sort((a, b) => a.index - b.index).find((p) => p.thumbnail?.source && !NOT_A_PHOTO.test(p.thumbnail.source));
-    return hit?.thumbnail?.source || null;
+    return hit?.thumbnail?.source ? tidy(hit.thumbnail.source) : null;
   } catch {
     return null;
   }
@@ -67,7 +87,7 @@ export function picturesOf(title: string, count = 6): Promise<string[]> {
           if (item.type !== 'image') continue;
           const src: string | undefined = item.srcset?.[item.srcset.length - 1]?.src || item.original?.source;
           if (!src || /\.svg|flag|map|logo|icon|coat_of_arms|locator/i.test(src)) continue;
-          urls.push(src.startsWith('//') ? `https:${src}` : src);
+          urls.push(tidy(src));
           if (urls.length >= count) break;
         }
         return urls;

@@ -73,6 +73,9 @@ export interface Trip {
   costs?: { stay: number; food: number; transport: number };
   highlights?: string[];
   board: { theme: Theme; blocks: Block[]; layout?: BoardLayout };
+  /** The pictures the group picked for the top of the trip, in order: web addresses, or `local:<id>` for a photo of their own
+      kept on the device it was added from (lib/cover.ts) */
+  cover?: string[];
   /** No destination yet: what the group thinks of each place in the running, by the place's name */
   picks?: Record<string, PlacePick>;
   /** What Detour filled in by itself once, so it is not done again after the group clears it */
