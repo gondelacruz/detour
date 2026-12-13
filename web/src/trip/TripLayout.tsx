@@ -16,7 +16,7 @@ export interface TripContext { trip: Trip }
 const placeOf = (t: Trip) => t.destination?.name || t.vibe?.saved?.[0] || t.vibe?.ideas?.[0]?.place || t.title;
 
 /** A trip: its picture across the top, then a rounded sheet with its name, its sections and the section's page. Scrolled up, the
-    name moves into the bar next to the back button. */
+    top of the picture stays as a band, with the name next to the back button. */
 export default function TripLayout() {
   const { id } = useParams();
   const trip = useTrip(id);
@@ -48,6 +48,9 @@ export default function TripLayout() {
   return (
     <div className="trip-wrap">
       <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
+        <div className="trip-bar-pic" aria-hidden="true">
+          <Picture name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
+        </div>
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
         <b className="trip-bar-title" aria-hidden={!stuck}>{trip.title}</b>
         <button className="round" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)}><IconMore /></button>
