@@ -10,7 +10,7 @@ export interface IdeaStop { name: string; country?: string; from: number; to: nu
 
 // What the trip would look like, from the city guides: the stops with their days and what to see there
 const previews = new Map<string, Promise<IdeaStop[]>>();
-function previewOf(idea: Idea, dates?: { start: string; end: string }): Promise<IdeaStop[]> {
+export function previewOf(idea: Idea, dates?: { start: string; end: string }): Promise<IdeaStop[]> {
   const key = `${idea.kind}:${idea.place}:${dates?.start || ''}:${dates?.end || ''}`;
   if (!previews.has(key)) {
     const days = dates ? daysBetween(dates.start, dates.end) + 1 : 0;

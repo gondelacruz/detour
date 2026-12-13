@@ -28,7 +28,7 @@ export function withDestination(t: Trip, hit: PlaceHit, how: { city: CityInfo | 
   const has = new Set(t.board.blocks.map((b) => b.type));
   const wanted = defaultBlocks(next).filter((b) => !has.has(b.type));
   const blocks: Block[] = [...t.board.blocks, ...wanted.map((b) => ({ ...b, id: uid() }))];
-  const order: BlockType[] = ['hero', 'days', 'route', 'countdown', 'highlights', 'photos', 'budget', 'note', 'people'];
+  const order: BlockType[] = ['hero', 'countdown', 'note', 'highlights', 'places', 'photos', 'route', 'budget', 'people', 'days'];
   if (!has.has('days')) blocks.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
   return { ...next, board: { ...t.board, blocks } };
 }
