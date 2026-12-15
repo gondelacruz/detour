@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Map as MlMap } from 'maplibre-gl';
+import { createPortal } from 'react-dom';
+import type { Map as MlMap, Marker } from 'maplibre-gl';
 import { MAP_CREDIT, mapStyle } from '../lib/mapstyle';
 import { Picture } from './Picture';
 import { StaticMap } from './StaticMap';
@@ -56,39 +57,30 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
   const map = useRef<MlMap | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [spots, setSpots] = useState<{ x: number; y: number }[]>([]);
+  // Each pin is a marker of the map's own, so it moves in the same frame as the map; React draws into its element
+  const ml = useRef<typeof import('maplibre-gl') | null>(null);
+  const markers = useRef(new Map<string, Marker>());
+  const [els, setEls] = useState<Record<string, HTMLElement>>({});
   const [sel, setSel] = useState('');
   const fitted = useRef(false);
   const look = dark ? 'dark' : 'light';
-  const pinsRef = useRef(pins);
-  pinsRef.current = pins;
-
-  // Where each pin is on screen, kept up as the map moves
-  const frame = useRef(0);
-  const place = () => {
-    cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => {
-      const m = map.current;
-      if (m) setSpots(pinsRef.current.map((p) => { const q = m.project([p.lon, p.lat]); return { x: q.x, y: q.y }; }));
-    });
-  };
 
   useEffect(() => {
     let live = true;
     let m: MlMap | null = null;
     setReady(false); fitted.current = false;
     (async () => {
-      const [ml, style] = await Promise.all([loadLib(), mapStyle(look)]);
+      const [lib, style] = await Promise.all([loadLib(), mapStyle(look)]);
       if (!live || !canvas.current) return;
-      m = new ml.Map({
+      ml.current = lib;
+      m = new lib.Map({
         container: canvas.current, style, center: [center.lon, center.lat], zoom: 11, attributionControl: false, maxZoom: 18,
         interactive: gestures !== 'none', cooperativeGestures: gestures === 'cooperative', dragRotate: false, pitchWithRotate: false, touchPitch: false,
         fadeDuration: 0,
       });
       m.touchZoomRotate?.disableRotation();
       m.on('error', () => { /* a tile that did not load: the rest of the map still works */ });
-      m.on('move', place);
-      m.on('click', () => setSel(''));
+      m.on('click', (e) => { if (!(e.originalEvent.target as HTMLElement)?.closest?.('.tmap-pin')) setSel(''); });
       m.on('load', () => {
         if (!live || !m) return;
         const colour = ACCENT[look];
@@ -100,14 +92,14 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
       });
       map.current = m;
     })().catch(() => live && setFailed(true));
-    return () => { live = false; cancelAnimationFrame(frame.current); m?.remove(); map.current = null; };
+    return () => { live = false; markers.current.forEach((x) => x.remove()); markers.current.clear(); setEls({}); m?.remove(); map.current = null; };
   }, [look, gestures]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the canvas the size of its box
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => { map.current?.resize(); place(); });
+    const ro = new ResizeObserver(() => map.current?.resize());
     ro.observe(el);
     return () => ro.disconnect();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -118,7 +110,22 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     if (!ready || !m) return;
     (m.getSource('route') as import('maplibre-gl').GeoJSONSource | undefined)?.setData(lineData(line && pins.length > 1 ? [pins.filter((p) => !p.initial).map((p) => [p.lon, p.lat] as [number, number])] : []));
     (m.getSource('arcs') as import('maplibre-gl').GeoJSONSource | undefined)?.setData(lineData(arcs.map((a) => greatCircle(a.from, a.to))));
-    place();
+    // The markers: new ones added, gone ones removed, moved ones moved
+    const have = markers.current;
+    const keys = new Set(pins.map((p) => p.key));
+    have.forEach((mk, k) => { if (!keys.has(k)) { mk.remove(); have.delete(k); } });
+    pins.forEach((p) => {
+      let mk = have.get(p.key);
+      if (!mk && ml.current) {
+        const el = document.createElement('div');
+        el.className = 'tmap-marker';
+        // Anchored at the middle of the round picture, its label to the right
+        mk = new ml.current.Marker({ element: el, anchor: 'left', offset: [p.initial ? -14 : -21, 0] }).setLngLat([p.lon, p.lat]).addTo(m);
+        have.set(p.key, mk);
+      }
+      mk?.setLngLat([p.lon, p.lat]);
+    });
+    setEls(Object.fromEntries([...have].map(([k, mk]) => [k, mk.getElement()])));
   }, [ready, sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Frame the pins (and the flights) in the part of the map that shows
@@ -146,18 +153,16 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
   return (
     <div ref={box} className={`tmap live${dark ? ' dark' : ''} ${className}`} style={{ height }}>
       <div ref={canvas} className="tmap-canvas" aria-label={pins.length ? `Map: ${pins.map((p) => p.label).join(', ')}` : 'Map'} />
-      {ready && pins.map((p, i) => {
-        const s = spots[i];
-        if (!s) return null;
+      {pins.map((p) => {
+        const el = els[p.key];
+        if (!el) return null;
         const num = p.initial ? 0 : ++n;
-        return (
-          <button key={p.key} className={`tmap-pin${p.initial ? ' home' : ''}${sel === p.key ? ' on' : ''}${s.x > (box.current?.clientWidth || 0) * 0.62 ? ' left' : ''}`} style={{ left: s.x, top: s.y }}
-            onClick={(e) => { e.stopPropagation(); setSel(sel === p.key ? '' : p.key); }} aria-label={p.label}>
+        return createPortal(
+          <button className={`tmap-pin${p.initial ? ' home' : ''}${sel === p.key ? ' on' : ''}`} onClick={() => setSel(sel === p.key ? '' : p.key)} aria-label={p.label}>
             {p.initial ? <span className="tmap-home">{p.initial}</span>
               : <span className="tmap-dot"><Picture name={p.picture} country={p.country} alt="" />{numbers && <i>{num}</i>}</span>}
-            {(labels || sel === p.key || p.initial) && <span className="tmap-label"><b>{p.label}</b>{p.sub && <small>{p.sub}</small>}</span>}
-          </button>
-        );
+            {(labels || p.initial) && <span className="tmap-label"><b>{p.label}</b>{p.sub && <small>{p.sub}</small>}</span>}
+          </button>, el, p.key);
       })}
       {gestures !== 'none' && ready && (
         <div className="tmap-zoom" style={{ top: padTop + 12 }}>

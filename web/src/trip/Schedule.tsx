@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { setOpenDay } from '../lib/heroDay';
 import { Link, useOutletContext } from 'react-router-dom';
 import { IconBack, IconBed, IconClock, IconMap, IconPlus, IconSpark } from '../components/Icons';
 import { Picture } from '../components/Picture';
@@ -20,6 +21,8 @@ export default function Schedule() {
   const [making, setMaking] = useState(false);
   const [error, setError] = useState('');
   const [dayIndex, setDayIndex] = useState<number | null>(null);   // null: all the days, one under the other
+  // The map at the top shows the open day's spots
+  useEffect(() => { setOpenDay(trip.id, dayIndex); return () => setOpenDay(trip.id, null); }, [trip.id, dayIndex]);
   const [open, setOpen] = useState<DayItem | null>(null);
   const [adding, setAdding] = useState(false);
 

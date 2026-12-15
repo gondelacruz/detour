@@ -963,3 +963,9 @@ h1, h2, h3, p { margin: 0; }
 .jy-sum.compact .jy-sum-txt b { font-size: 15px; }
 .jy-sum.compact .jy-sum-txt small { font-size: 11.5px; -webkit-line-clamp: 1; }
 .it-top-pic img { object-position: center 65%; }
+.tmap-marker { z-index: 2; }
+.tmap-marker:has(.on) { z-index: 3; }
+.tmap-marker .tmap-pin { position: static; transform: none !important; }
+/* The map open over the whole screen: the tab bar goes down out of the way */
+.tabbar { transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+body.map-open .tabbar { transform: translate(-50%, calc(100% + 40px)); opacity: 0; pointer-events: none; }

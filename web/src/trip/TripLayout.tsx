@@ -42,8 +42,17 @@ export default function TripLayout() {
   const sheet = useRef<HTMLDivElement>(null);
   const [wrap, wrapH] = useHeight<HTMLDivElement>();
   const [space, slot] = useHeight<HTMLDivElement>();
-  const layerH = Math.round(wrapH * 0.82);
-  const pull = usePull(sheet, Math.max(0, layerH - slot - 6));
+  // The layer behind is the whole screen; pulled all the way, the page goes down until only the trip's name and line show
+  const layerH = wrapH;
+  // (where the page's top sits unmoved, and how far down its name and line go)
+  const [top, setTop] = useState({ at: 300, title: 150 });
+  useEffect(() => {
+    const el = sheet.current?.querySelector('.trip-title');
+    if (!el || !sheet.current) return;
+    const next = { at: sheet.current.offsetTop, title: Math.round(el.getBoundingClientRect().bottom - sheet.current.getBoundingClientRect().top + 12) };
+    if (next.at !== top.at || next.title !== top.title) setTop(next);
+  });
+  const pull = usePull(sheet, Math.max(0, wrapH - top.at - top.title));
   const [at, setAt] = useState(0);
   const [picking, setPicking] = useState(false);
   const lip = useRef<HTMLSpanElement>(null);
@@ -54,6 +63,8 @@ export default function TripLayout() {
     setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
   useEffect(() => { setMenu(false); pull.setOpen(false); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The map over the whole screen: the tab bar goes away
+  useEffect(() => { document.body.classList.toggle('map-open', pull.open); return () => document.body.classList.remove('map-open'); }, [pull.open]);
   useStatusBarFromPhoto(trip?.destination ? placeOf(trip) : '', trip?.destination?.kind === 'city' ? trip.destination.country : undefined);
   if (!trip) {
     return (
