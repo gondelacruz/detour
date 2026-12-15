@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiGet } from './api';
+import { apiGet, searchPlaces } from './api';
 
 // Where a spot is (a museum, a viewpoint), looked up near its city by the server (/api/geocode, which asks OpenStreetMap at most
 // once a second for the whole site and keeps the answers). Kept in this browser too, so a map is looked up once.
@@ -52,5 +52,25 @@ export function useSpotsAt(list: { name: string; near: Near }[]): Record<string,
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
+  return found;
+}
+
+// ---- Cities and countries anywhere (home cities, places in the running) ----
+
+const cities = new Map<string, Promise<Point>>();
+/** Where a city or country is, from the server's list of places. */
+export function whereIs(name: string): Promise<Point> {
+  if (!cities.has(name)) cities.set(name, searchPlaces(name).then((r) => (r[0] ? { lat: r[0].lat, lon: r[0].lon } : null)).catch(() => null));
+  return cities.get(name)!;
+}
+
+/** Where each named city or country is, filled in as the answers come. */
+export function useWhereIs(names: string[]): Record<string, Point> {
+  const [found, setFound] = useState<Record<string, Point>>({});
+  useEffect(() => {
+    let live = true;
+    names.forEach((n) => whereIs(n).then((p) => live && setFound((now) => ({ ...now, [n]: p }))));
+    return () => { live = false; };
+  }, [names.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   return found;
 }

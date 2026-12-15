@@ -9,11 +9,11 @@ import { useToast } from '../components/Toast';
 import { rangeText } from '../lib/dates';
 import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
-import { IdeaHeader } from './IdeaTrip';
+import { IDEA_TABS, ideaLine } from './IdeaTrip';
 import { hasMap, heroDeck, HeroLayer, HeroMode, useHeight, usePull } from './TripHero';
 import { CoverPicker } from '../components/CoverPicker';
 import { IconPencil } from '../components/Icons';
-import { pickedOf } from '../lib/cover';
+import { coverNames, pickedOf } from '../lib/cover';
 
 export const TRIP_TABS = [
   { to: '', label: 'Vision board' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
@@ -49,7 +49,7 @@ export default function TripLayout() {
   useEffect(() => {
     const el = sheet.current?.querySelector('.trip-title');
     if (!el || !sheet.current) return;
-    const next = { at: sheet.current.offsetTop, title: Math.round(el.getBoundingClientRect().bottom - sheet.current.getBoundingClientRect().top + 12) };
+    const next = { at: sheet.current.offsetTop, title: Math.round(el.getBoundingClientRect().bottom - sheet.current.getBoundingClientRect().top + 24) };
     if (next.at !== top.at || next.title !== top.title) setTop(next);
   });
   const pull = usePull(sheet, Math.max(0, wrapH - top.at - top.title));
@@ -75,28 +75,17 @@ export default function TripLayout() {
       </div>
     );
   }
-  if (!trip.destination) {
-    // No place yet: the places in the running, side by side, under a plain header
-    return (
-      <div className="trip-wrap">
-        <div className={`trip-scroll scroll idea-scroll${pathname.replace(/\/$/, '') === `/trip/${trip.id}` ? ' fixed' : ''}`}>
-          <IdeaHeader trip={trip} />
-          <div className="it-body"><Outlet context={{ trip } satisfies TripContext} /></div>
-        </div>
-      </div>
-    );
-  }
   const going = trip.people.length;
   const map = hasMap(trip, heroMode);
   const deck = heroDeck(trip);
   const stops = trip.plan?.stops || [];
   return (
     <div className="trip-wrap" ref={wrap}>
-      <HeroLayer trip={trip} mode={heroMode} height={layerH} shown={slot + pull.shift} at={at} open={pull.open} />
+      <HeroLayer trip={trip} mode={heroMode} height={map ? layerH : top.at + 40} shown={slot + pull.shift} at={at} open={pull.open} />
       <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
         <div className="trip-bar-pic" aria-hidden="true">
           <span className="trip-bar-lip" ref={lip} />
-          <Picture src={pickedOf(trip)[0]} name={placeOf(trip)} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
+          <Picture src={pickedOf(trip)[0]} name={coverNames(trip)[0]} country={trip.destination?.kind === 'city' ? trip.destination.country : undefined} alt="" className="trip-hero" />
         </div>
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
         <b className="trip-bar-title" aria-hidden={!stuck}>{trip.title}</b>
@@ -130,20 +119,21 @@ export default function TripLayout() {
               <button className="hero-pen" aria-label="Choose the trip's pictures" onClick={(e) => { e.stopPropagation(); setPicking(true); }}><IconPencil /></button>
             </div>
           )}
-          {map && !pull.open && <button className="hero-expand" onClick={(e) => { e.stopPropagation(); pull.setOpen(true); }}>Open the map</button>}
         </div>
-        <div className="trip-sheet" ref={sheet}>
+        <div className="trip-sheet" ref={sheet} style={wrapH ? { minHeight: wrapH - top.at } : undefined}>
           <span className="handle" aria-hidden="true" />
           <div className="trip-title">
             <h1>{trip.title}</h1>
             <p className="trip-country">
-              <Flag code={trip.destination.countryCode} country={trip.destination.country} />
-              <span>{[trip.destination.kind === 'city' ? trip.destination.country : `Around ${trip.destination.country}`, trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet', going === 1 ? 'Just you' : `${going} going`].join(' · ')}</span>
+              {trip.destination ? <>
+                <Flag code={trip.destination.countryCode} country={trip.destination.country} />
+                <span>{[trip.destination.kind === 'city' ? trip.destination.country : `Around ${trip.destination.country}`, trip.dates ? rangeText(trip.dates.start, trip.dates.end) : 'No dates yet', going === 1 ? 'Just you' : `${going} going`].join(' · ')}</span>
+              </> : <span>{ideaLine(trip)}</span>}
             </p>
           </div>
           {stops.length > 1 && <p className="trip-route">{stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
           <nav className="chips trip-chips" aria-label="Trip">
-            {TRIP_TABS.map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
+            {(trip.destination ? TRIP_TABS : IDEA_TABS).map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
           </nav>
           <div className="trip-body">
             {planning && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Planning your days and places from Detour's guides…</p>}

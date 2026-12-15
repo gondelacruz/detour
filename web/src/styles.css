@@ -431,7 +431,7 @@ h1, h2, h3, p { margin: 0; }
 .trip-title p { margin-top: 5px; font-size: 14.5px; color: var(--muted); }
 .trip-facts { flex: none; display: grid; justify-items: end; gap: 8px; padding-top: 4px; }
 .trip-route { margin: 12px 20px 0; font-size: 13.5px; color: #4f4d47; white-space: pre-wrap; }
-.trip-chips { margin-top: 18px; }
+.trip-chips { margin-top: 26px; }
 .trip-chips a { height: 36px; padding: 0 16px; font-size: 13.5px; border-color: #e2e0d8; }
 .trip-chips a.active { border-color: var(--ink); }
 .trip-body { padding: 18px 20px 0; }
@@ -933,7 +933,6 @@ h1, h2, h3, p { margin: 0; }
 .hero-tools .hero-dots { position: static; }
 .hero-pen { width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.88); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 .hero-pen svg { width: 16px; height: 16px; }
-.hero-expand { position: absolute; left: 16px; bottom: 44px; border: 0; border-radius: 999px; padding: 8px 14px; background: #fff; color: var(--ink); font: 600 13px var(--sans); box-shadow: 0 3px 12px rgba(0,0,0,.18); }
 .trip-scroll.pulled { pointer-events: none; }
 .trip-scroll.pulled .trip-sheet { pointer-events: auto; }
 .cp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -969,3 +968,23 @@ h1, h2, h3, p { margin: 0; }
 /* The map open over the whole screen: the tab bar goes down out of the way */
 .tabbar { transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .25s; }
 body.map-open .tabbar { transform: translate(-50%, calc(100% + 40px)); opacity: 0; pointer-events: none; }
+/* The page's room for the tab bar is part of the white sheet, not see-through: the picture or map behind never shows below the
+   page (and the page does not bounce past its end: overscroll-behavior above) */
+.trip-wrap > .trip-scroll:not(.idea-scroll) { padding-bottom: 0 !important; }
+.trip-sheet { padding-bottom: calc(108px + var(--safe-bottom)); }
+.ai-open .trip-sheet { padding-bottom: calc(176px + var(--safe-bottom)); }
+
+/* An idea trip inside the trip page (trip/IdeaTrip.tsx): its board, and its tabs' pages in the white sheet */
+.trip-body .idea-page { padding: 0; overflow-x: visible; }
+.trip-body .it-deck { height: min(66vh, 580px); margin: 0 -20px !important; padding-bottom: 24px; }
+.ib { display: grid; gap: 14px; }
+.ib-where { display: grid; gap: 12px; }
+.ib-where .vb-h { margin: 0; }
+.ib-list .ib-row { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
+.ib-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ib-tile { display: grid; gap: 4px; align-content: start; padding: 16px; border-radius: 24px; background: #fff; color: var(--ink); text-decoration: none; box-shadow: 0 2px 10px rgba(30,28,24,.05); }
+.ib-tile b { font: 500 21px/1.15 var(--serif); }
+.ib-tile small { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.ib-people { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ib-people .avatar { width: 34px; height: 34px; font-size: 13px; margin-right: -8px; border: 2px solid #fff; }
+.ib-people small { margin-left: 16px; }

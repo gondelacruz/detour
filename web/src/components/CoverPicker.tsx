@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { keepPhoto, srcOf } from '../lib/cover';
+import { feelingOf, keepPhoto, srcOf } from '../lib/cover';
 import { pictureOf, picturesOf } from '../lib/pictures';
 import { Trip, updateTrip } from '../lib/trips';
 import { Sheet } from './Sheet';
@@ -25,6 +25,10 @@ export function CoverPicker({ trip, onClose }: { trip: Trip; onClose: () => void
       if (place) { add([await pictureOf(place, country)]); add(await picturesOf(place, 16)); }
       for (const n of names) add([await pictureOf(n, country)]);
       if (country && country !== place) add(await picturesOf(country, 8));
+      // A trip still looking for its place: the feeling it is after, and the places in the running
+      const feeling = feelingOf(trip);
+      if (feeling) add([await pictureOf(feeling)]);
+      for (const i of trip.destination ? [] : trip.vibe?.ideas || []) { add([await pictureOf(i.place, i.kind === 'city' ? i.country : undefined)]); add(await picturesOf(i.place, 3)); }
       if (live) setBusy(false);
     })();
     return () => { live = false; };
