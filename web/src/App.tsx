@@ -10,7 +10,7 @@ import Board from './screens/Board';
 import NotYet from './screens/NotYet';
 import Bookings from './trip/Bookings';
 import Expenses from './trip/Expenses';
-import { IdeaDates, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
+import { IdeaDates, IdeaDestinations, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
 import Places from './trip/Places';
 import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
@@ -37,6 +37,7 @@ export default function App() {
             <Route path="schedule" element={<Schedule />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="expenses" element={<Expenses />} />
+            <Route path="destinations" element={<IdeaDestinations />} />
             <Route path="trackers" element={<IdeaTrackers />} />
             <Route path="dates" element={<IdeaDates />} />
             <Route path="who" element={<IdeaWho />} />

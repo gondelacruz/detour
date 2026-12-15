@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAccount } from '../lib/account';
-import { searchPlaces } from '../lib/api';
 import { originsOf } from '../lib/ideaFacts';
-import { useSpotsAt } from '../lib/geo';
+import { useSpotsAt, useWhereIs } from '../lib/geo';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Trip } from '../lib/trips';
 import { Picture } from './Picture';
@@ -222,12 +221,6 @@ export function SummaryJourney({ trip, compact }: { trip: Trip; compact?: boolea
 
 // ---- The flights in ----
 
-const homes = new Map<string, Promise<{ lat: number; lon: number } | null>>();
-const whereIs = (city: string) => {
-  if (!homes.has(city)) homes.set(city, searchPlaces(city).then((r) => (r[0] ? { lat: r[0].lat, lon: r[0].lon } : null)).catch(() => null));
-  return homes.get(city)!;
-};
-
 /** Everyone's flight in: a dashed arc from each home city to the place, on a map. */
 export function FlightsJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
   const account = useAccount();
@@ -236,12 +229,7 @@ export function FlightsJourney({ trip, compact }: { trip: Trip; compact?: boolea
   const first = trip.plan?.stops?.find((s) => s.lat != null && s.lon != null);
   const to = dest?.lat != null && dest?.lon != null ? { lat: dest.lat, lon: dest.lon } : first ? { lat: first.lat!, lon: first.lon! } : null;
   const cities = [...new Set(origins.map((o) => o.origin))];
-  const [found, setFound] = useState<Record<string, { lat: number; lon: number } | null>>({});
-  useEffect(() => {
-    let live = true;
-    cities.forEach((c) => whereIs(c).then((p) => live && setFound((now) => ({ ...now, [c]: p }))));
-    return () => { live = false; };
-  }, [cities.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const found = useWhereIs(cities);
   if (!to) return null;
   if (!cities.length) return <p className="empty-block">Add where everyone flies from in Who's going to see the flights in.</p>;
   const from = cities.filter((c) => found[c]).map((c) => ({ city: c, ...found[c]!, who: origins.filter((o) => o.origin === c).map((o) => (o.person.me ? 'You' : o.person.name)) }));

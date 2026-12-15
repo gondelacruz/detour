@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Block, Trip, uid, updateTrip } from '../lib/trips';
 import { PickDates } from '../screens/AddTrip';
-import { IdeaDestinations } from './IdeaTrip';
+import { IdeaBoard } from './IdeaTrip';
 import { TripContext } from './TripLayout';
 import { EditableBoard } from './VisionBoard';
 
@@ -12,7 +12,7 @@ export default function TripHome() {
   const { trip } = useOutletContext<TripContext>();
   const [pickingDates, setPickingDates] = useState(false);
   const layout = trip.board.layout || 'story';
-  if (!trip.destination) return <IdeaDestinations />;
+  if (!trip.destination) return <IdeaBoard />;
   return (
     <div className="tboard">
       <Missing trip={trip} onPickDates={() => setPickingDates(true)} />

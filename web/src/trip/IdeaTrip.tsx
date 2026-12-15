@@ -1,10 +1,8 @@
 import { createPortal } from 'react-dom';
-import { feelingOf, pickedOf } from '../lib/cover';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { Flag } from '../components/Flag';
-import { IconBack, IconDown, IconHeart, IconMore, IconPlus, IconSend, IconSpark } from '../components/Icons';
-import { RenameSheet } from '../components/RenameSheet';
+import { IconDown, IconHeart, IconPlus, IconSend, IconSpark } from '../components/Icons';
 import { IdeaStop, previewOf } from '../components/IdeaCard';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
@@ -14,7 +12,9 @@ import { ApiError, cityInfo, PlaceHit, searchPlaces, trackedRoutes, trackRoute, 
 import { withDestination } from '../lib/destination';
 import { MONTHS_SHORT, rangeText } from '../lib/dates';
 import { Facts, monthName, originsOf, tripMonth, useFacts } from '../lib/ideaFacts';
-import { Block, BoardLayout, defaultBlocks, deleteTrip, Idea, Person, PlacePick, Trip, uid, updateTrip } from '../lib/trips';
+import { useWhereIs } from '../lib/geo';
+import { MapPin, TripMap } from '../components/TripMap';
+import { Block, BoardLayout, defaultBlocks, Idea, Person, PlacePick, Trip, uid, updateTrip } from '../lib/trips';
 import { Options, PickDates, TypePlace } from '../screens/AddTrip';
 import { TripContext } from './TripLayout';
 import { AVATARS, EditableBoard, newBlock, PeopleSheet } from './VisionBoard';
@@ -22,7 +22,14 @@ import { AVATARS, EditableBoard, newBlock, PeopleSheet } from './VisionBoard';
 // A trip with no place yet. The group weighs up a few places side by side, like profiles: each with its flights, weather, cost and
 // visas, a rough plan, and a vision board of its own. The tabs: the places, flight trackers, the dates, and who is in (with budgets).
 
-export const IDEA_TABS = [{ to: '', label: 'Destinations' }, { to: 'trackers', label: 'Trackers' }, { to: 'dates', label: 'Dates' }, { to: 'who', label: "Who's in" }];
+export const IDEA_TABS = [{ to: '', label: 'Vision board' }, { to: 'destinations', label: 'Destinations' }, { to: 'trackers', label: 'Trackers' }, { to: 'dates', label: 'Dates' }, { to: 'who', label: "Who's in" }];
+
+/** The line under an idea trip's name: when, who, and the budget. */
+export function ideaLine(trip: Trip): string {
+  const b = budgetsOf(trip);
+  const when = trip.dates ? rangeText(trip.dates.start, trip.dates.end) : monthName(trip) || 'No dates yet';
+  return [when, trip.people.length === 1 ? 'Just you' : `${trip.people.length} of you`, b.trip && `under ${euros(b.trip)} each`].filter(Boolean).join(' · ');
+}
 
 const meOf = (t: Trip) => t.people.find((p) => p.me)?.id || 'me';
 const pickOf = (t: Trip, place: string): PlacePick => t.picks?.[place] || { likes: [], comments: [] };
@@ -45,44 +52,61 @@ const overFor = (t: Trip, f?: Facts) => !f ? [] : t.people.filter((p) => {
   return (p.budgetFlight && fare != null && fare > p.budgetFlight) || (p.budgetTrip && each != null && each > p.budgetTrip);
 });
 
-/** The top of an idea trip: its name and what is known (month, people, budget), then its four tabs. */
-export function IdeaHeader({ trip }: { trip: Trip }) {
-  const navigate = useNavigate();
-  const toast = useToast();
-  const [menu, setMenu] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+// ---- Vision board ----
+
+/** The idea trip's board: where the group could go (on a map, then a short list in order of likes), when, the budget and who is
+    in. Each part opens its tab. */
+export function IdeaBoard() {
+  const { trip } = useOutletContext<TripContext>();
+  const ideas = [...ideasOf(trip)].sort((a, b) => pickOf(trip, b.place).likes.length - pickOf(trip, a.place).likes.length);
+  const facts = useFacts(trip, ideas);
+  const at = useWhereIs(ideas.map((i) => i.place));
   const b = budgetsOf(trip);
-  const when = trip.dates ? rangeText(trip.dates.start, trip.dates.end) : monthName(trip) || 'No dates yet';
-  const line = [when, trip.people.length === 1 ? 'just you' : `${trip.people.length} of you`, b.trip && `under ${euros(b.trip)} each`].filter(Boolean).join(' · ');
-  const ideas = ideasOf(trip);
-  // A plain picture of the feeling the trip is after ("by the beach"), else the first place in the running
-  const feeling = feelingOf(trip);
-  const own = pickedOf(trip)[0];
-  const cover = feeling || ideas[0]?.place;
+  const base = `/trip/${trip.id}`;
+  const pins: MapPin[] = ideas.filter((i) => at[i.place]).map((i) => ({ key: i.place, ...at[i.place]!, label: i.place, sub: i.country, info: i.why, picture: i.place, country: i.kind === 'city' ? i.country : undefined }));
+  const month = monthName(trip);
+  const limits = trip.dateLimits ? [...trip.dateLimits.limits, trip.dateLimits.note].filter(Boolean) : [];
   return (
-    <div className="it-top-wrap">
-    <div className={`it-top${cover ? ' has-pic' : ''}`}>
-      {cover && <span className="it-lip" aria-hidden="true" />}
-      {cover && <Picture src={own} name={cover} also={feeling ? [] : [...ideas.slice(1, 4).map((i) => i.place), ideas[0].country]} country={!feeling && ideas[0].kind === 'city' ? ideas[0].country : undefined} alt="" className="it-top-pic" />}
-      <div className="idea-bar">
-        <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
-        <button className="idea-name" onClick={() => setRenaming(true)} aria-label={`${trip.title}: rename`}><h1>{trip.title}</h1><small>{line}</small></button>
-        <button className="round" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)}><IconMore /></button>
+    <div className="ib">
+      <section className="ib-where">
+        <div className="vb-h"><h3>Where we could go</h3><Link to={`${base}/destinations`}>Compare</Link></div>
+        {pins.length > 0 && <TripMap center={pins[0]} pins={pins} line={false} numbers={false} labels={false} height={230} maxZoom={6} />}
+        {ideas.length ? (
+          <ol className="jy-sum ib-list">
+            {ideas.slice(0, 6).map((i, n) => {
+              const f = facts[i.place];
+              const likes = pickOf(trip, i.place).likes.length;
+              return (
+                <li key={i.place}>
+                  <Link to={`${base}/destinations`} className="ib-row">
+                    <span className="jy-sum-pic"><Picture name={i.place} country={i.kind === 'city' ? i.country : undefined} alt="" /><i>{n + 1}</i></span>
+                    <span className="jy-sum-txt"><b>{i.place}</b><small>{[i.country, f?.weather, f?.each != null && `about ${euros(f.each)} each`, likes > 0 && `${likes} like${likes === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        ) : <Link to={`${base}/destinations`} className="empty-board" style={{ display: 'block' }}>No places yet. Add or get some ideas in Destinations.</Link>}
+      </section>
+      <div className="ib-pair">
+        <Link to={`${base}/dates`} className="ib-tile">
+          <span className="vb-k">When</span>
+          <b>{trip.dates ? rangeText(trip.dates.start, trip.dates.end) : month ? `Some time in ${month}` : 'No dates yet'}</b>
+          <small>{trip.dates ? `${Math.round((+new Date(trip.dates.end) - +new Date(trip.dates.start)) / 864e5)} nights` : limits.slice(0, 2).join(' · ') || 'Pick dates'}</small>
+        </Link>
+        <Link to={`${base}/who`} className="ib-tile">
+          <span className="vb-k">Budget</span>
+          <b>{b.trip ? `Under ${euros(b.trip)}` : b.flight ? `Flights under ${euros(b.flight)}` : 'No budget yet'}</b>
+          <small>{b.trip || b.flight ? 'each, the lowest anyone set' : 'Set one in Who\'s in'}</small>
+        </Link>
       </div>
-      {menu && (
-        <div className="card trip-menu" role="menu">
-          <button role="menuitem" className="btn ghost" onClick={() => { setMenu(false); setRenaming(true); }}>Rename trip</button>
-          <button role="menuitem" className="btn ghost" style={{ color: 'var(--red)' }} onClick={() => {
-            if (!confirm(`Delete "${trip.title}"? This removes it from every device.`)) return;
-            deleteTrip(trip.id); toast('Trip deleted'); navigate('/board');
-          }}>Delete trip</button>
-        </div>
-      )}
-      {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
-    </div>
-      <nav className="chips trip-chips idea-chips" aria-label="Trip">
-        {IDEA_TABS.map((t) => <NavLink key={t.label} end to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
-      </nav>
+      <Link to={`${base}/who`} className="ib-tile ib-who">
+        <span className="vb-k">Who's in</span>
+        <span className="ib-people">
+          {trip.people.map((p, i) => <span key={p.id} className="avatar" style={{ background: AVATARS[i % AVATARS.length] }}>{p.name[0]?.toUpperCase()}</span>)}
+          <small>{trip.people.map((p) => (p.me ? 'You' : p.name)).join(', ')}{trip.peopleUnsure ? ' · maybe more' : ''}</small>
+        </span>
+      </Link>
     </div>
   );
 }
