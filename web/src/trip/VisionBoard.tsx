@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { cityInfo, countryInfo } from '../lib/api';
 import { Link } from 'react-router-dom';
 import { IconCheck, IconNext, IconPencil, IconPlus } from '../components/Icons';
 import { PersonForm, personLine } from '../components/PersonForm';
@@ -64,7 +65,7 @@ function hasContent(b: Block, t: Trip) {
     case 'places': return !!t.places?.length;
     case 'photos': case 'days': return !!t.destination;
     case 'route': return (t.plan?.stops.length || 0) > 1;
-    case 'budget': return !!t.costs;
+    case 'budget': return !!t.destination;
     default: return true;
   }
 }
@@ -374,9 +375,29 @@ function Route({ trip, style }: { trip: Trip; style: string }) {
   return <TripMap center={pins[0]} pins={pins} height={300} maxZoom={9} />;
 }
 
+/** A trip made without the server's cost figures (or before they came): fetched once for its place and kept on the trip. */
+function useCostsFor(trip: Trip): 'loading' | 'none' | 'ok' {
+  const [state, setState] = useState<'loading' | 'none' | 'ok'>(trip.costs ? 'ok' : 'loading');
+  const dest = trip.destination;
+  useEffect(() => {
+    if (trip.costs || !dest) return;
+    let live = true;
+    const month = trip.dates ? Number(trip.dates.start.slice(5, 7)) : undefined;
+    (dest.kind === 'city' ? cityInfo(dest.name, month) : countryInfo(dest.country || dest.name))
+      .then((info) => {
+        if (!live) return;
+        if (info.costs) { updateTrip(trip.id, (t) => ({ ...t, costs: info.costs })); setState('ok'); } else setState('none');
+      })
+      .catch(() => live && setState('none'));
+    return () => { live = false; };
+  }, [trip.id, dest?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  return trip.costs ? 'ok' : state;
+}
+
 function Budget({ trip, style, compact }: { trip: Trip; style: string; compact: boolean }) {
   const days = daysOf(trip) || 7;
-  if (!trip.costs) return <p className="empty-block">Shows once there is a place.</p>;
+  const missing = useCostsFor(trip);
+  if (!trip.costs) return <p className="empty-block">{missing === 'none' ? 'No cost figures for this place yet.' : 'Working out what it costs…'}</p>;
   const parts = [
     { label: 'Stay', value: trip.costs.stay * Math.max(1, days - 1), color: '#5b6fd6' },
     { label: 'Food', value: trip.costs.food * days, color: '#e0864a' },

@@ -45,16 +45,24 @@ export interface CountryInfo {
   places?: { name: string; wiki?: string; highlights: string[] }[];
   costs?: { stay: number; food: number; transport: number };
   facts?: { capital: string; currency: string; languages: string };
+  safety?: { level: number; label: string };
+  climate?: CityInfo['climate'];
 }
 export const countryInfo = (name: string) => apiGet<CountryInfo>('explore/country', { name });
 
 export interface CityInfo {
   name: string; country: string; lat: number; lon: number; curated: boolean; wiki?: string; highlights: string[];
   costs?: { stay: number; food: number; transport: number };
+  safety?: { level: number; label: string } | null;
   /** Typical weather (averages, never a forecast); month is there when one was asked for */
   climate?: { month?: { name: string; high: number; low: number; rain_mm: number } | null; best_months?: string[] } | null;
 }
 export const cityInfo = (name: string, month?: number) => apiGet<CityInfo>('explore/city', month ? { name, month } : { name });
+
+/** Explore's questions ("a beach in March"): the countries that fit, a sentence, and the month it is about */
+export interface ExploreAnswer { say: string; countries: string[]; cities: string[]; month: number | null; by_ai: boolean }
+export const exploreAsk = (text: string, origins: string[] = [], month?: number) =>
+  apiPost<ExploreAnswer>('explore/ask', { text, origins, month }, 35000);
 
 // ---- Flights, visas and price tracking ----
 export interface Fare { flight: number; stay: number; kind: string; link?: string; departs_on?: string; transfers?: number }

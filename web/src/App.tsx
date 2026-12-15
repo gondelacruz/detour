@@ -8,6 +8,7 @@ import { syncTrips } from './lib/trips';
 import AddTrip from './screens/AddTrip';
 import Board from './screens/Board';
 import NotYet from './screens/NotYet';
+import Explore from './screens/Explore';
 import Bookings from './trip/Bookings';
 import Expenses from './trip/Expenses';
 import { IdeaDates, IdeaDestinations, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
@@ -43,7 +44,7 @@ export default function App() {
             <Route path="who" element={<IdeaWho />} />
           </Route>
           <Route path="/board" element={<Shell><Board /></Shell>} />
-          <Route path="/explore" element={<Shell><NotYet tab="explore" /></Shell>} />
+          <Route path="/explore" element={<Shell><Explore /></Shell>} />
           <Route path="/ai" element={<Shell><NotYet tab="ai" /></Shell>} />
           <Route path="/roam" element={<Shell><NotYet tab="roam" /></Shell>} />
           <Route path="/track" element={<Shell><NotYet tab="track" /></Shell>} />

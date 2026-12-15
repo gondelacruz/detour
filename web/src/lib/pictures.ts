@@ -98,3 +98,10 @@ export function picturesOf(title: string, count = 6): Promise<string[]> {
   }
   return listCache.get(title)!;
 }
+
+/** Pictures of a country: its tourism article holds its landscapes and sights, where the country's own page leads with flags,
+ *  maps and politicians, and a search on the bare name finds bands and films called after it. */
+export async function countryPictures(name: string, count = 6): Promise<string[]> {
+  const seen = await picturesOf(`Tourism in ${name}`, count);
+  return seen.length ? seen : picturesOf(name, count);
+}

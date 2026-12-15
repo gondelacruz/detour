@@ -10,7 +10,7 @@ import { rangeText } from '../lib/dates';
 import { pictureOf } from '../lib/pictures';
 import { deleteTrip, Trip, useTrip } from '../lib/trips';
 import { IDEA_TABS, ideaLine } from './IdeaTrip';
-import { hasMap, heroDeck, HeroLayer, HeroMode, useHeight, usePull } from './TripHero';
+import { hasMap, heroDeck, HeroLayer, HeroMode, useHeight, usePull, useSwipe } from './TripHero';
 import { CoverPicker } from '../components/CoverPicker';
 import { IconPencil } from '../components/Icons';
 import { coverNames, pickedOf } from '../lib/cover';
@@ -55,6 +55,8 @@ export default function TripLayout() {
   const pull = usePull(sheet, Math.max(0, wrapH - top.at - top.title));
   const [at, setAt] = useState(0);
   const [picking, setPicking] = useState(false);
+  const deckLen = trip ? heroDeck(trip).length : 1;
+  const swipe = useSwipe(deckLen, at % deckLen, setAt, space);
   const lip = useRef<HTMLSpanElement>(null);
   const onScroll = () => {
     const el = sheet.current, l = lip.current;
@@ -102,13 +104,14 @@ export default function TripLayout() {
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
       {picking && <CoverPicker trip={trip} onClose={() => setPicking(false)} />}
-      <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...(map ? pull.handlers : {})}
+      <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...(map ? pull.handlers : swipe.handlers)}
         onClick={(e) => {
           // A tap on the picture (above the page) shows the next one; on the map, it pulls the page down to show the map; with the
           // page pulled down, a tap on the page puts it back
           const t = e.target as HTMLElement;
           if (pull.open && t.closest('.trip-sheet')) { e.preventDefault(); pull.setOpen(false); return; }
           if (t !== e.currentTarget && t !== space.current) return;
+          if (swipe.swiped.current) return;
           if (map) pull.setOpen(true);
           else setAt((n) => (n + 1) % deck.length);
         }}>
