@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { pictureOf, standIn } from '../lib/pictures';
+import { pictureOf, countryPictures, standIn } from '../lib/pictures';
 
 // A place's picture, from Wikipedia. Until it loads, or when there is none, a soft gradient picked from the name stands in.
 const GRADIENTS = [
@@ -8,10 +8,12 @@ const GRADIENTS = [
 ];
 const gradientFor = (name: string) => GRADIENTS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % GRADIENTS.length];
 
-export function Picture({ name, country, src, className = '', style, alt, also }: {
+export function Picture({ name, country, src, className = '', style, alt, also, wide }: {
   name: string; country?: string; src?: string; className?: string; style?: React.CSSProperties; alt?: string;
   /** Other names to try, in order, when the first has no picture */
   also?: string[];
+  /** A country or region: its page's first photo (its main picture is often a flag or a map) */
+  wide?: boolean;
 }) {
   const [url, setUrl] = useState<string | null>(src || null);
   const [broken, setBroken] = useState(false);
@@ -20,6 +22,7 @@ export function Picture({ name, country, src, className = '', style, alt, also }
     let live = true;
     setUrl(null); setBroken(false);
     (async () => {
+      if (wide) { const [u] = await countryPictures(name, 1); if (!live) return; if (u) setUrl(u); return; }
       for (const n of [name, ...(also || [])]) {
         const u = await pictureOf(n, country);
         if (!live) return;
@@ -30,7 +33,7 @@ export function Picture({ name, country, src, className = '', style, alt, also }
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, country, src, (also || []).join('|')]);
+  }, [name, country, src, wide, (also || []).join('|')]);
   return (
     <div className={`pic ${className}`} style={{ background: gradientFor(name), ...style }}>
       {url && !broken && <img src={url} alt={alt ?? name} loading="lazy" onError={() => setBroken(true)} />}

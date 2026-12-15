@@ -53,12 +53,61 @@ export function HeroLayer({ trip, mode, height, shown, at, open }: { trip: Trip;
     );
   }
   const deck = heroDeck(trip);
-  const pic = deck[at % deck.length];
+  const i = at % deck.length;
+  // The pictures side by side, the one shown in view; a swipe drags the strip (useSwipe)
   return (
     <div className="hero-layer" style={{ height }}>
-      <Picture key={pic.src || pic.name} src={pic.src} name={pic.name} also={[placeOf(trip)]} country={countryOf(trip)} alt="" className="hero-pic" />
+      <div className="hero-strip" style={{ transform: `translateX(${-i * 100}%)` }}>
+        {deck.map((pic, n) => (Math.abs(n - i) <= 1
+          ? <Picture key={pic.src || pic.name} src={pic.src} name={pic.name} also={[placeOf(trip)]} country={countryOf(trip)} alt="" className="hero-pic" />
+          : <span key={pic.src || pic.name} className="hero-pic" />))}
+      </div>
     </div>
   );
+}
+
+/** Swiping the pictures on top left and right: the strip follows the finger, and past a little way (or flicked) shows the next
+    or the one before. Only a sideways move that starts on the picture counts; up and down still scroll the page. */
+export function useSwipe(count: number, at: number, setAt: (n: number) => void, area: React.RefObject<HTMLElement>) {
+  const s = useRef<{ x: number; y: number; t: number; dx: number; side: boolean | null } | null>(null);
+  const swiped = useRef(false);
+  const strip = () => document.querySelector<HTMLElement>('.hero-strip');
+  const show = (n: number, dx: number, animate: boolean) => {
+    const el = strip();
+    if (!el) return;
+    el.style.transition = animate ? '' : 'none';
+    el.style.transform = dx ? `translateX(calc(${-n * 100}% + ${dx}px))` : `translateX(${-n * 100}%)`;
+  };
+  return {
+    swiped,
+    handlers: {
+      onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
+        const t = e.target as HTMLElement;
+        swiped.current = false;
+        s.current = count > 1 && area.current?.contains(t) && !t.closest('button') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), dx: 0, side: null } : null;
+      },
+      onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
+        const d = s.current;
+        if (!d) return;
+        const dx = e.touches[0].clientX - d.x, dy = e.touches[0].clientY - d.y;
+        if (d.side === null && Math.abs(dx) + Math.abs(dy) > 8) d.side = Math.abs(dx) > Math.abs(dy);
+        if (!d.side) return;
+        // Past the ends, the strip only gives a little
+        d.dx = (at === 0 && dx > 0) || (at === count - 1 && dx < 0) ? dx / 3 : dx;
+        show(at, d.dx, false);
+      },
+      onTouchEnd: () => {
+        const d = s.current;
+        s.current = null;
+        if (!d?.side) return;
+        swiped.current = true;
+        const fast = Math.abs(d.dx) / Math.max(1, performance.now() - d.t) > 0.4;
+        const next = (d.dx < -50 || (fast && d.dx < -15)) ? Math.min(count - 1, at + 1) : (d.dx > 50 || (fast && d.dx > 15)) ? Math.max(0, at - 1) : at;
+        show(next, 0, true);
+        setAt(next);
+      },
+    },
+  };
 }
 
 /** The height of an element, kept up to date: give the returned ref to the element (it may come and go). */

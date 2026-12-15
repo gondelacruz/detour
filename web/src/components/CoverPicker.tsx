@@ -47,6 +47,7 @@ export function CoverPicker({ trip, onClose }: { trip: Trip; onClose: () => void
 
   return (
     <Sheet title="Pictures for this trip" onClose={onClose}>
+      <div className="cp">
       <p className="small muted" style={{ margin: '-4px 0 12px' }}>Tap the ones that feel like your trip, in order. The first goes on its card.</p>
       <div className="cp-grid">
         <label className="cp-up">
@@ -68,6 +69,7 @@ export function CoverPicker({ trip, onClose }: { trip: Trip; onClose: () => void
       <div className="cp-foot">
         {trip.cover?.length ? <button className="btn ghost" onClick={() => save(undefined)}>Let Detour choose</button> : <span />}
         <button className="btn" disabled={!chosen.length} onClick={() => save(chosen)}>{chosen.length ? `Use ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : 'Pick some'}</button>
+      </div>
       </div>
     </Sheet>
   );

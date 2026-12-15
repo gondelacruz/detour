@@ -54,7 +54,7 @@ const overFor = (t: Trip, f?: Facts) => !f ? [] : t.people.filter((p) => {
 
 // ---- Vision board ----
 
-/** The idea trip's board: where the group could go (on a map, then a short list in order of likes), when, the budget and who is
+/** The idea trip's board: where the group could go (on a map, then side by side, most liked first: choices, not a route), when, the budget and who is
     in. Each part opens its tab. */
 export function IdeaBoard() {
   const { trip } = useOutletContext<TripContext>();
@@ -72,20 +72,22 @@ export function IdeaBoard() {
         <div className="vb-h"><h3>Where we could go</h3><Link to={`${base}/destinations`}>Compare</Link></div>
         {pins.length > 0 && <TripMap center={pins[0]} pins={pins} line={false} numbers={false} labels={false} height={230} maxZoom={6} />}
         {ideas.length ? (
-          <ol className="jy-sum ib-list">
-            {ideas.slice(0, 6).map((i, n) => {
+          <div className="ib-places">
+            {ideas.slice(0, 6).map((i) => {
               const f = facts[i.place];
               const likes = pickOf(trip, i.place).likes.length;
               return (
-                <li key={i.place}>
-                  <Link to={`${base}/destinations`} className="ib-row">
-                    <span className="jy-sum-pic"><Picture name={i.place} country={i.kind === 'city' ? i.country : undefined} alt="" /><i>{n + 1}</i></span>
-                    <span className="jy-sum-txt"><b>{i.place}</b><small>{[i.country, f?.weather, f?.each != null && `about ${euros(f.each)} each`, likes > 0 && `${likes} like${likes === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></span>
-                  </Link>
-                </li>
+                <Link key={i.place} to={`${base}/destinations`} className="ib-place">
+                  <span className="ib-place-pic">
+                    <Picture name={i.place} country={i.kind === 'city' ? i.country : undefined} alt="" />
+                    {likes > 0 && <span className="ib-likes"><IconHeart />{likes}</span>}
+                    <span className="ib-place-txt"><small>{i.country}</small><b>{i.place}</b></span>
+                  </span>
+                  <span className="ib-place-meta">{[f?.weather, f?.each != null && `~${euros(f.each)} each`].filter(Boolean).join(' · ') || ' '}</span>
+                </Link>
               );
             })}
-          </ol>
+          </div>
         ) : <Link to={`${base}/destinations`} className="empty-board" style={{ display: 'block' }}>No places yet. Add or get some ideas in Destinations.</Link>}
       </section>
       <div className="ib-pair">

@@ -45,6 +45,13 @@ export default function AddTrip() {
   const [ideasTitle, setIdeasTitle] = useState('');
   const [saved, setSaved] = useState<string[]>([]);
   const [picking, setPicking] = useState('');
+  // From Explore ("Plan a trip here"): the place is known, so the question of where is skipped
+  const placeParam = params.get('place') || '';
+  const [preset, setPreset] = useState<PlaceHit | null>(null);
+  useEffect(() => {
+    if (!placeParam) return;
+    searchPlaces(placeParam).then((r) => setPreset(r.find((x) => x.name.toLowerCase() === placeParam.toLowerCase()) || r[0] || null)).catch(() => {});
+  }, [placeParam]);
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const [meEdit, setMeEdit] = useState<Partial<Person>>({});
@@ -134,7 +141,7 @@ export default function AddTrip() {
             <button className="btn big" onClick={() => go('who')}>Continue</button>
           </>
         )}
-        {step === 'who' && <Who me={me} setMe={(p) => setMeEdit({ from: p.from, passports: p.passports })} people={people} setPeople={setPeople} unsure={unsure} setUnsure={setUnsure} onNext={() => go('dest')} />}
+        {step === 'who' && <Who me={me} setMe={(p) => setMeEdit({ from: p.from, passports: p.passports })} people={people} setPeople={setPeople} unsure={unsure} setUnsure={setUnsure} onNext={() => { if (preset) { setHit(preset); go('check'); } else go('dest'); }} />}
         {step === 'dest' && (
           <>
             <h1 className="q">Do you have a destination in mind?</h1>
