@@ -867,16 +867,10 @@ _explore_trip_hits = {}
 EXPLORE_TRIPS_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_TRIPS_PER_HOUR", "40"))
 
 
-@app.get("/api/explore/trips")
-def explore_trips_all(conn=Depends(get_conn)):
-    """The hand-written sample trips Explore shows before anything is searched (server/exploretrips.py)."""
-    return {"trips": exploretrips.catalogue(conn)}
-
-
 @app.post("/api/explore/trips")
 def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_conn)):
-    """Trips for what is typed in Explore's search bar, or one question back: {say, trips, by_ai} or {ask: {question, choices}, by_ai}.
-    The model answers when it is set up and today's budget allows; the hand-written trips are matched otherwise."""
+    """Trips for what is typed in Explore's search bar (or tapped on its map), or one question back: {say, trips, by_ai} or
+    {ask: {question, choices}, by_ai}. Written by the model; 503 with the reason when it is not set up, today's budget is spent or it failed."""
     use_ai = ai_content.configured() and _within_limit(_explore_trip_hits, request, EXPLORE_TRIPS_PER_HOUR) \
         and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
     if use_ai:
@@ -886,8 +880,41 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
     raw["friends"] = [{"name": f.name, "from": f.home} for f in body.friends]
     try:
         return exploretrips.reply(conn, raw, use_ai=use_ai)
+    except exploretrips.NoTrips as err:
+        raise HTTPException(503, str(err))
     except ValueError as err:
         raise HTTPException(400, str(err))
+
+
+class ExplorePlanStop(BaseModel):
+    name: Annotated[str, StringConstraints(max_length=60)]
+    nights: int = Field(ge=1, le=21)
+
+
+class ExplorePlanRequest(BaseModel):
+    title: Annotated[str, StringConstraints(max_length=60)] = ""
+    country: Annotated[str, StringConstraints(max_length=60)] = ""
+    summary: Annotated[str, StringConstraints(max_length=240)] = ""
+    stops: List[ExplorePlanStop] = Field(min_length=1, max_length=6)
+    origin: Optional[Annotated[str, StringConstraints(max_length=80)]] = None
+
+
+_explore_plan_hits = {}
+EXPLORE_PLANS_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_PLANS_PER_HOUR", "60"))
+
+
+@app.post("/api/explore/plan")
+def explore_plan(body: ExplorePlanRequest, request: Request, conn=Depends(get_conn)):
+    """What you'd do each day on a trip found on Explore, written when the trip is opened: {plan: [{days, place, text}]}."""
+    if not (ai_content.configured() and _within_limit(_explore_plan_hits, request, EXPLORE_PLANS_PER_HOUR)
+            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+        raise HTTPException(503, "Day plans need Detour's AI, which is not available right now. Try again later.")
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+    try:
+        return {"plan": exploretrips.plan_for(body.model_dump(), body.origin)}
+    except exploretrips.NoTrips as err:
+        raise HTTPException(503, str(err))
 
 
 class TripIdeasRequest(BaseModel):
