@@ -15,9 +15,20 @@ export type Len = 'any' | 'short' | 'week' | 'two';
 export type When =
   | { kind: 'dates'; start: string; end: string }
   | { kind: 'any'; len?: Len; months?: string[] }
-  | { kind: 'weekends'; start?: string; months?: string[] }
-  | { kind: 'holidays'; start?: string; end?: string; name?: string }
-  | { kind: 'nights'; len?: Len; months?: string[] };
+  | { kind: 'weekends'; start?: string; months?: string[]; len?: Len; also?: Way[] }
+  | { kind: 'holidays'; start?: string; end?: string; name?: string; months?: string[]; len?: Len; also?: Way[] }
+  | { kind: 'nights'; len?: Len; months?: string[]; also?: Way[] };
+/** Flexible ways to go, as many as you like: the first one is what prices are looked up for */
+export type Way = 'weekends' | 'holidays' | 'nights';
+export const WAY_TEXT: Record<Way, string> = { weekends: 'Weekends', holidays: 'Holidays and long weekends', nights: 'Leave on a weekday evening' };
+export const waysOf = (w: When): Way[] => (w.kind === 'weekends' || w.kind === 'holidays' || w.kind === 'nights' ? [w.kind, ...(w.also || []).filter((x) => x !== w.kind)] : []);
+/** The same months and length, with these ways to go (none: any dates) */
+export function withWays(w: When, ways: Way[]): When {
+  const months = 'months' in w ? w.months : undefined;
+  const len = 'len' in w ? w.len : undefined;
+  if (!ways.length) return { kind: 'any', months, len };
+  return { kind: ways[0], months, len, also: ways.slice(1) } as When;
+}
 export type Layer = 'none' | 'visa' | 'price';
 export type Ask = { text: string; countries: string[]; say: string };
 export type Mix = { kind: 'layover' | 'pair' | 'meet'; target: string; country?: string };
@@ -121,8 +132,15 @@ const firstDay = (months?: string[]) => {
   return m > tomorrow ? m : tomorrow;
 };
 
+const WAY_SHORT: Record<Way, string> = { weekends: 'weekends', holidays: 'holidays', nights: 'weekday evenings' };
 export function whenText(w: When) {
   if (w.kind === 'dates') return rangeText(w.start, w.end);
+  const ways = waysOf(w);
+  if (ways.length > 1) {
+    const t = ways.map((x) => WAY_SHORT[x]);
+    const line = `${t.slice(0, -1).join(', ')} or ${t[t.length - 1]}`;
+    return `${line[0].toUpperCase()}${line.slice(1)}${'months' in w && w.months?.length ? ` in ${monthsText(w.months)}` : ''}${lenText('len' in w ? w.len : undefined)}`;
+  }
   if (w.kind === 'weekends') return w.start ? `Weekend of ${shortDate(w.start)}` : `Weekends${w.months?.length ? ` in ${monthsText(w.months)}` : ' only'}`;
   if (w.kind === 'holidays') return w.start && w.end ? `${w.name ? `${w.name.split(',')[0]} · ` : ''}${rangeText(w.start, w.end)}` : 'Holidays and long weekends';
   if (w.kind === 'nights') return `Weekday evenings${w.months?.length ? ` in ${monthsText(w.months)}` : ''}${lenText(w.len)}`;
@@ -152,7 +170,7 @@ export const monthOf = (w: When, holidays: LongWeekend[]) => {
   return d ? Number(d.slice(5, 7)) : undefined;
 };
 /** How Explore is asked for trips that fit these dates */
-export const tripsPrefix = (w: When) => (w.kind === 'weekends' ? 'Weekend trips' : w.kind === 'holidays' ? 'Long weekend trips'
+export const tripsPrefix = (w: When) => (waysOf(w).length > 1 ? 'Short trips' : w.kind === 'weekends' ? 'Weekend trips' : w.kind === 'holidays' ? 'Long weekend trips'
   : w.kind === 'nights' ? 'Trips leaving on a weekday evening' : 'Trips');
 export const dayName = (d: string) => DAY[weekday(d)];
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, CheapDates, cheapestDates, liveFlights, LiveOption, PlacePrice, roamPlaces } from '../lib/api';
 import { rangeText, shortDate } from '../lib/dates';
-import { euros, LEN, useRoam, useRoamGroup, whenText } from '../lib/roamState';
+import { euros, LEN, useRoam, useRoamGroup, waysOf, whenText } from '../lib/roamState';
 import { Sheet } from './Sheet';
 import { WhenPicker } from './WhenPicker';
 
@@ -32,6 +32,7 @@ export function CityFlights({ city }: { city: string }) {
   // Flexible dates: the cheapest dates on your own route
   const flexible = s.when.kind !== 'dates';
   const nights = timing.nights || (s.when.kind === 'weekends' ? 2 : LEN.short.nights);
+  const ways = waysOf(s.when);
   const chosen = 'months' in s.when && s.when.months ? s.when.months : [];
   useEffect(() => {
     let alive = true;
@@ -40,12 +41,12 @@ export function CityFlights({ city }: { city: string }) {
     // Look far enough ahead to reach the last month picked, then keep only the months picked
     const now = new Date();
     const ahead = chosen.length ? Math.max(...chosen.map((k) => (+k.slice(0, 4) - now.getFullYear()) * 12 + (+k.slice(5, 7) - 1 - now.getMonth()) + 1)) : 4;
-    cheapestDates(me.from, city, Math.max(1, Math.min(21, nights)), s.when.kind === 'weekends', Math.max(1, Math.min(11, ahead)))
+    cheapestDates(me.from, city, Math.max(1, Math.min(21, nights)), ways.join() === 'weekends', Math.max(1, Math.min(11, ahead)))
       .then((r) => alive && setCheap({ ...r, items: r.items.filter((d) => (!chosen.length || chosen.includes(d.depart.slice(0, 7)))
-        && (s.when.kind !== 'nights' || [1, 2, 3, 4, 5].includes(new Date(`${d.depart}T12:00`).getDay()))) }))
+        && (ways.join() !== 'nights' || [1, 2, 3, 4, 5].includes(new Date(`${d.depart}T12:00`).getDay()))) }))
       .catch(() => {});
     return () => { alive = false; };
-  }, [flexible, me.from, city, nights, s.when.kind, chosen.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [flexible, me.from, city, nights, ways.join(), chosen.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dates = s.when.kind === 'dates' ? s.when : null;
   const evening = s.when.kind === 'nights';

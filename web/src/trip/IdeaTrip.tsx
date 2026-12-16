@@ -392,7 +392,9 @@ export function IdeaTrackers() {
   const toast = useToast();
   const navigate = useNavigate();
   const account = useAccount();
-  const ideas = ideasOf(trip);
+  // A trip with its place (an idea from Explore): the flights there
+  const d = trip.destination;
+  const ideas = ideasOf(trip).length || !d ? ideasOf(trip) : [{ place: d.name, country: d.country, kind: d.kind, why: '', tags: [] }];
   const facts = useFacts(trip, ideas);
   const [tracked, setTracked] = useState<TrackedRoute[] | null>(null);
   const [signedOut, setSignedOut] = useState(false);
@@ -480,7 +482,13 @@ export function IdeaTrackers() {
 
 export function IdeaDates() {
   const { trip } = useOutletContext<TripContext>();
-  const [changing, setChanging] = useState(!trip.dates);
+  const [changing, setChanging] = useState(!trip.dates && !trip.explore);
+  const inMind = trip.dateLimits?.months || [];
+  const flipMonth = (m: string) => updateTrip(trip.id, (t) => {
+    const months = inMind.includes(m) ? inMind.filter((x) => x !== m) : MONTHS_SHORT.filter((x) => x === m || inMind.includes(x));
+    const limits = (t.dateLimits?.limits || []).filter((l) => l !== 'Only in certain months');
+    return { ...t, dateLimits: { ...(t.dateLimits || { note: '' }), limits: months.length ? ['Only in certain months', ...limits] : limits, months } };
+  });
   const [range, setRange] = useState({ start: trip.dates?.start || '', end: trip.dates?.end || '' });
   const [flexible, setFlexible] = useState(trip.dates?.flexible ?? false);
   const limits = trip.dateLimits ? [...trip.dateLimits.limits, ...trip.dateLimits.months, trip.dateLimits.note].filter(Boolean) : [];
@@ -494,7 +502,17 @@ export function IdeaDates() {
           <div><button className="btn line" style={{ marginTop: 14 }} onClick={() => setChanging(true)}>Change the dates</button></div>
         </div>
       )}
-      {limits.length > 0 && !trip.dates && <p className="small muted" style={{ marginBottom: 12 }}>So far: {limits.join(' · ')}</p>}
+      {!trip.dates && trip.explore && (
+        <div className="card" style={{ padding: 18, marginBottom: 14 }}>
+          <b className="serif" style={{ fontSize: 22, display: 'block' }}>Roughly when?</b>
+          <p className="small muted" style={{ margin: '2px 0 12px' }}>The months you have in mind{trip.explore.best.length ? ' (it is at its best in the ones it started with)' : ''}. Flights are followed for the first one.</p>
+          <div className="idea-months">
+            {MONTHS_SHORT.map((m, i) => <button key={m} className={`chip${inMind.includes(m) ? ' on' : ''}`} aria-pressed={inMind.includes(m)} onClick={() => flipMonth(m)}>{m}{trip.explore!.best.includes(i + 1) ? <small>best</small> : null}</button>)}
+          </div>
+          {!changing && <button className="btn line" style={{ marginTop: 14 }} onClick={() => setChanging(true)}>I have exact dates</button>}
+        </div>
+      )}
+      {limits.length > 0 && !trip.dates && !trip.explore && <p className="small muted" style={{ marginBottom: 12 }}>So far: {limits.join(' · ')}</p>}
       {changing && (
         <PickDates range={range} setRange={setRange} flexible={flexible} setFlexible={setFlexible} onNext={() => {
           updateTrip(trip.id, (t) => ({ ...t, dates: { ...range, flexible }, dateLimits: undefined }));

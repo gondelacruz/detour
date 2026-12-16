@@ -74,7 +74,7 @@ def world(conn, travellers, depart=None, nights=0):
         dests = {}
         for (_, dest_id) in fares:
             dests.setdefault(dest_id, None)
-        rows = {r["id"]: r for r in conn.execute("SELECT id, name, country_code FROM places") if r["id"] in dests}
+        rows = {r["id"]: r for r in conn.execute("SELECT id, name, country_code, lat, lon FROM places") if r["id"] in dests}
         totals = {}
         for dest_id, row in rows.items():
             per = []
@@ -89,14 +89,16 @@ def world(conn, travellers, depart=None, nights=0):
                 per.append(f["flight_eur"] * factor)
             if per is None or not row["country_code"]:
                 continue
-            totals.setdefault(row["country_code"].upper(), []).append((sum(per) / len(per), row["name"]))
+            totals.setdefault(row["country_code"].upper(), []).append((sum(per) / len(per), row["name"], row["lat"], row["lon"]))
         for code, got in totals.items():
             if code not in countries:
                 continue
             cheapest = min(got)
-            countries[code]["price"] = round(sum(x for x, _ in got) / len(got))
+            countries[code]["price"] = round(sum(g[0] for g in got) / len(got))
             countries[code]["city"] = cheapest[1]
             countries[code]["city_price"] = round(cheapest[0])
+            if cheapest[2] is not None and cheapest[3] is not None:
+                countries[code]["city_lat"], countries[code]["city_lon"] = cheapest[2], cheapest[3]
 
     return {"people": len(people), "priced": len(flying), "with_passports": len(with_passports), "countries": countries,
             "groups": GROUP_ORDER, "disclaimer": optimizer.DISCLAIMER}

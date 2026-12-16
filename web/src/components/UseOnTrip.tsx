@@ -3,9 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { IconNext, IconSpark } from './Icons';
 import type { ExploreTrip } from '../lib/api';
 import { addToDay, addToPlaces, applyAll, daysIn, daysOfTrip, PlanEntry, replaceDay } from '../lib/applyPlan';
+import { rangeText } from '../lib/dates';
 import { dateOfDay } from '../lib/schedule';
 import { parse } from '../lib/dates';
-import { Trip, updateTrip, useTrip } from '../lib/trips';
+import { Trip, updateTrip, useTrip, useTrips } from '../lib/trips';
+import { planOf, useLiked } from './ExploreTrip';
 import { Sheet } from './Sheet';
 import { useToast } from './Toast';
 
@@ -64,7 +66,7 @@ export function UseDayButton({ trip, entry }: { trip: ExploreTrip; entry: PlanEn
 
 type Mode = 'replace' | 'add';
 
-function UseDaySheet({ target, from, entry, onClose }: { target: Trip; from: ExploreTrip; entry: PlanEntry; onClose: () => void }) {
+export function UseDaySheet({ target, from, entry, onClose }: { target: Trip; from: ExploreTrip; entry: PlanEntry; onClose: () => void }) {
   const toast = useToast();
   const [mode, setMode] = useState<Mode | null>(null);
   const range = daysIn(entry);
@@ -127,5 +129,65 @@ export function ItinerariesLink({ q, sub, forId }: { q: string; sub: string; for
       <span><b>Explore itineraries</b><small>{sub}</small></span>
       <IconNext />
     </Link>
+  );
+}
+
+/** Held down on a trip or one of its days on Explore: add it to one of your trips (or ideas). A whole trip gives its days as the
+    itinerary or its places for later; a day can replace a day, go into one, or go to the places. */
+export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; entry?: PlanEntry; onClose: () => void }) {
+  const trips = useTrips().filter((t) => t.destination).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const { isLiked, like } = useLiked();
+  const toast = useToast();
+  const go = useNavigate();
+  const [target, setTarget] = useState<Trip | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (target && entry) return <UseDaySheet target={target} from={from} entry={entry} onClose={onClose} />;
+  if (target) {
+    const whole = async (how: 'days' | 'places') => {
+      setBusy(true);
+      try {
+        const plan = await planOf(from);
+        updateTrip(target.id, (t) => (how === 'days' ? applyAll(t, plan) : plan.reduce((x, e) => addToPlaces(x, e, from.title), t)));
+        toast(how === 'days' ? `${target.title} now follows “${from.title}”` : `Its places are in ${target.title}, to fit in later`);
+        onClose();
+      } catch {
+        toast('Couldn’t get its days just now. Try again in a moment.');
+        setBusy(false);
+      }
+    };
+    return (
+      <Sheet title={`Add to ${target.title}`} onClose={onClose}>
+        <p className="small muted" style={{ marginBottom: 12 }}>“{from.title}”{busy ? ' · getting its days…' : ''}</p>
+        <div className="use-modes">
+          <button disabled={busy} onClick={() => {
+            if (target.schedule?.days.some((d) => d.items.length) && !confirm(`Replace the days you planned in ${target.title}?`)) return;
+            whole('days');
+          }}><b>Use as the itinerary</b><span>Its days become {target.title}’s schedule</span></button>
+          <button disabled={busy} onClick={() => whole('places')}><b>Add its places</b><span>Everything it does goes to {target.title}’s places, to fit in later</span></button>
+          <button disabled={busy} onClick={() => { onClose(); go(`/trip/${target.id}/schedule`); }}><b>Open {target.title}</b><span>And pick days one by one</span></button>
+        </div>
+        <button className="btn ghost small" style={{ marginTop: 10 }} onClick={() => setTarget(null)}>Back</button>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title={entry ? `Add day ${entry.days} to a trip` : 'Add to a trip'} onClose={onClose}>
+      <p className="small muted" style={{ marginBottom: 12 }}>{entry ? `${entry.place}: ${entry.text}` : from.title}</p>
+      {!entry && !isLiked(from) && (
+        <button className="use-new" onClick={() => { const idea = like(from); toast('Saved as an idea'); onClose(); go(`/trip/${idea.id}`); }}>
+          <b>Save as a new idea</b><span>Its own trip, on the Board under Ideas</span>
+        </button>
+      )}
+      <div className="use-days">
+        {trips.map((t) => (
+          <button key={t.id} onClick={() => setTarget(t)}>
+            <small>{t.dates ? rangeText(t.dates.start, t.dates.end) : t.explore ? 'Idea' : 'Plan'}</small>
+            <b>{t.title}</b>
+            <span>{t.destination!.name}{t.destination!.kind === 'city' ? `, ${t.destination!.country}` : ''}</span>
+          </button>
+        ))}
+      </div>
+      {!trips.length && <p className="small muted">No trips yet. {entry ? 'Like the trip first to save it as an idea.' : ''}</p>}
+    </Sheet>
   );
 }

@@ -2,27 +2,31 @@ import { MeButton } from '../components/MeButton';
 import { useEffect, useMemo, useState } from 'react';
 import { coverNames, pickedOf } from '../lib/cover';
 import { Link, useNavigate } from 'react-router-dom';
-import { picturesOf, routeLine, TripRow, TripSheet, useFares, useLiked } from '../components/ExploreTrip';
-import { IconBack, IconHeart, IconNext, IconPlus, IconSearch } from '../components/Icons';
+import { IconBack, IconNext, IconPinTop, IconPlus, IconSearch, IconTrash } from '../components/Icons';
+import { Sheet } from '../components/Sheet';
+import { useToast } from '../components/Toast';
 import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
-import { ExploreTrip } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { buildCalendar, CalCell, CalTrip } from '../lib/calendar';
 import { daysBetween, rangeText, todayIso } from '../lib/dates';
 import { useHolidays } from '../lib/holidays';
-import { daysOf, Trip, useTrips } from '../lib/trips';
+import { isIdea } from '../lib/ideas';
+import { useLongPress } from '../lib/longPress';
+import { deleteTrip, daysOf, Trip, updateTrip, useTrips } from '../lib/trips';
 
 const MONTHS_SHOWN = 12;
 
-type Tab = 'upcoming' | 'plans' | 'liked' | 'past';
+type Tab = 'upcoming' | 'plans' | 'ideas' | 'past';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'upcoming', label: 'Upcoming' }, { id: 'plans', label: 'Plans' }, { id: 'liked', label: 'Liked' }, { id: 'past', label: 'Past' },
+  { id: 'upcoming', label: 'Upcoming' }, { id: 'plans', label: 'Plans' }, { id: 'ideas', label: 'Ideas' }, { id: 'past', label: 'Past' },
 ];
 type View = 'cards' | 'calendar' | 'list';
 const TAB_KEY = 'detour.v2.boardTab';
 const VIEW_KEY = 'detour.v2.boardLook';
-const savedTab = (): Tab => { const v = localStorage.getItem(TAB_KEY); return TABS.some((x) => x.id === v) ? (v as Tab) : 'upcoming'; };
+const savedTab = (): Tab => { const v = localStorage.getItem(TAB_KEY); return v === 'liked' ? 'ideas' : TABS.some((x) => x.id === v) ? (v as Tab) : 'upcoming'; };
+/** Pinned trips first, the last pinned at the front; the rest as they were */
+const pinFirst = (l: Trip[]) => [...l.filter((t) => t.pinned).sort((a, b) => b.pinned!.localeCompare(a.pinned!)), ...l.filter((t) => !t.pinned)];
 const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return v === 'calendar' || v === 'list' ? v : 'cards'; };
 
 /** Home: where to next, a slim search, and your trips as big picture cards to swipe through (or on a calendar). */
@@ -31,30 +35,26 @@ export default function Board() {
   const [view, setView] = useState<View>(savedView);
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState<ExploreTrip | null>(null);
+  const [menu, setMenu] = useState<Trip | null>(null);
   const chooseTab = (v: Tab) => { setTab(v); localStorage.setItem(TAB_KEY, v); };
   const chooseView = (v: View) => { setView(v); setPicking(false); localStorage.setItem(VIEW_KEY, v); };
-  const account = useAccount();
   const trips = useTrips();
-  const navigate = useNavigate();
-  const { liked } = useLiked();
-  const home = account.homeCity || trips.flatMap((t) => t.people || []).find((p) => p.me && p.from)?.from;
-  const flightFor = useFares(home);
   const today = todayIso();
   const dated = trips.filter((t) => t.dates).sort((a, b) => a.dates!.start.localeCompare(b.dates!.start));
   const upcoming = dated.filter((t) => t.dates!.end >= today);
   const past = dated.filter((t) => t.dates!.end < today).reverse();
-  const plans = trips.filter((t) => !t.dates);
+  const plans = trips.filter((t) => !t.dates && !t.explore);
+  const ideas = trips.filter(isIdea).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const needle = q.trim().toLowerCase();
   const found = needle ? trips.filter((t) => [t.title, t.destination?.name, t.destination?.country].some((x) => x?.toLowerCase().includes(needle))) : [];
   const line = [upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'trip' : 'trips'} coming up` : 'Nothing booked yet', plans.length ? `${plans.length} ${plans.length === 1 ? 'plan' : 'plans'}` : ''].filter(Boolean).join(' · ');
   // The calendar is a way to see what is coming up; elsewhere the cards show instead
   const look: View = view === 'calendar' && tab !== 'upcoming' ? 'cards' : view;
-  const shown = tab === 'upcoming' ? upcoming : tab === 'plans' ? plans : past;
+  const shown = pinFirst(tab === 'upcoming' ? upcoming : tab === 'plans' ? plans : tab === 'ideas' ? ideas : past);
   const empty = {
     upcoming: <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No trips planned yet</b><p className="small muted" style={{ marginTop: 4 }}>Add one with dates, or pick a free weekend on the calendar.</p></Link>,
     plans: <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Trips you're making without dates wait here until you pick them.</p></Link>,
-    liked: <Link to="/explore" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Nothing liked yet</b><p className="small muted" style={{ marginTop: 4 }}>Tap the heart on a trip in Explore and it shows here.</p></Link>,
+    ideas: <Link to="/explore" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No ideas yet</b><p className="small muted" style={{ marginTop: 4 }}>Tap the heart on a trip in Explore and it becomes an idea here, ready to plan.</p></Link>,
     past: <p className="small muted pad" style={{ marginTop: 18 }}>Trips you have been on show here.</p>,
   }[tab];
   const options: ViewOption<View>[] = [
@@ -84,50 +84,49 @@ export default function Board() {
       {needle ? (
         <div className="pad" style={{ marginTop: 22 }}>
           <h2 className="h2" style={{ marginBottom: 12 }}>{found.length ? `${found.length} found` : 'Nothing found'}</h2>
-          {found.length ? <TripList trips={found} /> : <p className="small muted">No trip has "{q.trim()}" in its name or place.</p>}
+          {found.length ? <TripList trips={found} onMenu={setMenu} /> : <p className="small muted">No trip has "{q.trim()}" in its name or place.</p>}
         </div>
       ) : (
         <>
           <div className="chips" role="group" aria-label="Your trips" style={{ marginTop: 18 }}>
             {TABS.map((v) => <button key={v.id} className={tab === v.id ? 'on' : ''} aria-pressed={tab === v.id} onClick={() => chooseTab(v.id)}>{v.label}</button>)}
           </div>
-          {tab === 'liked' ? (
-            !liked.length ? empty
-              : look === 'list' ? <div className="ex-rows">{liked.map((t) => <TripRow key={t.id} trip={t} home={home} flightFor={flightFor} />)}</div>
-                : <LikedDeck trips={liked} onOpen={(t) => navigate(`/liked/${encodeURIComponent(t.id)}`)} />
-          ) : look === 'calendar' ? (
+          {look === 'calendar' ? (
             <div className="pad" style={{ marginTop: 18 }}><CalendarView trips={dated} /></div>
           ) : !shown.length ? empty : look === 'list' ? (
-            <div className="pad" style={{ marginTop: 18 }}><TripList trips={shown} /></div>
-          ) : <Deck trips={shown} />}
+            <div className="pad" style={{ marginTop: 18 }}><TripList trips={shown} onMenu={setMenu} /></div>
+          ) : <Deck trips={shown} onMenu={setMenu} />}
         </>
       )}
-      {open && <TripSheet trip={open} onClose={() => setOpen(null)} home={home} flightFor={flightFor} />}
+      {menu && <TripMenu trip={menu} onClose={() => setMenu(null)} />}
       {picking && <ViewPicker title="How should trips look?" view={look} options={options} onPick={chooseView} onClose={() => setPicking(false)} />}
     </div>
   );
 }
 
-/** Liked trips from Explore, as the same big cards as your own trips: the card opens the trip, the heart takes it off. */
-function LikedDeck({ trips, onOpen }: { trips: ExploreTrip[]; onOpen: (t: ExploreTrip) => void }) {
-  const { toggle } = useLiked();
+/** Held down on a trip: pin it to the front, or delete it (asked once more first) */
+function TripMenu({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+  const toast = useToast();
+  const [sure, setSure] = useState(false);
   return (
-    <div className="deck" aria-label="Liked trips">
-      {trips.map((t) => (
-        <div key={t.id} className="trip-card" role="button" tabIndex={0} onClick={() => onOpen(t)} onKeyDown={(e) => e.key === 'Enter' && onOpen(t)}>
-          <Picture name={picturesOf(t)[0]} also={[t.stops[0].name, t.country]} country={t.country} alt="" style={{ position: 'absolute', inset: 0 }} />
-          <button className="ex-like on corner" aria-label="Unlike" onClick={(e) => { e.stopPropagation(); toggle(t); }}><IconHeart on /></button>
-          <span className="trip-card-txt">
-            <small>{t.country}</small>
-            <b>{t.title}</b>
-            <span className="trip-card-meta">
-              <span className="glass-pill">{t.days} days</span>
-              <span>{routeLine(t)}</span>
-            </span>
-          </span>
+    <Sheet title={sure ? `Delete ${trip.title}?` : trip.title} onClose={onClose}>
+      {!sure ? (
+        <div className="board-menu">
+          <button onClick={() => { updateTrip(trip.id, (t) => ({ ...t, pinned: t.pinned ? undefined : new Date().toISOString() })); toast(trip.pinned ? 'Unpinned' : 'Pinned to the front'); onClose(); }}>
+            <IconPinTop />{trip.pinned ? 'Unpin' : 'Pin to the front'}
+          </button>
+          <button className="danger" onClick={() => setSure(true)}><IconTrash />Delete</button>
         </div>
-      ))}
-    </div>
+      ) : (
+        <>
+          <p className="muted" style={{ marginBottom: 16 }}>Its schedule, places, bookings and expenses go with it{trip.people.length > 1 ? `, for everyone in it` : ''}. This can't be undone.</p>
+          <div className="ex-actions two">
+            <button className="btn big" onClick={onClose}>Keep it</button>
+            <button className="btn big danger" onClick={() => { deleteTrip(trip.id); toast(`${trip.title} deleted`); onClose(); }}>Delete</button>
+          </div>
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -147,13 +146,20 @@ function cardLine(t: Trip) {
 }
 
 /** Big picture cards side by side: swipe for the next. The whole card opens the trip. */
-function Deck({ trips }: { trips: Trip[] }) {
+function Deck({ trips, onMenu }: { trips: Trip[]; onMenu: (t: Trip) => void }) {
   return (
     <div className="deck" aria-label="Trips">
-      {trips.map((t) => {
+      {trips.map((t) => <DeckCard key={t.id} t={t} onMenu={onMenu} />)}
+    </div>
+  );
+}
+
+function DeckCard({ t, onMenu }: { t: Trip; onMenu: (t: Trip) => void }) {
+  const press = useLongPress(() => onMenu(t));
         const who = t.people.filter((p) => !p.me).map((p) => p.name);
         return (
-          <Link key={t.id} to={`/trip/${t.id}`} className="trip-card">
+          <Link to={`/trip/${t.id}`} className="trip-card" {...press.handlers}>
+            {t.pinned && <span className="trip-pin" aria-label="Pinned"><IconPinTop /></span>}
             <Picture src={pickedOf(t)[0]} name={coverOf(t)} also={(t.vibe?.ideas || []).slice(1, 4).map((i) => i.place)} country={t.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
             <span className="trip-card-when">{cardLine(t)}</span>
             <span className="trip-card-txt">
@@ -166,9 +172,6 @@ function Deck({ trips }: { trips: Trip[] }) {
             </span>
           </Link>
         );
-      })}
-    </div>
-  );
 }
 
 function CalendarView({ trips }: { trips: Trip[] }) {
@@ -232,20 +235,21 @@ function Cell({ c, trip, onAdd }: { c: CalCell; trip?: Trip; onAdd: (date: strin
   return <span className={cls} title={c.holiday}>{c.day}</span>;
 }
 
-function TripList({ trips }: { trips: Trip[] }) {
+function TripList({ trips, onMenu }: { trips: Trip[]; onMenu: (t: Trip) => void }) {
+  return <>{trips.map((t) => <ListCard key={t.id} t={t} onMenu={onMenu} />)}</>;
+}
+
+function ListCard({ t, onMenu }: { t: Trip; onMenu: (t: Trip) => void }) {
+  const press = useLongPress(() => onMenu(t));
   return (
-    <>
-      {trips.map((t) => (
-        <Link key={t.id} to={`/trip/${t.id}`} className="card listcard">
+        <Link to={`/trip/${t.id}`} className="card listcard" {...press.handlers}>
           <Picture src={pickedOf(t)[0]} name={coverOf(t)} country={t.destination?.country} />
           <span style={{ minWidth: 0, paddingTop: 6 }}>
-            <span className="small muted">{t.dates ? `${rangeText(t.dates.start, t.dates.end)} · ${daysOf(t)} days` : undatedLine(t)}</span>
+            <span className="small muted">{t.pinned ? '📌 ' : ''}{t.dates ? `${rangeText(t.dates.start, t.dates.end)} · ${daysOf(t)} days` : undatedLine(t)}</span>
             <b className="serif" style={{ display: 'block', fontSize: 20, margin: '2px 0 4px' }}>{t.title}</b>
             <span className="small muted">{t.people.map((p) => p.name).join(', ')}</span>
           </span>
         </Link>
-      ))}
-    </>
   );
 }
 
