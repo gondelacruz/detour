@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { addDays, daysBetween, MONTHS_SHORT, rangeText, shortDate, todayIso } from '../lib/dates';
-import { dayName, Len, LEN, LongWeekend, monthKey, nextFriday, When } from '../lib/roamState';
+import { dayName, Len, LEN, LongWeekend, monthKey, nextFriday, Way, WAY_TEXT, waysOf, When, withWays } from '../lib/roamState';
 import { PickDates } from '../screens/AddTrip';
 
 // When, for Roam and a city's page: two tabs. Specific dates (the default) is the calendar. Flexible is the rest: any dates,
@@ -17,7 +17,11 @@ export function WhenPicker({ when, onWhen, holidays, onDone }: {
     const now = new Date();
     return Array.from({ length: 12 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); return { key: monthKey(d.getFullYear(), d.getMonth() + 1), month: d.getMonth() + 1, year: d.getFullYear() }; });
   }, []);
-  const picked = when.kind === 'any' || when.kind === 'weekends' || when.kind === 'nights' ? when.months || [] : [];
+  const picked = when.kind !== 'dates' && 'months' in when ? when.months || [] : [];
+  const ways = waysOf(when);
+  const flip = (x: Way) => onWhen(withWays(when, ways.includes(x) ? ways.filter((y) => y !== x) : [...ways, x]));
+  // A weekend or holiday picked keeps the other ways chosen
+  const also = (first: Way) => ways.filter((y) => y !== first);
   const weekends = useMemo(() => {
     let first = nextFriday(addDays(todayIso(), 1));
     if (picked.length) {
@@ -30,14 +34,12 @@ export function WhenPicker({ when, onWhen, holidays, onDone }: {
       return { start, end: h && h.end > end ? h.end : end, long: !!h };
     }).filter((w) => !picked.length || picked.includes(w.start.slice(0, 7)));
   }, [holidays, picked.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const len = when.kind === 'any' || when.kind === 'nights' ? when.len || 'any' : null;
+  // Weekends are Friday to Sunday and a holiday its own long weekend: how long only counts for the rest
+  const len = when.kind !== 'dates' && (when.kind === 'any' || ways.includes('nights')) ? ('len' in when ? when.len : undefined) || 'any' : null;
   const flipMonth = (k: string) => {
     const next = picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k];
-    if (when.kind === 'any' || when.kind === 'nights') onWhen({ ...when, months: next });
-    else if (when.kind === 'weekends') onWhen({ kind: 'weekends', months: next });
-    else onWhen({ kind: 'any', months: next });
+    if (when.kind !== 'dates') onWhen({ ...when, months: next } as When);
   };
-  const flexKind = when.kind === 'dates' ? null : when.kind;
   return (
     <div className="when">
       <div className="seg when-tabs" role="tablist">
@@ -50,21 +52,20 @@ export function WhenPicker({ when, onWhen, holidays, onDone }: {
           onNext={() => { onWhen({ kind: 'dates', start: range.start, end: range.end }); onDone?.(); }} />
       ) : (
         <>
-          <div className="roam-opts">
-            <button aria-pressed={flexKind === 'any'} onClick={() => onWhen({ kind: 'any', len: len || undefined, months: picked })}>Any dates</button>
-            <button aria-pressed={flexKind === 'weekends'} onClick={() => onWhen({ kind: 'weekends', months: picked })}>Weekends only</button>
-            <button aria-pressed={flexKind === 'holidays'} onClick={() => onWhen({ kind: 'holidays' })}>Holidays and long weekends</button>
-            <button aria-pressed={flexKind === 'nights'} onClick={() => onWhen({ kind: 'nights', len: len || undefined, months: picked })}>Leave on a weekday evening</button>
+          <p className="roam-small" style={{ marginTop: 14 }}>How do you want to go? Pick as many as you like</p>
+          <div className="roam-opts" style={{ marginTop: 0 }}>
+            <button aria-pressed={!ways.length} onClick={() => onWhen(withWays(when, []))}>Any dates</button>
+            {(Object.keys(WAY_TEXT) as Way[]).map((x) => <button key={x} aria-pressed={ways.includes(x)} onClick={() => flip(x)}>{WAY_TEXT[x]}</button>)}
           </div>
-          {when.kind === 'nights' && <p className="roam-small">Flights that leave after 6 pm, Monday to Friday, so you can go after work.</p>}
+          {ways.includes('nights') && <p className="roam-small">Weekday evenings: flights that leave after 6 pm, Monday to Friday, so you can go after work.</p>}
 
-          {when.kind === 'weekends' && (
+          {ways.includes('weekends') && (
             <>
               <p className="roam-small">Any weekend, or pick one{weekends.some((x) => x.long) ? ' (long ones are marked)' : ''}</p>
               <div className="roam-months roam-wknd">
-                <button aria-pressed={!when.start} onClick={() => onWhen({ kind: 'weekends', months: picked })}><b>Any</b><small>weekend</small></button>
+                <button aria-pressed={when.kind !== 'weekends' || !when.start} onClick={() => onWhen(withWays(when, ways))}><b>Any</b><small>weekend</small></button>
                 {weekends.map((x) => (
-                  <button key={x.start} aria-pressed={when.start === x.start} className={x.long ? 'long' : ''} onClick={() => onWhen({ kind: 'weekends', start: x.start, months: picked })}>
+                  <button key={x.start} aria-pressed={when.kind === 'weekends' && when.start === x.start} className={x.long ? 'long' : ''} onClick={() => onWhen({ kind: 'weekends', start: x.start, months: picked, also: also('weekends') })}>
                     <b>{shortDate(x.start)}</b><small>{x.long ? 'long weekend' : `to ${shortDate(x.end)}`}</small>
                   </button>
                 ))}
@@ -72,13 +73,13 @@ export function WhenPicker({ when, onWhen, holidays, onDone }: {
             </>
           )}
 
-          {when.kind === 'holidays' && (
+          {ways.includes('holidays') && (
             <>
               <p className="roam-small">{holidays.length ? 'Public holidays where you live, with the weekend they touch' : 'Add your home city to see your public holidays.'}</p>
               <div className="roam-hols">
-                {holidays.length > 0 && <button aria-pressed={!when.start} onClick={() => onWhen({ kind: 'holidays' })}><b>The next one</b><small>{rangeText(holidays[0].start, holidays[0].end)}</small></button>}
+                {holidays.length > 0 && <button aria-pressed={when.kind !== 'holidays' || !when.start} onClick={() => onWhen(withWays(when, ways))}><b>The next one</b><small>{rangeText(holidays[0].start, holidays[0].end)}</small></button>}
                 {holidays.map((h) => (
-                  <button key={h.start} aria-pressed={when.start === h.start} onClick={() => onWhen({ kind: 'holidays', start: h.start, end: h.end, name: h.name })}>
+                  <button key={h.start} aria-pressed={when.kind === 'holidays' && when.start === h.start} onClick={() => onWhen({ kind: 'holidays', start: h.start, end: h.end, name: h.name, months: picked, also: also('holidays') })}>
                     <b>{h.name}</b><small>{h.start === h.end ? `${dayName(h.start)} ${shortDate(h.start)} · one day` : `${rangeText(h.start, h.end)} · ${daysBetween(h.start, h.end) + 1} days`}</small>
                   </button>
                 ))}
@@ -86,7 +87,7 @@ export function WhenPicker({ when, onWhen, holidays, onDone }: {
             </>
           )}
 
-          {when.kind !== 'holidays' && (
+          {(ways.length !== 1 || ways[0] !== 'holidays') && (
             <>
               <p className="roam-small">Which months? Pick as many as you like{picked.length ? '' : ', or none for any'}</p>
               <div className="roam-months">
@@ -102,7 +103,7 @@ export function WhenPicker({ when, onWhen, holidays, onDone }: {
               <p className="roam-small">How long</p>
               <div className="roam-opts" style={{ marginTop: 0 }}>
                 {(Object.keys(LEN) as Len[]).map((l) => (
-                  <button key={l} aria-pressed={len === l} onClick={() => onWhen(when.kind === 'nights' ? { ...when, len: l } : { kind: 'any', len: l, months: picked })}>{LEN[l].text}</button>
+                  <button key={l} aria-pressed={len === l} onClick={() => when.kind !== 'dates' && onWhen({ ...when, len: l } as When)}>{LEN[l].text}</button>
                 ))}
               </div>
             </>

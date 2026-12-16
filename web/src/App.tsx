@@ -20,7 +20,7 @@ import Places from './trip/Places';
 import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
 import TripLayout from './trip/TripLayout';
-import CityPage from './screens/CityPage';
+import PlacePage from './screens/PlacePage';
 
 export default function App() {
   useEffect(() => {
@@ -54,7 +54,8 @@ export default function App() {
           <Route path="/explore" element={<Shell><Explore /></Shell>} />
           <Route path="/ai" element={<Shell><NotYet tab="ai" /></Shell>} />
           <Route path="/roam" element={<Shell><Roam /></Shell>} />
-          <Route path="/roam/city/:name" element={<Shell><CityPage /></Shell>} />
+          <Route path="/roam/city/:name" element={<Shell><PlacePage key="city" kind="city" /></Shell>} />
+          <Route path="/roam/country/:name" element={<Shell><PlacePage key="country" kind="country" /></Shell>} />
           <Route path="/track" element={<Shell><Track /></Shell>} />
           <Route path="*" element={<Navigate to="/board" replace />} />
         </Routes>

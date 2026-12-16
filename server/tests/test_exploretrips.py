@@ -90,6 +90,15 @@ class HandWritten(unittest.TestCase):
         safari = exploretrips.from_catalogue(self.conn, {"text": "safari"}, enough=1)
         self.assertEqual({t["country"] for t in safari["trips"]} - {"Tanzania", "Kenya", "South Africa"}, set())
 
+    def test_one_town_needs_several_ways_to_see_it(self):
+        towns = {}
+        for t in exploretrips.catalogue(self.conn):
+            for s in t["stops"]:
+                towns.setdefault(s["name"], set()).add(t["title"])
+        lone = next(n for n, titles in towns.items() if len(titles) == 1)
+        self.assertIsNone(exploretrips.from_catalogue(self.conn, {"text": lone}), lone)
+        self.assertEqual(len(exploretrips.from_catalogue(self.conn, {"text": lone}, enough=1)["trips"]), 1)
+
     def test_anything_else_goes_to_the_model(self):
         for text in ("a warm place in March 5 hours away", "safari in Africa", "somewhere to meet Ana in July", "France",
                      "trips for us"):

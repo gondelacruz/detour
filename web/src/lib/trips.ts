@@ -85,6 +85,10 @@ export interface Trip {
   bookings?: Booking[];
   expenses?: Expense[];
   money?: Money;
+  /** Liked on Explore: an idea, until it has dates (lib/ideas.ts) */
+  explore?: { id: string; summary: string; picture?: string; themes: string[]; best: number[]; day_each: number | null; total_each: number | null };
+  /** Pinned to the front of the Board, when */
+  pinned?: string;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;

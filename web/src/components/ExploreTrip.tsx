@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, ExploreTrip, explorePlan, faresFrom } from '../lib/api';
-import { UseDayButton, UseWhole } from './UseOnTrip';
+import { AddToTripSheet, UseDayButton, UseWhole } from './UseOnTrip';
+import { useLongPress } from '../lib/longPress';
+import { useAccount } from '../lib/account';
+import { applyAll } from '../lib/applyPlan';
+import { ideaFromExplore } from '../lib/ideas';
+import { deleteTrip, Person, saveTrip, updateTrip, useTrips } from '../lib/trips';
 import { MONTHS } from '../lib/dates';
 import { Flag } from './Flag';
 import { IconDown, IconHeart } from './Icons';
@@ -9,8 +14,8 @@ import { Picture } from './Picture';
 import { Sheet } from './Sheet';
 import { MapPin, TripMap } from './TripMap';
 
-// A trip found on Explore, wherever it shows: Explore's results and the Board's Liked tab. Liking keeps a copy on this device (with
-// its day plan once written), so the Board can show it without searching again.
+// A trip found on Explore, wherever it shows: Explore's results, Roam's pages. Liking it makes it an idea, a trip of your own on
+// the Board under Ideas; holding it down adds it (or one of its days) to a trip you have.
 
 export const NEXT_MONTH = (new Date().getMonth() + 1) % 12 + 1;
 export const euros = (n: number | null | undefined) => (n == null ? '—' : `€${Math.round(n).toLocaleString('en-GB')}`);
@@ -28,38 +33,44 @@ export function monthsLine(best: number[]) {
   return run && order.length > 2 ? `${short(order[0])}–${short(order[order.length - 1])}` : order.map(short).join(', ');
 }
 
-// ---- Liked trips, kept on this device and shared by every screen ----
+// ---- Liked trips: each one is an idea, a trip of your own (lib/ideas.ts), on the Board under Ideas ----
 const LIKED_KEY = 'detour.v2.liked';
-const listeners = new Set<() => void>();
-let liked: ExploreTrip[] = (() => {
-  try {
-    const now = localStorage.getItem(LIKED_KEY) ?? localStorage.getItem('detour.v2.explore.saved');   // saved before likes
-    return JSON.parse(now || '[]');
-  } catch { return []; }
-})();
-function setLiked(next: ExploreTrip[]) {
-  liked = next;
-  try { localStorage.setItem(LIKED_KEY, JSON.stringify(next)); } catch { /* full: kept for this visit */ }
-  listeners.forEach((l) => l());
-}
+let moved = false;
 export function useLiked() {
-  const list = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => liked);
+  const trips = useTrips();
+  const account = useAccount();
+  const me: Person = { id: 'me', me: true, name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports };
+  const ideaOf = (t: ExploreTrip) => trips.find((x) => x.explore?.id === t.id);
+  const like = (t: ExploreTrip) => {
+    const idea = saveTrip(ideaFromExplore(t, me));
+    // Its days, when Explore had not written them yet
+    if (!t.plan.length) planOf(t, me.from).then((plan) => updateTrip(idea.id, (x) => (x.schedule?.days.some((d) => d.items.length) ? x : applyAll(x, plan)))).catch(() => {});
+    return idea;
+  };
+  // Trips liked before ideas: made into ideas once
+  useEffect(() => {
+    if (moved) return;
+    moved = true;
+    try {
+      const old: ExploreTrip[] = JSON.parse(localStorage.getItem(LIKED_KEY) ?? localStorage.getItem('detour.v2.explore.saved') ?? '[]');
+      old.reverse().forEach((t) => { if (t?.id && !trips.some((x) => x.explore?.id === t.id)) like(t); });
+      localStorage.removeItem(LIKED_KEY); localStorage.removeItem('detour.v2.explore.saved');
+    } catch { /* nothing to move */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    liked: list,
-    isLiked: (t: ExploreTrip) => list.some((x) => x.id === t.id),
-    toggle: (t: ExploreTrip) => setLiked(list.some((x) => x.id === t.id) ? list.filter((x) => x.id !== t.id) : [t, ...list]),
+    ideaOf,
+    isLiked: (t: ExploreTrip) => !!ideaOf(t),
+    toggle: (t: ExploreTrip) => { const have = ideaOf(t); if (have) deleteTrip(have.id); else like(t); },
+    like,
   };
 }
 
 // ---- Day plans: written once per trip, then remembered ----
 const plans = new Map<string, Promise<ExploreTrip['plan']>>();
-function planOf(t: ExploreTrip, origin?: string) {
+export function planOf(t: ExploreTrip, origin?: string) {
   if (t.plan?.length) return Promise.resolve(t.plan);
   if (!plans.has(t.id)) {
-    const p = explorePlan(t, origin).then((r) => {
-      if (liked.some((x) => x.id === t.id)) setLiked(liked.map((x) => (x.id === t.id ? { ...x, plan: r.plan } : x)));
-      return r.plan;
-    });
+    const p = explorePlan(t, origin).then((r) => r.plan);
     p.catch(() => plans.delete(t.id));
     plans.set(t.id, p);
   }
@@ -163,12 +174,7 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
       <h3 className="ex-sub">What you’d do</h3>
       {days ? (
         <ol className="ex-plan">
-          {days.map((p, i) => (
-            <li key={i}>
-              <span className="ex-days">{p.days.includes('–') || p.days.includes('-') ? 'Days' : 'Day'} {p.days}</span>
-              <div><b>{p.place}</b><p>{p.text}</p><UseDayButton trip={trip} entry={p} /></div>
-            </li>
-          ))}
+          {days.map((p, i) => <PlanLine key={i} trip={trip} entry={p} />)}
         </ol>
       ) : error ? (
         <p className="small muted">{error} <button className="vb-link" style={{ margin: 0 }} onClick={() => setTries(tries + 1)}>Try again</button></p>
@@ -181,6 +187,26 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
       </div>
     </div>
   );
+}
+
+/** One line of a trip's days; held down, it goes into one of your trips */
+function PlanLine({ trip, entry }: { trip: ExploreTrip; entry: ExploreTrip['plan'][number] }) {
+  const [adding, setAdding] = useState(false);
+  const press = useLongPress(() => setAdding(true));
+  return (
+    <li {...press.handlers}>
+      <span className="ex-days">{entry.days.includes('–') || entry.days.includes('-') ? 'Days' : 'Day'} {entry.days}</span>
+      <div><b>{entry.place}</b><p>{entry.text}</p><UseDayButton trip={trip} entry={entry} /></div>
+      {adding && <AddToTripSheet from={trip} entry={entry} onClose={() => setAdding(false)} />}
+    </li>
+  );
+}
+
+/** Held down, a trip goes into one of yours (or becomes an idea) */
+function useAddTo(trip: ExploreTrip) {
+  const [adding, setAdding] = useState(false);
+  const press = useLongPress(() => setAdding(true));
+  return { handlers: press.handlers, sheet: adding ? <AddToTripSheet from={trip} onClose={() => setAdding(false)} /> : null };
 }
 
 /** A trip opened in a sheet: its pictures, then its detail */
@@ -198,8 +224,10 @@ export function TripSheet({ trip, onClose, ...detail }: { trip: ExploreTrip; onC
 
 /** A small picture card, for a grid */
 export function TripCard({ trip, onOpen, flight }: { trip: ExploreTrip; onOpen: (t: ExploreTrip) => void; flight: number | null }) {
+  const add = useAddTo(trip);
   return (
-    <div className="ex-card" role="button" tabIndex={0} onClick={() => onOpen(trip)} onKeyDown={(e) => e.key === 'Enter' && onOpen(trip)}>
+    <div className="ex-card" role="button" tabIndex={0} onClick={() => onOpen(trip)} onKeyDown={(e) => e.key === 'Enter' && onOpen(trip)} {...add.handlers}>
+      {add.sheet}
       <Picture name={picturesOf(trip)[0]} also={[trip.stops[0].name, trip.country]} country={trip.country} alt="" />
       {flight != null && <span className="ex-price">✈ {euros(flight)}</span>}
       <LikeButton trip={trip} className="small" />
@@ -217,11 +245,13 @@ export function DeckCard({ trip, ...detail }: { trip: ExploreTrip } & Detail) {
   const names = picturesOf(trip);
   const [shown, setShown] = useState(0);
   const [opened, setOpened] = useState(false);     // the day plan is written once the card is scrolled into
+  const add = useAddTo(trip);
   return (
     <article className="it-card" aria-label={trip.title}>
       <Picture key={names[shown]} name={names[shown]} also={[trip.stops[0].name, trip.country]} country={trip.country} alt="" className="it-bg" />
       <div className="it-scroll" ref={scroller} onScroll={(e) => { if (!opened && e.currentTarget.scrollTop > 40) setOpened(true); }}>
-        <div className="it-cover" onClick={(e) => {
+        {add.sheet}
+        <div className="it-cover" {...add.handlers} onClick={(e) => {
           if ((e.target as HTMLElement).closest('button, a')) return;
           const r = e.currentTarget.getBoundingClientRect();
           setShown((n) => (e.clientX < r.left + r.width / 3 ? (n - 1 + names.length) % names.length : (n + 1) % names.length));
@@ -249,9 +279,11 @@ export function DeckCard({ trip, ...detail }: { trip: ExploreTrip } & Detail) {
 /** A trip in a list: its picture on the left and the words on the right; it opens in place. */
 export function TripRow({ trip, ...detail }: { trip: ExploreTrip } & Detail) {
   const [open, setOpen] = useState(false);
+  const add = useAddTo(trip);
   return (
     <article className={`ex-row${open ? ' open' : ''}`}>
-      <div className="ex-row-head" role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => e.key === 'Enter' && setOpen(!open)}>
+      {add.sheet}
+      <div className="ex-row-head" {...add.handlers} role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => e.key === 'Enter' && setOpen(!open)}>
         <Picture name={picturesOf(trip)[0]} also={[trip.stops[0].name, trip.country]} country={trip.country} alt="" />
         <span className="ex-row-txt">
           <small>{trip.country} · {trip.days} days · about {euros(trip.total_each)}</small>

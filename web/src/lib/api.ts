@@ -91,7 +91,7 @@ export const faresFrom = (origin: string, nights: number, depart?: string) =>
   apiGet<{ origin: string; fares: Record<string, Fare> }>('fares', depart ? { origin, nights, depart } : { origin, nights });
 export interface VisaCheck { label: string; group: 'free' | 'electronic' | 'visa' | 'banned'; days?: number | null }
 export const visaFor = (passport: string, destination: string) => apiGet<VisaCheck>(`visa/${encodeURIComponent(passport)}/${encodeURIComponent(destination)}`);
-export interface RoamCountry { name: string; visa: { group: VisaCheck['group']; label: string } | null; price: number | null; city?: string; city_price?: number }
+export interface RoamCountry { name: string; visa: { group: VisaCheck['group']; label: string } | null; price: number | null; city?: string; city_price?: number; city_lat?: number; city_lon?: number }
 export interface RoamWorld { people: number; priced: number; with_passports: number; countries: Record<string, RoamCountry> }
 /** Roam's map: what the group needs to get into every country, and what flying there costs each person */
 export const roamWorld = (body: { people: { from?: string; passports?: string[] }[]; depart?: string; nights?: number }) => apiPost<RoamWorld>('roam/world', body, 20000);

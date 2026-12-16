@@ -1,6 +1,7 @@
 // Every country by name, for passports: from the browser's own list of region names (no download).
 
 let list: { code: string; name: string }[] | null = null;
+const RETIRED = new Set(['DD', 'FX', 'CS', 'YU', 'SU', 'ZR', 'BU', 'TP', 'NT', 'AN', 'DY', 'HV', 'NH', 'RH', 'VD', 'YD', 'BQ_', 'QO', 'XA', 'XB', 'EZ', 'UN', 'UK', 'EU', 'ZZ', 'AC', 'CP', 'DG', 'EA', 'IC', 'TA', 'CQ']);
 
 export function countries() {
   if (list) return list;
@@ -12,10 +13,12 @@ export function countries() {
       let name: string | undefined;
       try { name = names.of(code); } catch { name = undefined; }
       // Codes the browser does not know come back as the code itself; a few are groups, not countries
-      if (name && name !== code && !/Unknown|World|European Union|Eurozone|United Nations|Outlying|Pseudo/.test(name)) out.push({ code, name });
+      // and some are old codes the browser still names after the country today (DD, East Germany, comes back as "Germany")
+      if (name && name !== code && !RETIRED.has(code) && !/Unknown|World|European Union|Eurozone|United Nations|Outlying|Pseudo/.test(name)) out.push({ code, name });
     }
   }
-  list = out.sort((x, y) => x.name.localeCompare(y.name));
+  // One code per name, the current one
+  list = out.filter((c, i) => out.findIndex((x) => x.name === c.name) === i).sort((x, y) => x.name.localeCompare(y.name));
   return list;
 }
 

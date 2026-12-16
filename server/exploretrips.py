@@ -41,6 +41,10 @@ Reply with ONE JSON object and nothing else, in one of two shapes:
 - 6 trips that answer exactly what was asked (a safari means safari countries; a country means trips in that country), different from
   each other: for one country, different routes (the classic, a beach one, a city one, an off the beaten track one); for a wish,
   different places. Real, doable routes of 3 to 14 nights, 1 to 5 stops, in travel order, with realistic travel between them.
+- One city, town or island asked for (or itineraries for it): at least 3 and up to 6 trips all to THAT place, each a different way to
+  spend the time there: the classic sights, food and markets, slow and local neighbourhoods, nature or beaches, and ones with day
+  trips to named places nearby (or a night in one of them as a second stop). Keep the number of days asked for. Their titles and
+  summaries say what makes each one different and name the day trips.
 - "country": the main country, in English. "stops": real towns, parks or islands, in English, with "nights" a whole number and their
   "lat"/"lon" to 2 decimals.
 - "themes": 1 to 3 of beach, city, nature, ski, food, culture, cheap, roadtrip, safari, wildlife. "best": the months it is usually at its best, 1-12.
@@ -52,7 +56,8 @@ Reply with ONE JSON object and nothing else, in one of two shapes:
 PLAN_SYSTEM = """You write what to do on a trip, for the Explore page of a trip planner for students. You get the route: its stops in
 order with the nights in each. Reply with ONE JSON object and nothing else:
 {"plan": [{"days": "1–3", "place": "...", "text": "..."}]}
-- 3 to 6 lines that cover every day in order, from day 1 to the last; "days" like "1–3" or "4".
+- 3 to 6 lines that cover every day in order, from day 1 to the last; "days" like "1–3" or "4". Follow the trip's title and summary:
+  its style and the day trips it names.
 - "place": where you are those days. "text": one or two sentences of concrete things to do: named sights, food to try, day trips,
   how to get to the next stop when you move on. No prices as numbers."""
 
@@ -274,8 +279,8 @@ def catalogue(conn):
 
 def from_catalogue(conn, raw, today=None, enough=3):
     """The hand-written trips, when the search is one they answer: every word is a country or town they cover, a kind of trip or a
-    month, and at least `enough` of them fit (one is enough for a town). None otherwise, so the model answers instead (a friend, a
-    distance, a budget, a region, anything else)."""
+    month, and at least `enough` of them fit (a town too: one trip is not a choice). None otherwise, so the model answers instead (a
+    friend, a distance, a budget, a region, anything else)."""
     req = clean_request(raw)
     if req["messages"] or _named_friends(req):
         return None
@@ -316,7 +321,7 @@ def from_catalogue(conn, raw, today=None, enough=3):
         seen = {x.lower() for x in req["exclude"]}
         picked = [t for t in picked if t["title"].lower() not in seen]
         enough = 1
-    if not picked or (len(picked) < enough and not towns):
+    if not picked or len(picked) < enough:
         return None
     return {"say": "", "trips": picked[:8], "by_ai": False}
 
