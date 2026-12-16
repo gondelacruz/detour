@@ -22,6 +22,7 @@ export const IconCheck = ({ size = 16 }: { size?: number }) => <svg width={size}
 export const IconUp = () => <svg width="15" height="15" viewBox="0 0 24 24" {...P}><path d="m6 14 6-6 6 6" /></svg>;
 export const IconDown = () => <svg width="15" height="15" viewBox="0 0 24 24" {...P}><path d="m6 10 6 6 6-6" /></svg>;
 export const IconClose = ({ size = 15 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P}><path d="M6 6l12 12M18 6 6 18" /></svg>;
+export const IconGrip = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>;
 export const IconPlus = ({ size = 16 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P}><path d="M12 5v14M5 12h14" /></svg>;
 export const IconLink = () => <svg width="18" height="18" viewBox="0 0 24 24" {...P}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
 export const IconBed = () => <svg width="20" height="20" viewBox="0 0 24 24" {...P}><path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5" /><circle cx="7" cy="11" r="1.8" /></svg>;

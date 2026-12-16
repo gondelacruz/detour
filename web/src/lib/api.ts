@@ -84,6 +84,11 @@ export const exploreShelves = () => apiGet<{ month: number; shelves: Record<stri
 export const explorePlan = (t: ExploreTrip, origin?: string) =>
   apiPost<{ plan: ExploreTrip['plan'] }>('explore/plan', { title: t.title, country: t.country, summary: t.summary, stops: t.stops.map((s) => ({ name: s.name, nights: s.nights })), origin }, 55000);
 
+/** Things to do for a day's empty slots, written by the AI (the day editor's "Fill with AI"). */
+export interface DayFillItem { slot: string; name: string; kind: string; area?: string | null; note?: string | null; hours?: number | null }
+export const dayFill = (body: { place: string; country?: string; title?: string; date?: string; slots: string[]; day: { slot: string; name: string }[]; avoid: string[] }) =>
+  apiPost<{ items: DayFillItem[] }>('day/fill', body, 45000);
+
 // ---- Flights, visas and price tracking ----
 export interface Fare { flight: number; stay: number; kind: string; link?: string; departs_on?: string; transfers?: number }
 /** Return fares (when nights > 0) from one city to every destination, per person */
