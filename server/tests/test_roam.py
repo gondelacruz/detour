@@ -38,6 +38,43 @@ class World(unittest.TestCase):
                 self.assertGreaterEqual(rank[c["visa"]["group"]], rank[alone[code]["visa"]["group"]])
 
 
+class MixATrip(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = seeded()
+        cls.two = [{"from": "Madrid", "name": "Gon"}, {"from": "London", "name": "Ana"}]
+
+    def test_meeting_in_the_middle_is_somewhere_both_fly_to(self):
+        got = roam.meet(self.conn, self.two, None, 4)
+        self.assertTrue(got["cities"])
+        for c in got["cities"]:
+            self.assertNotIn(c["name"], ("Madrid", "London"))
+            self.assertEqual(len(c["parts"]), 2)
+            self.assertEqual(c["total"], sum(p["eur"] for p in c["parts"]))
+
+    def test_meeting_needs_two_people(self):
+        with self.assertRaises(ValueError):
+            roam.meet(self.conn, self.two[:1])
+
+    def test_meeting_inside_one_country(self):
+        got = roam.meet(self.conn, self.two, None, 4, "Italy")
+        names = {r["name"] for r in self.conn.execute("SELECT name FROM places WHERE country_code = 'IT'")}
+        self.assertTrue(got["cities"])
+        self.assertTrue(all(c["name"] in names for c in got["cities"]))
+
+    def test_a_second_city_is_close_and_not_home(self):
+        got = roam.pair(self.conn, self.two[:1], "Lisbon", None, 6)
+        self.assertEqual(got["first"], "Lisbon")
+        self.assertTrue(got["cities"])
+        self.assertTrue(all(c["name"] not in ("Lisbon", "Madrid") and c["km"] <= 2500 for c in got["cities"]))
+        self.assertTrue(all(c["between"]["eur"] >= 0 for c in got["cities"]))
+
+    def test_prices_for_a_few_places_skip_unknown_ones(self):
+        got = roam.place_prices(self.conn, self.two, ["Rome", "Nowhere at all", "Paris"])
+        self.assertEqual(set(got["places"]), {"Rome", "Paris"})
+        self.assertAlmostEqual(got["places"]["Rome"]["total"] / 2, got["places"]["Rome"]["each"], delta=1)
+
+
 class Endpoint(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -58,3 +95,14 @@ class Endpoint(unittest.TestCase):
         r = TestClient(app).post("/api/roam/world", json={"people": [{"from": "Madrid", "passports": ["Spain"]}]})
         self.assertEqual(r.status_code, 200)
         self.assertIn("ES", r.json()["countries"])
+
+    def test_the_mix_endpoints_answer(self):
+        from server.app import app
+        c = TestClient(app)
+        two = [{"from": "Madrid", "name": "Gon"}, {"from": "London"}]
+        self.assertEqual(c.post("/api/roam/meet", json={"people": two}).status_code, 200)
+        self.assertEqual(c.post("/api/roam/meet", json={"people": two[:1]}).status_code, 400)
+        self.assertEqual(c.post("/api/roam/pair", json={"people": two[:1], "first": "Lisbon", "nights": 6}).status_code, 200)
+        r = c.post("/api/roam/places", json={"people": two, "places": ["Rome"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Rome", r.json()["places"])
