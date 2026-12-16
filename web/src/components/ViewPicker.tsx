@@ -1,4 +1,4 @@
-import { IconCards, IconGrid, IconList, IconCal } from './Icons';
+import { IconCards, IconGrid, IconList, IconCal, IconMap } from './Icons';
 import { Sheet } from './Sheet';
 
 // How a screen's trips are shown, chosen from a sheet the way a vision board's layout is: a little drawing of each.
@@ -25,6 +25,6 @@ export function ViewPicker<V extends string>({ title, view, options, onPick, onC
 
 /** The button by a screen's title that opens the picker, showing the view in use */
 export function ViewButton({ view, onClick }: { view: string; onClick: () => void }) {
-  const Icon = view === 'cards' ? IconCards : view === 'list' ? IconList : view === 'calendar' ? IconCal : IconGrid;
-  return <button className="ex-view" aria-label="Change how trips are shown" onClick={onClick}><Icon /></button>;
+  const Icon = view === 'cards' ? IconCards : view === 'list' ? IconList : view === 'calendar' ? IconCal : view === 'map' ? IconMap : IconGrid;
+  return <button className="ex-view" aria-label="Change the view" onClick={onClick}><Icon /></button>;
 }

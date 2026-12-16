@@ -861,6 +861,8 @@ class ExploreTripsRequest(BaseModel):
     messages: List[TripIdeasMessage] = Field(default_factory=list, max_length=10)
     origins: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=6)
     friends: List[ExploreFriend] = Field(default_factory=list, max_length=20)
+    # The titles of trips already shown, for "more like these": none of them comes back
+    exclude: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=60)
 
 
 _explore_trip_hits = {}
@@ -933,7 +935,7 @@ def _roam_people(body):
 
 @app.post("/api/roam/places")
 def roam_places(body: RoamPlacesRequest, conn=Depends(get_conn)):
-    """Prices for the group to a few places (the city dots of a country on Roam): {priced, places: {name: {each, total}}}."""
+    """Prices for the group to a few places (the city dots of a country on Roam): {priced, places: {name: {each, total, people}}}."""
     return roam.place_prices(conn, _roam_people(body), body.places, body.depart.isoformat() if body.depart else None, body.nights)
 
 

@@ -78,7 +78,7 @@ export interface ExploreTrip {
   days: number; day_each: number | null; total_each: number | null;
 }
 export type ExploreReply = { say: string; trips: ExploreTrip[]; by_ai: boolean; ask?: undefined } | { ask: { question: string; choices: string[] }; by_ai: boolean; trips?: undefined; say?: undefined };
-export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[] }) =>
+export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[]; exclude?: string[] }) =>
   apiPost<ExploreReply>('explore/trips', body, 50000);
 export const exploreShelves = () => apiGet<{ month: number; shelves: Record<string, ExploreTrip[]> }>('explore/shelves');
 export const explorePlan = (t: ExploreTrip, origin?: string) =>
@@ -97,7 +97,17 @@ export interface RoamWorld { people: number; priced: number; with_passports: num
 export const roamWorld = (body: { people: { from?: string; passports?: string[] }[]; depart?: string; nights?: number }) => apiPost<RoamWorld>('roam/world', body, 20000);
 type RoamAsk = { people: { from?: string; passports?: string[]; name?: string }[]; depart?: string; nights?: number };
 /** What the group pays to fly to a few places (a country's city dots): the average each, and the total */
-export const roamPlaces = (body: RoamAsk & { places: string[] }) => apiPost<{ priced: number; places: Record<string, { each: number; total: number }> }>('roam/places', body, 20000);
+export interface PlacePrice { each: number; total: number; people?: { name: string; from: string; eur: number }[] }
+export const roamPlaces = (body: RoamAsk & { places: string[] }) => apiPost<{ priced: number; places: Record<string, PlacePrice> }>('roam/places', body, 20000);
+
+/** The cheapest dates on one route over the coming months (live when live prices are set up, else the usual fare) */
+export interface CheapDates { origin: string; destination: string; nights: number; live: boolean; note?: string; items: { depart: string; return: string; price: number | null; carrier: string | null; stops: number | null; google_url: string | null }[] }
+export const cheapestDates = (origin: string, destination: string, nights: number, weekend: boolean, months = 3) =>
+  apiGet<CheapDates>('dashboard/cheapest-dates', { origin, destination, nights, weekend, months }, 30000);
+/** Real flights for one route and dates, for one adult (503 when live prices are not set up) */
+export interface LiveOption { price: number; carrier: string; stops: number; minutes: number; depart: number; arrive: number; hubs: string[]; google_url?: string | null }
+export const liveFlights = (origin: string, destination: string, depart: string, ret?: string) =>
+  apiGet<{ options: LiveOption[]; google_url?: string }>('flights/live', { origin, destination, depart, ...(ret ? { return: ret } : {}) }, 30000);
 export interface MeetCity { name: string; country: string; lat: number; lon: number; total: number; each: number; spread: number; parts: { name: string; from: string; eur: number }[] }
 /** Meet in the middle: where the group gets together for the least */
 export const roamMeet = (body: RoamAsk & { country?: string }) => apiPost<{ people: number; cities: MeetCity[] }>('roam/meet', body, 20000);

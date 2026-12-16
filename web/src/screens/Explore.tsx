@@ -5,9 +5,11 @@ import { IconClose, IconHeart, IconNext } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { useAccount } from '../lib/account';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { setItinerariesFor, useItinerariesFor } from '../components/UseOnTrip';
 import { ApiError, ExploreTrip, exploreSearch, exploreShelves } from '../lib/api';
 import { MONTHS } from '../lib/dates';
+import { PullRing, usePullMore } from '../lib/pullMore';
 import { useTrips } from '../lib/trips';
 
 // Explore: trips to get going: shelves by kind of trip, from Detour's hand-written trips so they show at once, and
@@ -39,6 +41,7 @@ export default function Explore() {
   const flightFor = useFares(home);
 
   const [view, setView] = useState<View>(savedView);
+  const forTrip = useItinerariesFor();
   const [picking, setPicking] = useState(false);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');          // what was searched
@@ -59,6 +62,8 @@ export default function Explore() {
   useEffect(() => {
     const q = params.get('q');
     if (!q) return;
+    // From a trip's days: the itineraries found can be used on that trip
+    setItinerariesFor(params.get('for') || '');
     setParams({}, { replace: true });
     setQuery(q.replace(/^Trips (in|around) /, '')); setFound(null); setTalk([]);
     search(q, []);
@@ -70,6 +75,55 @@ export default function Explore() {
     const t = setTimeout(() => setSay(''), 5000);
     return () => clearTimeout(t);
   }, [say, found, busy]);
+  // More trips: pulled past the end of the list (or the last card), and a fresh set pulled down on a card
+  const [more, setMore] = useState<ExploreTrip[]>([]);       // found while browsing, after the shelves
+  const [ahead, setAhead] = useState<ExploreTrip[]>([]);     // a fresh set, shown before the rest
+  const shelfTrips = SHELVES.flatMap((sh) => shelves[sh.key] || []);
+  const browsing = [...ahead, ...shelfTrips, ...more].filter((t, i, l) => l.findIndex((x) => x.id === t.id) === i);
+  const shown = query ? found || [] : browsing;
+  const deck = useRef<HTMLDivElement>(null);
+  const fetchMore = async () => {
+    try {
+      const got = await exploreSearch({ text: query || 'Varied trip ideas around the world', origins: home ? [home] : [], friends, exclude: shown.map((t) => t.title).slice(-60) });
+      return (got.trips || []).filter((t) => !shown.some((x) => x.id === t.id));
+    } catch (err) {
+      setSay(err instanceof ApiError ? err.message : 'Couldn’t find more just now. Try again in a moment.');
+      return null;
+    }
+  };
+  const loadMore = async () => {
+    const got = await fetchMore();
+    if (!got) return;
+    if (!got.length) { setSay('No more trips for that just now.'); return; }
+    if (query) setFound((f) => [...(f || []), ...got]); else setMore((m) => [...m, ...got]);
+  };
+  const refresh = async () => {
+    const got = await fetchMore();
+    if (!got?.length) return;
+    if (query) setFound((f) => [...got, ...(f || [])]); else setAhead((a) => [...got, ...a]);
+    deck.current?.scrollTo({ left: 0, behavior: 'smooth' });
+  };
+  const canPull = shown.length > 0 && !busy && !asking;
+  const bottom = usePullMore('end-y', loadMore, { enabled: canPull && view !== 'cards' });
+  const side = usePullMore('end-x', loadMore, { enabled: canPull && view === 'cards' });
+  const top = usePullMore('start-y', refresh, { enabled: canPull && view === 'cards', atTop: (t) => (t.closest('.it-scroll')?.scrollTop ?? 0) <= 0 });
+  const deckHandlers = {
+    onTouchStart: (e: React.TouchEvent<HTMLElement>) => { side.handlers.onTouchStart(e); top.handlers.onTouchStart(e); },
+    onTouchMove: (e: React.TouchEvent<HTMLElement>) => { side.handlers.onTouchMove(e); top.handlers.onTouchMove(e); },
+    onTouchEnd: () => { side.handlers.onTouchEnd(); top.handlers.onTouchEnd(); },
+    onWheel: side.handlers.onWheel,
+  };
+  const deckOf = (list: ExploreTrip[]) => (
+    <div className="ex-deck-wrap">
+      <div className={`ex-deck-top${top.pull || top.busy ? ' on' : ''}`}><PullRing pull={top.pull} busy={top.busy} label="Pull for a fresh set" /></div>
+      <div className="it-deck ex-deck" ref={deck} {...deckHandlers}>
+        {list.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}
+        <div className="ex-deck-end" aria-hidden={!side.pull && !side.busy}>
+          {side.pull || side.busy ? <PullRing pull={side.pull} busy={side.busy} label="Keep swiping for more" /> : <span>Swipe for more trips</span>}
+        </div>
+      </div>
+    </div>
+  );
   const pickView = (v: View) => { setView(v); setPicking(false); try { localStorage.setItem(VIEW_KEY, v); } catch { /* fine */ } };
 
   async function search(q: string, conversation: Talk[]) {
@@ -111,7 +165,7 @@ export default function Explore() {
   ];
 
   return (
-    <div className={`screen scroll explore exv-${view}${searching ? ' searching' : ''}`}>
+    <div className={`screen scroll explore exv-${view}${searching ? ' searching' : ''}`} {...bottom.handlers}>
       <div className="screen-top">
         <div>
           <h1 className="ex-title">Explore<ViewButton view={view} onClick={() => setPicking(true)} /></h1>
@@ -122,6 +176,14 @@ export default function Explore() {
 
       <SearchBar text={text} setText={setText} onSubmit={submit} busy={busy} answering={!!asking} friend={friends[0]?.name?.split(' ')[0]} />
 
+      {forTrip && (
+        <div className="ex-for">
+          <span>Itineraries for <b>{forTrip.title}</b><small>Open a trip, then use all its days or just one</small></span>
+          <Link to={`/trip/${forTrip.id}/schedule`}>Back to trip</Link>
+          <button aria-label="Stop using itineraries on this trip" onClick={() => setItinerariesFor('')}><IconClose /></button>
+        </div>
+      )}
+
       {searching ? (
         <>
           <div className="ex-query">
@@ -129,7 +191,7 @@ export default function Explore() {
             <button onClick={clear}>Clear</button>
           </div>
           {found && found.length > 0 ? (
-            view === 'cards' ? <div className="it-deck ex-deck">{found.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}</div>
+            view === 'cards' ? deckOf(found)
               : view === 'list' ? <div className="ex-rows">{found.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>
                 : <div className="ex-grid">{found.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div>
           ) : busy || asking ? (
@@ -137,13 +199,17 @@ export default function Explore() {
           ) : null}
         </>
       ) : view === 'grid' ? (
-        SHELVES.map((sh) => <Shelf key={sh.key} title={sh.title} list={shelves[sh.key]} onOpen={setOpen} flightFor={flightFor} />)
+        <>
+          {ahead.length > 0 && <section className="ex-sec"><h2 className="ex-h">Fresh ideas</h2><div className="ex-grid">{ahead.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div></section>}
+          {SHELVES.map((sh) => <Shelf key={sh.key} title={sh.title} list={shelves[sh.key]} onOpen={setOpen} flightFor={flightFor} />)}
+          {more.length > 0 && <section className="ex-sec"><h2 className="ex-h">More trips</h2><div className="ex-grid">{more.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div></section>}
+        </>
       ) : (() => {
-        const all = SHELVES.flatMap((sh) => shelves[sh.key] || []).filter((t, i, l) => l.findIndex((x) => x.id === t.id) === i);
-        if (!all.length) return <div className={`ex-skel ${view}`} aria-hidden="true"><i /><i /><i /></div>;
-        return view === 'cards' ? <div className="it-deck ex-deck">{all.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}</div>
-          : <div className="ex-rows">{all.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>;
+        if (!browsing.length) return <div className={`ex-skel ${view}`} aria-hidden="true"><i /><i /><i /></div>;
+        return view === 'cards' ? deckOf(browsing)
+          : <div className="ex-rows">{browsing.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>;
       })()}
+      {view !== 'cards' && canPull && <div className="ex-more-end">{bottom.pull || bottom.busy ? <PullRing pull={bottom.pull} busy={bottom.busy} label="Keep pulling for more" /> : <span>Pull up for more trips</span>}</div>}
 
       {(busy || say || asking) && (
         <div className={`ex-ai${asking ? ' ask' : ''}`} role="status" aria-live="polite">

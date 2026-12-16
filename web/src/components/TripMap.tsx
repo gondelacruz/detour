@@ -234,6 +234,19 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
       { padding: { top: Math.min(90, h / 5), bottom: Math.min(80, h / 5), left: Math.min(40, w / 8), right: Math.min(90, w / 4) }, maxZoom: 6, duration: 600 });
   }, [ready, dotPlaces]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // With dots showing, the map's own town and city names go, so the only places named are the ones to choose from (country
+  // names stay, for bearings)
+  const quiet = !!dots?.length;
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    for (const l of m.getStyle().layers) {
+      const src = (l as { 'source-layer'?: string })['source-layer'];
+      if (l.type !== 'symbol' || src !== 'place' || /country|continent/.test(l.id)) continue;
+      m.setLayoutProperty(l.id, 'visibility', quiet ? 'none' : 'visible');
+    }
+  }, [ready, quiet]);
+
   // Frame the pins (and the flights) in the part of the map that shows
   useEffect(() => {
     const m = map.current;

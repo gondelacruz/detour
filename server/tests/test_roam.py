@@ -73,6 +73,10 @@ class MixATrip(unittest.TestCase):
         got = roam.place_prices(self.conn, self.two, ["Rome", "Nowhere at all", "Paris"])
         self.assertEqual(set(got["places"]), {"Rome", "Paris"})
         self.assertAlmostEqual(got["places"]["Rome"]["total"] / 2, got["places"]["Rome"]["each"], delta=1)
+        rome = got["places"]["Rome"]["people"]
+        self.assertEqual(len(rome), 2)
+        self.assertEqual(sum(p["eur"] for p in rome), got["places"]["Rome"]["total"])
+        self.assertTrue(all(p["from"] for p in rome))
 
 
 class Endpoint(unittest.TestCase):
