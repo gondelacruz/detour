@@ -64,3 +64,25 @@ class ExploreTrips(unittest.TestCase):
     def test_nothing_typed_is_an_error(self):
         with self.assertRaises(ValueError):
             exploretrips.reply(self.conn, {"text": " "}, today=TODAY, use_ai=False)
+
+
+class Shelves(unittest.TestCase):
+    def setUp(self):
+        self.conn = seeded()
+
+    def test_a_shelf_is_written_once_and_kept_for_a_week(self):
+        calls = []
+
+        def model(*a, **k):
+            calls.append(1)
+            return json.dumps({"say": "", "trips": [{"title": "Krabi beaches", "country": "Thailand", "themes": ["beach"], "best": [1],
+                                                     "stops": [{"name": "Krabi", "nights": 5, "lat": 8.09, "lon": 98.91}]}]})
+        self.assertIsNone(exploretrips.kept_shelf(self.conn, "beach", TODAY))
+        trips = exploretrips.write_shelf(self.conn, "beach", TODAY, call=model)
+        self.assertEqual(trips[0]["title"], "Krabi beaches")
+        self.assertEqual(exploretrips.kept_shelf(self.conn, "beach", date(2026, 12, 20))[0]["title"], "Krabi beaches")
+        self.assertIsNone(exploretrips.kept_shelf(self.conn, "beach", date(2026, 12, 24)))          # a week on: write again
+        self.assertIsNotNone(exploretrips.kept_shelf(self.conn, "beach", date(2026, 12, 24), stale_ok=True))
+        self.assertEqual(len(calls), 1)
+        with self.assertRaises(ValueError):
+            exploretrips.kept_shelf(self.conn, "nope", TODAY)
