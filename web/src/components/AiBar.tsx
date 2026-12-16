@@ -52,14 +52,39 @@ export function askPlanner(text: string) {
   window.location.href = '/#plan/ai-planner';
 }
 
+/** The keyboard's height over the page (0 when it is down): the part of the screen the visible area no longer covers */
+function useKeyboard(active: boolean) {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    if (!active || !vv) { root.style.removeProperty('--kb'); return; }
+    const update = () => root.style.setProperty('--kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); root.style.removeProperty('--kb'); };
+  }, [active]);
+}
+
 export function AiBar() {
   const { open, use, setOpen } = useAi();
   const [text, setText] = useState('');
-  const box = useRef<HTMLInputElement>(null);
+  const [typing, setTyping] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Typing: the tab bar goes away and the bar sits right on the keyboard; done, the tab bar comes back
+  useEffect(() => { document.documentElement.classList.toggle('ai-typing', open && typing); }, [open, typing]);
+  useEffect(() => () => document.documentElement.classList.remove('ai-typing'), []);
+  useKeyboard(open && typing);
+  // As many lines as it takes (up to five), then it scrolls
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 5 * 22 + 4)}px`;
+  }, [text, open]);
   if (!open) return null;
   const busy = !!use?.busy;
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const send = () => {
     const t = text.trim();
     if (!t || busy) return;
     setText('');
@@ -67,11 +92,15 @@ export function AiBar() {
     if (use) use.send(t);
     else { setOpen(false); askPlanner(t); }
   };
+  const lines = text.length > 30 || text.includes('\n');
   return (
-    <form className="ai-bar" onSubmit={submit} role="search" aria-label="Ask the AI">
+    <form className={`ai-bar${lines ? ' lines' : ''}`} onSubmit={(e) => { e.preventDefault(); send(); }} role="search" aria-label="Ask the AI">
       <label htmlFor="ai-text" className="sr">{use?.placeholder || 'Ask anything'}</label>
-      <input id="ai-text" ref={box} value={text} onChange={(e) => setText(e.target.value)} placeholder={use?.placeholder || 'Ask anything'} autoComplete="off" enterKeyHint="send" />
-      <button type="submit" aria-label="Send" disabled={!text.trim() || busy}><IconUp /></button>
+      <textarea id="ai-text" ref={box} rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={use?.placeholder || 'Ask anything'}
+        autoComplete="off" enterKeyHint="send" onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+      <button type="submit" aria-label="Send" disabled={!text.trim() || busy}
+        onPointerDown={(e) => e.preventDefault() /* keep the keyboard up while sending */}><IconUp /></button>
     </form>
   );
 }
