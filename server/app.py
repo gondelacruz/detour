@@ -899,6 +899,7 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
 class RoamPerson(BaseModel):
     home: Optional[Annotated[str, StringConstraints(max_length=80)]] = Field(default=None, alias="from")
     passports: List[Annotated[str, StringConstraints(max_length=60)]] = Field(default_factory=list, max_length=4)
+    name: Optional[Annotated[str, StringConstraints(max_length=40)]] = None
 
 
 class RoamWorldRequest(BaseModel):
@@ -912,6 +913,46 @@ def roam_world(body: RoamWorldRequest, conn=Depends(get_conn)):
     """Roam's map: for every country, what the group needs to get in and what flying there costs each person (see roam.py)."""
     return roam.world(conn, [{"from": p.home, "passports": p.passports} for p in body.people],
                       body.depart.isoformat() if body.depart else None, body.nights)
+
+
+class RoamPlacesRequest(RoamWorldRequest):
+    places: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=40)
+
+
+class RoamMeetRequest(RoamWorldRequest):
+    country: Optional[Annotated[str, StringConstraints(max_length=80)]] = None
+
+
+class RoamPairRequest(RoamWorldRequest):
+    first: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+
+
+def _roam_people(body):
+    return [{"from": p.home, "passports": p.passports, "name": p.name} for p in body.people]
+
+
+@app.post("/api/roam/places")
+def roam_places(body: RoamPlacesRequest, conn=Depends(get_conn)):
+    """Prices for the group to a few places (the city dots of a country on Roam): {priced, places: {name: {each, total}}}."""
+    return roam.place_prices(conn, _roam_people(body), body.places, body.depart.isoformat() if body.depart else None, body.nights)
+
+
+@app.post("/api/roam/meet")
+def roam_meet(body: RoamMeetRequest, conn=Depends(get_conn)):
+    """Meet in the middle: the cities where the group gets together for the least (see roam.meet)."""
+    try:
+        return roam.meet(conn, _roam_people(body), body.depart.isoformat() if body.depart else None, body.nights, body.country)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
+@app.post("/api/roam/pair")
+def roam_pair(body: RoamPairRequest, conn=Depends(get_conn)):
+    """A second city to combine with a first one (see roam.pair)."""
+    try:
+        return roam.pair(conn, _roam_people(body), body.first, body.depart.isoformat() if body.depart else None, body.nights)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
 
 
 @app.get("/api/explore/shelves")

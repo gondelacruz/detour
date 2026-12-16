@@ -43,22 +43,26 @@ export const searchPlaces = async (q: string) =>
 
 export interface CountryInfo {
   country: string; code: string; cities: string[];
-  dots: { name: string; lat: number; lon: number; curated: number }[];
+  dots: { name: string; lat: number; lon: number; curated: number | boolean }[];
   places?: { name: string; wiki?: string; highlights: string[] }[];
+  best_place?: { name: string; lat: number; lon: number; curated: boolean } | null;
   costs?: { stay: number; food: number; transport: number };
-  facts?: { capital: string; currency: string; languages: string };
-  safety?: { level: number; label: string };
+  facts?: { capital: string; currency: string; languages: string; plugs?: string; drives?: string };
+  safety?: { level: number; label: string; advice_url?: string };
   climate?: CityInfo['climate'];
 }
-export const countryInfo = (name: string) => apiGet<CountryInfo>('explore/country', { name });
+export const countryInfo = (name: string, month?: number) => apiGet<CountryInfo>('explore/country', month ? { name, month } : { name });
 
 export interface CityInfo {
   name: string; country: string; lat: number; lon: number; curated: boolean; wiki?: string; highlights: string[];
   costs?: { stay: number; food: number; transport: number };
   safety?: { level: number; label: string } | null;
   /** Typical weather (averages, never a forecast); month is there when one was asked for */
-  climate?: { month?: { name: string; high: number; low: number; rain_mm: number } | null; best_months?: string[] } | null;
+  climate?: { place?: string; rough?: boolean; month?: ClimateMonth | null; best_months?: string[]; months?: ClimateMonth[] } | null;
+  airports?: string[];
+  nearby_ground?: { name: string; country: string; km: number; day_trip: boolean; best: { name: string; hours: number; price: { low: number; high: number } } }[];
 }
+export interface ClimateMonth { name: string; high: number; low: number; rain_mm: number }
 export const cityInfo = (name: string, month?: number) => apiGet<CityInfo>('explore/city', month ? { name, month } : { name });
 
 /** Explore's questions ("a beach in March"): the countries that fit, a sentence, and the month it is about */
@@ -91,6 +95,29 @@ export interface RoamCountry { name: string; visa: { group: VisaCheck['group']; 
 export interface RoamWorld { people: number; priced: number; with_passports: number; countries: Record<string, RoamCountry> }
 /** Roam's map: what the group needs to get into every country, and what flying there costs each person */
 export const roamWorld = (body: { people: { from?: string; passports?: string[] }[]; depart?: string; nights?: number }) => apiPost<RoamWorld>('roam/world', body, 20000);
+type RoamAsk = { people: { from?: string; passports?: string[]; name?: string }[]; depart?: string; nights?: number };
+/** What the group pays to fly to a few places (a country's city dots): the average each, and the total */
+export const roamPlaces = (body: RoamAsk & { places: string[] }) => apiPost<{ priced: number; places: Record<string, { each: number; total: number }> }>('roam/places', body, 20000);
+export interface MeetCity { name: string; country: string; lat: number; lon: number; total: number; each: number; spread: number; parts: { name: string; from: string; eur: number }[] }
+/** Meet in the middle: where the group gets together for the least */
+export const roamMeet = (body: RoamAsk & { country?: string }) => apiPost<{ people: number; cities: MeetCity[] }>('roam/meet', body, 20000);
+export interface PairCity { name: string; country: string; lat: number; lon: number; km: number; each: number; extra_each: number; between: { by: string; hours: number | null; eur: number } }
+/** A second city to go with a first one: in to one, home from the other */
+export const roamPair = (body: RoamAsk & { first: string }) => apiPost<{ first: string; base_each: number; cities: PairCity[] }>('roam/pair', body, 20000);
+export interface LayoverFare { flight: number; kind: string; link?: string }
+export interface LayoverHub {
+  inbound: LayoverFare; outbound: LayoverFare; flights_eur: number; vs_direct_eur: number | null; nights: number;
+  time_there: { eur: number }; extra_eur: number | null; risk: string; risks: { text: string; level: string }[];
+  visa: { fee_eur?: number | null; people?: { name: string; status: string | null }[] } | null;
+}
+export interface Layovers { origin: string; destination: string; nights: number; direct: LayoverFare | null; hubs: Record<string, LayoverHub>; notes: string[] }
+/** Find me a layover: every city worth a stop on the way, as two tickets */
+export const layovers = (origin: string, destination: string, nights: number, depart?: string, passports: string[] = []) => {
+  const q = new URLSearchParams({ origin, destination, nights: String(nights) });
+  if (depart) q.set('depart', depart);
+  passports.forEach((p) => q.append('passport', p));
+  return apiGet<Layovers>(`layover?${q}`, undefined, 30000);
+};
 export interface TrackedRoute {
   id: number; origin: string; destination: string; month: string; target_eur: number | null;
   latest: { price_eur: number; day: string; departs_on: string; link: string | null } | null;

@@ -16,6 +16,8 @@ export interface MapPin {
   /** A home: a small dark dot with this letter instead of a picture */
   initial?: string;
 }
+/** A small round dot with a name (and a price) beside it: a city of a country on Roam. Names that would overlap are hidden until zoomed in. */
+export interface MapDot { key: string; lat: number; lon: number; label: string; note?: string; big?: boolean; tone?: 'plain' | 'accent' }
 export interface MapArc { from: { lat: number; lon: number }; to: { lat: number; lon: number } }
 
 /** How the map takes touches: all of them (it fills the screen), two fingers only (it sits in a page that scrolls), or none. */
@@ -62,7 +64,7 @@ function greatCircle(a: { lat: number; lon: number }, b: { lat: number; lon: num
 
 const lineData = (coords: [number, number][][]) => ({ type: 'FeatureCollection' as const, features: coords.filter((c) => c.length > 1).map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: c } })) });
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick, onPin, countries, outlined, frame = 'pins' }: {
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick, onPin, countries, outlined, frame = 'pins', dots, onDot }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
   numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number; gestures?: Gestures; arcs?: MapArc[]; className?: string;
   /** Called with the country or city whose name was tapped on the map */
@@ -75,9 +77,14 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
   outlined?: string;
   /** What the view follows: the pins (the default), or the center and maxZoom alone (pins stay where they are) */
   frame?: 'pins' | 'center';
+  /** City dots with names; the map frames them when they change */
+  dots?: MapDot[];
+  onDot?: (key: string) => void;
 }) {
   const pick = useRef(onPick);
   pick.current = onPick;
+  const dotTap = useRef(onDot);
+  dotTap.current = onDot;
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -109,7 +116,12 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
       m.on('click', (e) => {
         if ((e.originalEvent.target as HTMLElement)?.closest?.('.tmap-pin')) return;
         setSel('');
-        if (!pick.current || !m) return;
+        if (!m) return;
+        if (m.getLayer('dots-dot')) {
+          const dot = m.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ['dots-dot', 'dots-text'] })[0];
+          if (dot && dotTap.current) { dotTap.current(String(dot.properties?.key)); return; }
+        }
+        if (!pick.current) return;
         // The place names drawn on the map (countries, cities, towns) near the tap
         const near = m.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]])
           .filter((f) => (f as unknown as { sourceLayer?: string }).sourceLayer === 'place');
@@ -128,6 +140,15 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
         m.addSource('arcs', { type: 'geojson', data: lineData([]) });
         m.addLayer({ id: 'arcs', type: 'line', source: 'arcs', paint: { 'line-color': colour, 'line-width': 2, 'line-dasharray': [1.2, 1.6], 'line-opacity': 0.85 }, layout: { 'line-cap': 'round' } });
         m.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': colour, 'line-width': 2.6, 'line-dasharray': [1.6, 1.4] }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+        m.addSource('dots', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        m.addLayer({ id: 'dots-dot', type: 'circle', source: 'dots', paint: {
+          'circle-radius': ['case', ['get', 'big'], 7, 5], 'circle-color': ['case', ['==', ['get', 'tone'], 'accent'], colour, '#ffffff'],
+          'circle-stroke-color': ['case', ['==', ['get', 'tone'], 'accent'], '#ffffff', '#1f1f1d'], 'circle-stroke-width': 1.6 } });
+        m.addLayer({ id: 'dots-text', type: 'symbol', source: 'dots', layout: {
+          'text-field': ['case', ['==', ['get', 'note'], ''], ['get', 'label'], ['format', ['get', 'label'], {}, '\n', {}, ['get', 'note'], { 'text-color': colour, 'font-scale': 0.9 }]],
+          'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-variable-anchor': ['left', 'right'], 'text-radial-offset': 0.75, 'text-justify': 'auto',
+          'symbol-sort-key': ['get', 'rank'], 'text-allow-overlap': false, 'text-padding': 3 },
+        paint: { 'text-color': '#1c1c1a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
         setReady(true);
       });
       map.current = m;
@@ -192,6 +213,26 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     m.setFilter('countries-line', ['==', ['get', 'key'], outlined || '']);
     return () => { live = false; };
   }, [ready, shapes, paint, outlined]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The city dots: drawn, and framed when they change
+  const dotSig = (dots || []).map((d) => `${d.key}@${d.lat.toFixed(3)},${d.lon.toFixed(3)}:${d.note || ''}:${d.tone || ''}`).join('|');
+  const dotPlaces = (dots || []).map((d) => d.key).join('|');
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    (m.getSource('dots') as import('maplibre-gl').GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: (dots || []).map((d, i) => ({
+      type: 'Feature', properties: { key: d.key, label: d.label, note: d.note || '', big: !!d.big, tone: d.tone || 'plain', rank: i },
+      geometry: { type: 'Point', coordinates: [d.lon, d.lat] } })) });
+  }, [ready, dotSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m || !dots?.length) return;
+    const h = m.getContainer().clientHeight, w = m.getContainer().clientWidth;
+    if (dots.length === 1) { m.easeTo({ center: [dots[0].lon, dots[0].lat], zoom: 5.5, duration: 600 }); return; }
+    const lons = dots.map((p) => p.lon), lats = dots.map((p) => p.lat);
+    m.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      { padding: { top: Math.min(90, h / 5), bottom: Math.min(80, h / 5), left: Math.min(40, w / 8), right: Math.min(90, w / 4) }, maxZoom: 6, duration: 600 });
+  }, [ready, dotPlaces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Frame the pins (and the flights) in the part of the map that shows
   useEffect(() => {
