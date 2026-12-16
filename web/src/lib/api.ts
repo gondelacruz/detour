@@ -64,6 +64,18 @@ export interface ExploreAnswer { say: string; countries: string[]; cities: strin
 export const exploreAsk = (text: string, origins: string[] = [], month?: number) =>
   apiPost<ExploreAnswer>('explore/ask', { text, origins, month }, 35000);
 
+/** A sample trip on Explore: a route with nights per stop and an outline of what to do (server/exploretrips.py) */
+export interface ExploreTrip {
+  id: string; title: string; country: string; code: string | null; themes: string[]; best: number[]; summary: string; picture?: string;
+  stops: { name: string; nights: number; lat: number | null; lon: number | null }[];
+  plan: { days: string; place: string; text: string }[];
+  days: number; day_each: number | null; total_each: number | null;
+}
+export type ExploreReply = { say: string; trips: ExploreTrip[]; by_ai: boolean; ask?: undefined } | { ask: { question: string; choices: string[] }; by_ai: boolean; trips?: undefined; say?: undefined };
+export const exploreTrips = () => apiGet<{ trips: ExploreTrip[] }>('explore/trips', {});
+export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[] }) =>
+  apiPost<ExploreReply>('explore/trips', body, 50000);
+
 // ---- Flights, visas and price tracking ----
 export interface Fare { flight: number; stay: number; kind: string; link?: string; departs_on?: string; transfers?: number }
 /** Return fares (when nights > 0) from one city to every destination, per person */

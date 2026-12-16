@@ -5,7 +5,7 @@ import { IdeasChat } from '../components/IdeasChat';
 import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { useAccount } from '../lib/account';
-import { CityInfo, cityInfo, CountryInfo, countryInfo, PlaceHit, searchPlaces } from '../lib/api';
+import { CityInfo, cityInfo, CountryInfo, countryInfo, ExploreTrip, PlaceHit, searchPlaces } from '../lib/api';
 import { addDays, daysBetween, MONTHS, MONTHS_SHORT, pad, parse, rangeText, todayIso, weekday } from '../lib/dates';
 import { useHolidays } from '../lib/holidays';
 import { countryOptions, dailyCostOf, PlanOption, splitNights, titleFor } from '../lib/plan';
@@ -48,6 +48,11 @@ export default function AddTrip() {
   // From Explore ("Plan a trip here"): the place is known, so the question of where is skipped
   const placeParam = params.get('place') || '';
   const [preset, setPreset] = useState<PlaceHit | null>(null);
+  // A sample trip from Explore ("Plan this trip"): its route becomes the trip's plan
+  const route = useMemo<ExploreTrip | null>(() => {
+    if (!params.get('explore')) return null;
+    try { const t = JSON.parse(sessionStorage.getItem('detour.v2.fromExplore') || 'null'); return t && t.id === params.get('explore') ? t : null; } catch { return null; }
+  }, [params]);
   useEffect(() => {
     if (!placeParam) return;
     searchPlaces(placeParam).then((r) => setPreset(r.find((x) => x.name.toLowerCase() === placeParam.toLowerCase()) || r[0] || null)).catch(() => {});
@@ -69,6 +74,22 @@ export default function AddTrip() {
     t.board.blocks = defaultBlocks(t);
     saveTrip(t);
     navigate(`/trip/${t.id}`, { replace: true });
+  }
+
+  /** A route picked on Explore: the trip is made straight away, with its stops, nights and what to do there. */
+  async function fromRoute(r: ExploreTrip) {
+    const one = r.stops.length === 1;
+    const hits = await searchPlaces(one ? r.stops[0].name : r.country).catch(() => []);
+    const hit = hits.find((h) => h.kind === (one ? 'city' : 'country')) || hits[0];
+    const total = dates ? daysBetween(dates.start, dates.end) : r.days;
+    const scale = total / Math.max(1, r.days);
+    const stops = r.stops.map((s) => ({ name: s.name, nights: Math.max(1, Math.round(s.nights * scale)), lat: s.lat ?? undefined, lon: s.lon ?? undefined }));
+    finish({
+      title: r.title,
+      destination: { name: hit?.name || (one ? r.stops[0].name : r.country), kind: one ? 'city' : 'country', country: r.country, countryCode: hit?.country_code || r.code || '', lat: hit?.lat ?? r.stops[0].lat ?? 0, lon: hit?.lon ?? r.stops[0].lon ?? 0 },
+      plan: { option: 'explore', label: r.title, stops },
+      highlights: r.plan.map((p) => p.text.split(/[,;.]/)[0]).filter((x) => x.length < 48).slice(0, 6),
+    });
   }
 
   /** An idea picked from the conversation: a city becomes the trip, a country asks how to do it. */
@@ -141,7 +162,7 @@ export default function AddTrip() {
             <button className="btn big" onClick={() => go('who')}>Continue</button>
           </>
         )}
-        {step === 'who' && <Who me={me} setMe={(p) => setMeEdit({ from: p.from, passports: p.passports })} people={people} setPeople={setPeople} unsure={unsure} setUnsure={setUnsure} onNext={() => { if (preset) { setHit(preset); go('check'); } else go('dest'); }} />}
+        {step === 'who' && <Who me={me} setMe={(p) => setMeEdit({ from: p.from, passports: p.passports })} people={people} setPeople={setPeople} unsure={unsure} setUnsure={setUnsure} onNext={() => { if (route) fromRoute(route); else if (preset) { setHit(preset); go('check'); } else go('dest'); }} />}
         {step === 'dest' && (
           <>
             <h1 className="q">Do you have a destination in mind?</h1>
