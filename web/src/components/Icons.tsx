@@ -34,3 +34,6 @@ export const IconHeart = ({ on = false }: { on?: boolean }) => <svg width="17" h
 export const IconSend = () => <svg width="17" height="17" viewBox="0 0 24 24" {...P}><path d="M4 12 20 4l-6 16-3-7z" /></svg>;
 export const IconMore = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>;
 export const IconNext = () => <svg width="18" height="18" viewBox="0 0 24 24" {...P}><path d="m9 5 7 7-7 7" /></svg>;
+export const IconGrid = ({ size = 20 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P}><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" /></svg>;
+export const IconCards = ({ size = 20 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P}><rect x="6" y="3.5" width="12" height="17" rx="2.5" /><path d="M3 6.5v11M21 6.5v11" /></svg>;
+export const IconBookmark = ({ size = 20, on = false }: { size?: number; on?: boolean }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P} fill={on ? 'currentColor' : 'none'}><path d="M6.5 4h11v16.5L12 16.5l-5.5 4z" /></svg>;

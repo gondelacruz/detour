@@ -1,0 +1,2146 @@
+{
+ "_about": "Sample trips for Explore in the v2 app: hand-written, each a real route with nights per stop and a short outline. themes: beach, city, nature, ski, food, culture, cheap, roadtrip. best: the months it is usually at its best (1-12). at: [lat, lon] of each stop. picture: the Wikipedia article of its most striking sight, for its card.",
+ "trips": [
+  {
+   "id": "th-bangkok-north",
+   "title": "Bangkok and the north",
+   "country": "Thailand",
+   "themes": [
+    "city",
+    "culture",
+    "food",
+    "cheap"
+   ],
+   "best": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "summary": "Street food and temples in Bangkok, then the slower, greener north around Chiang Mai.",
+   "stops": [
+    {
+     "name": "Bangkok",
+     "nights": 3,
+     "at": [
+      13.756,
+      100.502
+     ]
+    },
+    {
+     "name": "Chiang Mai",
+     "nights": 4,
+     "at": [
+      18.788,
+      98.985
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Bangkok",
+     "text": "Grand Palace and Wat Pho, a longtail boat on the canals, Chinatown at night for street food."
+    },
+    {
+     "days": "4",
+     "place": "Chiang Mai",
+     "text": "Fly or take the night train north; the old city's temples and the Sunday walking street."
+    },
+    {
+     "days": "5–6",
+     "place": "Chiang Mai",
+     "text": "Doi Suthep at sunrise, a cooking class, an ethical elephant sanctuary."
+    },
+    {
+     "days": "7",
+     "place": "Chiang Rai",
+     "text": "Day trip to the White Temple and the Golden Triangle."
+    }
+   ],
+   "picture": "Wat Phra That Doi Suthep"
+  },
+  {
+   "id": "th-andaman",
+   "title": "Islands of the Andaman Sea",
+   "country": "Thailand",
+   "themes": [
+    "beach",
+    "nature"
+   ],
+   "best": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "summary": "Limestone cliffs, warm water and island-hopping by longtail boat.",
+   "stops": [
+    {
+     "name": "Phuket",
+     "nights": 2,
+     "at": [
+      7.884,
+      98.392
+     ]
+    },
+    {
+     "name": "Koh Phi Phi",
+     "nights": 2,
+     "at": [
+      7.74,
+      98.778
+     ]
+    },
+    {
+     "name": "Krabi",
+     "nights": 4,
+     "at": [
+      8.086,
+      98.906
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Phuket",
+     "text": "Old Town's shophouses, sunset at Promthep Cape, a day on Kata beach."
+    },
+    {
+     "days": "3–4",
+     "place": "Koh Phi Phi",
+     "text": "Ferry over; Maya Bay by boat, snorkelling and the viewpoint hike."
+    },
+    {
+     "days": "5–8",
+     "place": "Krabi",
+     "text": "Railay's cliffs and beaches, kayaking through mangroves, the four-islands boat trip."
+    }
+   ],
+   "picture": "Railay Beach"
+  },
+  {
+   "id": "th-classic",
+   "title": "Thailand in ten days",
+   "country": "Thailand",
+   "themes": [
+    "culture",
+    "beach",
+    "food"
+   ],
+   "best": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "summary": "The classic first trip: the capital, the mountains, then a beach to finish.",
+   "stops": [
+    {
+     "name": "Bangkok",
+     "nights": 3,
+     "at": [
+      13.756,
+      100.502
+     ]
+    },
+    {
+     "name": "Chiang Mai",
+     "nights": 3,
+     "at": [
+      18.788,
+      98.985
+     ]
+    },
+    {
+     "name": "Krabi",
+     "nights": 4,
+     "at": [
+      8.086,
+      98.906
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Bangkok",
+     "text": "Temples by the river, Chatuchak market, rooftop bars."
+    },
+    {
+     "days": "4–6",
+     "place": "Chiang Mai",
+     "text": "Old city, night bazaar, a day in the hills."
+    },
+    {
+     "days": "7–10",
+     "place": "Krabi",
+     "text": "Railay, island hopping and doing very little."
+    }
+   ],
+   "picture": "Wat Arun"
+  },
+  {
+   "id": "jp-golden",
+   "title": "Tokyo, Kyoto and Osaka",
+   "country": "Japan",
+   "themes": [
+    "city",
+    "culture",
+    "food"
+   ],
+   "best": [
+    3,
+    4,
+    10,
+    11
+   ],
+   "summary": "Japan's golden route: neon Tokyo, temple-filled Kyoto and Osaka for eating.",
+   "stops": [
+    {
+     "name": "Tokyo",
+     "nights": 4,
+     "at": [
+      35.676,
+      139.65
+     ]
+    },
+    {
+     "name": "Kyoto",
+     "nights": 3,
+     "at": [
+      35.012,
+      135.768
+     ]
+    },
+    {
+     "name": "Osaka",
+     "nights": 2,
+     "at": [
+      34.694,
+      135.502
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–4",
+     "place": "Tokyo",
+     "text": "Shibuya and Shinjuku, Senso-ji in Asakusa, teamLab, a day trip to Nikko or Kamakura."
+    },
+    {
+     "days": "5–7",
+     "place": "Kyoto",
+     "text": "Shinkansen west; Fushimi Inari early, Arashiyama's bamboo, Gion in the evening."
+    },
+    {
+     "days": "8",
+     "place": "Nara",
+     "text": "Day trip to the deer park and Todai-ji."
+    },
+    {
+     "days": "9",
+     "place": "Osaka",
+     "text": "Dotonbori street food, Osaka Castle, fly home from Kansai."
+    }
+   ],
+   "picture": "Fushimi Inari-taisha"
+  },
+  {
+   "id": "jp-alps",
+   "title": "Japan's Alps and old towns",
+   "country": "Japan",
+   "themes": [
+    "nature",
+    "culture"
+   ],
+   "best": [
+    5,
+    6,
+    9,
+    10
+   ],
+   "summary": "Mountain villages, hot springs and Edo-era streets away from the big cities.",
+   "stops": [
+    {
+     "name": "Tokyo",
+     "nights": 2,
+     "at": [
+      35.676,
+      139.65
+     ]
+    },
+    {
+     "name": "Takayama",
+     "nights": 2,
+     "at": [
+      36.146,
+      137.252
+     ]
+    },
+    {
+     "name": "Kanazawa",
+     "nights": 2,
+     "at": [
+      36.561,
+      136.656
+     ]
+    },
+    {
+     "name": "Kyoto",
+     "nights": 3,
+     "at": [
+      35.012,
+      135.768
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Tokyo",
+     "text": "A taste of the city before heading into the mountains."
+    },
+    {
+     "days": "3–4",
+     "place": "Takayama",
+     "text": "Morning markets, sake breweries, the thatched houses of Shirakawa-go."
+    },
+    {
+     "days": "5–6",
+     "place": "Kanazawa",
+     "text": "Kenroku-en garden, the geisha district and fresh seafood at Omicho."
+    },
+    {
+     "days": "7–9",
+     "place": "Kyoto",
+     "text": "Temples, tea houses and the Philosopher's Path."
+    }
+   ],
+   "picture": "Shirakawa-gō"
+  },
+  {
+   "id": "pt-lisbon-algarve",
+   "title": "Lisbon and the Algarve",
+   "country": "Portugal",
+   "themes": [
+    "city",
+    "beach",
+    "food"
+   ],
+   "best": [
+    5,
+    6,
+    9,
+    10
+   ],
+   "summary": "Trams and pastel de nata in Lisbon, then golden cliffs and coves in the south.",
+   "stops": [
+    {
+     "name": "Lisbon",
+     "nights": 3,
+     "at": [
+      38.722,
+      -9.139
+     ]
+    },
+    {
+     "name": "Lagos",
+     "nights": 4,
+     "at": [
+      37.102,
+      -8.673
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Lisbon",
+     "text": "Alfama and the castle, Belém's tower and pastries, a day trip to Sintra's palaces."
+    },
+    {
+     "days": "4–7",
+     "place": "Lagos",
+     "text": "Ponta da Piedade by kayak, the Benagil cave, the walk along the Seven Hanging Valleys."
+    }
+   ],
+   "picture": "Ponta da Piedade"
+  },
+  {
+   "id": "pt-porto-douro",
+   "title": "Porto and the Douro Valley",
+   "country": "Portugal",
+   "themes": [
+    "food",
+    "city",
+    "cheap"
+   ],
+   "best": [
+    4,
+    5,
+    6,
+    9,
+    10
+   ],
+   "summary": "Port cellars, azulejo tiles and terraced vineyards along the river.",
+   "stops": [
+    {
+     "name": "Porto",
+     "nights": 3,
+     "at": [
+      41.15,
+      -8.611
+     ]
+    },
+    {
+     "name": "Peso da Régua",
+     "nights": 2,
+     "at": [
+      41.164,
+      -7.788
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Porto",
+     "text": "Ribeira by the river, the Livraria Lello, port tastings in Gaia, a francesinha."
+    },
+    {
+     "days": "4–5",
+     "place": "Douro Valley",
+     "text": "The scenic train up the valley, a quinta visit and a river cruise."
+    }
+   ],
+   "picture": "Dom Luís I Bridge"
+  },
+  {
+   "id": "es-andalusia",
+   "title": "Andalusia road trip",
+   "country": "Spain",
+   "themes": [
+    "culture",
+    "roadtrip",
+    "food"
+   ],
+   "best": [
+    3,
+    4,
+    5,
+    10,
+    11
+   ],
+   "summary": "Moorish palaces, white villages and tapas from Seville to Málaga.",
+   "stops": [
+    {
+     "name": "Seville",
+     "nights": 3,
+     "at": [
+      37.389,
+      -5.984
+     ]
+    },
+    {
+     "name": "Córdoba",
+     "nights": 1,
+     "at": [
+      37.888,
+      -4.779
+     ]
+    },
+    {
+     "name": "Granada",
+     "nights": 2,
+     "at": [
+      37.177,
+      -3.599
+     ]
+    },
+    {
+     "name": "Málaga",
+     "nights": 2,
+     "at": [
+      36.721,
+      -4.421
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Seville",
+     "text": "The Alcázar and the cathedral, flamenco in Triana, Plaza de España."
+    },
+    {
+     "days": "4",
+     "place": "Córdoba",
+     "text": "The Mezquita and the flower-filled patios."
+    },
+    {
+     "days": "5–6",
+     "place": "Granada",
+     "text": "The Alhambra (book ahead), sunset from the Albaicín, free tapas."
+    },
+    {
+     "days": "7–8",
+     "place": "Málaga",
+     "text": "Picasso museum, the beach, a detour to Ronda's gorge."
+    }
+   ],
+   "picture": "Alhambra"
+  },
+  {
+   "id": "es-barcelona",
+   "title": "Long weekend in Barcelona",
+   "country": "Spain",
+   "themes": [
+    "city",
+    "beach",
+    "food"
+   ],
+   "best": [
+    4,
+    5,
+    6,
+    9,
+    10
+   ],
+   "summary": "Gaudí, the Gothic quarter and the beach, all in one city.",
+   "stops": [
+    {
+     "name": "Barcelona",
+     "nights": 3,
+     "at": [
+      41.385,
+      2.173
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Barcelona",
+     "text": "Gothic quarter and El Born, vermouth and tapas."
+    },
+    {
+     "days": "2",
+     "place": "Barcelona",
+     "text": "Sagrada Família, Park Güell, sunset at the Bunkers del Carmel."
+    },
+    {
+     "days": "3",
+     "place": "Barcelona",
+     "text": "Barceloneta beach, La Boqueria market, Montjuïc."
+    }
+   ],
+   "picture": "Sagrada Família"
+  },
+  {
+   "id": "it-classic",
+   "title": "Rome, Florence and Venice",
+   "country": "Italy",
+   "themes": [
+    "culture",
+    "city",
+    "food"
+   ],
+   "best": [
+    4,
+    5,
+    9,
+    10
+   ],
+   "summary": "Italy's three great art cities, joined by fast trains.",
+   "stops": [
+    {
+     "name": "Rome",
+     "nights": 3,
+     "at": [
+      41.903,
+      12.496
+     ]
+    },
+    {
+     "name": "Florence",
+     "nights": 3,
+     "at": [
+      43.77,
+      11.256
+     ]
+    },
+    {
+     "name": "Venice",
+     "nights": 2,
+     "at": [
+      45.441,
+      12.316
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Rome",
+     "text": "Colosseum and Forum, the Vatican, Trastevere for dinner."
+    },
+    {
+     "days": "4–6",
+     "place": "Florence",
+     "text": "The Duomo, the Uffizi, a day in Chianti or Siena."
+    },
+    {
+     "days": "7–8",
+     "place": "Venice",
+     "text": "Get lost away from San Marco, Burano's colours, cicchetti bars."
+    }
+   ],
+   "picture": "Florence Cathedral"
+  },
+  {
+   "id": "it-amalfi",
+   "title": "Naples and the Amalfi Coast",
+   "country": "Italy",
+   "themes": [
+    "beach",
+    "food"
+   ],
+   "best": [
+    5,
+    6,
+    9
+   ],
+   "summary": "The best pizza in the world, then cliffside villages over a blue sea.",
+   "stops": [
+    {
+     "name": "Naples",
+     "nights": 2,
+     "at": [
+      40.852,
+      14.268
+     ]
+    },
+    {
+     "name": "Positano",
+     "nights": 3,
+     "at": [
+      40.628,
+      14.485
+     ]
+    },
+    {
+     "name": "Capri",
+     "nights": 1,
+     "at": [
+      40.551,
+      14.243
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Naples",
+     "text": "Pizza at the source, the old town, Pompeii on the way south."
+    },
+    {
+     "days": "3–5",
+     "place": "Positano",
+     "text": "The Path of the Gods, boats to Amalfi and Ravello."
+    },
+    {
+     "days": "6",
+     "place": "Capri",
+     "text": "The Blue Grotto and Anacapri's chairlift."
+    }
+   ],
+   "picture": "Positano"
+  },
+  {
+   "id": "it-dolomites",
+   "title": "Hiking the Dolomites",
+   "country": "Italy",
+   "themes": [
+    "nature"
+   ],
+   "best": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "summary": "Jagged peaks, alpine huts and some of Europe's most beautiful trails.",
+   "stops": [
+    {
+     "name": "Venice",
+     "nights": 1,
+     "at": [
+      45.441,
+      12.316
+     ]
+    },
+    {
+     "name": "Cortina d'Ampezzo",
+     "nights": 3,
+     "at": [
+      46.54,
+      12.136
+     ]
+    },
+    {
+     "name": "Ortisei",
+     "nights": 3,
+     "at": [
+      46.575,
+      11.672
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Venice",
+     "text": "Fly in, an evening by the canals."
+    },
+    {
+     "days": "2–4",
+     "place": "Cortina",
+     "text": "Tre Cime di Lavaredo loop, Lago di Braies, a cable car up Lagazuoi."
+    },
+    {
+     "days": "5–7",
+     "place": "Val Gardena",
+     "text": "Seceda's ridge, Alpe di Siusi meadows, lunch in a rifugio."
+    }
+   ],
+   "picture": "Tre Cime di Lavaredo"
+  },
+  {
+   "id": "it-dolomites-ski",
+   "title": "Skiing the Dolomites",
+   "country": "Italy",
+   "themes": [
+    "ski",
+    "nature"
+   ],
+   "best": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "summary": "The Sella Ronda circuit, sunny slopes and Italian food on the mountain.",
+   "stops": [
+    {
+     "name": "Ortisei",
+     "nights": 6,
+     "at": [
+      46.575,
+      11.672
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Val Gardena",
+     "text": "Arrive, pick up skis, warm up on the Seceda runs."
+    },
+    {
+     "days": "2–5",
+     "place": "Val Gardena",
+     "text": "The Sella Ronda one way round, then the other; the Great War ski tour."
+    },
+    {
+     "days": "6",
+     "place": "Val Gardena",
+     "text": "Last runs and a long lunch at a hut."
+    }
+   ],
+   "picture": "Val Gardena"
+  },
+  {
+   "id": "gr-cyclades",
+   "title": "Athens and the Cyclades",
+   "country": "Greece",
+   "themes": [
+    "beach",
+    "culture"
+   ],
+   "best": [
+    5,
+    6,
+    9
+   ],
+   "summary": "The Acropolis, then ferries between white villages and blue water.",
+   "stops": [
+    {
+     "name": "Athens",
+     "nights": 2,
+     "at": [
+      37.984,
+      23.728
+     ]
+    },
+    {
+     "name": "Naxos",
+     "nights": 3,
+     "at": [
+      37.103,
+      25.376
+     ]
+    },
+    {
+     "name": "Santorini",
+     "nights": 3,
+     "at": [
+      36.393,
+      25.461
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Athens",
+     "text": "The Acropolis early, Plaka and Monastiraki, a rooftop dinner."
+    },
+    {
+     "days": "3–5",
+     "place": "Naxos",
+     "text": "Ferry out; long sandy beaches, mountain villages, the Portara at sunset."
+    },
+    {
+     "days": "6–8",
+     "place": "Santorini",
+     "text": "The Fira to Oia walk, a boat to the volcano, black-sand beaches."
+    }
+   ],
+   "picture": "Oia, Greece"
+  },
+  {
+   "id": "hr-dalmatia",
+   "title": "The Dalmatian coast",
+   "country": "Croatia",
+   "themes": [
+    "beach",
+    "culture"
+   ],
+   "best": [
+    5,
+    6,
+    9
+   ],
+   "summary": "Roman palaces, island hopping and Dubrovnik's walls.",
+   "stops": [
+    {
+     "name": "Split",
+     "nights": 3,
+     "at": [
+      43.508,
+      16.44
+     ]
+    },
+    {
+     "name": "Hvar",
+     "nights": 2,
+     "at": [
+      43.172,
+      16.441
+     ]
+    },
+    {
+     "name": "Dubrovnik",
+     "nights": 3,
+     "at": [
+      42.65,
+      18.094
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Split",
+     "text": "Diocletian's Palace, Marjan hill, a day at Krka's waterfalls."
+    },
+    {
+     "days": "4–5",
+     "place": "Hvar",
+     "text": "Catamaran over; Pakleni islands by boat, the fortress at sunset."
+    },
+    {
+     "days": "6–8",
+     "place": "Dubrovnik",
+     "text": "Walk the city walls, kayak to Lokrum, a cable car up Srđ."
+    }
+   ],
+   "picture": "Walls of Dubrovnik"
+  },
+  {
+   "id": "ma-imperial",
+   "title": "Morocco's cities and the Sahara",
+   "country": "Morocco",
+   "themes": [
+    "culture",
+    "nature",
+    "cheap"
+   ],
+   "best": [
+    3,
+    4,
+    10,
+    11
+   ],
+   "summary": "Souks, riads and a night under the stars in the dunes.",
+   "stops": [
+    {
+     "name": "Marrakech",
+     "nights": 3,
+     "at": [
+      31.629,
+      -7.981
+     ]
+    },
+    {
+     "name": "Merzouga",
+     "nights": 2,
+     "at": [
+      31.099,
+      -4.012
+     ]
+    },
+    {
+     "name": "Fes",
+     "nights": 3,
+     "at": [
+      34.033,
+      -5.0
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Marrakech",
+     "text": "Jemaa el-Fnaa at night, the souks, Majorelle garden, a hammam."
+    },
+    {
+     "days": "4–5",
+     "place": "Merzouga",
+     "text": "Over the Atlas via Aït Ben Haddou; a camel ride and a desert camp."
+    },
+    {
+     "days": "6–8",
+     "place": "Fes",
+     "text": "The medina's tanneries and madrasas, a day trip to Chefchaouen if time allows."
+    }
+   ],
+   "picture": "Erg Chebbi"
+  },
+  {
+   "id": "ma-marrakech",
+   "title": "Long weekend in Marrakech",
+   "country": "Morocco",
+   "themes": [
+    "city",
+    "food",
+    "cheap"
+   ],
+   "best": [
+    2,
+    3,
+    4,
+    10,
+    11,
+    12
+   ],
+   "summary": "Winter sun, rooftop terraces and the Atlas mountains a day away.",
+   "stops": [
+    {
+     "name": "Marrakech",
+     "nights": 4,
+     "at": [
+      31.629,
+      -7.981
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Marrakech",
+     "text": "The medina, Bahia Palace, mint tea on a rooftop."
+    },
+    {
+     "days": "3",
+     "place": "Atlas Mountains",
+     "text": "Day trip to Imlil or the Ourika valley."
+    },
+    {
+     "days": "4",
+     "place": "Marrakech",
+     "text": "Cooking class, the new town, a last dinner on the square."
+    }
+   ],
+   "picture": "Jemaa el-Fnaa"
+  },
+  {
+   "id": "is-ring-road",
+   "title": "Iceland's south coast",
+   "country": "Iceland",
+   "themes": [
+    "nature",
+    "roadtrip"
+   ],
+   "best": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "summary": "Waterfalls, glaciers and black beaches on a drive from Reykjavík.",
+   "stops": [
+    {
+     "name": "Reykjavik",
+     "nights": 2,
+     "at": [
+      64.146,
+      -21.942
+     ]
+    },
+    {
+     "name": "Vík",
+     "nights": 2,
+     "at": [
+      63.419,
+      -19.006
+     ]
+    },
+    {
+     "name": "Höfn",
+     "nights": 2,
+     "at": [
+      64.254,
+      -15.212
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Reykjavík",
+     "text": "The Golden Circle: Þingvellir, Geysir, Gullfoss; a soak in a lagoon."
+    },
+    {
+     "days": "3–4",
+     "place": "Vík",
+     "text": "Seljalandsfoss and Skógafoss, Reynisfjara's black sand, a glacier walk."
+    },
+    {
+     "days": "5–6",
+     "place": "Höfn",
+     "text": "Jökulsárlón's icebergs, Diamond Beach, then the drive back."
+    }
+   ],
+   "picture": "Skógafoss"
+  },
+  {
+   "id": "no-fjords",
+   "title": "Norway in a nutshell",
+   "country": "Norway",
+   "themes": [
+    "nature"
+   ],
+   "best": [
+    6,
+    7,
+    8
+   ],
+   "summary": "Fjords, mountain railways and colourful harbours.",
+   "stops": [
+    {
+     "name": "Oslo",
+     "nights": 1,
+     "at": [
+      59.913,
+      10.752
+     ]
+    },
+    {
+     "name": "Flåm",
+     "nights": 1,
+     "at": [
+      60.863,
+      7.114
+     ]
+    },
+    {
+     "name": "Bergen",
+     "nights": 3,
+     "at": [
+      60.391,
+      5.322
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Oslo",
+     "text": "The opera house roof, the Viking ship museum."
+    },
+    {
+     "days": "2",
+     "place": "Flåm",
+     "text": "The Bergen line and the Flåm railway down into the fjord."
+    },
+    {
+     "days": "3–5",
+     "place": "Bergen",
+     "text": "Nærøyfjord cruise, Bryggen's wharf, a hike up Mount Fløyen."
+    }
+   ],
+   "picture": "Nærøyfjord"
+  },
+  {
+   "id": "at-ski",
+   "title": "A week skiing in Tyrol",
+   "country": "Austria",
+   "themes": [
+    "ski"
+   ],
+   "best": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "summary": "Big ski areas, cosy huts and après-ski, an hour from Innsbruck airport.",
+   "stops": [
+    {
+     "name": "Innsbruck",
+     "nights": 1,
+     "at": [
+      47.269,
+      11.404
+     ]
+    },
+    {
+     "name": "St. Anton",
+     "nights": 5,
+     "at": [
+      47.128,
+      10.264
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Innsbruck",
+     "text": "Land, a walk through the old town, the train to the mountains."
+    },
+    {
+     "days": "2–6",
+     "place": "St. Anton",
+     "text": "The Arlberg's slopes, off-piste with a guide, après at the MooserWirt."
+    }
+   ],
+   "picture": "St. Anton am Arlberg"
+  },
+  {
+   "id": "ch-alps",
+   "title": "Swiss Alps by train",
+   "country": "Switzerland",
+   "themes": [
+    "nature",
+    "ski"
+   ],
+   "best": [
+    1,
+    2,
+    6,
+    7,
+    8,
+    9
+   ],
+   "summary": "Panoramic trains, lakes and the Matterhorn.",
+   "stops": [
+    {
+     "name": "Zurich",
+     "nights": 1,
+     "at": [
+      47.376,
+      8.541
+     ]
+    },
+    {
+     "name": "Interlaken",
+     "nights": 2,
+     "at": [
+      46.686,
+      7.863
+     ]
+    },
+    {
+     "name": "Zermatt",
+     "nights": 3,
+     "at": [
+      46.02,
+      7.749
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Zurich",
+     "text": "The old town and the lake."
+    },
+    {
+     "days": "2–3",
+     "place": "Interlaken",
+     "text": "Jungfraujoch or a hike above Lauterbrunnen's waterfalls."
+    },
+    {
+     "days": "4–6",
+     "place": "Zermatt",
+     "text": "Gornergrat for the Matterhorn, the five-lakes walk or skiing."
+    }
+   ],
+   "picture": "Matterhorn"
+  },
+  {
+   "id": "fr-paris",
+   "title": "Paris for a long weekend",
+   "country": "France",
+   "themes": [
+    "city",
+    "food",
+    "culture"
+   ],
+   "best": [
+    4,
+    5,
+    6,
+    9,
+    10,
+    12
+   ],
+   "summary": "Museums, bistros and walks along the Seine.",
+   "stops": [
+    {
+     "name": "Paris",
+     "nights": 3,
+     "at": [
+      48.857,
+      2.352
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Paris",
+     "text": "Le Marais, Notre-Dame from the river, dinner in a bistro."
+    },
+    {
+     "days": "2",
+     "place": "Paris",
+     "text": "The Louvre or the Musée d'Orsay, the Eiffel Tower at night."
+    },
+    {
+     "days": "3",
+     "place": "Paris",
+     "text": "Montmartre, a market morning, Canal Saint-Martin."
+    }
+   ],
+   "picture": "Pont Alexandre III"
+  },
+  {
+   "id": "cz-central-europe",
+   "title": "Prague, Vienna and Budapest",
+   "country": "Czechia",
+   "themes": [
+    "city",
+    "culture",
+    "cheap"
+   ],
+   "best": [
+    4,
+    5,
+    9,
+    10,
+    12
+   ],
+   "summary": "Three imperial capitals a few hours apart by train.",
+   "stops": [
+    {
+     "name": "Prague",
+     "nights": 3,
+     "at": [
+      50.075,
+      14.437
+     ]
+    },
+    {
+     "name": "Vienna",
+     "nights": 2,
+     "at": [
+      48.208,
+      16.373
+     ]
+    },
+    {
+     "name": "Budapest",
+     "nights": 3,
+     "at": [
+      47.497,
+      19.04
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Prague",
+     "text": "Charles Bridge at dawn, the castle, beer halls."
+    },
+    {
+     "days": "4–5",
+     "place": "Vienna",
+     "text": "Schönbrunn, coffee houses, a night at the opera (standing tickets)."
+    },
+    {
+     "days": "6–8",
+     "place": "Budapest",
+     "text": "Thermal baths, ruin bars, the Danube by night."
+    }
+   ],
+   "picture": "Charles Bridge"
+  },
+  {
+   "id": "vn-north-south",
+   "title": "Vietnam north to south",
+   "country": "Vietnam",
+   "themes": [
+    "food",
+    "cheap",
+    "culture",
+    "nature"
+   ],
+   "best": [
+    2,
+    3,
+    4
+   ],
+   "summary": "Noodles in Hanoi, a night on Ha Long Bay, lanterns in Hoi An.",
+   "stops": [
+    {
+     "name": "Hanoi",
+     "nights": 3,
+     "at": [
+      21.028,
+      105.834
+     ]
+    },
+    {
+     "name": "Ha Long",
+     "nights": 1,
+     "at": [
+      20.951,
+      107.08
+     ]
+    },
+    {
+     "name": "Hoi An",
+     "nights": 3,
+     "at": [
+      15.88,
+      108.338
+     ]
+    },
+    {
+     "name": "Ho Chi Minh City",
+     "nights": 3,
+     "at": [
+      10.823,
+      106.63
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Hanoi",
+     "text": "The Old Quarter, pho for breakfast, train street, a water-puppet show."
+    },
+    {
+     "days": "4",
+     "place": "Ha Long Bay",
+     "text": "A night on a boat among the karsts."
+    },
+    {
+     "days": "5–7",
+     "place": "Hoi An",
+     "text": "Lanterns, tailors, cycling to An Bang beach, the Marble Mountains."
+    },
+    {
+     "days": "8–10",
+     "place": "Ho Chi Minh City",
+     "text": "Markets, the Cu Chi tunnels, a day in the Mekong Delta."
+    }
+   ],
+   "picture": "Hạ Long Bay"
+  },
+  {
+   "id": "id-bali",
+   "title": "Bali and the Gili Islands",
+   "country": "Indonesia",
+   "themes": [
+    "beach",
+    "nature",
+    "cheap"
+   ],
+   "best": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "summary": "Rice terraces and temples, then car-free islands with turtles.",
+   "stops": [
+    {
+     "name": "Ubud",
+     "nights": 3,
+     "at": [
+      -8.506,
+      115.262
+     ]
+    },
+    {
+     "name": "Canggu",
+     "nights": 3,
+     "at": [
+      -8.65,
+      115.13
+     ]
+    },
+    {
+     "name": "Gili Trawangan",
+     "nights": 3,
+     "at": [
+      -8.35,
+      116.04
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Ubud",
+     "text": "Tegallalang rice terraces, the monkey forest, a sunrise hike up Mount Batur."
+    },
+    {
+     "days": "4–6",
+     "place": "Canggu",
+     "text": "Surf lessons, beach clubs, Tanah Lot at sunset."
+    },
+    {
+     "days": "7–9",
+     "place": "Gili Islands",
+     "text": "Fast boat over; snorkelling with turtles, cycling round the island."
+    }
+   ],
+   "picture": "Ubud"
+  },
+  {
+   "id": "mx-yucatan",
+   "title": "Yucatán: cenotes and ruins",
+   "country": "Mexico",
+   "themes": [
+    "beach",
+    "culture",
+    "nature"
+   ],
+   "best": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "summary": "Caribbean beaches, Mayan pyramids and swimming in cenotes.",
+   "stops": [
+    {
+     "name": "Tulum",
+     "nights": 3,
+     "at": [
+      20.211,
+      -87.465
+     ]
+    },
+    {
+     "name": "Valladolid",
+     "nights": 2,
+     "at": [
+      20.689,
+      -88.201
+     ]
+    },
+    {
+     "name": "Mérida",
+     "nights": 3,
+     "at": [
+      20.967,
+      -89.592
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Tulum",
+     "text": "Ruins above the sea, cenote Dos Ojos, the beach."
+    },
+    {
+     "days": "4–5",
+     "place": "Valladolid",
+     "text": "Chichén Itzá at opening time, cenote Ik Kil."
+    },
+    {
+     "days": "6–8",
+     "place": "Mérida",
+     "text": "Colonial streets, Uxmal's pyramids, Yucatecan food."
+    }
+   ],
+   "picture": "Chichen Itza"
+  },
+  {
+   "id": "pe-andes",
+   "title": "Peru: Cusco and Machu Picchu",
+   "country": "Peru",
+   "themes": [
+    "nature",
+    "culture"
+   ],
+   "best": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "summary": "Inca stones, the Sacred Valley and the lost city in the clouds.",
+   "stops": [
+    {
+     "name": "Lima",
+     "nights": 2,
+     "at": [
+      -12.046,
+      -77.043
+     ]
+    },
+    {
+     "name": "Cusco",
+     "nights": 4,
+     "at": [
+      -13.532,
+      -71.967
+     ]
+    },
+    {
+     "name": "Aguas Calientes",
+     "nights": 1,
+     "at": [
+      -13.155,
+      -72.525
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Lima",
+     "text": "Ceviche, Miraflores' cliffs, Barranco's art."
+    },
+    {
+     "days": "3–6",
+     "place": "Cusco",
+     "text": "Get used to the altitude; the Sacred Valley, Rainbow Mountain."
+    },
+    {
+     "days": "7",
+     "place": "Machu Picchu",
+     "text": "The train to Aguas Calientes and the first bus up."
+    }
+   ],
+   "picture": "Machu Picchu"
+  },
+  {
+   "id": "tr-istanbul-cappadocia",
+   "title": "Istanbul and Cappadocia",
+   "country": "Turkey",
+   "themes": [
+    "culture",
+    "cheap",
+    "food"
+   ],
+   "best": [
+    4,
+    5,
+    9,
+    10
+   ],
+   "summary": "Two continents in one city, then balloons over fairy chimneys.",
+   "stops": [
+    {
+     "name": "Istanbul",
+     "nights": 3,
+     "at": [
+      41.008,
+      28.978
+     ]
+    },
+    {
+     "name": "Göreme",
+     "nights": 3,
+     "at": [
+      38.643,
+      34.829
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Istanbul",
+     "text": "Hagia Sophia, the Blue Mosque, the Grand Bazaar, a ferry on the Bosphorus."
+    },
+    {
+     "days": "4–6",
+     "place": "Cappadocia",
+     "text": "A sunrise balloon flight, cave hotels, hikes through the valleys."
+    }
+   ],
+   "picture": "Cappadocia"
+  },
+  {
+   "id": "ge-caucasus",
+   "title": "Tbilisi and the Caucasus",
+   "country": "Georgia",
+   "themes": [
+    "cheap",
+    "food",
+    "nature"
+   ],
+   "best": [
+    5,
+    6,
+    9,
+    10
+   ],
+   "summary": "Wine, sulphur baths and mountain monasteries, cheaply.",
+   "stops": [
+    {
+     "name": "Tbilisi",
+     "nights": 3,
+     "at": [
+      41.716,
+      44.783
+     ]
+    },
+    {
+     "name": "Kazbegi",
+     "nights": 2,
+     "at": [
+      42.657,
+      44.643
+     ]
+    },
+    {
+     "name": "Sighnaghi",
+     "nights": 1,
+     "at": [
+      41.62,
+      45.922
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Tbilisi",
+     "text": "The old town and the baths, khachapuri, the cable car to the fortress."
+    },
+    {
+     "days": "4–5",
+     "place": "Kazbegi",
+     "text": "The Georgian Military Road, the hike to Gergeti Trinity Church."
+    },
+    {
+     "days": "6",
+     "place": "Kakheti",
+     "text": "Wine country and the walled town of Sighnaghi."
+    }
+   ],
+   "picture": "Gergeti Trinity Church"
+  },
+  {
+   "id": "al-riviera",
+   "title": "The Albanian Riviera",
+   "country": "Albania",
+   "themes": [
+    "beach",
+    "cheap"
+   ],
+   "best": [
+    6,
+    9
+   ],
+   "summary": "Europe's cheapest turquoise water, without the crowds.",
+   "stops": [
+    {
+     "name": "Tirana",
+     "nights": 1,
+     "at": [
+      41.328,
+      19.818
+     ]
+    },
+    {
+     "name": "Himarë",
+     "nights": 3,
+     "at": [
+      40.101,
+      19.745
+     ]
+    },
+    {
+     "name": "Ksamil",
+     "nights": 3,
+     "at": [
+      39.769,
+      20.0
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Tirana",
+     "text": "Colourful blocks, Skanderbeg Square, the Bunk'Art museum."
+    },
+    {
+     "days": "2–4",
+     "place": "Himarë",
+     "text": "The Llogara pass, Gjipe beach by boat, seafood dinners."
+    },
+    {
+     "days": "5–7",
+     "place": "Ksamil",
+     "text": "Swim to the little islands, the ruins of Butrint, the Blue Eye spring."
+    }
+   ],
+   "picture": "Ksamil"
+  },
+  {
+   "id": "eg-nile",
+   "title": "Cairo and the Nile",
+   "country": "Egypt",
+   "themes": [
+    "culture",
+    "cheap"
+   ],
+   "best": [
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "summary": "The pyramids, then temples along the river from Luxor to Aswan.",
+   "stops": [
+    {
+     "name": "Cairo",
+     "nights": 3,
+     "at": [
+      30.044,
+      31.236
+     ]
+    },
+    {
+     "name": "Luxor",
+     "nights": 2,
+     "at": [
+      25.687,
+      32.64
+     ]
+    },
+    {
+     "name": "Aswan",
+     "nights": 2,
+     "at": [
+      24.089,
+      32.899
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Cairo",
+     "text": "Giza's pyramids, the Grand Egyptian Museum, Khan el-Khalili."
+    },
+    {
+     "days": "4–5",
+     "place": "Luxor",
+     "text": "Valley of the Kings, Karnak at night, a balloon at dawn."
+    },
+    {
+     "days": "6–7",
+     "place": "Aswan",
+     "text": "A felucca on the Nile, Philae, a trip to Abu Simbel."
+    }
+   ],
+   "picture": "Giza pyramid complex"
+  },
+  {
+   "id": "jo-petra",
+   "title": "Petra and Wadi Rum",
+   "country": "Jordan",
+   "themes": [
+    "culture",
+    "nature"
+   ],
+   "best": [
+    3,
+    4,
+    10,
+    11
+   ],
+   "summary": "The rose-red city, a night in the desert and a float in the Dead Sea.",
+   "stops": [
+    {
+     "name": "Amman",
+     "nights": 1,
+     "at": [
+      31.954,
+      35.911
+     ]
+    },
+    {
+     "name": "Petra",
+     "nights": 2,
+     "at": [
+      30.329,
+      35.444
+     ]
+    },
+    {
+     "name": "Wadi Rum",
+     "nights": 1,
+     "at": [
+      29.574,
+      35.42
+     ]
+    },
+    {
+     "name": "Dead Sea",
+     "nights": 1,
+     "at": [
+      31.559,
+      35.473
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Amman",
+     "text": "The citadel and Roman theatre, falafel downtown."
+    },
+    {
+     "days": "2–3",
+     "place": "Petra",
+     "text": "The Siq to the Treasury, the climb to the Monastery, Petra by Night."
+    },
+    {
+     "days": "4",
+     "place": "Wadi Rum",
+     "text": "A jeep tour and a night in a Bedouin camp."
+    },
+    {
+     "days": "5",
+     "place": "Dead Sea",
+     "text": "Float, mud, and fly home."
+    }
+   ],
+   "picture": "Petra"
+  },
+  {
+   "id": "lk-hills-coast",
+   "title": "Sri Lanka's hills and south coast",
+   "country": "Sri Lanka",
+   "themes": [
+    "nature",
+    "beach",
+    "cheap"
+   ],
+   "best": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "summary": "Tea country by train, then whales and palm-fringed beaches.",
+   "stops": [
+    {
+     "name": "Kandy",
+     "nights": 2,
+     "at": [
+      7.291,
+      80.636
+     ]
+    },
+    {
+     "name": "Ella",
+     "nights": 2,
+     "at": [
+      6.867,
+      81.046
+     ]
+    },
+    {
+     "name": "Mirissa",
+     "nights": 3,
+     "at": [
+      5.948,
+      80.457
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Kandy",
+     "text": "The Temple of the Tooth, Sigiriya rock on the way."
+    },
+    {
+     "days": "3–4",
+     "place": "Ella",
+     "text": "The famous blue train through tea estates, Nine Arches Bridge, Little Adam's Peak."
+    },
+    {
+     "days": "5–7",
+     "place": "Mirissa",
+     "text": "Whale watching, Galle Fort, surfing at Weligama."
+    }
+   ],
+   "picture": "Nine Arches Bridge"
+  },
+  {
+   "id": "gb-scotland",
+   "title": "Edinburgh and the Highlands",
+   "country": "United Kingdom",
+   "themes": [
+    "nature",
+    "roadtrip",
+    "culture"
+   ],
+   "best": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "summary": "A castle city, then lochs, glens and the Isle of Skye.",
+   "stops": [
+    {
+     "name": "Edinburgh",
+     "nights": 2,
+     "at": [
+      55.953,
+      -3.188
+     ]
+    },
+    {
+     "name": "Inverness",
+     "nights": 2,
+     "at": [
+      57.478,
+      -4.224
+     ]
+    },
+    {
+     "name": "Portree",
+     "nights": 2,
+     "at": [
+      57.412,
+      -6.196
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–2",
+     "place": "Edinburgh",
+     "text": "The Royal Mile, Arthur's Seat, the castle."
+    },
+    {
+     "days": "3–4",
+     "place": "Inverness",
+     "text": "Glencoe on the way north, Loch Ness, a distillery."
+    },
+    {
+     "days": "5–6",
+     "place": "Isle of Skye",
+     "text": "The Old Man of Storr, the Fairy Pools, Quiraing."
+    }
+   ],
+   "picture": "Old Man of Storr"
+  },
+  {
+   "id": "gb-london",
+   "title": "London for a long weekend",
+   "country": "United Kingdom",
+   "themes": [
+    "city",
+    "culture"
+   ],
+   "best": [
+    5,
+    6,
+    7,
+    9,
+    12
+   ],
+   "summary": "Free museums, markets and pubs by the river.",
+   "stops": [
+    {
+     "name": "London",
+     "nights": 3,
+     "at": [
+      51.507,
+      -0.128
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "London",
+     "text": "Westminster to the South Bank, Borough Market."
+    },
+    {
+     "days": "2",
+     "place": "London",
+     "text": "The British Museum, Covent Garden, a West End show."
+    },
+    {
+     "days": "3",
+     "place": "London",
+     "text": "Notting Hill, Camden or Shoreditch, a Sunday roast."
+    }
+   ],
+   "picture": "Tower Bridge"
+  },
+  {
+   "id": "nl-amsterdam",
+   "title": "Amsterdam by bike",
+   "country": "Netherlands",
+   "themes": [
+    "city",
+    "culture"
+   ],
+   "best": [
+    4,
+    5,
+    6,
+    9
+   ],
+   "summary": "Canals, great museums and tulip fields in spring.",
+   "stops": [
+    {
+     "name": "Amsterdam",
+     "nights": 3,
+     "at": [
+      52.368,
+      4.904
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1",
+     "place": "Amsterdam",
+     "text": "Jordaan's canals by bike, brown cafés."
+    },
+    {
+     "days": "2",
+     "place": "Amsterdam",
+     "text": "Rijksmuseum and the Van Gogh Museum, Vondelpark."
+    },
+    {
+     "days": "3",
+     "place": "Keukenhof or Zaanse Schans",
+     "text": "Tulips in spring, windmills any time."
+    }
+   ],
+   "picture": "Canals of Amsterdam"
+  },
+  {
+   "id": "mt-malta",
+   "title": "Malta and Gozo",
+   "country": "Malta",
+   "themes": [
+    "beach",
+    "culture",
+    "cheap"
+   ],
+   "best": [
+    4,
+    5,
+    6,
+    9,
+    10
+   ],
+   "summary": "Honey-coloured towns, clear water and 7,000 years of history.",
+   "stops": [
+    {
+     "name": "Valletta",
+     "nights": 3,
+     "at": [
+      35.899,
+      14.514
+     ]
+    },
+    {
+     "name": "Gozo",
+     "nights": 2,
+     "at": [
+      36.044,
+      14.251
+     ]
+    }
+   ],
+   "plan": [
+    {
+     "days": "1–3",
+     "place": "Valletta",
+     "text": "The Upper Barrakka gardens, Mdina's silent city, the Blue Grotto."
+    },
+    {
+     "days": "4–5",
+     "place": "Gozo",
+     "text": "Ferry across; the Blue Lagoon on Comino, the Citadel, swimming at Dwejra."
+    }
+   ],
+   "picture": "Valletta"
+  }
+ ]
+}

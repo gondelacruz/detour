@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -848,6 +848,46 @@ def explore_ask(body: ExploreAskRequest, request: Request, conn=Depends(get_conn
 class TripIdeasMessage(BaseModel):
     role: Literal["assistant", "user"]
     text: Annotated[str, StringConstraints(max_length=400)]
+
+
+class ExploreFriend(BaseModel):
+    name: Annotated[str, StringConstraints(max_length=40)]
+    # where they live; spelled "from" by the app
+    home: Optional[Annotated[str, StringConstraints(max_length=80)]] = Field(default=None, alias="from")
+
+
+class ExploreTripsRequest(BaseModel):
+    text: Annotated[str, StringConstraints(max_length=400)] = ""
+    messages: List[TripIdeasMessage] = Field(default_factory=list, max_length=10)
+    origins: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=6)
+    friends: List[ExploreFriend] = Field(default_factory=list, max_length=20)
+
+
+_explore_trip_hits = {}
+EXPLORE_TRIPS_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_TRIPS_PER_HOUR", "40"))
+
+
+@app.get("/api/explore/trips")
+def explore_trips_all(conn=Depends(get_conn)):
+    """The hand-written sample trips Explore shows before anything is searched (server/exploretrips.py)."""
+    return {"trips": exploretrips.catalogue(conn)}
+
+
+@app.post("/api/explore/trips")
+def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_conn)):
+    """Trips for what is typed in Explore's search bar, or one question back: {say, trips, by_ai} or {ask: {question, choices}, by_ai}.
+    The model answers when it is set up and today's budget allows; the hand-written trips are matched otherwise."""
+    use_ai = ai_content.configured() and _within_limit(_explore_trip_hits, request, EXPLORE_TRIPS_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if use_ai:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    raw = body.model_dump()
+    raw["friends"] = [{"name": f.name, "from": f.home} for f in body.friends]
+    try:
+        return exploretrips.reply(conn, raw, use_ai=use_ai)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
 
 
 class TripIdeasRequest(BaseModel):
