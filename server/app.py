@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -871,13 +871,23 @@ EXPLORE_TRIPS_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_TRIPS_PER_HOUR", "40
 def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_conn)):
     """Trips for what is typed in Explore's search bar (or tapped on its map), or one question back: {say, trips, by_ai} or
     {ask: {question, choices}, by_ai}. Written by the model; 503 with the reason when it is not set up, today's budget is spent or it failed."""
+    raw = body.model_dump()
+    raw["friends"] = [{"name": f.name, "from": f.home} for f in body.friends]
+    try:
+        known = exploretrips.from_catalogue(conn, raw)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if known:
+        return known
     use_ai = ai_content.configured() and _within_limit(_explore_trip_hits, request, EXPLORE_TRIPS_PER_HOUR) \
         and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    if not use_ai:
+        fallback = exploretrips.from_catalogue(conn, raw, enough=1)
+        if fallback:
+            return fallback
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
-    raw = body.model_dump()
-    raw["friends"] = [{"name": f.name, "from": f.home} for f in body.friends]
     try:
         return exploretrips.reply(conn, raw, use_ai=use_ai)
     except exploretrips.NoTrips as err:
@@ -886,25 +896,29 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
         raise HTTPException(400, str(err))
 
 
-@app.get("/api/explore/shelf")
-def explore_shelf(request: Request, key: str = Query(max_length=20), conn=Depends(get_conn)):
-    """One of Explore's shelves (best next month, beach, city, nature, food, cheap): {key, trips}. Written by the model once a week
-    and shared by everyone; last week's while it cannot be written again; [] when there has never been one."""
-    today = date.today()
-    try:
-        trips = exploretrips.kept_shelf(conn, key, today)
-    except ValueError as err:
-        raise HTTPException(404, str(err))
-    if trips is None and ai_content.configured() and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT:
-        ai_content._count(conn, 1, "chat")
-        conn.commit()
-        try:
-            trips = exploretrips.write_shelf(conn, key, today)
-        except exploretrips.NoTrips:
-            trips = None
-    if trips is None:
-        trips = exploretrips.kept_shelf(conn, key, today, stale_ok=True) or []
-    return {"key": key, "trips": trips}
+class RoamPerson(BaseModel):
+    home: Optional[Annotated[str, StringConstraints(max_length=80)]] = Field(default=None, alias="from")
+    passports: List[Annotated[str, StringConstraints(max_length=60)]] = Field(default_factory=list, max_length=4)
+
+
+class RoamWorldRequest(BaseModel):
+    people: List[RoamPerson] = Field(default_factory=list, max_length=12)
+    depart: Optional[date] = None
+    nights: int = Field(default=0, ge=0, le=60)
+
+
+@app.post("/api/roam/world")
+def roam_world(body: RoamWorldRequest, conn=Depends(get_conn)):
+    """Roam's map: for every country, what the group needs to get in and what flying there costs each person (see roam.py)."""
+    return roam.world(conn, [{"from": p.home, "passports": p.passports} for p in body.people],
+                      body.depart.isoformat() if body.depart else None, body.nights)
+
+
+@app.get("/api/explore/shelves")
+def explore_shelves(response: Response, conn=Depends(get_conn)):
+    """Explore's shelves from the hand-written trips, at once: {month, shelves: {best, beach, city, nature, food, cheap}}."""
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return exploretrips.shelves(conn)
 
 
 class ExplorePlanStop(BaseModel):

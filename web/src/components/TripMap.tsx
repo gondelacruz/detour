@@ -26,6 +26,20 @@ const loadLib = () => (lib ||= Promise.all([import('maplibre-gl'), import('mapli
 
 const ACCENT = { light: '#b8532f', dark: '#f0b49a' };
 
+// Country shapes for painting whole countries (Roam's visa and price layers), loaded once. Their names are the server's.
+const OUTLINE_ALIAS: Record<string, string> = {
+  'The Bahamas': 'Bahamas', 'Ivory Coast': "Côte d'Ivoire", 'Democratic Republic of the Congo': 'Congo (DRC)',
+  'Republic of the Congo': 'Congo (Republic)', 'Czech Republic': 'Czechia', 'Guinea Bissau': 'Guinea-Bissau', Macedonia: 'North Macedonia',
+  'Republic of Serbia': 'Serbia', Swaziland: 'Eswatini', 'East Timor': 'Timor-Leste', 'United Republic of Tanzania': 'Tanzania',
+  'United States of America': 'United States', 'West Bank': 'Palestine', 'Northern Cyprus': 'Cyprus', Somaliland: 'Somalia',
+  'Western Sahara': 'Western Sahara (disputed territory)',
+};
+type Outlines = { type: 'FeatureCollection'; features: { type: 'Feature'; properties: { name: string; key?: string }; geometry: unknown }[] };
+let outlines: Promise<Outlines> | null = null;
+const loadOutlines = () => (outlines ||= fetch('/data/countries.geo.json').then((r) => { if (!r.ok) throw new Error('no outlines'); return r.json(); })
+  .then((d: Outlines) => { d.features.forEach((f) => { f.properties.key = OUTLINE_ALIAS[f.properties.name] || f.properties.name; }); return d; })
+  .catch((e) => { outlines = null; throw e; }));
+
 /** The way along the earth's surface from a to b, as points: flights drawn as curves. */
 function greatCircle(a: { lat: number; lon: number }, b: { lat: number; lon: number }, n = 64): [number, number][] {
   const r = Math.PI / 180;
@@ -48,13 +62,19 @@ function greatCircle(a: { lat: number; lon: number }, b: { lat: number; lon: num
 
 const lineData = (coords: [number, number][][]) => ({ type: 'FeatureCollection' as const, features: coords.filter((c) => c.length > 1).map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: c } })) });
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick, onPin }: {
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick, onPin, countries, outlined, frame = 'pins' }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
   numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number; gestures?: Gestures; arcs?: MapArc[]; className?: string;
   /** Called with the country or city whose name was tapped on the map */
   onPick?: (p: { name: string; kind: 'country' | 'city'; lat: number; lon: number }) => void;
   /** Called with a pin's key when it is tapped, in place of its little card */
   onPin?: (key: string) => void;
+  /** Whole countries painted: the server's country name to a colour. Given (even empty), the shapes load and a tap anywhere in a country picks it */
+  countries?: Record<string, string>;
+  /** A country drawn with a dark outline */
+  outlined?: string;
+  /** What the view follows: the pins (the default), or the center and maxZoom alone (pins stay where they are) */
+  frame?: 'pins' | 'center';
 }) {
   const pick = useRef(onPick);
   pick.current = onPick;
@@ -94,7 +114,10 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
         const near = m.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]])
           .filter((f) => (f as unknown as { sourceLayer?: string }).sourceLayer === 'place');
         const kindOf = (f: (typeof near)[number]) => (f.properties?.class === 'country' ? 'country' : 'city');
-        const hit = near.find((f) => f.properties?.class === 'country') || near.find((f) => ['city', 'town', 'village', 'island'].includes(f.properties?.class));
+        const town = near.find((f) => ['city', 'town', 'village', 'island'].includes(f.properties?.class));
+        const shape = m.getLayer('countries-fill') ? m.queryRenderedFeatures(e.point, { layers: ['countries-fill'] })[0] : undefined;
+        if (shape && !town) { pick.current({ name: String(shape.properties?.key), kind: 'country', lat: e.lngLat.lat, lon: e.lngLat.lng }); return; }
+        const hit = (shape ? town : near.find((f) => f.properties?.class === 'country')) || town;
         const name = hit && (hit.properties?.['name:en'] || hit.properties?.name_en || hit.properties?.name);
         if (hit && name) pick.current({ name: String(name), kind: kindOf(hit), lat: e.lngLat.lat, lon: e.lngLat.lng });
       });
@@ -145,6 +168,31 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     setEls(Object.fromEntries([...have].map(([k, mk]) => [k, mk.getElement()])));
   }, [ready, sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Whole countries, painted under the names
+  const paint = countries ? JSON.stringify(countries) : '';
+  const [shapes, setShapes] = useState(false);
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m || countries === undefined) return;
+    let live = true;
+    if (!m.getSource('countries')) {
+      loadOutlines().then((d) => {
+        if (!live || !map.current || map.current.getSource('countries')) return;
+        const mm = map.current;
+        const below = mm.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+        mm.addSource('countries', { type: 'geojson', data: d as unknown as GeoJSON.FeatureCollection });
+        mm.addLayer({ id: 'countries-fill', type: 'fill', source: 'countries', paint: { 'fill-color': 'rgba(0,0,0,0)', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.82, 5, 0.4, 6.5, 0.12] } }, below);
+        mm.addLayer({ id: 'countries-line', type: 'line', source: 'countries', paint: { 'line-color': '#1c1c1a', 'line-width': 1.8, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.5, 1, 6, 0.25] }, filter: ['==', ['get', 'key'], ''] }, below);
+        setShapes(true);
+      }).catch(() => { /* no shapes: the map still works */ });
+      return () => { live = false; };
+    }
+    const pairs = Object.entries(countries).flat();
+    m.setPaintProperty('countries-fill', 'fill-color', pairs.length ? ['match', ['get', 'key'], ...pairs, 'rgba(0,0,0,0)'] as unknown as string : 'rgba(0,0,0,0)');
+    m.setFilter('countries-line', ['==', ['get', 'key'], outlined || '']);
+    return () => { live = false; };
+  }, [ready, shapes, paint, outlined]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Frame the pins (and the flights) in the part of the map that shows
   useEffect(() => {
     const m = map.current;
@@ -152,7 +200,7 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     const h = m.getContainer().clientHeight, w = m.getContainer().clientWidth;
     const room = Math.max(0, h - padTop - padBottom - 120);
     const top = room > 0 ? padTop + 50 : 30, bottom = room > 0 ? padBottom + 50 : 30;
-    const pts = [...pins, ...arcs.flatMap((a) => [a.from, a.to])];
+    const pts = frame === 'center' ? [] : [...pins, ...arcs.flatMap((a) => [a.from, a.to])];
     const duration = fitted.current ? 450 : 0;
     fitted.current = true;
     if (pts.length > 1) {
@@ -162,7 +210,7 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
       const p = pts[0] || center;
       m.easeTo({ center: [p.lon, p.lat], zoom: Math.min(maxZoom, 13), padding: { top: room > 0 ? padTop : 0, bottom: room > 0 ? padBottom : 0, left: 0, right: 0 }, duration });
     }
-  }, [ready, sig, padTop, padBottom, maxZoom, gestures]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, frame === 'center' ? '' : sig, padTop, padBottom, maxZoom, gestures, frame, frame === 'center' ? `${center.lat},${center.lon}` : '']); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return <StaticMap center={center} pins={pins} height={height} maxZoom={maxZoom} line={line} labels={labels} numbers={numbers} dark={dark} padTop={padTop} padBottom={padBottom} />;
   const picked = pins.find((p) => p.key === sel);

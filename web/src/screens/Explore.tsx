@@ -5,12 +5,13 @@ import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { useAccount } from '../lib/account';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, ExploreTrip, exploreSearch, exploreShelf } from '../lib/api';
+import { ApiError, ExploreTrip, exploreSearch, exploreShelves } from '../lib/api';
 import { MONTHS } from '../lib/dates';
 import { useTrips } from '../lib/trips';
 
-// Explore: trips to get going, all written by Detour's AI: shelves by kind of trip (shared by everyone, rewritten every week), and
-// one search bar that takes anything (a place, "safari in Africa", "a warm place in March 5 hours away"). It answers with trips: a
+// Explore: trips to get going: shelves by kind of trip, from Detour's hand-written trips so they show at once, and
+// one search bar that takes anything (a place, "safari in Africa", "a warm place in March 5 hours away"). A search the hand-written trips answer
+// (a country, a kind of trip, a month) shows them; anything else is answered by Detour's AI. It answers with trips: a
 // route, its nights, what it costs, and what you'd do each day once one is opened. When it needs to know more it asks at the bottom of the screen, and the bar takes the answer.
 // Results show as a grid, big cards to swipe through or a list. A liked trip goes to the Board's Liked tab.
 
@@ -22,6 +23,7 @@ const SHELVES: { key: string; title: string }[] = [
   { key: 'city', title: 'City breaks' }, { key: 'nature', title: 'Mountains and nature' },
   { key: 'food', title: 'For food lovers' }, { key: 'cheap', title: 'On a budget' },
 ];
+let shelvesKept: Record<string, ExploreTrip[]> | null = null;     // for this visit: back on Explore, the shelves are already there
 const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return v === 'cards' || v === 'list' ? v : 'grid'; };
 
 export default function Explore() {
@@ -45,9 +47,11 @@ export default function Explore() {
   const [found, setFound] = useState<ExploreTrip[] | null>(null);
   const [say, setSay] = useState('');
   const [open, setOpen] = useState<ExploreTrip | null>(null);
-  const [shelves, setShelves] = useState<Record<string, ExploreTrip[] | null>>({});
+  const [shelves, setShelves] = useState<Record<string, ExploreTrip[] | null>>(() => shelvesKept || {});
   useEffect(() => {
-    SHELVES.forEach((sh) => exploreShelf(sh.key).then((r) => setShelves((now) => ({ ...now, [sh.key]: r.trips }))).catch(() => setShelves((now) => ({ ...now, [sh.key]: [] }))));
+    if (shelvesKept) return;
+    exploreShelves().then((r) => { shelvesKept = r.shelves; setShelves(r.shelves); })
+      .catch(() => setShelves(Object.fromEntries(SHELVES.map((sh) => [sh.key, []]))));
   }, []);
   // A search handed over from elsewhere (Roam's "Find trips here")
   const [params, setParams] = useSearchParams();

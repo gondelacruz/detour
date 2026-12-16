@@ -74,7 +74,7 @@ export interface ExploreTrip {
 export type ExploreReply = { say: string; trips: ExploreTrip[]; by_ai: boolean; ask?: undefined } | { ask: { question: string; choices: string[] }; by_ai: boolean; trips?: undefined; say?: undefined };
 export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[] }) =>
   apiPost<ExploreReply>('explore/trips', body, 50000);
-export const exploreShelf = (key: string) => apiGet<{ key: string; trips: ExploreTrip[] }>('explore/shelf', { key }, 60000);
+export const exploreShelves = () => apiGet<{ month: number; shelves: Record<string, ExploreTrip[]> }>('explore/shelves');
 export const explorePlan = (t: ExploreTrip, origin?: string) =>
   apiPost<{ plan: ExploreTrip['plan'] }>('explore/plan', { title: t.title, country: t.country, summary: t.summary, stops: t.stops.map((s) => ({ name: s.name, nights: s.nights })), origin }, 45000);
 
@@ -85,6 +85,10 @@ export const faresFrom = (origin: string, nights: number, depart?: string) =>
   apiGet<{ origin: string; fares: Record<string, Fare> }>('fares', depart ? { origin, nights, depart } : { origin, nights });
 export interface VisaCheck { label: string; group: 'free' | 'electronic' | 'visa' | 'banned'; days?: number | null }
 export const visaFor = (passport: string, destination: string) => apiGet<VisaCheck>(`visa/${encodeURIComponent(passport)}/${encodeURIComponent(destination)}`);
+export interface RoamCountry { name: string; visa: { group: VisaCheck['group']; label: string } | null; price: number | null; city?: string; city_price?: number }
+export interface RoamWorld { people: number; priced: number; with_passports: number; countries: Record<string, RoamCountry> }
+/** Roam's map: what the group needs to get into every country, and what flying there costs each person */
+export const roamWorld = (body: { people: { from?: string; passports?: string[] }[]; depart?: string; nights?: number }) => apiPost<RoamWorld>('roam/world', body, 20000);
 export interface TrackedRoute {
   id: number; origin: string; destination: string; month: string; target_eur: number | null;
   latest: { price_eur: number; day: string; departs_on: string; link: string | null } | null;

@@ -1,4 +1,4 @@
-"""Explore's trips: all written by the model, checked; nothing without it."""
+"""Explore's trips: the hand-written shelves and searches they answer; anything else written by the model, checked."""
 import json
 import unittest
 from datetime import date
@@ -66,23 +66,31 @@ class ExploreTrips(unittest.TestCase):
             exploretrips.reply(self.conn, {"text": " "}, today=TODAY, use_ai=False)
 
 
-class Shelves(unittest.TestCase):
-    def setUp(self):
-        self.conn = seeded()
+class HandWritten(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = seeded()
 
-    def test_a_shelf_is_written_once_and_kept_for_a_week(self):
-        calls = []
+    def test_shelves_show_at_once(self):
+        got = exploretrips.shelves(self.conn, TODAY)
+        self.assertEqual(got["month"], 1)
+        self.assertEqual(set(got["shelves"]), set(exploretrips.SHELVES))
+        self.assertTrue(got["shelves"]["best"])
+        self.assertTrue(all(1 in t["best"] for t in got["shelves"]["best"]))
+        self.assertTrue(all("beach" in t["themes"] for t in got["shelves"]["beach"]))
+        self.assertTrue(all(t["plan"] for t in got["shelves"]["city"]))
 
-        def model(*a, **k):
-            calls.append(1)
-            return json.dumps({"say": "", "trips": [{"title": "Krabi beaches", "country": "Thailand", "themes": ["beach"], "best": [1],
-                                                     "stops": [{"name": "Krabi", "nights": 5, "lat": 8.09, "lon": 98.91}]}]})
-        self.assertIsNone(exploretrips.kept_shelf(self.conn, "beach", TODAY))
-        trips = exploretrips.write_shelf(self.conn, "beach", TODAY, call=model)
-        self.assertEqual(trips[0]["title"], "Krabi beaches")
-        self.assertEqual(exploretrips.kept_shelf(self.conn, "beach", date(2026, 12, 20))[0]["title"], "Krabi beaches")
-        self.assertIsNone(exploretrips.kept_shelf(self.conn, "beach", date(2026, 12, 24)))          # a week on: write again
-        self.assertIsNotNone(exploretrips.kept_shelf(self.conn, "beach", date(2026, 12, 24), stale_ok=True))
-        self.assertEqual(len(calls), 1)
-        with self.assertRaises(ValueError):
-            exploretrips.kept_shelf(self.conn, "nope", TODAY)
+    def test_a_search_they_answer_needs_no_model(self):
+        thai = exploretrips.from_catalogue(self.conn, {"text": "Thailand"})
+        self.assertGreaterEqual(len(thai["trips"]), 3)
+        self.assertEqual({t["country"] for t in thai["trips"]}, {"Thailand"})
+        self.assertFalse(thai["by_ai"])
+        beaches = exploretrips.from_catalogue(self.conn, {"text": "Beaches in February"})
+        self.assertTrue(all("beach" in t["themes"] and 2 in t["best"] for t in beaches["trips"]))
+        safari = exploretrips.from_catalogue(self.conn, {"text": "safari"}, enough=1)
+        self.assertEqual({t["country"] for t in safari["trips"]} - {"Tanzania", "Kenya", "South Africa"}, set())
+
+    def test_anything_else_goes_to_the_model(self):
+        for text in ("a warm place in March 5 hours away", "safari in Africa", "somewhere to meet Ana in July", "France",
+                     "trips for us"):
+            self.assertIsNone(exploretrips.from_catalogue(self.conn, {"text": text, "friends": [{"name": "Ana", "from": "Lima"}]}), text)
