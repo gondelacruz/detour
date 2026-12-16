@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { coverNames, pickedOf } from '../lib/cover';
 import { Link, useNavigate } from 'react-router-dom';
-import { IconBack, IconNext, IconPlus, IconSearch, IconUser } from '../components/Icons';
+import { picturesOf, routeLine, TripRow, TripSheet, useFares, useLiked } from '../components/ExploreTrip';
+import { IconBack, IconHeart, IconNext, IconPlus, IconSearch, IconUser } from '../components/Icons';
 import { Picture } from '../components/Picture';
+import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
+import { ExploreTrip } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { buildCalendar, CalCell, CalTrip } from '../lib/calendar';
 import { daysBetween, rangeText, todayIso } from '../lib/dates';
@@ -11,33 +14,58 @@ import { daysOf, Trip, useTrips } from '../lib/trips';
 
 const MONTHS_SHOWN = 12;
 
-type View = 'upcoming' | 'ideas' | 'calendar' | 'past';
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'upcoming', label: 'Upcoming' }, { id: 'ideas', label: 'Ideas' }, { id: 'calendar', label: 'Calendar' }, { id: 'past', label: 'Past' },
+type Tab = 'upcoming' | 'plans' | 'liked' | 'past';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'upcoming', label: 'Upcoming' }, { id: 'plans', label: 'Plans' }, { id: 'liked', label: 'Liked' }, { id: 'past', label: 'Past' },
 ];
-const VIEW_KEY = 'detour.v2.boardView';
-const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some((x) => x.id === v) ? (v as View) : 'upcoming'; };
+type View = 'cards' | 'calendar' | 'list';
+const TAB_KEY = 'detour.v2.boardTab';
+const VIEW_KEY = 'detour.v2.boardLook';
+const savedTab = (): Tab => { const v = localStorage.getItem(TAB_KEY); return TABS.some((x) => x.id === v) ? (v as Tab) : 'upcoming'; };
+const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return v === 'calendar' || v === 'list' ? v : 'cards'; };
 
 /** Home: where to next, a slim search, and your trips as big picture cards to swipe through (or on a calendar). */
 export default function Board() {
+  const [tab, setTab] = useState<Tab>(savedTab);
   const [view, setView] = useState<View>(savedView);
+  const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
-  const choose = (v: View) => { setView(v); localStorage.setItem(VIEW_KEY, v); };
+  const [open, setOpen] = useState<ExploreTrip | null>(null);
+  const chooseTab = (v: Tab) => { setTab(v); localStorage.setItem(TAB_KEY, v); };
+  const chooseView = (v: View) => { setView(v); setPicking(false); localStorage.setItem(VIEW_KEY, v); };
   const account = useAccount();
   const trips = useTrips();
+  const { liked } = useLiked();
+  const home = account.homeCity || trips.flatMap((t) => t.people || []).find((p) => p.me && p.from)?.from;
+  const flightFor = useFares(home);
   const today = todayIso();
   const dated = trips.filter((t) => t.dates).sort((a, b) => a.dates!.start.localeCompare(b.dates!.start));
   const upcoming = dated.filter((t) => t.dates!.end >= today);
   const past = dated.filter((t) => t.dates!.end < today).reverse();
-  const undated = trips.filter((t) => !t.dates);
+  const plans = trips.filter((t) => !t.dates);
   const needle = q.trim().toLowerCase();
   const found = needle ? trips.filter((t) => [t.title, t.destination?.name, t.destination?.country].some((x) => x?.toLowerCase().includes(needle))) : [];
-  const line = [upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'trip' : 'trips'} coming up` : 'Nothing booked yet', undated.length ? `${undated.length} ${undated.length === 1 ? 'idea' : 'ideas'}` : ''].filter(Boolean).join(' · ');
+  const line = [upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'trip' : 'trips'} coming up` : 'Nothing booked yet', plans.length ? `${plans.length} ${plans.length === 1 ? 'plan' : 'plans'}` : ''].filter(Boolean).join(' · ');
+  // The calendar is a way to see what is coming up; elsewhere the cards show instead
+  const look: View = view === 'calendar' && tab !== 'upcoming' ? 'cards' : view;
+  const shown = tab === 'upcoming' ? upcoming : tab === 'plans' ? plans : past;
+  const empty = {
+    upcoming: <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No trips planned yet</b><p className="small muted" style={{ marginTop: 4 }}>Add one with dates, or pick a free weekend on the calendar.</p></Link>,
+    plans: <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Trips you're making without dates wait here until you pick them.</p></Link>,
+    liked: <Link to="/explore" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Nothing liked yet</b><p className="small muted" style={{ marginTop: 4 }}>Tap the heart on a trip in Explore and it shows here.</p></Link>,
+    past: <p className="small muted pad" style={{ marginTop: 18 }}>Trips you have been on show here.</p>,
+  }[tab];
+  const options: ViewOption<View>[] = [
+    { id: 'cards', title: 'Cards', line: 'Big pictures to swipe through', demo: <span className="ex-demo-card"><Picture name={upcoming[0] ? coverOf(upcoming[0]) : 'Lisbon'} alt="" /></span> },
+    { id: 'calendar', title: 'Calendar', line: 'Your upcoming trips by month, with free weekends', off: tab === 'upcoming' ? undefined : 'Only for Upcoming',
+      demo: <span className="ex-demo-cal">{Array.from({ length: 28 }, (_, i) => <i key={i} className={i >= 9 && i <= 12 ? 'on' : i === 19 || i === 20 ? 'free' : ''} />)}</span> },
+    { id: 'list', title: 'List', line: 'Picture on the left, the trip on the right', demo: <>{[0, 1, 2].map((i) => <span key={i} className="ex-demo-line"><Picture name={['Kyoto', 'Seville', 'Porto'][i]} alt="" /><i /></span>)}</> },
+  ];
   return (
     <div className="screen scroll">
       <div className="screen-top">
         <div>
-          <h1>Where to next?</h1>
+          <h1 className="ex-title">Where to next?<ViewButton view={look} onClick={() => setPicking(true)} /></h1>
           <p>{line}</p>
         </div>
         <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
@@ -61,33 +89,44 @@ export default function Board() {
       ) : (
         <>
           <div className="chips" role="group" aria-label="Your trips" style={{ marginTop: 18 }}>
-            {VIEWS.map((v) => <button key={v.id} className={view === v.id ? 'on' : ''} aria-pressed={view === v.id} onClick={() => choose(v.id)}>{v.label}</button>)}
+            {TABS.map((v) => <button key={v.id} className={tab === v.id ? 'on' : ''} aria-pressed={tab === v.id} onClick={() => chooseTab(v.id)}>{v.label}{v.id === 'liked' && liked.length > 0 && <span className="chip-n">{liked.length}</span>}</button>)}
           </div>
-          {view === 'upcoming' && (
-            <>
-              {upcoming.length ? <Deck trips={upcoming} /> : (
-                <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No trips planned yet</b><p className="small muted" style={{ marginTop: 4 }}>Add one, or pick a free weekend on the calendar.</p></Link>
-              )}
-            </>
-          )}
-          {view === 'ideas' && (undated.length ? <Deck trips={undated} /> : (
-            <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Add a trip without dates. It waits here until you pick them.</p></Link>
-          ))}
-          {view === 'calendar' && (
-            <div className="pad" style={{ marginTop: 18 }}>
-              <CalendarView trips={dated} />
-              <h2 className="h2" style={{ margin: '26px 0 4px' }}>Ideas</h2>
-              <p className="small muted" style={{ marginBottom: 12 }}>Trips with no dates yet.</p>
-              {undated.length ? <TripList trips={undated} /> : <Link to="/add" className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Add a trip without dates. It waits here until you pick them.</p></Link>}
-            </div>
-          )}
-          {view === 'past' && (
-            <div className="pad" style={{ marginTop: 18 }}>
-              {past.length ? <TripList trips={past} /> : <p className="small muted">Trips you have been on show here.</p>}
-            </div>
-          )}
+          {tab === 'liked' ? (
+            !liked.length ? empty
+              : look === 'list' ? <div className="ex-rows">{liked.map((t) => <TripRow key={t.id} trip={t} home={home} flightFor={flightFor} />)}</div>
+                : <LikedDeck trips={liked} onOpen={setOpen} />
+          ) : look === 'calendar' ? (
+            <div className="pad" style={{ marginTop: 18 }}><CalendarView trips={dated} /></div>
+          ) : !shown.length ? empty : look === 'list' ? (
+            <div className="pad" style={{ marginTop: 18 }}><TripList trips={shown} /></div>
+          ) : <Deck trips={shown} />}
         </>
       )}
+      {open && <TripSheet trip={open} onClose={() => setOpen(null)} home={home} flightFor={flightFor} />}
+      {picking && <ViewPicker title="How should trips look?" view={look} options={options} onPick={chooseView} onClose={() => setPicking(false)} />}
+    </div>
+  );
+}
+
+/** Liked trips from Explore, as the same big cards as your own trips: the card opens the trip, the heart takes it off. */
+function LikedDeck({ trips, onOpen }: { trips: ExploreTrip[]; onOpen: (t: ExploreTrip) => void }) {
+  const { toggle } = useLiked();
+  return (
+    <div className="deck" aria-label="Liked trips">
+      {trips.map((t) => (
+        <div key={t.id} className="trip-card" role="button" tabIndex={0} onClick={() => onOpen(t)} onKeyDown={(e) => e.key === 'Enter' && onOpen(t)}>
+          <Picture name={picturesOf(t)[0]} also={[t.stops[0].name, t.country]} country={t.country} alt="" style={{ position: 'absolute', inset: 0 }} />
+          <button className="ex-like on corner" aria-label="Unlike" onClick={(e) => { e.stopPropagation(); toggle(t); }}><IconHeart on /></button>
+          <span className="trip-card-txt">
+            <small>{t.country}</small>
+            <b>{t.title}</b>
+            <span className="trip-card-meta">
+              <span className="glass-pill">{t.days} days</span>
+              <span>{routeLine(t)}</span>
+            </span>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

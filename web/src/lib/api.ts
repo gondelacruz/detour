@@ -72,9 +72,10 @@ export interface ExploreTrip {
   days: number; day_each: number | null; total_each: number | null;
 }
 export type ExploreReply = { say: string; trips: ExploreTrip[]; by_ai: boolean; ask?: undefined } | { ask: { question: string; choices: string[] }; by_ai: boolean; trips?: undefined; say?: undefined };
-export const exploreTrips = () => apiGet<{ trips: ExploreTrip[] }>('explore/trips', {});
 export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[] }) =>
   apiPost<ExploreReply>('explore/trips', body, 50000);
+export const explorePlan = (t: ExploreTrip, origin?: string) =>
+  apiPost<{ plan: ExploreTrip['plan'] }>('explore/plan', { title: t.title, country: t.country, summary: t.summary, stops: t.stops.map((s) => ({ name: s.name, nights: s.nights })), origin }, 45000);
 
 // ---- Flights, visas and price tracking ----
 export interface Fare { flight: number; stay: number; kind: string; link?: string; departs_on?: string; transfers?: number }

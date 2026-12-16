@@ -48,10 +48,14 @@ function greatCircle(a: { lat: number; lon: number }, b: { lat: number; lon: num
 
 const lineData = (coords: [number, number][][]) => ({ type: 'FeatureCollection' as const, features: coords.filter((c) => c.length > 1).map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: c } })) });
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '' }: {
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
   numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number; gestures?: Gestures; arcs?: MapArc[]; className?: string;
+  /** Called with the country or city whose name was tapped on the map */
+  onPick?: (p: { name: string; kind: 'country' | 'city'; lat: number; lon: number }) => void;
 }) {
+  const pick = useRef(onPick);
+  pick.current = onPick;
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -80,7 +84,18 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
       });
       m.touchZoomRotate?.disableRotation();
       m.on('error', () => { /* a tile that did not load: the rest of the map still works */ });
-      m.on('click', (e) => { if (!(e.originalEvent.target as HTMLElement)?.closest?.('.tmap-pin')) setSel(''); });
+      m.on('click', (e) => {
+        if ((e.originalEvent.target as HTMLElement)?.closest?.('.tmap-pin')) return;
+        setSel('');
+        if (!pick.current || !m) return;
+        // The place names drawn on the map (countries, cities, towns) near the tap
+        const near = m.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]])
+          .filter((f) => (f as unknown as { sourceLayer?: string }).sourceLayer === 'place');
+        const kindOf = (f: (typeof near)[number]) => (f.properties?.class === 'country' ? 'country' : 'city');
+        const hit = near.find((f) => f.properties?.class === 'country') || near.find((f) => ['city', 'town', 'village', 'island'].includes(f.properties?.class));
+        const name = hit && (hit.properties?.['name:en'] || hit.properties?.name_en || hit.properties?.name);
+        if (hit && name) pick.current({ name: String(name), kind: kindOf(hit), lat: e.lngLat.lat, lon: e.lngLat.lng });
+      });
       m.on('load', () => {
         if (!live || !m) return;
         const colour = ACCENT[look];
