@@ -2,21 +2,26 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DeckCard, NEXT_MONTH, TripCard, TripRow, TripSheet, useFares } from '../components/ExploreTrip';
 import { IconClose, IconHeart, IconNext, IconUser } from '../components/Icons';
 import { Picture } from '../components/Picture';
-import { TripMap } from '../components/TripMap';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { useAccount } from '../lib/account';
-import { ApiError, ExploreTrip, exploreSearch } from '../lib/api';
+import { useSearchParams } from 'react-router-dom';
+import { ApiError, ExploreTrip, exploreSearch, exploreShelf } from '../lib/api';
 import { MONTHS } from '../lib/dates';
 import { useTrips } from '../lib/trips';
 
-// Explore: the world map under one search bar. Tap a country or a city on the map, or type anything (a place, "safari in Africa",
-// "a warm place in March 5 hours away"), and Detour's AI answers with trips: a route, its nights, what it costs, and what you'd do
-// each day once one is opened. When it needs to know more it asks at the bottom of the screen, and the bar takes the answer.
+// Explore: trips to get going, all written by Detour's AI: shelves by kind of trip (shared by everyone, rewritten every week), and
+// one search bar that takes anything (a place, "safari in Africa", "a warm place in March 5 hours away"). It answers with trips: a
+// route, its nights, what it costs, and what you'd do each day once one is opened. When it needs to know more it asks at the bottom of the screen, and the bar takes the answer.
 // Results show as a grid, big cards to swipe through or a list. A liked trip goes to the Board's Liked tab.
 
 type View = 'grid' | 'cards' | 'list';
 type Talk = { role: 'assistant' | 'user'; text: string };
 const VIEW_KEY = 'detour.v2.explore.view';
+const SHELVES: { key: string; title: string }[] = [
+  { key: 'best', title: `At their best in ${MONTHS[NEXT_MONTH - 1]}` }, { key: 'beach', title: 'Beaches and islands' },
+  { key: 'city', title: 'City breaks' }, { key: 'nature', title: 'Mountains and nature' },
+  { key: 'food', title: 'For food lovers' }, { key: 'cheap', title: 'On a budget' },
+];
 const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return v === 'cards' || v === 'list' ? v : 'grid'; };
 
 export default function Explore() {
@@ -40,6 +45,19 @@ export default function Explore() {
   const [found, setFound] = useState<ExploreTrip[] | null>(null);
   const [say, setSay] = useState('');
   const [open, setOpen] = useState<ExploreTrip | null>(null);
+  const [shelves, setShelves] = useState<Record<string, ExploreTrip[] | null>>({});
+  useEffect(() => {
+    SHELVES.forEach((sh) => exploreShelf(sh.key).then((r) => setShelves((now) => ({ ...now, [sh.key]: r.trips }))).catch(() => setShelves((now) => ({ ...now, [sh.key]: [] }))));
+  }, []);
+  // A search handed over from elsewhere (Roam's "Find trips here")
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const q = params.get('q');
+    if (!q) return;
+    setParams({}, { replace: true });
+    setQuery(q.replace(/^Trips (in|around) /, '')); setFound(null); setTalk([]);
+    search(q, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const asking = talk.length > 0 && talk[talk.length - 1].role === 'assistant' ? talk[talk.length - 1].text : '';
   // The line introducing the trips goes after a few seconds, so it doesn't sit over them; questions and problems stay
   useEffect(() => {
@@ -88,11 +106,11 @@ export default function Explore() {
   ];
 
   return (
-    <div className={`screen scroll explore exv-${view}${searching ? ' searching' : ' ex-home'}`}>
+    <div className={`screen scroll explore exv-${view}${searching ? ' searching' : ''}`}>
       <div className="screen-top">
         <div>
           <h1 className="ex-title">Explore<ViewButton view={view} onClick={() => setPicking(true)} /></h1>
-          <p>Search, or tap anywhere on the map</p>
+          <p>Find your next trip</p>
         </div>
         <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
           {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
@@ -105,7 +123,7 @@ export default function Explore() {
         <>
           <div className="ex-query">
             <span>{busy ? 'Looking for' : 'Trips for'} <b>“{query}”</b></span>
-            <button onClick={clear}>Back to the map</button>
+            <button onClick={clear}>Clear</button>
           </div>
           {found && found.length > 0 ? (
             view === 'cards' ? <div className="it-deck ex-deck">{found.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}</div>
@@ -115,12 +133,14 @@ export default function Explore() {
             <div className={`ex-skel ${view}`} aria-hidden="true"><i /><i /><i /><i /></div>
           ) : null}
         </>
-      ) : (
-        <div className="ex-world">
-          <TripMap center={{ lat: 28, lon: 12 }} pins={[]} height={400} maxZoom={1.25} gestures="full" labels={false} padBottom={70}
-            onPick={(p) => { setText(''); setQuery(p.name); setFound(null); setTalk([]); search(p.kind === 'country' ? `Trips in ${p.name}` : `Trips around ${p.name}`, []); }} />
-        </div>
-      )}
+      ) : view === 'grid' ? (
+        SHELVES.map((sh) => <Shelf key={sh.key} title={sh.title} list={shelves[sh.key]} onOpen={setOpen} flightFor={flightFor} />)
+      ) : (() => {
+        const all = SHELVES.flatMap((sh) => shelves[sh.key] || []).filter((t, i, l) => l.findIndex((x) => x.id === t.id) === i);
+        if (!all.length) return <div className={`ex-skel ${view}`} aria-hidden="true"><i /><i /><i /></div>;
+        return view === 'cards' ? <div className="it-deck ex-deck">{all.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}</div>
+          : <div className="ex-rows">{all.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>;
+      })()}
 
       {(busy || say || asking) && (
         <div className={`ex-ai${asking ? ' ask' : ''}`} role="status" aria-live="polite">
@@ -139,6 +159,18 @@ export default function Explore() {
       {open && <TripSheet trip={open} onClose={() => setOpen(null)} {...detail} />}
       {picking && <ViewPicker title="How should trips look?" view={view} options={options} onPick={pickView} onClose={() => setPicking(false)} />}
     </div>
+  );
+}
+
+/** A row of trips of one kind, written by the AI; grey cards while it writes them, nothing if it could not. */
+function Shelf({ title, list, onOpen, flightFor }: { title: string; list: ExploreTrip[] | null | undefined; onOpen: (t: ExploreTrip) => void; flightFor: (t: ExploreTrip) => number | null }) {
+  if (list && !list.length) return null;
+  return (
+    <section className="ex-sec">
+      <h2 className="ex-h">{title}</h2>
+      {list ? <div className="ex-rail">{list.map((t) => <TripCard key={t.id} trip={t} onOpen={onOpen} flight={flightFor(t)} />)}</div>
+        : <div className="ex-skel" aria-hidden="true" style={{ paddingTop: 0 }}><i /><i /><i /></div>}
+    </section>
   );
 }
 

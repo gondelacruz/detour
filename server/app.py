@@ -886,6 +886,27 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
         raise HTTPException(400, str(err))
 
 
+@app.get("/api/explore/shelf")
+def explore_shelf(request: Request, key: str = Query(max_length=20), conn=Depends(get_conn)):
+    """One of Explore's shelves (best next month, beach, city, nature, food, cheap): {key, trips}. Written by the model once a week
+    and shared by everyone; last week's while it cannot be written again; [] when there has never been one."""
+    today = date.today()
+    try:
+        trips = exploretrips.kept_shelf(conn, key, today)
+    except ValueError as err:
+        raise HTTPException(404, str(err))
+    if trips is None and ai_content.configured() and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT:
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+        try:
+            trips = exploretrips.write_shelf(conn, key, today)
+        except exploretrips.NoTrips:
+            trips = None
+    if trips is None:
+        trips = exploretrips.kept_shelf(conn, key, today, stale_ok=True) or []
+    return {"key": key, "trips": trips}
+
+
 class ExplorePlanStop(BaseModel):
     name: Annotated[str, StringConstraints(max_length=60)]
     nights: int = Field(ge=1, le=21)

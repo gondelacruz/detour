@@ -48,11 +48,13 @@ function greatCircle(a: { lat: number; lon: number }, b: { lat: number; lon: num
 
 const lineData = (coords: [number, number][][]) => ({ type: 'FeatureCollection' as const, features: coords.filter((c) => c.length > 1).map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: c } })) });
 
-export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick }: {
+export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true, labels = true, numbers = true, dark = false, padTop = 0, padBottom = 0, gestures = 'cooperative', arcs = [], className = '', onPick, onPin }: {
   center: { lat: number; lon: number }; pins: MapPin[]; height?: number; maxZoom?: number; line?: boolean; labels?: boolean;
   numbers?: boolean; dark?: boolean; padTop?: number; padBottom?: number; gestures?: Gestures; arcs?: MapArc[]; className?: string;
   /** Called with the country or city whose name was tapped on the map */
   onPick?: (p: { name: string; kind: 'country' | 'city'; lat: number; lon: number }) => void;
+  /** Called with a pin's key when it is tapped, in place of its little card */
+  onPin?: (key: string) => void;
 }) {
   const pick = useRef(onPick);
   pick.current = onPick;
@@ -173,7 +175,7 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
         if (!el) return null;
         const num = p.initial ? 0 : ++n;
         return createPortal(
-          <button className={`tmap-pin${p.initial ? ' home' : ''}${sel === p.key ? ' on' : ''}`} onClick={() => setSel(sel === p.key ? '' : p.key)} aria-label={p.label}>
+          <button className={`tmap-pin${p.initial ? ' home' : ''}${sel === p.key ? ' on' : ''}`} onClick={() => (onPin ? onPin(p.key) : setSel(sel === p.key ? '' : p.key))} aria-label={p.label}>
             {p.initial ? <span className="tmap-home">{p.initial}</span>
               : <span className="tmap-dot"><Picture name={p.picture} country={p.country} alt="" />{numbers && <i>{num}</i>}</span>}
             {(labels || p.initial) && <span className="tmap-label"><b>{p.label}</b>{p.sub && <small>{p.sub}</small>}</span>}

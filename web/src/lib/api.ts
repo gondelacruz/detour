@@ -24,8 +24,8 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs =
   }
 }
 
-export const apiGet = <T>(path: string, params?: Record<string, string | number | boolean>) =>
-  call<T>('GET', params ? `${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}` : path);
+export const apiGet = <T>(path: string, params?: Record<string, string | number | boolean>, timeoutMs?: number) =>
+  call<T>('GET', params ? `${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}` : path, undefined, timeoutMs);
 export const apiPut = <T>(path: string, body: unknown) => call<T>('PUT', path, body);
 export const apiPost = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>('POST', path, body, timeoutMs);
 
@@ -74,6 +74,7 @@ export interface ExploreTrip {
 export type ExploreReply = { say: string; trips: ExploreTrip[]; by_ai: boolean; ask?: undefined } | { ask: { question: string; choices: string[] }; by_ai: boolean; trips?: undefined; say?: undefined };
 export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[] }) =>
   apiPost<ExploreReply>('explore/trips', body, 50000);
+export const exploreShelf = (key: string) => apiGet<{ key: string; trips: ExploreTrip[] }>('explore/shelf', { key }, 60000);
 export const explorePlan = (t: ExploreTrip, origin?: string) =>
   apiPost<{ plan: ExploreTrip['plan'] }>('explore/plan', { title: t.title, country: t.country, summary: t.summary, stops: t.stops.map((s) => ({ name: s.name, nights: s.nights })), origin }, 45000);
 

@@ -227,3 +227,54 @@ def plan_for(trip, origin=None, call=None):
     if not plan:
         raise NoTrips("Couldn't write the days just now. Try again in a moment.")
     return plan
+
+
+# ---- Explore's shelves: trips by kind, written by the model and shared by everyone for a week ----
+
+MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+               "December")
+SHELVES = {
+    "best": "Six trips at their very best in {month}, anywhere in the world, as varied as possible",
+    "beach": "Beach and island trips that are great in {month}",
+    "city": "City breaks of 2 to 5 nights that are great in {month}",
+    "nature": "Mountains, hiking and nature trips that are great in {month}",
+    "food": "Trips for food lovers, good in {month}",
+    "cheap": "Cheap trips for students on a tight budget, good in {month}",
+}
+SHELF_DAYS = 7
+
+
+def _shelf_key(key, today):
+    month = today.month % 12 + 1
+    return f"explore-shelf:{key}:{month:02d}", month
+
+
+def kept_shelf(conn, key, today, stale_ok=False):
+    """The shelf's trips as last written, or None: only while fresh unless stale_ok."""
+    if key not in SHELVES:
+        raise ValueError("No such shelf.")
+    row = conn.execute("SELECT payload, fetched_at FROM place_cache WHERE key = ?", (_shelf_key(key, today)[0],)).fetchone()
+    if not row:
+        return None
+    try:
+        age = (today - date.fromisoformat(row["fetched_at"][:10])).days
+        trips = json.loads(row["payload"])
+    except ValueError:
+        return None
+    if not isinstance(trips, list) or (age >= SHELF_DAYS and not stale_ok):
+        return None
+    return trips
+
+
+def write_shelf(conn, key, today, call=None):
+    """Asks the model for the shelf's trips and keeps them. NoTrips when it cannot."""
+    cache_key, month = _shelf_key(key, today)
+    got = reply(conn, {"text": SHELVES[key].format(month=MONTH_NAMES[month - 1])}, today=today, call=call)
+    trips = got.get("trips") or []
+    if not trips:
+        raise NoTrips(FAILED)
+    conn.execute("INSERT INTO place_cache (key, payload, fetched_at) VALUES (?, ?, ?) "
+                 "ON CONFLICT (key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at",
+                 (cache_key, json.dumps(trips, separators=(",", ":")), today.isoformat()))
+    conn.commit()
+    return trips
