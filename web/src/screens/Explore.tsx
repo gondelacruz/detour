@@ -1,6 +1,7 @@
+import { MeButton } from '../components/MeButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DeckCard, NEXT_MONTH, TripCard, TripRow, TripSheet, useFares } from '../components/ExploreTrip';
-import { IconClose, IconHeart, IconNext, IconUser } from '../components/Icons';
+import { IconClose, IconHeart, IconNext } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { useAccount } from '../lib/account';
@@ -116,9 +117,7 @@ export default function Explore() {
           <h1 className="ex-title">Explore<ViewButton view={view} onClick={() => setPicking(true)} /></h1>
           <p>Find your next trip</p>
         </div>
-        <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
-          {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
-        </a>
+        <MeButton />
       </div>
 
       <SearchBar text={text} setText={setText} onSubmit={submit} busy={busy} answering={!!asking} friend={friends[0]?.name?.split(' ')[0]} />

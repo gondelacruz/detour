@@ -415,7 +415,7 @@ export function IdeaTrackers() {
   async function track(idea: Idea) {
     const f = facts[idea.place];
     // Say what is missing rather than greying the button out
-    if (signedOut) { toast('Sign in to track flights and get price alerts'); window.location.href = '/#account'; return; }
+    if (signedOut) { toast('Sign in to track flights and get price alerts'); window.location.href = '/v2/account'; return; }
     if (!monthKey) { toast('Pick a month or dates first, in Dates'); navigate(`/trip/${trip.id}/dates`); return; }
     if (!f) { toast('Still getting the flights for this place. Try again in a moment.'); return; }
     if (!f.city) { toast(`No airport found for ${idea.place} yet`); return; }
@@ -440,7 +440,7 @@ export function IdeaTrackers() {
     <div className="idea-page">
       <p className="small muted" style={{ marginBottom: 14 }}>
         Return flights {trip.dates ? `for ${rangeText(trip.dates.start, trip.dates.end)}` : m ? `in ${MONTHS_SHORT[m - 1]}` : ''} from each of your homes{signedOut ? '.' : ', checked every day once you track them.'}
-        {signedOut && <> <a href="/#account" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</a> to track prices and get alerts.</>}
+        {signedOut && <> <a href="/v2/account" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</a> to track prices and get alerts.</>}
       </p>
       <div className="trk-list">
         {sorted.map((idea) => {

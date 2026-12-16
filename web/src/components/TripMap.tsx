@@ -34,10 +34,10 @@ const OUTLINE_ALIAS: Record<string, string> = {
   'United States of America': 'United States', 'West Bank': 'Palestine', 'Northern Cyprus': 'Cyprus', Somaliland: 'Somalia',
   'Western Sahara': 'Western Sahara (disputed territory)',
 };
-type Outlines = { type: 'FeatureCollection'; features: { type: 'Feature'; properties: { name: string; key?: string }; geometry: unknown }[] };
+type Outlines = { type: 'FeatureCollection'; features: { type: 'Feature'; id?: string; properties: { name: string; key?: string; iso3?: string }; geometry: unknown }[] };
 let outlines: Promise<Outlines> | null = null;
-const loadOutlines = () => (outlines ||= fetch('/data/countries.geo.json').then((r) => { if (!r.ok) throw new Error('no outlines'); return r.json(); })
-  .then((d: Outlines) => { d.features.forEach((f) => { f.properties.key = OUTLINE_ALIAS[f.properties.name] || f.properties.name; }); return d; })
+export const loadOutlines = () => (outlines ||= fetch('/data/countries.geo.json').then((r) => { if (!r.ok) throw new Error('no outlines'); return r.json(); })
+  .then((d: Outlines) => { d.features.forEach((f) => { f.properties.key = OUTLINE_ALIAS[f.properties.name] || f.properties.name; f.properties.iso3 = String(f.id || ''); }); return d; })
   .catch((e) => { outlines = null; throw e; }));
 
 /** The way along the earth's surface from a to b, as points: flights drawn as curves. */

@@ -28,6 +28,8 @@ export const apiGet = <T>(path: string, params?: Record<string, string | number 
   call<T>('GET', params ? `${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}` : path, undefined, timeoutMs);
 export const apiPut = <T>(path: string, body: unknown) => call<T>('PUT', path, body);
 export const apiPost = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>('POST', path, body, timeoutMs);
+export const apiPatch = <T>(path: string, body: unknown) => call<T>('PATCH', path, body);
+export const apiDelete = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
 
 // ---- What the screens use ----
 
