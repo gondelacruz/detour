@@ -1,19 +1,21 @@
-"""Explore in the v2 app: trips for whatever is typed in its one search bar ("Thailand", "safari in Africa", "a warm place in March
-5 hours away", "somewhere to meet Ana in July"), or for a country or city tapped on its map.
+"""Explore in the v2 app: trips to browse, and trips for whatever is typed in its one search bar ("Thailand", "safari in Africa",
+"a warm place in March 5 hours away", "somewhere to meet Ana in July").
 
-Every trip is written by the model; nothing is hand-written or matched from a list. A search answers fast with the outlines:
+A trip is a route with nights per stop and what you'd do each day:
 
   {"id", "title", "country", "code", "themes": [...], "best": [months], "summary", "picture",
-   "stops": [{"name", "nights", "lat", "lon"}], "plan": [],
+   "stops": [{"name", "nights", "lat", "lon"}], "plan": [{"days", "place", "text"}],
    "days", "day_each", "total_each"}     # day_each: a day's stay, food and transport for one person, in euros; total without flights
 
-or with one short question when it cannot answer without one ({"ask": {"question", "choices"}}). What you'd do each day is written
-when a trip is opened (plan_for). Without the model (not set up, today's budget spent, or it failed) there is nothing to show, and
-the reason is raised as NoTrips. Countries that governments advise against travelling to are never shown."""
+The shelves Explore opens on are the hand-written trips of seed/explore_trips.json, so they show at once. A search they answer
+well (a country or town they cover, a kind of trip, a month) is answered from them too; anything else goes to the model, which answers
+with outlines (plan: [], written when a trip is opened, plan_for) or one short question ({"ask": {"question", "choices"}}). Without
+the model the reason is raised as NoTrips. Countries that governments advise against travelling to are never shown."""
 
 import json
 import re
 from datetime import date
+from pathlib import Path
 
 from . import ai_content, costs, exploreask
 
@@ -229,52 +231,99 @@ def plan_for(trip, origin=None, call=None):
     return plan
 
 
-# ---- Explore's shelves: trips by kind, written by the model and shared by everyone for a week ----
+# ---- The hand-written trips: Explore's shelves, and searches they answer well ----
+
+SEED = json.loads((Path(__file__).parent / "seed" / "explore_trips.json").read_text(encoding="utf-8"))["trips"]
+THEME_WORDS = {
+    "beach": ("beach", "beaches", "sea", "island", "islands", "coast", "tropical", "snorkel", "snorkelling", "diving", "sun"),
+    "city": ("city", "cities", "urban", "capital", "city break"),
+    "nature": ("nature", "hike", "hiking", "trek", "trekking", "mountain", "mountains", "outdoor", "outdoors", "lake", "lakes",
+               "fjord", "fjords", "glacier", "glaciers", "national park", "national parks"),
+    "ski": ("ski", "skiing", "snow", "snowboard", "snowboarding"),
+    "food": ("food", "foodie", "eat", "eating", "cuisine", "wine"),
+    "culture": ("culture", "history", "museum", "museums", "art", "temple", "temples", "ruins", "ancient"),
+    "cheap": ("cheap", "budget", "affordable", "student", "low cost", "inexpensive"),
+    "roadtrip": ("road trip", "roadtrip", "drive", "driving"),
+    "safari": ("safari", "safaris", "game drive"),
+    "wildlife": ("wildlife", "animals", "animal"),
+}
+FILLER = set("""a an the in on at to for of and or with by from my our me i we us some any good great nice best top new few
+trip trips travel travelling traveling holiday holidays vacation vacations getaway break idea ideas place places somewhere destination
+destinations go going want like looking look find show see where what days day week weeks month around visit""".split())
+MONTH_WORDS = {name.lower(): i + 1 for i, name in enumerate(("January", "February", "March", "April", "May", "June", "July", "August",
+                                                             "September", "October", "November", "December"))}
+MONTH_WORDS.update({k[:3]: v for k, v in list(MONTH_WORDS.items())})
+
+_catalogue = {}
+
+
+def catalogue(conn):
+    """The hand-written trips, ready to show (worked out once per process). Never a country advised against."""
+    if "trips" not in _catalogue:
+        rows = exploreask._country_rows(conn)
+        _catalogue["trips"] = [enrich(conn, {k: v for k, v in t.items()}) for t in SEED
+                               if exploreask.clean_countries(conn, [t["country"]], rows)]
+    return _catalogue["trips"]
+
+
+def from_catalogue(conn, raw, today=None, enough=3):
+    """The hand-written trips, when the search is one they answer: every word is a country or town they cover, a kind of trip or a
+    month, and at least `enough` of them fit (one is enough for a town). None otherwise, so the model answers instead (a friend, a
+    distance, a budget, a region, anything else)."""
+    req = clean_request(raw)
+    if req["messages"] or _named_friends(req):
+        return None
+    text = f" {req['text'].lower()} "
+    trips = catalogue(conn)
+    left = text
+    countries, towns, themes, months = set(), set(), set(), set()
+    names = {t["country"].lower() for t in trips} | {k for k, v in exploreask.ALIASES.items() if k != "us" and v.lower() in {t["country"].lower() for t in trips}}
+    for name in sorted(names, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(name)}\b", left):
+            countries.add(exploreask.ALIASES.get(name, name).lower())
+            left = re.sub(rf"\b{re.escape(name)}\b", " ", left)
+    for name in sorted({s["name"].lower() for t in trips for s in t["stops"]}, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(name)}\b", left):
+            towns.add(name)
+            left = re.sub(rf"\b{re.escape(name)}\b", " ", left)
+    for key, words in THEME_WORDS.items():
+        for w in sorted(words, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(w)}\b", left):
+                themes.add(key)
+                left = re.sub(rf"\b{re.escape(w)}\b", " ", left)
+    for w, m in MONTH_WORDS.items():
+        if re.search(rf"\b{w}\b", left):
+            months.add(m)
+            left = re.sub(rf"\b{w}\b", " ", left)
+    rest = [w for w in re.findall(r"[a-z0-9']+", left) if w not in FILLER]
+    if rest or not (countries or towns or themes or months):
+        return None
+    picked = trips
+    if countries or towns:
+        picked = [t for t in picked if t["country"].lower() in countries or any(s["name"].lower() in towns for s in t["stops"])]
+    if themes:
+        kinds = lambda t: set(t["themes"]) | ({"wildlife"} if "safari" in t["themes"] else set())     # noqa: E731
+        picked = [t for t in picked if themes <= kinds(t)]
+    if months:
+        picked = [t for t in picked if months & set(t["best"])]
+    if not picked or (len(picked) < enough and not towns):
+        return None
+    return {"say": "", "trips": picked[:8], "by_ai": False}
+
 
 MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
                "December")
-SHELVES = {
-    "best": "Six trips at their very best in {month}, anywhere in the world, as varied as possible",
-    "beach": "Beach and island trips that are great in {month}",
-    "city": "City breaks of 2 to 5 nights that are great in {month}",
-    "nature": "Mountains, hiking and nature trips that are great in {month}",
-    "food": "Trips for food lovers, good in {month}",
-    "cheap": "Cheap trips for students on a tight budget, good in {month}",
-}
-SHELF_DAYS = 7
+SHELVES = ("best", "beach", "city", "nature", "food", "cheap")
 
 
-def _shelf_key(key, today):
+def shelves(conn, today=None):
+    """Explore's shelves, from the hand-written trips, straight away: {best (at their best next month), beach, city, nature, food,
+    cheap}: each a list of trips, those at their best next month first."""
+    today = today or date.today()
     month = today.month % 12 + 1
-    return f"explore-shelf:{key}:{month:02d}", month
-
-
-def kept_shelf(conn, key, today, stale_ok=False):
-    """The shelf's trips as last written, or None: only while fresh unless stale_ok."""
-    if key not in SHELVES:
-        raise ValueError("No such shelf.")
-    row = conn.execute("SELECT payload, fetched_at FROM place_cache WHERE key = ?", (_shelf_key(key, today)[0],)).fetchone()
-    if not row:
-        return None
-    try:
-        age = (today - date.fromisoformat(row["fetched_at"][:10])).days
-        trips = json.loads(row["payload"])
-    except ValueError:
-        return None
-    if not isinstance(trips, list) or (age >= SHELF_DAYS and not stale_ok):
-        return None
-    return trips
-
-
-def write_shelf(conn, key, today, call=None):
-    """Asks the model for the shelf's trips and keeps them. NoTrips when it cannot."""
-    cache_key, month = _shelf_key(key, today)
-    got = reply(conn, {"text": SHELVES[key].format(month=MONTH_NAMES[month - 1])}, today=today, call=call)
-    trips = got.get("trips") or []
-    if not trips:
-        raise NoTrips(FAILED)
-    conn.execute("INSERT INTO place_cache (key, payload, fetched_at) VALUES (?, ?, ?) "
-                 "ON CONFLICT (key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at",
-                 (cache_key, json.dumps(trips, separators=(",", ":")), today.isoformat()))
-    conn.commit()
-    return trips
+    trips = catalogue(conn)
+    good = lambda t: (month not in t["best"], t["id"])     # noqa: E731
+    out = {"best": sorted([t for t in trips if month in t["best"]], key=good)[:10]}
+    for key in SHELVES[1:]:
+        out[key] = sorted([t for t in trips if key in t["themes"]], key=good)[:10]
+    return {"month": month, "shelves": out}

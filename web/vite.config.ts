@@ -6,6 +6,6 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: '/v2/',
   plugins: [react()],
-  server: { proxy: { '/api': 'http://localhost:8000' } },
+  server: { proxy: { '/api': 'http://localhost:8000', '/data': 'http://localhost:8000' } },
   build: { outDir: 'dist', emptyOutDir: true },
 });

@@ -1,128 +1,291 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconClose, IconNext, IconUser } from '../components/Icons';
+import { IconCal, IconClose, IconExpand, IconPin, IconPlus, IconSearch, IconShrink, IconUser } from '../components/Icons';
+import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
+import { PlaceSearch } from '../components/PlaceSearch';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { MapPin, TripMap } from '../components/TripMap';
 import { useAccount } from '../lib/account';
-import { ApiError, CityInfo, cityInfo, CountryInfo, countryInfo, exploreAsk, searchPlaces } from '../lib/api';
-import { MONTHS } from '../lib/dates';
+import { CityInfo, cityInfo, CountryInfo, countryInfo, RoamCountry, RoamWorld, roamWorld } from '../lib/api';
+import { daysBetween, MONTHS, MONTHS_SHORT, pad, rangeText } from '../lib/dates';
 import { useWhereIs } from '../lib/geo';
 import { countryPictures, picturesOf } from '../lib/pictures';
-import { Idea, updateTrip, useTrips } from '../lib/trips';
+import { Idea, Person, updateTrip, useTrips } from '../lib/trips';
+import { PickDates } from './AddTrip';
 
-// Roam: the world map under one search bar, to wander. Tap any country or city on the map to see what it is like (pictures, the
-// weather next month, what a day costs, what to do or where to go), or search: a place flies the map there, a question ("beaches in
-// March", "cheap places near Madrid") marks the countries that answer it. From any place: find trips there on Explore, plan a trip,
-// or add it to a trip that is still choosing where to go.
+// Roam: the world map of where you can go (v1's "Explore the map"). One search bar, compact until tapped: who is going (each with the
+// city they fly from and their passports), where (anywhere, or a country or city) and when (any dates, a month or exact dates). The
+// map under it, a rounded square down to the tab bar, can go full screen and shows a layer: nothing, visa requirements for the whole
+// group, or what flying to each country costs each person. Tap any country or city for what it is like, its visa and price for the
+// group, and buttons to find trips there on Explore, plan a trip, or add it to an idea.
 
 type Place = { name: string; kind: 'city' | 'country'; country?: string };
+type Where = (Place & { lat: number; lon: number }) | null;
+type When = { kind: 'any' } | { kind: 'month'; month: number; year: number } | { kind: 'dates'; start: string; end: string };
+type Layer = 'none' | 'visa' | 'price';
+type Saved = { people: Person[]; me?: Pick<Person, 'from' | 'passports'>; where: Where; when: When; layer: Layer };
+
+const KEY = 'detour.v2.roam';
 const NEXT_MONTH = (new Date().getMonth() + 1) % 12 + 1;
+const VISA_COLOURS = { free: '#1f9e83', electronic: '#8cc98a', visa: '#c62839', banned: '#6d6c66' } as const;
+const VISA_TEXT = { free: 'Visa free', electronic: 'e-Visa or ETA', visa: 'Visa needed', banned: 'Not allowed' } as const;
+const LAYERS: { id: Layer; title: string }[] = [{ id: 'none', title: 'Nothing' }, { id: 'visa', title: 'Visa requirements' }, { id: 'price', title: 'Prices' }];
+
+function loadSaved(): Saved {
+  const empty: Saved = { people: [], where: null, when: { kind: 'any' }, layer: 'none' };
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+    return v && typeof v === 'object' ? { ...empty, ...v } : empty;
+  } catch { return empty; }
+}
+
+const euros = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`;
+
+function whenText(w: When) {
+  if (w.kind === 'month') return `${MONTHS[w.month - 1]}${w.year !== new Date().getFullYear() ? ` ${w.year}` : ''}`;
+  if (w.kind === 'dates') return rangeText(w.start, w.end);
+  return 'Any dates';
+}
+
+/** What the server prices with: a month is a week from its middle; exact dates are themselves. */
+function departOf(w: When): { depart?: string; nights?: number } {
+  if (w.kind === 'month') return { depart: `${w.year}-${pad(w.month)}-15`, nights: 7 };
+  if (w.kind === 'dates') return { depart: w.start, nights: Math.max(0, daysBetween(w.start, w.end)) };
+  return {};
+}
 
 export default function Roam() {
   const account = useAccount();
-  const trips = useTrips();
-  const home = account.homeCity || trips.flatMap((t) => t.people || []).find((p) => p.me && p.from)?.from;
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [say, setSay] = useState('');
-  const [marked, setMarked] = useState<string[]>([]);          // the countries answering a question
-  const [spot, setSpot] = useState<(Place & { lat: number; lon: number }) | null>(null);   // a place searched for
+  const [saved, setSaved] = useState<Saved>(loadSaved);
+  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(saved)); }, [saved]);
+  const set = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
+
+  const me: Person = { id: 'me', me: true, name: account.name && account.name !== 'You' ? account.name : 'You',
+    from: saved.me?.from ?? account.homeCity, passports: saved.me?.passports ?? account.passports };
+  const people = [me, ...saved.people];
+  const [editing, setEditing] = useState<'' | 'where' | 'when' | 'who'>('');
+  const [full, setFull] = useState(false);
   const [open, setOpen] = useState<Place | null>(null);
-  const where = useWhereIs(marked);
 
-  const pins: MapPin[] = useMemo(() => {
-    if (spot) return [{ key: `${spot.kind}:${spot.name}`, lat: spot.lat, lon: spot.lon, label: spot.name, picture: spot.name, country: spot.country }];
-    return marked.filter((n) => where[n]).map((n) => ({ key: `country:${n}`, lat: where[n]!.lat, lon: where[n]!.lon, label: n, picture: n }));
-  }, [spot, marked, where]);
+  // The visas and prices of every country for these people and dates
+  const [world, setWorld] = useState<RoamWorld | null>(null);
+  const ask = JSON.stringify({ people: people.map((p) => ({ from: p.from, passports: p.passports })), ...departOf(saved.when) });
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => roamWorld(JSON.parse(ask)).then((w) => live && setWorld(w)).catch(() => live && setWorld(null)), 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [ask]);
+  const byName = useMemo(() => new Map(Object.values(world?.countries || {}).map((c) => [c.name, c])), [world]);
 
-  async function submit() {
-    const t = text.trim();
-    if (!t || busy) return;
-    (document.activeElement as HTMLElement | null)?.blur();
-    setBusy(true); setSay('');
-    try {
-      // A place by its name flies there; anything else is a question for the AI
-      const hit = (await searchPlaces(t).catch(() => [])).find((h) => h.name.toLowerCase() === t.toLowerCase());
-      if (hit) {
-        setMarked([]); setSpot({ name: hit.name, kind: hit.kind, country: hit.country, lat: hit.lat, lon: hit.lon });
-        setOpen({ name: hit.name, kind: hit.kind, country: hit.country });
-      } else {
-        const got = await exploreAsk(t, home ? [home] : []);
-        setSpot(null); setMarked(got.countries);
-        setSay(got.say.replace(/ They are marked in blue\.?/, '') || (got.countries.length ? '' : 'Nothing to mark for that. Try a place or a kind of trip.'));
-      }
-      setText('');
-    } catch (err) {
-      setSay(err instanceof ApiError ? err.message : 'Couldn’t look just now. Try again in a moment.');
-    } finally {
-      setBusy(false);
+  const paint = useMemo(() => {
+    const out: Record<string, string> = {};
+    if (!world || saved.layer === 'none') return out;
+    const all = Object.values(world.countries);
+    if (saved.layer === 'visa') all.forEach((c) => { if (c.visa) out[c.name] = VISA_COLOURS[c.visa.group]; });
+    else {
+      const priced = all.filter((c) => c.price != null).sort((a, b) => a.price! - b.price!);
+      priced.forEach((c, i) => { out[c.name] = `rgba(15,122,69,${(1 - 0.86 * (priced.length > 1 ? i / (priced.length - 1) : 0)).toFixed(3)})`; });
     }
-  }
-  const clear = () => { setMarked([]); setSpot(null); setSay(''); };
+    return out;
+  }, [world, saved.layer]);
+  const range = useMemo(() => {
+    const p = Object.values(world?.countries || {}).map((c) => c.price).filter((x): x is number => x != null);
+    return p.length ? [Math.min(...p), Math.max(...p)] : null;
+  }, [world]);
 
+  // Where everyone flies from, as dots with their initial
+  const homes = useWhereIs(people.map((p) => p.from || '').filter(Boolean));
+  const pins: MapPin[] = useMemo(() => {
+    const out: MapPin[] = people.filter((p) => p.from && homes[p.from!]).map((p) => ({ key: `home:${p.id}`, lat: homes[p.from!]!.lat, lon: homes[p.from!]!.lon,
+      label: p.me ? 'You' : p.name, sub: p.from, picture: '', initial: (p.me ? 'Y' : p.name[0] || '?').toUpperCase() }));
+    const w = saved.where;
+    if (w && w.kind === 'city') out.push({ key: `city:${w.name}`, lat: w.lat, lon: w.lon, label: w.name, picture: w.name, country: w.country });
+    return out;
+  }, [JSON.stringify(people.map((p) => [p.id, p.from])), homes, saved.where]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { document.body.classList.toggle('map-open', full); return () => document.body.classList.remove('map-open'); }, [full]);
+
+  const w = saved.where;
+  const others = saved.people.length;
+  const whoText = others ? `${others + 1} people` : 'Only me';
   return (
-    <div className="screen roam">
+    <div className={`screen roam${editing ? ' editing' : ''}`}>
       <div className="screen-top">
-        <div><h1>Roam</h1><p>Tap anywhere on the map, or search</p></div>
+        <div><h1>Roam</h1><p>Where can you go, and for how much?</p></div>
         <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
           {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
         </a>
       </div>
-      <RoamBar text={text} setText={setText} onSubmit={submit} busy={busy} />
-      <div className="ex-world">
-        <TripMap center={{ lat: 28, lon: 12 }} pins={pins} height={400} maxZoom={pins.length === 1 ? (spot?.kind === 'city' ? 9 : 4.5) : pins.length ? 4 : 1.25}
-          gestures="full" labels={false} numbers={false} line={false} padBottom={70}
-          onPin={(key) => { const [kind, name] = key.split(/:(.*)/); setOpen({ name, kind: kind as Place['kind'], country: spot?.country }); }}
+
+      <button className="roam-bar" onClick={() => setEditing('where')} aria-label={`Search: ${w ? w.name : 'Anywhere'}, ${whenText(saved.when)}, ${whoText}. Change`}>
+        <IconSearch />
+        <span><b>{w ? w.name : 'Anywhere'}</b><small>{whenText(saved.when)} · {whoText}</small></span>
+      </button>
+
+      <div className={`roam-map${full ? ' full' : ''}`}>
+        <TripMap center={w ? { lat: w.lat, lon: w.lon } : { lat: 30, lon: 12 }} frame="center" pins={pins}
+          maxZoom={w ? (w.kind === 'city' ? 7 : 3.4) : full ? 1 : 0.35} height={400}
+          gestures="full" labels numbers={false} line={false} countries={paint} outlined={w?.kind === 'country' ? w.name : undefined}
+          onPin={(key) => { const [kind, name] = key.split(/:(.*)/); if (kind === 'city') setOpen({ name, kind: 'city', country: w?.country }); }}
           onPick={(p) => setOpen({ name: p.name, kind: p.kind })} />
-        {(marked.length > 0 || spot) && !busy && <button className="roam-clear" onClick={clear}><IconClose />Clear the map</button>}
+        <button className="roam-full" onClick={() => setFull(!full)} aria-label={full ? 'Leave full screen' : 'Full screen'}>{full ? <IconShrink /> : <IconExpand />}</button>
+        {w && <button className="roam-chip" onClick={() => setOpen(w)}><Picture name={w.name} country={w.country} alt="" /><span>{w.name}</span><small>See trips and details</small></button>}
+        <Legend layer={saved.layer} range={range} world={world} />
+        <Layers layer={saved.layer} onPick={(layer) => set({ layer })} />
       </div>
-      {(busy || say) && (
-        <div className="ex-ai" role="status" aria-live="polite">
-          {busy ? <p className="ex-ai-busy"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Looking…</p> : (
-            <>
-              <p>{say}</p>
-              <button className="ex-ai-x" aria-label="Close" onClick={() => setSay('')}><IconClose /></button>
-            </>
-          )}
-        </div>
+
+      {editing && (
+        <SearchPanel step={editing} setStep={setEditing} people={people} where={w} when={saved.when}
+          onWhere={(where) => set({ where })} onWhen={(when) => set({ when })}
+          onMe={(p) => set({ me: { from: p.from, passports: p.passports } })}
+          onPeople={(list) => set({ people: list })}
+          onClear={() => set({ people: [], where: null, when: { kind: 'any' } })}
+          onClose={() => setEditing('')} />
       )}
-      {open && <PlaceSheet place={open} onOpen={setOpen} onClose={() => setOpen(null)} />}
+      {open && <PlaceSheet place={open} facts={byName.get(open.kind === 'country' ? open.name : (open.country || ''))} who={people.length}
+        onOpen={setOpen} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function RoamBar({ text, setText, onSubmit, busy }: { text: string; setText: (t: string) => void; onSubmit: () => void; busy: boolean }) {
-  const hints = useMemo(() => ['Japan', `Beaches in ${MONTHS[(NEXT_MONTH + 1) % 12]}`, 'Lisbon', 'Cheapest countries in Europe', 'Where is warm in winter?', 'Patagonia'], []);
-  const [at, setAt] = useState(0);
-  const [focus, setFocus] = useState(false);
-  const box = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focus || text) return;
-    const t = setInterval(() => setAt((n) => (n + 1) % hints.length), 2800);
-    return () => clearInterval(t);
-  }, [focus, text, hints.length]);
+/** The layer square in the map's corner: two squares one behind the other; the front one opens the choice of layer. */
+function Layers({ layer, onPick }: { layer: Layer; onPick: (l: Layer) => void }) {
+  const [menu, setMenu] = useState(false);
   return (
-    <form className="ex-bar" role="search" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-      <label htmlFor="roam-q" className="sr">Search a place, or ask</label>
-      <div className="ex-bar-in">
-        <input id="roam-q" ref={box} value={text} enterKeyHint="search" autoComplete="off" className="roam-input"
-          onChange={(e) => setText(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} />
-        {!text && (
-          <span className="ex-hints" aria-hidden="true">
-            <span key={at} className="ex-hint in">{hints[at]}</span>
-            <span key={`o${at}`} className="ex-hint out">{hints[(at - 1 + hints.length) % hints.length]}</span>
-          </span>
-        )}
+    <div className="roam-layers">
+      {menu && (
+        <div className="roam-layer-menu" role="menu">
+          {LAYERS.map((l) => (
+            <button key={l.id} role="menuitemradio" aria-checked={layer === l.id} onClick={() => { onPick(l.id); setMenu(false); }}>
+              <i className={`roam-thumb is-${l.id}`} /><span>{l.title}</span>{l.id === 'none' && <small>Default</small>}
+            </button>
+          ))}
+        </div>
+      )}
+      <i className="roam-layer-back" />
+      <button className="roam-layer-front" aria-label="Map layers" aria-expanded={menu} onClick={() => setMenu(!menu)}><i className={`roam-thumb is-${layer}`} /></button>
+    </div>
+  );
+}
+
+function Legend({ layer, range, world }: { layer: Layer; range: number[] | null; world: RoamWorld | null }) {
+  if (layer === 'none') return null;
+  if (layer === 'visa') {
+    if (world && !world.with_passports) return <div className="roam-legend"><span>Add a passport in the search bar to see visas</span></div>;
+    return <div className="roam-legend">{(Object.keys(VISA_COLOURS) as (keyof typeof VISA_COLOURS)[]).map((g) => <span key={g}><i style={{ background: VISA_COLOURS[g] }} />{VISA_TEXT[g]}</span>)}</div>;
+  }
+  if (world && !world.priced) return <div className="roam-legend"><span>Add where you fly from to see prices</span></div>;
+  return (
+    <div className="roam-legend">
+      <span>{range ? euros(range[0]) : '…'}</span><i className="roam-scale" /><span>{range ? euros(range[1]) : ''}</span><small>flights, each</small>
+    </div>
+  );
+}
+
+/** The search bar open: where, when and who, one open at a time. */
+function SearchPanel({ step, setStep, people, where, when, onWhere, onWhen, onMe, onPeople, onClear, onClose }: {
+  step: 'where' | 'when' | 'who'; setStep: (s: 'where' | 'when' | 'who') => void; people: Person[]; where: Where; when: When;
+  onWhere: (w: Where) => void; onWhen: (w: When) => void; onMe: (p: Person) => void; onPeople: (p: Person[]) => void; onClear: () => void; onClose: () => void;
+}) {
+  const account = useAccount();
+  const [edit, setEdit] = useState('');          // the id of the person being edited, or "new"
+  const [dates, setDates] = useState(false);
+  const [range, setRange] = useState(when.kind === 'dates' ? { start: when.start, end: when.end } : { start: '', end: '' });
+  const [flexible, setFlexible] = useState(false);
+  const others = people.filter((p) => !p.me);
+  const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports }))
+    .filter((f) => !others.some((p) => p.id === f.id));
+  const months = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: 9 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); return { month: d.getMonth() + 1, year: d.getFullYear() }; });
+  }, []);
+  const whoText = others.length ? `${others.length + 1} people` : 'Only me';
+  return (
+    <div className="roam-panel-back" onClick={onClose}>
+      <div className="roam-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="roam-panel-top"><button className="back" aria-label="Close" onClick={onClose}><IconClose /></button></div>
+
+        <section className={`roam-sec${step === 'where' ? ' on' : ''}`}>
+          {step !== 'where' ? <button className="roam-sec-head" onClick={() => setStep('where')}><span>Where</span><b>{where ? where.name : 'Anywhere'}</b></button> : (
+            <>
+              <h2>Where to?</h2>
+              <PlaceSearch id="roam-where" label="Destination" placeholder="Search a country or city" autoFocus={!where}
+                onPick={(h) => { onWhere({ name: h.name, kind: h.kind, country: h.country, lat: h.lat, lon: h.lon }); setStep('when'); }} />
+              <div className="roam-opts">
+                <button aria-pressed={!where} onClick={() => { onWhere(null); setStep('when'); }}><IconPin />Anywhere</button>
+                {where && <button aria-pressed="true"><IconPin />{where.name}</button>}
+              </div>
+            </>
+          )}
+        </section>
+
+        <section className={`roam-sec${step === 'when' ? ' on' : ''}`}>
+          {step !== 'when' ? <button className="roam-sec-head" onClick={() => setStep('when')}><span>When</span><b>{whenText(when)}</b></button> : (
+            <>
+              <h2>When?</h2>
+              <div className="roam-opts">
+                <button aria-pressed={when.kind === 'any'} onClick={() => onWhen({ kind: 'any' })}>Any dates</button>
+                <button aria-pressed={when.kind === 'dates'} onClick={() => setDates(true)}><IconCal />{when.kind === 'dates' ? rangeText(when.start, when.end) : 'Exact dates'}</button>
+              </div>
+              <p className="roam-small">Or a month</p>
+              <div className="roam-months">
+                {months.map((m) => (
+                  <button key={`${m.year}-${m.month}`} aria-pressed={when.kind === 'month' && when.month === m.month && when.year === m.year}
+                    onClick={() => onWhen({ kind: 'month', ...m })}><b>{MONTHS_SHORT[m.month - 1]}</b><small>{m.year}</small></button>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+
+        <section className={`roam-sec${step === 'who' ? ' on' : ''}`}>
+          {step !== 'who' ? <button className="roam-sec-head" onClick={() => setStep('who')}><span>Who</span><b>{whoText}</b></button> : (
+            <>
+              <h2>Who's going?</h2>
+              <div className="roam-people">
+                {people.map((p) => edit === p.id ? (
+                  <PersonForm key={p.id} person={p} nameLocked={p.me} onCancel={() => setEdit('')}
+                    onSave={(np) => { if (p.me) onMe(np); else onPeople(others.map((x) => (x.id === p.id ? np : x))); setEdit(''); }} />
+                ) : (
+                  <div key={p.id} className="roam-person">
+                    <span className="roam-initial">{(p.me ? 'Y' : p.name[0] || '?').toUpperCase()}</span>
+                    <button className="roam-person-txt" onClick={() => setEdit(p.id)}>
+                      <b>{p.me ? `${p.name === 'You' ? 'You' : `${p.name} (you)`}` : p.name}</b>
+                      <small>{personLine(p) || 'Add home city and passport'}</small>
+                    </button>
+                    {!p.me && <button className="back" aria-label={`Remove ${p.name}`} onClick={() => onPeople(others.filter((x) => x.id !== p.id))}><IconClose /></button>}
+                  </div>
+                ))}
+                {saved.length > 0 && edit !== 'new' && (
+                  <div className="roam-opts">{saved.map((f) => <button key={f.id} onClick={() => onPeople([...others, f])}><IconPlus />{f.name}</button>)}</div>
+                )}
+                {edit === 'new'
+                  ? <PersonForm onCancel={() => setEdit('')} onSave={(np) => { onPeople([...others, np]); setEdit(''); }} />
+                  : <button className="roam-add" onClick={() => setEdit('new')}><IconPlus />Add someone</button>}
+              </div>
+            </>
+          )}
+        </section>
+
+        <div className="roam-panel-foot">
+          <button className="btn ghost" onClick={onClear}>Clear all</button>
+          <button className="btn" onClick={onClose}><IconSearch />Search</button>
+        </div>
       </div>
-      <button type="submit" aria-label="Search" disabled={!text.trim() || busy}><IconNext /></button>
-    </form>
+      {dates && (
+        <Sheet title="Your dates" onClose={() => setDates(false)}>
+          <PickDates range={range} setRange={setRange} flexible={flexible} setFlexible={setFlexible}
+            onNext={() => { onWhen({ kind: 'dates', start: range.start, end: range.end }); setDates(false); setStep('who'); }} />
+        </Sheet>
+      )}
+    </div>
   );
 }
 
 /** A place in full: its pictures, what it is like, what it costs, what to do, and what to do next. */
-function PlaceSheet({ place, onOpen, onClose }: { place: Place; onOpen: (p: Place) => void; onClose: () => void }) {
+function PlaceSheet({ place, facts, who, onOpen, onClose }: { place: Place; facts?: RoamCountry; who: number; onOpen: (p: Place) => void; onClose: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [info, setInfo] = useState<CityInfo | CountryInfo | null>(null);
@@ -155,6 +318,12 @@ function PlaceSheet({ place, onOpen, onClose }: { place: Place; onOpen: (p: Plac
       <p className="small muted" style={{ margin: '0 0 12px' }}>{place.kind === 'city' ? where : 'Country'}{info?.safety && info.safety.level > 0 ? ` · ${info.safety.label}` : ''}</p>
       {failed && <p className="small muted">No details for this place yet.</p>}
       {!info && !failed && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Getting the details…</p>}
+      {facts && (facts.price != null || facts.visa) && (
+        <div className="roam-facts roam-group">
+          {facts.price != null && <div><small>Flights{who > 1 ? ', each' : ''}</small><b>about {euros(place.kind === 'city' || !facts.city_price ? facts.price : facts.city_price)}</b><span>{place.kind === 'country' ? (facts.city ? `cheapest to ${facts.city}` : 'round trip') : `on average to ${facts.name}`}</span></div>}
+          {facts.visa && <div><small>Visa{who > 1 ? ', for everyone' : ''}</small><b><i className="roam-dot" style={{ background: VISA_COLOURS[facts.visa.group] }} />{facts.visa.label}</b></div>}
+        </div>
+      )}
       {info && (
         <div className="roam-facts">
           {climate?.month && <div><small>{climate.month.name}</small><b>{Math.round(climate.month.high)}° / {Math.round(climate.month.low)}°</b><span>{climate.month.rain_mm > 100 ? 'Rainy' : climate.month.rain_mm < 30 ? 'Dry' : 'Some rain'}</span></div>}
@@ -175,7 +344,7 @@ function PlaceSheet({ place, onOpen, onClose }: { place: Place; onOpen: (p: Plac
         </>
       )}
       <div className="ex-actions">
-        <button className="btn big" onClick={() => navigate(`/explore?q=${encodeURIComponent(`Trips ${place.kind === 'country' ? 'in' : 'around'} ${place.name}`)}`)}>Find trips here</button>
+        <button className="btn big" onClick={() => navigate(`/explore?q=${encodeURIComponent(`Trips ${place.kind === 'country' ? 'in' : 'around'} ${place.name}`)}`)}>Explore trips here</button>
         <button className="btn ghost big" onClick={() => navigate(`/add?place=${encodeURIComponent(place.name)}`)}>Plan a trip here</button>
         {ideaTrips.length > 0 && <button className="btn ghost big" onClick={() => setSaving(!saving)}>Add to an idea</button>}
         {saving && <div className="roam-ideas">{ideaTrips.map((t) => <button key={t.id} onClick={() => keep(t.id)}>{t.title}<small>{(t.vibe?.ideas || []).length} places</small></button>)}</div>}
