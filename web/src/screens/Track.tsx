@@ -1,0 +1,359 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { IconClose, IconDown, IconPlus, IconUp } from '../components/Icons';
+import { MeButton } from '../components/MeButton';
+import { PlaceSearch } from '../components/PlaceSearch';
+import { Sheet } from '../components/Sheet';
+import { useAccount } from '../lib/account';
+import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api';
+import { rangeText, shortDate } from '../lib/dates';
+import { PickDates } from './AddTrip';
+
+// Track: the first app's flight tracker. A search kept: who flies (each from their own city), where to and when (set dates, or a
+// window with a number of nights and the days of the week you can leave and come back), and two filters. Review says in words what
+// will be watched and lets you choose when to be told (the AI picks the moment, or under a price of your own). Each watch is a card:
+// the price now, the best seen and the price to book at, a price line like a stock's, and below it the call (book now, wait or
+// keep watching) with its reasons, the cheapest dates and where the prices come from. The server checks every few hours.
+
+type Who = { name: string; from: string };
+type Dates = { mode: 'set'; depart: string | null; return: string | null }
+  | { mode: 'dynamic'; from: string | null; to: string | null; min_nights: number; out_days: boolean[]; back_days: boolean[]; one_way: boolean };
+interface Spec { passengers: Who[]; destination: string; dates: Dates; target_eur: number | null; filters: { direct: boolean; max_hours: number | null } }
+interface Watch {
+  id: number; spec: Spec; summary: string; target_eur: number | null; checked_at: string | null; people: number;
+  points: { at: string; total_eur: number }[];
+  now: { total_eur: number; per_person_eur: number; depart: string; return: string | null; legs: { from: string; count: number; out_eur: number; back_eur: number | null; link?: string }[]; source: string } | null;
+  change_day_eur: number | null; notified_at: string | null;
+  advice: { verdict: 'buy' | 'wait' | 'watch'; headline: string; why: string; factors?: { text: string; url?: string; site?: string }[]; by: string; at: string } | null;
+  history: { source: string | null; points: { day: string; total_eur: number }[] } | null;
+}
+type Board = { limit: number; every_hours: number; ai: boolean; watches: Watch[] };
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const ANY_HOURS = 25;
+const SPANS: [string, number][] = [['1D', 1], ['1W', 7], ['1M', 30], ['History', -1]];
+const VERDICT = { buy: 'Book now', wait: 'Wait', watch: 'Watching' };
+const euros = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`;
+const allDays = () => [true, true, true, true, true, true, true];
+
+function ago(iso?: string | null) {
+  if (!iso) return '';
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 1440) return `${Math.round(mins / 60)} h ago`;
+  return `${Math.round(mins / 1440)} d ago`;
+}
+
+function datesText(d?: Dates) {
+  if (!d) return 'Pick dates';
+  if (d.mode === 'dynamic') {
+    if (!d.from || !d.to) return 'Pick a window';
+    const days = (l: boolean[]) => (l.some((x) => !x) ? l.map((on, i) => (on ? DAY_NAMES[i] : '')).filter(Boolean).join(', ') : 'any day');
+    return `${shortDate(d.from)} – ${shortDate(d.to)}, ${d.min_nights}+ nights · leave ${days(d.out_days)}${d.one_way ? '' : `, back ${days(d.back_days)}`}`;
+  }
+  if (!d.depart) return 'Pick dates';
+  return d.return ? rangeText(d.depart, d.return) : `${shortDate(d.depart)} · one way`;
+}
+
+export default function Track() {
+  const account = useAccount();
+  const [board, setBoard] = useState<Board | null>(null);
+  const [failed, setFailed] = useState('');
+  const load = useCallback(() => {
+    apiGet<Board>('watches', undefined, 20000).then((b) => { setBoard(b); setFailed(''); })
+      .catch((e) => setFailed(e instanceof ApiError && e.status === 401 ? 'out' : 'Detour could not be reached. Try again in a moment.'));
+  }, []);
+  useEffect(() => { if (account.signedIn) load(); }, [account.signedIn, load]);
+
+  const [people, setPeople] = useState<Who[] | null>(null);
+  const who = people || [{ name: account.signedIn && account.name !== 'You' ? account.name : '', from: account.homeCity || '' }];
+  const [dest, setDest] = useState('');
+  const [dates, setDates] = useState<Dates>({ mode: 'set', depart: null, return: null });
+  const [direct, setDirect] = useState(false);
+  const [hours, setHours] = useState(ANY_HOURS);
+  const [open, setOpen] = useState<'' | 'who' | 'dates' | 'filters'>('');
+  const [review, setReview] = useState<Spec | null>(null);
+  const spec: Spec = { passengers: who, destination: dest, dates, target_eur: null, filters: { direct, max_hours: hours >= ANY_HOURS ? null : hours } };
+  const filterCount = (direct ? 1 : 0) + (hours < ANY_HOURS ? 1 : 0);
+
+  return (
+    <div className="screen trk">
+      <div className="screen-top">
+        <div><h1>Track</h1><p>Watch a fare and book at the right moment</p></div>
+        <MeButton />
+      </div>
+      <form className="pad trk-bar" onSubmit={(e) => { e.preventDefault(); setReview({ ...spec }); }}>
+        <button type="button" className="trk-seg" onClick={() => setOpen('who')}>
+          <small>Passengers</small><b>{who.length === 1 ? `${who[0].name || 'You'}${who[0].from ? ` · ${who[0].from}` : ' · where from?'}` : `${who.length} passengers`}</b>
+        </button>
+        <div className="trk-seg trk-dest">
+          <small>Destination</small>
+          {dest ? <b className="trk-picked">{dest}<button type="button" aria-label="Change the destination" onClick={() => setDest('')}><IconClose size={13} /></button></b>
+            : <PlaceSearch id="trk-to" label="Destination" placeholder="City" kind="city" onPick={(h) => setDest(h.name)} />}
+        </div>
+        <div className="trk-row">
+          <button type="button" className="trk-seg" onClick={() => setOpen('dates')}><small>Dates</small><b>{datesText(dates)}</b></button>
+          <button type="button" className={`trk-filter${filterCount ? ' on' : ''}`} aria-label="Filters" onClick={() => setOpen('filters')}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+            {filterCount > 0 && <i>{filterCount}</i>}
+          </button>
+        </div>
+        <button className="btn big">Review</button>
+      </form>
+
+      <div className="pad trk-board">
+        <div className="between"><h2 className="serif">Watching</h2>{board && <span className="small muted">{board.watches.length} of {board.limit} · checked every {board.every_hours} hours</span>}</div>
+        {!account.signedIn ? (
+          <div className="card trk-empty"><small>Flight tracker</small><b>Log in to watch flights</b><p>We check every trip you watch a few times a day, draw its price line and tell you when to book.</p><Link to="/account" className="btn">Log in or register</Link></div>
+        ) : failed && failed !== 'out' ? <p className="small muted">{failed} <button className="acc-link" onClick={load}>Try again</button></p>
+          : !board ? <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Loading your watches…</p>
+            : !board.watches.length ? <div className="card trk-empty"><small>Nothing watched yet</small><b>Start with the bar above</b><p>Pick who flies, where to and when, then press Review.</p></div>
+              : board.watches.map((w) => <WatchCard key={w.id} w={w} every={board.every_hours} onChange={load} />)}
+      </div>
+
+      {open === 'who' && <WhoSheet people={who} onDone={(p) => { setPeople(p); setOpen(''); }} />}
+      {open === 'dates' && <DatesSheet dates={dates} onDone={(d) => { setDates(d); setOpen(''); }} onClose={() => setOpen('')} />}
+      {open === 'filters' && (
+        <Sheet title="Filters" onClose={() => setOpen('')}>
+          <button className="card between trk-switch" role="switch" aria-checked={direct} onClick={() => setDirect(!direct)}>
+            Direct flights only<span className="switch" style={{ background: direct ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: direct ? '21px' : '3px' }} />
+          </button>
+          <div className="card trk-range">
+            <div className="between"><span>Longest flight</span><b>{hours >= ANY_HOURS ? 'Any length' : `Up to ${hours} h`}</b></div>
+            <input type="range" min={1} max={ANY_HOURS} step={1} value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label="Longest flight, in hours" />
+            <div className="between small muted"><span>1 h</span><span>Any</span></div>
+          </div>
+          <button className="btn big" style={{ marginTop: 14 }} onClick={() => setOpen('')}>Done</button>
+        </Sheet>
+      )}
+      {review && <Review draft={review} signedIn={account.signedIn} every={board?.every_hours || 6} onClose={() => setReview(null)} onAdded={() => { setReview(null); load(); }} />}
+    </div>
+  );
+}
+
+function WhoSheet({ people, onDone }: { people: Who[]; onDone: (p: Who[]) => void }) {
+  const account = useAccount();
+  const [list, setList] = useState(people);
+  const saved = account.friends.filter((f) => !list.some((p) => p.name === f.name));
+  return (
+    <Sheet title="Passengers" onClose={() => onDone(list)}>
+      <div className="trk-people">
+        {list.map((p, i) => (
+          <div key={i} className="card trk-person">
+            <div className="row">
+              <input className="field" placeholder={`Passenger ${i + 1}`} value={p.name} onChange={(e) => setList(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+              {list.length > 1 && <button className="back" aria-label="Remove" onClick={() => setList(list.filter((_, j) => j !== i))}><IconClose /></button>}
+            </div>
+            {p.from ? <span className="acc-chip big">From {p.from}<button type="button" aria-label="Change" onClick={() => setList(list.map((x, j) => (j === i ? { ...x, from: '' } : x)))}><IconClose size={12} /></button></span>
+              : <PlaceSearch id={`trk-from-${i}`} label="Flies from" placeholder="Flies from: city" kind="city" onPick={(h) => setList(list.map((x, j) => (j === i ? { ...x, from: h.name } : x)))} />}
+          </div>
+        ))}
+      </div>
+      {saved.length > 0 && <div className="roam-opts">{saved.map((f) => <button key={f.name} onClick={() => setList([...list, { name: f.name, from: f.from || '' }])}><IconPlus />{f.name}</button>)}</div>}
+      <div className="between" style={{ marginTop: 14 }}>
+        <button className="roam-add" onClick={() => setList([...list, { name: '', from: '' }])}><IconPlus />Add passenger</button>
+        <button className="btn" onClick={() => onDone(list)}>Done</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function DatesSheet({ dates, onDone, onClose }: { dates: Dates; onDone: (d: Dates) => void; onClose: () => void }) {
+  const [mode, setMode] = useState<Dates['mode']>(dates.mode);
+  const set = dates.mode === 'set' ? dates : null;
+  const dyn = dates.mode === 'dynamic' ? dates : null;
+  const [range, setRange] = useState({ start: (set?.depart || dyn?.from) || '', end: (set?.return || dyn?.to) || '' });
+  const [flexible, setFlexible] = useState(false);
+  const [nights, setNights] = useState(dyn?.min_nights || 3);
+  const [out, setOut] = useState(dyn?.out_days || allDays());
+  const [back, setBack] = useState(dyn?.back_days || allDays());
+  const [oneWay, setOneWay] = useState(false);
+  const flip = (l: boolean[], i: number) => l.map((x, j) => (j === i ? !x : x));
+  return (
+    <Sheet title="Dates" onClose={onClose}>
+      <div className="seg" role="group" style={{ marginBottom: 14 }}>
+        <button type="button" aria-pressed={mode === 'set'} onClick={() => setMode('set')}>Set dates</button>
+        <button type="button" aria-pressed={mode === 'dynamic'} onClick={() => setMode('dynamic')}>Flexible</button>
+      </div>
+      {mode === 'dynamic' && <p className="small muted" style={{ margin: '-4px 2px 10px' }}>Tap the first and last day you could travel; the cheapest dates inside are watched.</p>}
+      <PickDates range={range} setRange={setRange} flexible={flexible} setFlexible={setFlexible} onNext={() => onDone(mode === 'set'
+        ? { mode: 'set', depart: range.start, return: oneWay ? null : range.end }
+        : { mode: 'dynamic', from: range.start, to: range.end, min_nights: nights, out_days: out, back_days: back, one_way: oneWay })} />
+      {mode === 'dynamic' && (
+        <div className="card trk-dyn">
+          <div className="between"><span>At least</span><span className="row"><button className="back" aria-label="Fewer nights" onClick={() => setNights(Math.max(1, nights - 1))}>−</button><b>{nights} night{nights === 1 ? '' : 's'}</b><button className="back" aria-label="More nights" onClick={() => setNights(Math.min(60, nights + 1))}>+</button></span></div>
+          <small>Leave on</small>
+          <div className="trk-days">{DAY_NAMES.map((d, i) => <button key={d} aria-pressed={out[i]} onClick={() => setOut(flip(out, i))}>{d}</button>)}</div>
+          {!oneWay && <><small>Come back on</small><div className="trk-days">{DAY_NAMES.map((d, i) => <button key={d} aria-pressed={back[i]} onClick={() => setBack(flip(back, i))}>{d}</button>)}</div></>}
+        </div>
+      )}
+      <button className="card between trk-switch" role="switch" aria-checked={oneWay} onClick={() => setOneWay(!oneWay)}>
+        One way<span className="switch" style={{ background: oneWay ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: oneWay ? '21px' : '3px' }} />
+      </button>
+      {oneWay && mode === 'set' && range.start && <button className="btn big" style={{ marginTop: 12 }} onClick={() => onDone({ mode: 'set', depart: range.start, return: null })}>Use {shortDate(range.start)}, one way</button>}
+    </Sheet>
+  );
+}
+
+function Review({ draft, signedIn, every, onClose, onAdded }: { draft: Spec; signedIn: boolean; every: number; onClose: () => void; onAdded: () => void }) {
+  const [check, setCheck] = useState<{ ok: boolean; problem: string | null; summary: string | null } | null>(null);
+  const [own, setOwn] = useState(false);
+  const [price, setPrice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    apiPost<{ ok: boolean; problem: string | null; summary: string | null }>('watches/check', { spec: draft }, 20000).then(setCheck)
+      .catch((e) => setCheck({ ok: false, problem: e instanceof ApiError ? e.message : 'That could not be checked.', summary: null }));
+  }, [draft]);
+  const add = async () => {
+    if (own && !(Number(price) > 0)) { setProblem('Add your price, or let the AI decide.'); return; }
+    setBusy(true);
+    try { await apiPost('watches', { spec: { ...draft, target_eur: own ? Number(price) : null } }, 30000); onAdded(); }
+    catch (e) { setProblem(e instanceof ApiError ? e.message : 'That could not be tracked.'); setBusy(false); }
+  };
+  return (
+    <Sheet title="Track these flights?" onClose={onClose}>
+      <p className="trk-said">{check ? check.summary || '' : 'Checking…'}</p>
+      <dl className="trk-review">
+        <dt>Who</dt><dd>{draft.passengers.map((p, i) => <span key={i} className={p.from ? '' : 'missing'}><b>{p.name || `Passenger ${i + 1}`}</b> {p.from ? `from ${p.from}` : 'where from?'}</span>)}</dd>
+        <dt>To</dt><dd>{draft.destination || 'where to?'}</dd>
+        <dt>Dates</dt><dd>{datesText(draft.dates)}</dd>
+        <dt>Filters</dt><dd>{!draft.filters.direct && !draft.filters.max_hours ? 'None' : [draft.filters.direct ? 'Direct flights only' : '', draft.filters.max_hours ? `Up to ${draft.filters.max_hours} h a flight` : ''].filter(Boolean).join(' · ')}</dd>
+      </dl>
+      <div className="trk-buy" role="radiogroup" aria-label="When to tell me">
+        <button role="radio" aria-checked={!own} onClick={() => setOwn(false)}><b>Let the AI find the cheapest moment</b><span>It reads the price line and the news and tells you when to book.</span></button>
+        <button role="radio" aria-checked={own} onClick={() => setOwn(true)}><b>Tell me when it drops under</b><span>For everyone, in total.</span>
+          {own && <input className="field" type="number" min={1} step={10} placeholder="€" value={price} autoFocus onClick={(e) => e.stopPropagation()} onChange={(e) => setPrice(e.target.value)} aria-label="Your price for everyone" />}
+        </button>
+      </div>
+      <p className="small muted">We check the price every {every} hours and tell you here{signedIn ? ' and by email' : ''} when it is time to book.</p>
+      {(problem || (check && !check.ok)) && <p className="acc-error">{problem || check?.problem}</p>}
+      <div className="acc-actions">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        {signedIn ? <button className="btn" disabled={!check?.ok || busy} onClick={add}>{busy ? 'Adding…' : 'OK, track it'}</button>
+          : <Link className="btn" to="/account">Log in to track</Link>}
+      </div>
+    </Sheet>
+  );
+}
+
+function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: () => void }) {
+  const hasHistory = !!w.history?.points.length;
+  const [span, setSpan] = useState(hasHistory ? -1 : 30);
+  const [more, setMore] = useState(false);
+  const [goal, setGoal] = useState<string | null>(null);
+  const froms = [...new Set(w.spec.passengers.map((p) => p.from))];
+  const names = w.spec.passengers.map((p) => p.name).filter(Boolean);
+  const seen = w.points.map((p) => p.total_eur);
+  const best = seen.length ? Math.min(...seen) : null;
+  const bestAt = best == null ? null : w.points.find((p) => p.total_eur === best);
+  const hit = w.target_eur != null && w.now && w.now.total_eur <= w.target_eur;
+  const ch = w.change_day_eur;
+  const saveGoal = async () => {
+    const v = goal == null || goal.trim() === '' ? null : Math.max(1, Number(goal) || 0);
+    setGoal(null);
+    await apiPatch(`watches/${w.id}`, { target_eur: v }).catch(() => {});
+    onChange();
+  };
+  return (
+    <article className={`card trk-card${w.advice?.verdict === 'buy' ? ' buy' : ''}`}>
+      <button className="trk-x" aria-label="Stop watching" onClick={async () => { await apiDelete(`watches/${w.id}`).catch(() => {}); onChange(); }}><IconClose /></button>
+      <small className="trk-tag">{froms.join(' + ')} → {w.spec.destination}</small>
+      <h3>{w.spec.destination}</h3>
+      <p className="small muted">{names.length === w.people ? names.join(', ') : `${w.people} passenger${w.people === 1 ? '' : 's'}`} · {datesText(w.spec.dates)}</p>
+      <div className="trk-stats">
+        <div><span>Now</span><b>{w.now ? euros(w.now.total_eur) : '—'}</b>
+          {w.now && <small className={ch != null && ch < 0 ? 'down' : ch != null && ch > 0 ? 'up' : ''}>{ch == null ? 'new' : ch === 0 ? 'flat today' : `${ch < 0 ? '▼' : '▲'} ${euros(Math.abs(ch))} today`}</small>}</div>
+        <div><span>Best seen</span><b>{best == null ? '—' : euros(best)}</b><small>{bestAt ? ago(bestAt.at) || 'since watching' : 'since watching'}</small></div>
+        <div className={hit ? 'hit' : ''}><span>Book at</span>
+          {goal != null ? <input className="trk-goal" type="number" min={1} step={10} placeholder="AI" autoFocus value={goal} onChange={(e) => setGoal(e.target.value)} onBlur={saveGoal} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+            : <button className="trk-goal-btn" aria-label="Change the price to book at" onClick={() => setGoal(w.target_eur != null ? String(Math.round(w.target_eur)) : '')}>{w.target_eur != null ? euros(w.target_eur) : 'Set'}</button>}
+          <small>{w.target_eur != null ? (hit ? 'reached' : w.now ? `${euros(w.now.total_eur - w.target_eur)} to go` : 'everyone') : 'empty: the AI decides'}</small></div>
+      </div>
+      <div className="seg trk-spans" role="group" aria-label="Time span">{SPANS.map(([l, d]) => <button key={l} aria-pressed={span === d} onClick={() => setSpan(d)}>{l}</button>)}</div>
+      <Chart w={w} days={span} />
+      <button className="trk-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More details'}{more ? <IconUp /> : <IconDown />}</button>
+      {more && (
+        <div className="trk-details">
+          <div className={`trk-advice is-${w.advice?.verdict || 'watch'}`}>
+            {!w.advice ? <><b>Watching</b><p>{w.now ? `The call on when to book comes after the next check, every ${every} hours.` : `The first check found no fare for these dates. We try again every ${every} hours.`}</p></> : (
+              <>
+                <div className="row"><span className="trk-badge">{VERDICT[w.advice.verdict] || 'Watching'}</span><b>{w.advice.headline}</b></div>
+                <p>{w.advice.why}</p>
+                {!!w.advice.factors?.length && <ul>{w.advice.factors.map((f, i) => <li key={i}>{f.text}{f.url && <> <a href={f.url} target="_blank" rel="noopener noreferrer">{f.site || 'source'}</a></>}</li>)}</ul>}
+                <small>{w.advice.by === 'ai' ? 'AI call, with the news' : 'From the price line'} · {ago(w.advice.at)}</small>
+              </>
+            )}
+          </div>
+          {w.now && (
+            <div className="trk-legs">
+              <b>Cheapest dates: {shortDate(w.now.depart)}{w.now.return ? ` – ${shortDate(w.now.return)}` : ' · one way'}</b>
+              {w.people > 1 && <p>{euros(w.now.per_person_eur)} each</p>}
+              {w.now.legs.map((l, i) => <p key={i}>{l.count > 1 ? `${l.count} × ` : ''}{l.from}: {euros(l.out_eur)} out{l.back_eur != null ? ` · ${euros(l.back_eur)} back` : ''}</p>)}
+            </div>
+          )}
+          {w.now?.legs[0]?.link && <a className="btn" href={w.now.legs[0].link} target="_blank" rel="noopener noreferrer">See the fares</a>}
+          <p className="small muted">{w.now?.source === 'stored-fares' ? 'Prices stored by Detour' : 'Cheapest real fares'}, one way per leg, before bag fees. Checked {ago(w.checked_at) || 'soon'}; every {every} hours.</p>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** The price line, like a stock's: the area under it, your own price as a dashed line, and a reading under your finger. History
+    adds what the price did before the watch began (dashed). */
+function Chart({ w, days }: { w: Watch; days: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const { shown, past } = useMemo(() => {
+    const before = days === -1 && w.history?.points.length
+      ? w.history.points.map((p) => ({ at: `${p.day}T12:00:00Z`, total_eur: p.total_eur, past: true })).filter((p) => !w.points.length || p.at < w.points[0].at) : [];
+    const cut = days > 0 ? Date.now() - days * 86400000 : -Infinity;
+    let live = w.points.filter((p) => new Date(p.at).getTime() >= cut).map((p) => ({ ...p, past: false }));
+    if (live.length < 2) live = w.points.slice(-2).map((p) => ({ ...p, past: false }));
+    return { shown: [...before, ...live], past: before.length };
+  }, [w, days]);
+  if (shown.length < 2) {
+    return <div className="trk-chart empty"><span>{w.points.length ? 'The line starts at the next check.' : 'No fare found yet.'}</span>{days === -1 && <small>No price history for these flights yet.</small>}</div>;
+  }
+  const W = 320, H = 120;
+  const prices = shown.map((p) => p.total_eur);
+  const target = w.target_eur;
+  const lo0 = Math.min(...prices, target ?? Infinity), hi0 = Math.max(...prices, target ?? -Infinity);
+  const pad = Math.max(1, (hi0 - lo0) * 0.12), lo = lo0 - pad, hi = hi0 + pad;
+  const t0 = new Date(shown[0].at).getTime(), t1 = new Date(shown[shown.length - 1].at).getTime();
+  const x = (p: { at: string }) => ((new Date(p.at).getTime() - t0) / Math.max(1, t1 - t0)) * W;
+  const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
+  const path = (l: { at: string; total_eur: number }[]) => l.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p.total_eur).toFixed(1)}`).join(' ');
+  const up = prices[prices.length - 1] > prices[0];
+  const liveL = shown.slice(past);
+  const at = hover ?? shown.length - 1;
+  const stamp = (p: { at: string; past: boolean }) => {
+    const d = new Date(p.at);
+    return p.past ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  };
+  const move = (e: React.PointerEvent) => {
+    const box = svg.current!.getBoundingClientRect();
+    const pos = ((e.clientX - box.left) / box.width) * W;
+    let best = 0;
+    shown.forEach((p, i) => { if (Math.abs(x(p) - pos) < Math.abs(x(shown[best]) - pos)) best = i; });
+    setHover(best);
+  };
+  return (
+    <div className={`trk-chart${up ? ' up' : ''}`}>
+      {hover != null && <div className="trk-tip" style={{ left: `${Math.min(Math.max((x(shown[hover]) / W) * 100, 14), 86)}%` }}>{euros(shown[hover].total_eur)} · {stamp(shown[hover])}{shown[hover].past ? ' · before' : ''}</div>}
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
+        <defs><linearGradient id={`tg${w.id}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="top" /><stop offset="1" className="bottom" /></linearGradient></defs>
+        <path d={`${path(shown)} L${W} ${H} L0 ${H} Z`} fill={`url(#tg${w.id})`} />
+        {target != null && <line className="goal" x1="0" x2={W} y1={y(target)} y2={y(target)} />}
+        {past > 0 && <path className="past" d={path(liveL.length ? [...shown.slice(0, past), liveL[0]] : shown.slice(0, past))} />}
+        {past > 0 && liveL.length > 0 && <line className="start" x1={x(liveL[0])} x2={x(liveL[0])} y1="0" y2={H} />}
+        {liveL.length > 1 && <path className="line" d={path(liveL)} />}
+        {hover != null && <line className="cross" x1={x(shown[hover])} x2={x(shown[hover])} y1="0" y2={H} />}
+        <circle className="dot" r="4" cx={x(shown[at])} cy={y(shown[at].total_eur)} />
+      </svg>
+      <div className="trk-scale"><span>{stamp(shown[0])}</span><span>Low {euros(Math.min(...prices))} · High {euros(Math.max(...prices))}</span><span>{stamp(shown[shown.length - 1])}</span></div>
+      {days === -1 && <p className="trk-key">{past ? (w.history?.source === 'google' ? 'Before you started watching: Google Flights’ price history for these flights.' : 'Before you started watching: the cheapest fares Detour found on these routes each week.') : 'No price history for these flights yet. It fills in as Detour records fares on these routes.'}</p>}
+    </div>
+  );
+}

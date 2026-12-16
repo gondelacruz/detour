@@ -1,8 +1,9 @@
+import { MeButton } from '../components/MeButton';
 import { useEffect, useMemo, useState } from 'react';
 import { coverNames, pickedOf } from '../lib/cover';
 import { Link, useNavigate } from 'react-router-dom';
 import { picturesOf, routeLine, TripRow, TripSheet, useFares, useLiked } from '../components/ExploreTrip';
-import { IconBack, IconHeart, IconNext, IconPlus, IconSearch, IconUser } from '../components/Icons';
+import { IconBack, IconHeart, IconNext, IconPlus, IconSearch } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { ExploreTrip } from '../lib/api';
@@ -35,6 +36,7 @@ export default function Board() {
   const chooseView = (v: View) => { setView(v); setPicking(false); localStorage.setItem(VIEW_KEY, v); };
   const account = useAccount();
   const trips = useTrips();
+  const navigate = useNavigate();
   const { liked } = useLiked();
   const home = account.homeCity || trips.flatMap((t) => t.people || []).find((p) => p.me && p.from)?.from;
   const flightFor = useFares(home);
@@ -68,9 +70,7 @@ export default function Board() {
           <h1 className="ex-title">Where to next?<ViewButton view={look} onClick={() => setPicking(true)} /></h1>
           <p>{line}</p>
         </div>
-        <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
-          {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
-        </a>
+        <MeButton />
       </div>
       <div className="search-row">
         <div className="search" role="search">
@@ -89,12 +89,12 @@ export default function Board() {
       ) : (
         <>
           <div className="chips" role="group" aria-label="Your trips" style={{ marginTop: 18 }}>
-            {TABS.map((v) => <button key={v.id} className={tab === v.id ? 'on' : ''} aria-pressed={tab === v.id} onClick={() => chooseTab(v.id)}>{v.label}{v.id === 'liked' && liked.length > 0 && <span className="chip-n">{liked.length}</span>}</button>)}
+            {TABS.map((v) => <button key={v.id} className={tab === v.id ? 'on' : ''} aria-pressed={tab === v.id} onClick={() => chooseTab(v.id)}>{v.label}</button>)}
           </div>
           {tab === 'liked' ? (
             !liked.length ? empty
               : look === 'list' ? <div className="ex-rows">{liked.map((t) => <TripRow key={t.id} trip={t} home={home} flightFor={flightFor} />)}</div>
-                : <LikedDeck trips={liked} onOpen={setOpen} />
+                : <LikedDeck trips={liked} onOpen={(t) => navigate(`/liked/${encodeURIComponent(t.id)}`)} />
           ) : look === 'calendar' ? (
             <div className="pad" style={{ marginTop: 18 }}><CalendarView trips={dated} /></div>
           ) : !shown.length ? empty : look === 'list' ? (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MeButton } from '../components/MeButton';
 import { useNavigate } from 'react-router-dom';
-import { IconCal, IconClose, IconExpand, IconPin, IconPlus, IconSearch, IconShrink, IconUser } from '../components/Icons';
+import { IconCal, IconClose, IconExpand, IconPin, IconPlus, IconSearch, IconShrink } from '../components/Icons';
 import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { PlaceSearch } from '../components/PlaceSearch';
@@ -114,9 +115,7 @@ export default function Roam() {
     <div className={`screen roam${editing ? ' editing' : ''}`}>
       <div className="screen-top">
         <div><h1>Roam</h1><p>Where can you go, and for how much?</p></div>
-        <a className="me" href="/#account/profile" aria-label={account.signedIn ? `Account: ${account.email}` : 'Sign in'}>
-          {account.signedIn && account.name && account.name !== 'You' ? account.name[0].toUpperCase() : <IconUser />}
-        </a>
+        <MeButton />
       </div>
 
       <button className="roam-bar" onClick={() => setEditing('where')} aria-label={`Search: ${w ? w.name : 'Anywhere'}, ${whenText(saved.when)}, ${whoText}. Change`}>

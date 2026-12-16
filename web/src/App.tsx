@@ -8,8 +8,11 @@ import { syncTrips } from './lib/trips';
 import AddTrip from './screens/AddTrip';
 import Board from './screens/Board';
 import NotYet from './screens/NotYet';
+import Track from './screens/Track';
 import Roam from './screens/Roam';
 import Explore from './screens/Explore';
+import AccountScreen from './screens/Account';
+import LikedTrip from './screens/LikedTrip';
 import Bookings from './trip/Bookings';
 import Expenses from './trip/Expenses';
 import { IdeaDates, IdeaDestinations, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
@@ -45,10 +48,12 @@ export default function App() {
             <Route path="who" element={<IdeaWho />} />
           </Route>
           <Route path="/board" element={<Shell><Board /></Shell>} />
+          <Route path="/account/:section?" element={<Shell><AccountScreen /></Shell>} />
+          <Route path="/liked/:id" element={<Shell><LikedTrip /></Shell>} />
           <Route path="/explore" element={<Shell><Explore /></Shell>} />
           <Route path="/ai" element={<Shell><NotYet tab="ai" /></Shell>} />
           <Route path="/roam" element={<Shell><Roam /></Shell>} />
-          <Route path="/track" element={<Shell><NotYet tab="track" /></Shell>} />
+          <Route path="/track" element={<Shell><Track /></Shell>} />
           <Route path="*" element={<Navigate to="/board" replace />} />
         </Routes>
         </AiBarProvider>

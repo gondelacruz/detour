@@ -65,6 +65,40 @@ function planOf(t: ExploreTrip, origin?: string) {
   return plans.get(t.id)!;
 }
 
+/** A trip's day plan: there already, or written once when asked for (null while it is written) */
+export function useDays(trip: ExploreTrip, home?: string) {
+  const [days, setDays] = useState<ExploreTrip['plan'] | null>(trip.plan?.length ? trip.plan : null);
+  const [error, setError] = useState('');
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (days) return;
+    let live = true;
+    setError('');
+    planOf(trip, home).then((p) => live && setDays(p)).catch((err) => live && setError(err instanceof ApiError ? err.message : 'Couldn’t write the days just now.'));
+    return () => { live = false; };
+  }, [trip.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { days, error, retry: () => setTries((n) => n + 1) };
+}
+
+/** What you'd do each day, as a list */
+export function DayPlan({ trip, home }: { trip: ExploreTrip; home?: string }) {
+  const { days, error, retry } = useDays(trip, home);
+  if (days) {
+    return (
+      <ol className="ex-plan">
+        {days.map((p, i) => (
+          <li key={i}>
+            <span className="ex-days">{p.days.includes('–') || p.days.includes('-') ? 'Days' : 'Day'} {p.days}</span>
+            <div><b>{p.place}</b><p>{p.text}</p></div>
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  if (error) return <p className="small muted">{error} <button className="vb-link" style={{ margin: 0 }} onClick={retry}>Try again</button></p>;
+  return <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Writing the days…</p>;
+}
+
 /** Return flights from home to each place, by place */
 export function useFares(home?: string) {
   const [fares, setFares] = useState<Record<string, number>>({});
