@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { setOpenDay } from '../lib/heroDay';
 import { Link, useOutletContext } from 'react-router-dom';
 import { IconBack, IconBed, IconClock, IconMap, IconPlus, IconSpark } from '../components/Icons';
+import { ItinerariesLink } from '../components/UseOnTrip';
+import { itineraryQuery } from '../lib/applyPlan';
 import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { ApiError, itineraryDocument } from '../lib/api';
 import { daysBetween, longDate, parse } from '../lib/dates';
 import { dateOfDay, fromDoc, mapsLink, moveItem, NOT_A_SPOT, PARTS, sortItems, stopRanges } from '../lib/schedule';
-import { Day, DayItem, PartOfDay, Trip, uid, updateTrip } from '../lib/trips';
+import { Day, DayItem, daysOf, PartOfDay, Trip, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -53,6 +55,7 @@ export default function Schedule() {
         <p className="muted" style={{ fontSize: 14, lineHeight: 1.45 }}>A day-by-day plan for {trip.plan.stops.map((x) => x.name).join(', ')}{trip.dates ? `, from ${longDate(trip.dates.start)}` : ''}, from Detour's city guides. Move, add or remove anything after.</p>
         {error && <p className="small" role="alert" style={{ color: 'var(--red)', marginTop: 10 }}>{error}</p>}
         <button className="btn big" style={{ marginTop: 16 }} disabled={making} onClick={make}>{making ? 'Planning… a new city can take a minute' : 'Plan the days'}</button>
+        <ExploreItineraries trip={trip} />
       </div>
     );
   }
@@ -68,6 +71,7 @@ export default function Schedule() {
       <>
         {outOfDate}
         <DayByDay trip={trip} days={days} onOpen={(i) => { setDayIndex(i); document.querySelector('.page')?.scrollTo({ top: 0 }); }} />
+        <ExploreItineraries trip={trip} />
         <button className="btn ghost small" style={{ margin: '18px auto 0', display: 'flex', textDecoration: 'underline' }} disabled={making} onClick={() => confirm('Plan all the days again? Changes you made are replaced.') && make()}>{making ? 'Planning…' : 'Plan the days again'}</button>
         {error && <p className="small" role="alert" style={{ color: 'var(--red)', textAlign: 'center' }}>{error}</p>}
       </>
@@ -208,6 +212,14 @@ function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i:
         );
       })}
     </div>
+  );
+}
+
+/** Other ways to spend these days: Explore, asked for itineraries in the same place, each one to use on this trip */
+function ExploreItineraries({ trip }: { trip: Trip }) {
+  return (
+    <ItinerariesLink q={itineraryQuery(trip)} forId={trip.id}
+      sub={`Other ways to spend ${daysOf(trip) ? `these ${daysOf(trip)} days` : 'the trip'} in ${trip.destination?.name}. Use one whole, or just a day.`} />
   );
 }
 

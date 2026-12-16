@@ -127,7 +127,8 @@ def _parts(flying, fares, dest_id, factor):
 
 
 def place_prices(conn, travellers, names, depart=None, nights=0):
-    """What flying to each of these places costs the group: {name: {each, total}} (each is the average per person)."""
+    """What flying to each of these places costs the group: {name: {each, total, people: [{name, from, eur}]}} (each is the average
+    per person; people is each one's own round trip)."""
     flying = [p for p in _people(conn, travellers) if p["origin"]]
     if not flying or not names:
         return {"priced": len(flying), "places": {}}
@@ -143,7 +144,8 @@ def place_prices(conn, travellers, names, depart=None, nights=0):
     for name, row in rows:
         parts = _parts(flying, fares, row["id"], factor)
         if parts is not None:
-            out[name] = {"each": round(sum(parts) / len(parts)), "total": sum(parts)}
+            out[name] = {"each": round(sum(parts) / len(parts)), "total": sum(parts),
+                         "people": [{"name": p.get("name") or "", "from": p["origin"]["name"], "eur": e} for p, e in zip(flying, parts)]}
     return {"priced": len(flying), "places": out}
 
 

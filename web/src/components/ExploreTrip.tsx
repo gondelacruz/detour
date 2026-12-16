@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, ExploreTrip, explorePlan, faresFrom } from '../lib/api';
+import { UseDayButton, UseWhole } from './UseOnTrip';
 import { MONTHS } from '../lib/dates';
 import { Flag } from './Flag';
 import { IconDown, IconHeart } from './Icons';
@@ -134,7 +135,6 @@ export function LikeButton({ trip, className = '' }: { trip: ExploreTrip; classN
 
 /** Everything about a trip: the numbers, the route on a map, what you'd do each day, and what to do next. */
 export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & Detail) {
-  const { isLiked, toggle } = useLiked();
   const plan = usePlanTrip();
   const [days, setDays] = useState<ExploreTrip['plan'] | null>(trip.plan?.length ? trip.plan : null);
   const [error, setError] = useState('');
@@ -148,7 +148,6 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
   }, [trip.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   const flight = flightFor(trip);
   const pins: MapPin[] = trip.stops.filter((s) => s.lat != null && s.lon != null).map((s, i) => ({ key: `${s.name}-${i}`, lat: s.lat!, lon: s.lon!, label: s.name, sub: `${s.nights} night${s.nights === 1 ? '' : 's'}`, picture: s.name, country: trip.country }));
-  const on = isLiked(trip);
   return (
     <div className="ex-detail">
       <p className="ex-sum">{trip.summary}</p>
@@ -167,7 +166,7 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
           {days.map((p, i) => (
             <li key={i}>
               <span className="ex-days">{p.days.includes('–') || p.days.includes('-') ? 'Days' : 'Day'} {p.days}</span>
-              <div><b>{p.place}</b><p>{p.text}</p></div>
+              <div><b>{p.place}</b><p>{p.text}</p><UseDayButton trip={trip} entry={p} /></div>
             </li>
           ))}
         </ol>
@@ -176,9 +175,9 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
       ) : (
         <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Writing the days…</p>
       )}
+      {days && <UseWhole trip={trip} plan={days} />}
       <div className="ex-actions">
         <button className="btn big" onClick={() => plan({ ...trip, plan: days || [] })}>Plan this trip</button>
-        <button className={`btn ghost big ex-like-btn${on ? ' on' : ''}`} onClick={() => toggle({ ...trip, plan: days || trip.plan })}><IconHeart on={on} />{on ? 'Liked' : 'Like'}</button>
       </div>
     </div>
   );
@@ -188,7 +187,10 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
 export function TripSheet({ trip, onClose, ...detail }: { trip: ExploreTrip; onClose: () => void } & Detail) {
   return (
     <Sheet title={trip.title} onClose={onClose}>
-      <div className="ex-pics">{picturesOf(trip).map((n) => <Picture key={n} name={n} also={[trip.stops[0].name]} country={trip.country} alt="" />)}</div>
+      <div className="ex-pics-wrap">
+        <div className="ex-pics">{picturesOf(trip).map((n) => <Picture key={n} name={n} also={[trip.stops[0].name]} country={trip.country} alt="" />)}</div>
+        <LikeButton trip={trip} className="corner" />
+      </div>
       <TripDetail trip={trip} {...detail} />
     </Sheet>
   );

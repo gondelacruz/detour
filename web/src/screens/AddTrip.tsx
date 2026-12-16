@@ -212,9 +212,10 @@ export default function AddTrip() {
   );
 }
 
-export function PickDates({ range, setRange, flexible, setFlexible, onNext }: {
+export function PickDates({ range, setRange, flexible, setFlexible, onNext, bare, nextLabel }: {
   range: { start: string; end: string }; setRange: (r: { start: string; end: string }) => void;
   flexible: boolean; setFlexible: (v: boolean) => void; onNext: () => void;
+  bare?: boolean; nextLabel?: string;     // bare: no question above it (inside another screen's own heading)
 }) {
   const account = useAccount();
   const holidays = useHolidays(account.homeCountry, account.ready);
@@ -233,8 +234,8 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext }: {
   const shift = (n: number) => setMonth(new Date(y, m + n, 1));
   return (
     <>
-      <h1 className="q">When are you going?</h1>
-      <p className="sub">Tap the first and the last day.</p>
+      {!bare && <h1 className="q">When are you going?</h1>}
+      {!bare && <p className="sub">Tap the first and the last day.</p>}
       <div className="card" style={{ padding: 16 }}>
         <div className="between" style={{ marginBottom: 10 }}>
           <b className="serif" style={{ fontSize: 20 }}>{MONTHS[m]} {y}</b>
@@ -269,7 +270,7 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext }: {
           ? `${rangeText(range.start, range.end)}, ${daysBetween(range.start, range.end) + 1} days${flexible ? ', give or take 2 days' : ''}.${inside.length ? ` ${inside.map((h) => h.name).join(' and ')} ${inside.length > 1 ? 'are holidays' : 'is a holiday'} in your dates.` : ''}`
           : range.start ? 'Now tap the last day.' : 'Tap the first day.'}
       </p>
-      <button className="btn big" disabled={!range.start || !range.end} onClick={onNext}>Continue</button>
+      <button className="btn big" disabled={!range.start || !range.end} onClick={onNext}>{nextLabel || 'Continue'}</button>
     </>
   );
 }

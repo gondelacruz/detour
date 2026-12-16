@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ItinerariesLink } from '../components/UseOnTrip';
 import { DayPlan, euros, monthsLine, NEXT_MONTH, picturesOf, routeLine, useDays, useFares, useLiked, usePlanTrip } from '../components/ExploreTrip';
 import { Flag } from '../components/Flag';
 import { IconBack, IconHeart } from '../components/Icons';
@@ -114,7 +115,13 @@ function Page({ trip }: { trip: ExploreTrip }) {
               <ol className="lt-stops">{trip.stops.map((s, i) => <li key={`${s.name}-${i}`}><Picture name={s.name} country={trip.country} alt="" /><span><b>{s.name}</b><small>{s.nights} night{s.nights === 1 ? '' : 's'}</small></span></li>)}</ol>
             </>
           )}
-          {tab === 'days' && <DayPlan trip={trip} home={home} />}
+          {tab === 'days' && (
+            <>
+              <DayPlan trip={trip} home={home} />
+              <ItinerariesLink q={`${trip.days}-day itineraries for ${trip.stops.map((s) => s.name).join(', ')}: different styles of trip, same place`}
+                sub={`Other ways to spend ${trip.days} days in ${trip.stops.length === 1 ? trip.stops[0].name : trip.country}`} />
+            </>
+          )}
           {tab === 'map' && (pins.length
             ? <div className="lt-map"><TripMap center={pins[0]} pins={pins} line={pins.length > 1} numbers={pins.length > 1} labels height={420} maxZoom={pins.length > 1 ? 9 : 7} gestures="cooperative" /></div>
             : <p className="small muted">No map for this trip.</p>)}

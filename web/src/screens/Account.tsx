@@ -33,7 +33,7 @@ export default function AccountScreen() {
   const navigate = useNavigate();
   const on: Section = SECTIONS.some((s) => s.id === section) ? (section as Section) : 'profile';
   return (
-    <div className="screen acc">
+    <div className="screen scroll acc">
       <div className="screen-top">
         <div className="row" style={{ gap: 12 }}>
           <button className="round" aria-label="Back" onClick={() => (history.length > 1 ? navigate(-1) : navigate('/board'))}><IconBack /></button>
@@ -157,6 +157,13 @@ function useFlash(): [string, (t: string) => void] {
   return [text, (t: string) => { setText(t); clearTimeout(timer.current); timer.current = window.setTimeout(() => setText(''), 2600); }];
 }
 
+/** A row that opens into its card: for the settings used once in a while */
+function Fold({ title, danger, children }: { title: string; danger?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (open) return <>{children}</>;
+  return <button className={`card acc-fold${danger ? ' danger' : ''}`} onClick={() => setOpen(true)}><span>{title}</span><i className="acc-chev" aria-hidden="true">›</i></button>;
+}
+
 // ---------- profile ----------
 
 function Profile() {
@@ -216,6 +223,7 @@ function Profile() {
         <div className="acc-actions"><span className="acc-ok">{saved}</span><button className="btn" onClick={async () => { await save({ name: name.trim() || p.name, phone: phone.trim(), city, nationalities: mine }); flash('Changes saved'); }}>Save changes</button></div>
       </section>
 
+      <Fold title="Change password">
       <section className="card acc-card">
         <h3>Password</h3>
         <p className="small muted">Checked by the server and stored only as a hash.</p>
@@ -229,7 +237,9 @@ function Profile() {
           catch (e) { passFlash(e instanceof ApiError ? e.message : 'The password could not be changed.'); }
         }}>Update password</button></div>
       </section>
+      </Fold>
 
+      <Fold title="Delete account" danger>
       <section className="card acc-card">
         <h3>Delete account</h3>
         <p className="small muted">Removes your account, saved trips, travellers and discounts for good. This cannot be undone.</p>
@@ -240,6 +250,7 @@ function Profile() {
           catch (e) { delFlash(e instanceof ApiError ? e.message : 'The account could not be deleted.'); }
         }}>Delete my account</button></div>
       </section>
+      </Fold>
     </>
   );
 }
@@ -249,28 +260,37 @@ function Profile() {
 function Travellers() {
   const doc = useAccountDoc();
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState<number | null>(null);
   const set = (travellers: AccountDoc['travellers']) => saveAccount({ ...doc, travellers });
   const shown = doc.travellers.map((t, i) => ({ t, i })).filter(({ t }) => !q.trim() || JSON.stringify(t).toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <>
       <div className="between acc-head">
         <p className="small muted">The friends and family you travel with: their passports and where they live, ready for a quick check.</p>
-        <button className="btn" onClick={() => set([...doc.travellers, { name: '', origin: null, nationalities: [] }])}><IconPlus />Add</button>
+        <button className="btn" onClick={() => { setOpen(doc.travellers.length); set([...doc.travellers, { name: '', origin: null, nationalities: [] }]); }}><IconPlus />Add</button>
       </div>
       {doc.travellers.length > 1 && <label className="acc-search"><IconSearch /><input type="search" placeholder="Search travellers" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
       {!doc.travellers.length && <button className="card acc-empty" onClick={() => set([{ name: '', origin: null, nationalities: [] }])}><b>No travellers yet</b><span>Add the people you usually travel with.</span></button>}
       <div className="acc-people">
-        {shown.map(({ t, i }) => (
+        {shown.map(({ t, i }) => open === i || !t.name ? (
           <article key={i} className="card acc-person">
             <div className="acc-person-top">
               <span className="acc-avatar">{initials(t.name || '?')}</span>
               <input className="acc-person-name" placeholder="Their name" aria-label="Traveller name" value={t.name} autoFocus={!t.name}
                 onChange={(e) => set(doc.travellers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-              <button className="back" aria-label={`Remove ${t.name || 'traveller'}`} onClick={() => set(doc.travellers.filter((_, j) => j !== i))}><IconClose /></button>
+              <button className="back" aria-label={`Remove ${t.name || 'traveller'}`} onClick={() => { setOpen(null); set(doc.travellers.filter((_, j) => j !== i)); }}><IconClose /></button>
             </div>
             <div className="acc-field"><span>Passports</span><Passports list={t.nationalities} onChange={(l) => set(doc.travellers.map((x, j) => (j === i ? { ...x, nationalities: l } : x)))} /></div>
             <div className="acc-field"><span>Lives in</span><Place id={`acc-t-${i}`} value={t.origin || ''} placeholder="City or airport" onPick={(v) => set(doc.travellers.map((x, j) => (j === i ? { ...x, origin: v || null } : x)))} /></div>
+            {t.name && <button className="btn ghost acc-done" onClick={() => setOpen(null)}>Done</button>}
           </article>
+        ) : (
+          <button key={i} className="card acc-mini" onClick={() => setOpen(i)} aria-label={`Edit ${t.name}`}>
+            <span className="acc-avatar">{initials(t.name)}</span>
+            <span className="acc-mini-txt"><b>{t.name}</b><small>{t.origin ? `Lives in ${t.origin}` : 'Add where they live'}</small></span>
+            <span className="acc-flags">{t.nationalities.length ? t.nationalities.map((c) => <Flag key={c} country={c} size={22} />) : <small>No passport</small>}</span>
+            <i className="acc-chev" aria-hidden="true">›</i>
+          </button>
         ))}
         {q.trim() && !shown.length && <p className="small muted">No traveller matches that.</p>}
       </div>

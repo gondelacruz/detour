@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { IconClose, IconDown, IconPlus, IconUp } from '../components/Icons';
+import { IconClose, IconDown, IconPin, IconPlus, IconSearch, IconUp } from '../components/Icons';
 import { MeButton } from '../components/MeButton';
 import { PlaceSearch } from '../components/PlaceSearch';
 import { Sheet } from '../components/Sheet';
@@ -71,35 +71,23 @@ export default function Track() {
   const [dates, setDates] = useState<Dates>({ mode: 'set', depart: null, return: null });
   const [direct, setDirect] = useState(false);
   const [hours, setHours] = useState(ANY_HOURS);
-  const [open, setOpen] = useState<'' | 'who' | 'dates' | 'filters'>('');
+  const [open, setOpen] = useState<'' | 'where' | 'when' | 'who' | 'filters'>('');
   const [review, setReview] = useState<Spec | null>(null);
   const spec: Spec = { passengers: who, destination: dest, dates, target_eur: null, filters: { direct, max_hours: hours >= ANY_HOURS ? null : hours } };
   const filterCount = (direct ? 1 : 0) + (hours < ANY_HOURS ? 1 : 0);
+  const whoText = who.length === 1 ? `${who[0].name || 'You'}${who[0].from ? ` from ${who[0].from}` : ', where from?'}` : `${who.length} passengers`;
 
   return (
-    <div className="screen trk">
+    <div className="screen scroll trk">
       <div className="screen-top">
         <div><h1>Track</h1><p>Watch a fare and book at the right moment</p></div>
         <MeButton />
       </div>
-      <form className="pad trk-bar" onSubmit={(e) => { e.preventDefault(); setReview({ ...spec }); }}>
-        <button type="button" className="trk-seg" onClick={() => setOpen('who')}>
-          <small>Passengers</small><b>{who.length === 1 ? `${who[0].name || 'You'}${who[0].from ? ` · ${who[0].from}` : ' · where from?'}` : `${who.length} passengers`}</b>
-        </button>
-        <div className="trk-seg trk-dest">
-          <small>Destination</small>
-          {dest ? <b className="trk-picked">{dest}<button type="button" aria-label="Change the destination" onClick={() => setDest('')}><IconClose size={13} /></button></b>
-            : <PlaceSearch id="trk-to" label="Destination" placeholder="City" kind="city" onPick={(h) => setDest(h.name)} />}
-        </div>
-        <div className="trk-row">
-          <button type="button" className="trk-seg" onClick={() => setOpen('dates')}><small>Dates</small><b>{datesText(dates)}</b></button>
-          <button type="button" className={`trk-filter${filterCount ? ' on' : ''}`} aria-label="Filters" onClick={() => setOpen('filters')}>
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-            {filterCount > 0 && <i>{filterCount}</i>}
-          </button>
-        </div>
-        <button className="btn big">Review</button>
-      </form>
+      <button className="roam-bar trk-pill" onClick={() => setOpen('where')} aria-label={`Search: ${dest || 'Where to?'}, ${datesText(dates)}, ${whoText}. Change`}>
+        <IconSearch />
+        <span><b>{dest || 'Where to?'}</b><small>{datesText(dates)} · {whoText}{filterCount ? ` · ${filterCount} filter${filterCount > 1 ? 's' : ''}` : ''}</small></span>
+      </button>
+      {dest && <div className="pad trk-go"><button className="btn big" onClick={() => setReview({ ...spec })}>Review and track</button></div>}
 
       <div className="pad trk-board">
         <div className="between"><h2 className="serif">Watching</h2>{board && <span className="small muted">{board.watches.length} of {board.limit} · checked every {board.every_hours} hours</span>}</div>
@@ -111,54 +99,85 @@ export default function Track() {
               : board.watches.map((w) => <WatchCard key={w.id} w={w} every={board.every_hours} onChange={load} />)}
       </div>
 
-      {open === 'who' && <WhoSheet people={who} onDone={(p) => { setPeople(p); setOpen(''); }} />}
-      {open === 'dates' && <DatesSheet dates={dates} onDone={(d) => { setDates(d); setOpen(''); }} onClose={() => setOpen('')} />}
-      {open === 'filters' && (
-        <Sheet title="Filters" onClose={() => setOpen('')}>
-          <button className="card between trk-switch" role="switch" aria-checked={direct} onClick={() => setDirect(!direct)}>
-            Direct flights only<span className="switch" style={{ background: direct ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: direct ? '21px' : '3px' }} />
-          </button>
-          <div className="card trk-range">
-            <div className="between"><span>Longest flight</span><b>{hours >= ANY_HOURS ? 'Any length' : `Up to ${hours} h`}</b></div>
-            <input type="range" min={1} max={ANY_HOURS} step={1} value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label="Longest flight, in hours" />
-            <div className="between small muted"><span>1 h</span><span>Any</span></div>
+      {open && (
+        <div className="roam-panel-back" onClick={() => setOpen('')}>
+          <div className="roam-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="roam-panel-top"><button className="back" aria-label="Close" onClick={() => setOpen('')}><IconClose /></button></div>
+            <section className={`roam-sec${open === 'where' ? ' on' : ''}`}>
+              {open !== 'where' ? <button className="roam-sec-head" onClick={() => setOpen('where')}><span>Where</span><b>{dest || 'Pick a city'}</b></button> : (
+                <>
+                  <h2>Where to?</h2>
+                  <PlaceSearch id="trk-to" label="Destination" placeholder="Search a city" kind="city" autoFocus={!dest} onPick={(h) => { setDest(h.name); setOpen('when'); }} />
+                  {dest && <div className="roam-opts"><button aria-pressed="true"><IconPin />{dest}</button></div>}
+                </>
+              )}
+            </section>
+            <section className={`roam-sec${open === 'when' ? ' on' : ''}`}>
+              {open !== 'when' ? <button className="roam-sec-head" onClick={() => setOpen('when')}><span>When</span><b>{datesText(dates)}</b></button> : (
+                <><h2>When?</h2><DatesBody dates={dates} onDone={(d) => { setDates(d); setOpen('who'); }} /></>
+              )}
+            </section>
+            <section className={`roam-sec${open === 'who' ? ' on' : ''}`}>
+              {open !== 'who' ? <button className="roam-sec-head" onClick={() => setOpen('who')}><span>Who</span><b>{whoText}</b></button> : (
+                <><h2>Who's flying?</h2><WhoBody people={who} onChange={setPeople} /></>
+              )}
+            </section>
+            <section className={`roam-sec${open === 'filters' ? ' on' : ''}`}>
+              {open !== 'filters' ? <button className="roam-sec-head" onClick={() => setOpen('filters')}><span>Filters</span><b>{filterCount ? `${filterCount} on` : 'None'}</b></button> : (
+                <>
+                  <h2>Filters</h2>
+                  <button className="card between trk-switch" role="switch" aria-checked={direct} onClick={() => setDirect(!direct)}>
+                    Direct flights only<span className="switch" style={{ background: direct ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: direct ? '21px' : '3px' }} />
+                  </button>
+                  <div className="card trk-range">
+                    <div className="between"><span>Longest flight</span><b>{hours >= ANY_HOURS ? 'Any length' : `Up to ${hours} h`}</b></div>
+                    <input type="range" min={1} max={ANY_HOURS} step={1} value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label="Longest flight, in hours" />
+                    <div className="between small muted"><span>1 h</span><span>Any</span></div>
+                  </div>
+                </>
+              )}
+            </section>
+            <div className="roam-panel-foot">
+              <button className="btn ghost" onClick={() => { setDest(''); setDates({ mode: 'set', depart: null, return: null }); setPeople(null); setDirect(false); setHours(ANY_HOURS); }}>Clear all</button>
+              <button className="btn" disabled={!dest} onClick={() => { setOpen(''); setReview({ ...spec }); }}><IconSearch />Review</button>
+            </div>
           </div>
-          <button className="btn big" style={{ marginTop: 14 }} onClick={() => setOpen('')}>Done</button>
-        </Sheet>
+        </div>
       )}
       {review && <Review draft={review} signedIn={account.signedIn} every={board?.every_hours || 6} onClose={() => setReview(null)} onAdded={() => { setReview(null); load(); }} />}
     </div>
   );
 }
 
-function WhoSheet({ people, onDone }: { people: Who[]; onDone: (p: Who[]) => void }) {
+function WhoBody({ people, onChange }: { people: Who[]; onChange: (p: Who[]) => void }) {
   const account = useAccount();
-  const [list, setList] = useState(people);
+  const list = people;
+  const setList = onChange;
   const saved = account.friends.filter((f) => !list.some((p) => p.name === f.name));
   return (
-    <Sheet title="Passengers" onClose={() => onDone(list)}>
+    <>
       <div className="trk-people">
         {list.map((p, i) => (
-          <div key={i} className="card trk-person">
-            <div className="row">
-              <input className="field" placeholder={`Passenger ${i + 1}`} value={p.name} onChange={(e) => setList(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-              {list.length > 1 && <button className="back" aria-label="Remove" onClick={() => setList(list.filter((_, j) => j !== i))}><IconClose /></button>}
+          <div key={i} className="trk-person">
+            <span className="roam-initial">{(p.name[0] || String(i + 1)).toUpperCase()}</span>
+            <div className="trk-person-body">
+              <div className="row">
+                <input className="field" placeholder={`Passenger ${i + 1}`} value={p.name} onChange={(e) => setList(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                {list.length > 1 && <button className="back" aria-label="Remove" onClick={() => setList(list.filter((_, j) => j !== i))}><IconClose /></button>}
+              </div>
+              {p.from ? <span className="acc-chip big">From {p.from}<button type="button" aria-label="Change" onClick={() => setList(list.map((x, j) => (j === i ? { ...x, from: '' } : x)))}><IconClose size={12} /></button></span>
+                : <PlaceSearch id={`trk-from-${i}`} label="Flies from" placeholder="Flies from: city" kind="city" onPick={(h) => setList(list.map((x, j) => (j === i ? { ...x, from: h.name } : x)))} />}
             </div>
-            {p.from ? <span className="acc-chip big">From {p.from}<button type="button" aria-label="Change" onClick={() => setList(list.map((x, j) => (j === i ? { ...x, from: '' } : x)))}><IconClose size={12} /></button></span>
-              : <PlaceSearch id={`trk-from-${i}`} label="Flies from" placeholder="Flies from: city" kind="city" onPick={(h) => setList(list.map((x, j) => (j === i ? { ...x, from: h.name } : x)))} />}
           </div>
         ))}
       </div>
       {saved.length > 0 && <div className="roam-opts">{saved.map((f) => <button key={f.name} onClick={() => setList([...list, { name: f.name, from: f.from || '' }])}><IconPlus />{f.name}</button>)}</div>}
-      <div className="between" style={{ marginTop: 14 }}>
-        <button className="roam-add" onClick={() => setList([...list, { name: '', from: '' }])}><IconPlus />Add passenger</button>
-        <button className="btn" onClick={() => onDone(list)}>Done</button>
-      </div>
-    </Sheet>
+      <button className="roam-add" style={{ marginTop: 12 }} onClick={() => setList([...list, { name: '', from: '' }])}><IconPlus />Add passenger</button>
+    </>
   );
 }
 
-function DatesSheet({ dates, onDone, onClose }: { dates: Dates; onDone: (d: Dates) => void; onClose: () => void }) {
+function DatesBody({ dates, onDone }: { dates: Dates; onDone: (d: Dates) => void }) {
   const [mode, setMode] = useState<Dates['mode']>(dates.mode);
   const set = dates.mode === 'set' ? dates : null;
   const dyn = dates.mode === 'dynamic' ? dates : null;
@@ -170,9 +189,9 @@ function DatesSheet({ dates, onDone, onClose }: { dates: Dates; onDone: (d: Date
   const [oneWay, setOneWay] = useState(false);
   const flip = (l: boolean[], i: number) => l.map((x, j) => (j === i ? !x : x));
   return (
-    <Sheet title="Dates" onClose={onClose}>
+    <>
       <div className="seg" role="group" style={{ marginBottom: 14 }}>
-        <button type="button" aria-pressed={mode === 'set'} onClick={() => setMode('set')}>Set dates</button>
+        <button type="button" aria-pressed={mode === 'set'} onClick={() => setMode('set')}>Specific dates</button>
         <button type="button" aria-pressed={mode === 'dynamic'} onClick={() => setMode('dynamic')}>Flexible</button>
       </div>
       {mode === 'dynamic' && <p className="small muted" style={{ margin: '-4px 2px 10px' }}>Tap the first and last day you could travel; the cheapest dates inside are watched.</p>}
@@ -191,7 +210,7 @@ function DatesSheet({ dates, onDone, onClose }: { dates: Dates; onDone: (d: Date
         One way<span className="switch" style={{ background: oneWay ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: oneWay ? '21px' : '3px' }} />
       </button>
       {oneWay && mode === 'set' && range.start && <button className="btn big" style={{ marginTop: 12 }} onClick={() => onDone({ mode: 'set', depart: range.start, return: null })}>Use {shortDate(range.start)}, one way</button>}
-    </Sheet>
+    </>
   );
 }
 

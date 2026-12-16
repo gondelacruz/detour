@@ -1,4 +1,5 @@
 """Shared itineraries (members, merging two saves) and travel documents, through the API on a temporary database."""
+import uuid
 import copy
 import tempfile
 import unittest
@@ -95,7 +96,7 @@ class SharedApiTests(unittest.TestCase):
 
     def person(self, name):
         client = TestClient(self.app)
-        res = client.post("/api/auth/register", json={"email": f"{name.lower()}{id(client)}@example.com", "password": "correct horse", "name": name})
+        res = client.post("/api/auth/register", json={"email": f"{name.lower()}{uuid.uuid4().hex[:10]}@example.com", "password": "correct horse", "name": name})
         self.assertEqual(res.status_code, 201)
         return client
 

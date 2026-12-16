@@ -108,7 +108,8 @@ def clean_request(raw):
         if name:
             friends.append({"name": name, "from": home})
     origins = [_plain(o, 80) for o in (raw.get("origins") or [])[:6] if _plain(o, 80)]
-    return {"text": text, "messages": messages, "friends": friends, "origins": origins}
+    exclude = [_plain(t, 80) for t in (raw.get("exclude") or [])[:60] if _plain(t, 80)]
+    return {"text": text, "messages": messages, "friends": friends, "origins": origins, "exclude": exclude}
 
 
 def _named_friends(req):
@@ -170,17 +171,22 @@ def with_model(conn, req, today, call=None):
              "Friends they named: " + ("; ".join(f"{f['name']} lives in {f['from'] or 'an unknown place'}" for f in friends) or "none") + ".",
              f"Questions asked so far: {sum(1 for m in req['messages'] if m['role'] == 'assistant')} of at most {MAX_ASKS}.",
              f"They typed: {req['text']}"]
+    if req.get("exclude"):
+        lines.append("They have already seen these trips, so suggest different ones (other places or other kinds of trip), and do not "
+                     "ask a question: " + "; ".join(req["exclude"]) + ".")
     if req["messages"]:
         lines += ["", "Then:"] + [f"{'You' if m['role'] == 'assistant' else 'They'}: {m['text']}" for m in req["messages"]]
     data = _call(call, SYSTEM, "\n".join(lines), 40, 2200)
     ask = data.get("ask")
     asked = sum(1 for m in req["messages"] if m["role"] == "assistant")
-    if isinstance(ask, dict) and asked < MAX_ASKS:
+    if isinstance(ask, dict) and asked < MAX_ASKS and not req.get("exclude"):
         question = _plain(ask.get("question"), 200)
         choices = [_plain(c, 40) for c in (ask.get("choices") or []) if isinstance(c, str) and _plain(c, 40)][:6]
         if question:
             return {"ask": {"question": question, "choices": choices}, "by_ai": True}
     trips = clean_trips(conn, data.get("trips"))
+    seen = {x.lower() for x in req.get("exclude") or []}
+    trips = [t for t in trips if t["title"].lower() not in seen]
     if trips:
         return {"say": _plain(data.get("say"), 240), "trips": trips, "by_ai": True}
     return None
@@ -306,6 +312,10 @@ def from_catalogue(conn, raw, today=None, enough=3):
         picked = [t for t in picked if themes <= kinds(t)]
     if months:
         picked = [t for t in picked if months & set(t["best"])]
+    if req["exclude"]:
+        seen = {x.lower() for x in req["exclude"]}
+        picked = [t for t in picked if t["title"].lower() not in seen]
+        enough = 1
     if not picked or (len(picked) < enough and not towns):
         return None
     return {"say": "", "trips": picked[:8], "by_ai": False}

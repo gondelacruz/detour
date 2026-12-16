@@ -94,3 +94,29 @@ class HandWritten(unittest.TestCase):
         for text in ("a warm place in March 5 hours away", "safari in Africa", "somewhere to meet Ana in July", "France",
                      "trips for us"):
             self.assertIsNone(exploretrips.from_catalogue(self.conn, {"text": text, "friends": [{"name": "Ana", "from": "Lima"}]}), text)
+
+
+class MoreTrips(unittest.TestCase):
+    """"More like these": trips already shown never come back, from the hand-written ones or the model."""
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = seeded()
+
+    def test_the_hand_written_ones_skip_what_was_seen(self):
+        first = exploretrips.from_catalogue(self.conn, {"text": "Thailand"})["trips"]
+        more = exploretrips.from_catalogue(self.conn, {"text": "Thailand", "exclude": [first[0]["title"]]})
+        self.assertNotIn(first[0]["title"], [t["title"] for t in more["trips"]])
+        everything = [t["title"] for t in exploretrips.catalogue(self.conn) if t["country"] == "Thailand"]
+        self.assertIsNone(exploretrips.from_catalogue(self.conn, {"text": "Thailand", "exclude": everything}))
+
+    def test_the_model_is_told_and_checked(self):
+        said = {}
+
+        def call(messages, **k):
+            said["text"] = messages[0]["content"]
+            return json.dumps({"ask": {"question": "Which?"}, "trips": [
+                {"title": "Old one", "country": "Tanzania", "stops": [{"name": "Zanzibar", "nights": 4}]},
+                {"title": "New one", "country": "Tanzania", "stops": [{"name": "Arusha", "nights": 3}]}]})
+        got = exploretrips.reply(self.conn, {"text": "safari", "exclude": ["Old one"]}, today=TODAY, call=call)
+        self.assertIn("Old one", said["text"])
+        self.assertEqual([t["title"] for t in got["trips"]], ["New one"])
