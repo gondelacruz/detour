@@ -876,26 +876,32 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
     raw = body.model_dump()
     raw["friends"] = [{"name": f.name, "from": f.home} for f in body.friends]
     try:
-        known = exploretrips.from_catalogue(conn, raw)
+        exploretrips.clean_request(raw)
     except ValueError as err:
         raise HTTPException(400, str(err))
-    if known:
-        return known
+    # The model writes the trips whenever it can (fresh ones for exactly what was asked); the hand-written trips are what is
+    # shown when it is not set up, today's budget is spent, or it fails
     use_ai = ai_content.configured() and _within_limit(_explore_trip_hits, request, EXPLORE_TRIPS_PER_HOUR) \
         and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
-    if not use_ai:
-        fallback = exploretrips.from_catalogue(conn, raw, enough=1)
-        if fallback:
-            return fallback
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
+        try:
+            return exploretrips.reply(conn, raw, use_ai=True)
+        except exploretrips.NoTrips as err:
+            log.warning("explore trips: the model failed (%s)", err)
+            failed = str(err)
+    else:
+        failed = None
+    fallback = exploretrips.from_catalogue(conn, raw, enough=1)
+    if fallback:
+        return fallback
+    if failed:
+        raise HTTPException(503, failed)
     try:
-        return exploretrips.reply(conn, raw, use_ai=use_ai)
+        return exploretrips.reply(conn, raw, use_ai=False)
     except exploretrips.NoTrips as err:
         raise HTTPException(503, str(err))
-    except ValueError as err:
-        raise HTTPException(400, str(err))
 
 
 class RoamPerson(BaseModel):

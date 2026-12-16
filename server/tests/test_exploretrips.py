@@ -129,3 +129,38 @@ class MoreTrips(unittest.TestCase):
         got = exploretrips.reply(self.conn, {"text": "safari", "exclude": ["Old one"]}, today=TODAY, call=call)
         self.assertIn("Old one", said["text"])
         self.assertEqual([t["title"] for t in got["trips"]], ["New one"])
+
+
+class SearchEndpoint(unittest.TestCase):
+    """The search bar: the model writes the trips whenever it can; the hand-written ones are there when it cannot."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = seeded()
+
+    def search(self, configured, reply):
+        from unittest import mock
+        from fastapi import HTTPException
+        from server import app as a
+        a._explore_trip_hits.clear()
+        with mock.patch.object(ai_content, "configured", return_value=configured), \
+                mock.patch.object(ai_content, "_used_today", return_value=0), mock.patch.object(ai_content, "_count"), \
+                mock.patch.object(a, "_within_limit", return_value=True), \
+                mock.patch.object(exploretrips, "reply", side_effect=reply) as called:
+            try:
+                return a.explore_trips(a.ExploreTripsRequest(text="Thailand"), None, self.conn), called
+            except HTTPException as err:
+                return err, called
+
+    def test_the_model_answers_even_what_the_hand_written_trips_cover(self):
+        got, called = self.search(True, lambda *a, **k: {"say": "", "trips": [{"title": "Fresh"}], "by_ai": True})
+        self.assertEqual(got["trips"], [{"title": "Fresh"}])
+        self.assertTrue(called.called)
+
+    def test_the_hand_written_trips_when_the_model_fails_or_is_not_set_up(self):
+        def fail(*a, **k):
+            raise exploretrips.NoTrips("No.")
+        for configured in (True, False):
+            got, _ = self.search(configured, fail)
+            self.assertFalse(got["by_ai"])
+            self.assertTrue(got["trips"] and all(t["country"] == "Thailand" for t in got["trips"]))

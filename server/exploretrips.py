@@ -13,6 +13,7 @@ with outlines (plan: [], written when a trip is opened, plan_for) or one short q
 the model the reason is raised as NoTrips. Countries that governments advise against travelling to are never shown."""
 
 import json
+import logging
 import re
 from datetime import date
 from pathlib import Path
@@ -22,6 +23,9 @@ from . import ai_content, costs, exploreask
 THEMES = ("beach", "city", "nature", "ski", "food", "culture", "cheap", "roadtrip", "safari", "wildlife")
 MAX_MESSAGES = 10
 MAX_ASKS = 2
+
+
+log = logging.getLogger("detour")
 
 
 class NoTrips(Exception):
@@ -164,8 +168,11 @@ def clean_trips(conn, trips):
 
 
 def _call(call, system, content, timeout, max_tokens):
-    answer = (call or ai_content.anthropic_call)([{"role": "user", "content": content}], timeout=timeout,
-                                                 system=system, max_tokens=max_tokens, model_name=ai_content.chat_model())
+    # Thinking counts toward max_tokens: little of it (these are lists, not puzzles), and room for the whole answer after it
+    kwargs = {"timeout": timeout, "system": system, "max_tokens": max_tokens, "model_name": ai_content.chat_model()}
+    if call is None:
+        kwargs["effort"] = "low"
+    answer = (call or ai_content.anthropic_call)([{"role": "user", "content": content}], **kwargs)
     return ai_content.extract_json(answer)
 
 
@@ -181,7 +188,7 @@ def with_model(conn, req, today, call=None):
                      "ask a question: " + "; ".join(req["exclude"]) + ".")
     if req["messages"]:
         lines += ["", "Then:"] + [f"{'You' if m['role'] == 'assistant' else 'They'}: {m['text']}" for m in req["messages"]]
-    data = _call(call, SYSTEM, "\n".join(lines), 40, 2200)
+    data = _call(call, SYSTEM, "\n".join(lines), 60, 7000)
     ask = data.get("ask")
     asked = sum(1 for m in req["messages"] if m["role"] == "assistant")
     if isinstance(ask, dict) and asked < MAX_ASKS and not req.get("exclude"):
@@ -210,7 +217,8 @@ def reply(conn, raw, today=None, call=None, use_ai=True):
         got = with_model(conn, req, today, call)
     except ai_content.NotConfigured:
         raise NoTrips("Searching for trips needs Detour's AI, which is not set up here.")
-    except (ai_content.AiError, ValueError, TypeError, AttributeError, json.JSONDecodeError):
+    except (ai_content.AiError, ValueError, TypeError, AttributeError, json.JSONDecodeError) as err:
+        log.warning("explore trips: %s: %s", type(err).__name__, err)
         raise NoTrips(FAILED)
     if not got:
         raise NoTrips("Nothing came up for that. Try a country, a city or a kind of trip.")
@@ -228,7 +236,7 @@ def plan_for(trip, origin=None, call=None):
                          f"Route, in order: {route}.",
                          f"They fly in from: {_plain(origin, 80) or 'not given'}."])
     try:
-        data = _call(call, PLAN_SYSTEM, content, 35, 1200)
+        data = _call(call, PLAN_SYSTEM, content, 45, 4000)
     except ai_content.NotConfigured:
         raise NoTrips("Day plans need Detour's AI, which is not set up here.")
     except (ai_content.AiError, ValueError, TypeError, AttributeError, json.JSONDecodeError):

@@ -1542,11 +1542,13 @@ body.map-open .tabbar { transform: translate(-50%, calc(100% + 40px)); opacity: 
 .pull-ring svg circle:last-child { transition: stroke-dashoffset .08s linear; }
 .pull-ring.busy svg { animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.ex-more-end { display: grid; place-items: center; min-height: 70px; padding: 14px 0 6px; font-size: 12.5px; color: var(--faint); }
+.ex-more-end { display: grid; place-items: center; min-height: 54px; padding: 14px 0 6px; font-size: 12.5px; color: var(--faint); }
 .ex-deck-wrap { position: relative; }
 .ex-deck-top { position: absolute; z-index: 3; top: 26px; left: 50%; transform: translate(-50%, -8px); padding: 10px 14px; border-radius: 18px; background: rgba(255,255,255,.94); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
 .ex-deck-top.on { opacity: 1; transform: translate(-50%, 0); }
-.ex-deck-end { flex: none; width: 120px; display: grid; place-items: center; text-align: center; font-size: 12.5px; color: var(--faint); scroll-snap-align: end; }
+.ex-deck-side { position: absolute; z-index: 3; top: 50%; right: 10px; padding: 8px; border-radius: 50%; background: rgba(255,255,255,.94); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transform: translate(8px, -50%) scale(.8); transition: opacity .15s, transform .15s; }
+.ex-deck-side.on { opacity: 1; transform: translate(0, -50%) scale(1); }
+.ex-deck-side .pull-ring, .ex-deck-top .pull-ring { padding: 0; }
 .ex-pics-wrap { position: relative; }
 .ex-pics-wrap .ex-like.corner { top: 12px; right: 12px; }
 /* Roam: the bar with its clear button, the list view, a city's flights, and the one Where box */
