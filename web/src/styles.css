@@ -43,10 +43,15 @@ h1, h2, h3, p { margin: 0; }
 .tab.is-ai.on { color: var(--accent-dark); }
 
 /* The AI bar: rises above the tab bar when AI is pressed (or when a screen asks with it) */
-.ai-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + var(--safe-bottom)); width: min(560px, calc(100% - 24px)); z-index: 21; display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 18px; background: #fff; border: 1.5px solid var(--accent); border-radius: 999px; box-shadow: 0 10px 26px rgba(120,60,30,.2); animation: ai-rise .3s cubic-bezier(.2,.9,.3,1.25); }
-.ai-bar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 400 16px var(--sans); padding: 10px 0; }
+.ai-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-top, calc(72px + var(--safe-bottom) * .6)) + 8px); width: min(560px, calc(100% - 24px)); z-index: 21; display: flex; align-items: flex-end; gap: 8px; padding: 5px 5px 5px 18px; background: #fff; border: 1.5px solid var(--accent); border-radius: 26px; box-shadow: 0 10px 26px rgba(120,60,30,.2); animation: ai-rise .3s cubic-bezier(.2,.9,.3,1.25); transition: bottom .28s cubic-bezier(.2,.8,.2,1); }
+.ai-bar textarea { flex: 1; min-width: 0; align-self: center; display: block; height: 22px; max-height: 114px; resize: none; border: 0; outline: 0; background: none; padding: 0; margin: 11px 0; font: 400 16px/22px var(--sans); color: var(--ink); overflow-y: auto; scrollbar-width: none; }
+.ai-bar textarea::-webkit-scrollbar { display: none; }
+.ai-bar.lines { border-radius: 22px; }
 .ai-bar button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--ink); color: #fff; display: grid; place-items: center; flex: none; }
 .ai-bar button:disabled { opacity: .3; }
+/* Typing: the tab bar slides away and the bar rests on the keyboard */
+html.ai-typing .tabbar { transform: translate(-50%, calc(100% + 40px)); opacity: 0; pointer-events: none; }
+html.ai-typing .ai-bar { bottom: calc(max(var(--kb, 0px), var(--safe-bottom)) + 8px); }
 @keyframes ai-rise { from { opacity: 0; transform: translate(-50%, 24px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .ai-bar { animation: none; } }
 
