@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DayPlan, euros, monthsLine, NEXT_MONTH, picturesOf, routeLine, useDays, useFares, useLiked, usePlanTrip } from '../components/ExploreTrip';
 import { Flag } from '../components/Flag';
@@ -8,9 +8,10 @@ import { MapPin, TripMap } from '../components/TripMap';
 import { useAccount } from '../lib/account';
 import { MONTHS } from '../lib/dates';
 import { useTrips } from '../lib/trips';
+import { useHeight, useSwipe } from '../trip/TripHero';
 import type { ExploreTrip } from '../lib/api';
 
-// A liked trip, full screen like a trip of your own: its pictures across the top (swipe or tap for the next), then a rounded page
+// A liked trip, laid out like a trip of your own: its pictures across the top (swipe or tap for the next), then a rounded page
 // with its name, its route and tabs: Overview, Days, Map and Costs. From here it becomes a trip of your own with "Plan this trip".
 
 type Tab = 'overview' | 'days' | 'map' | 'costs';
@@ -21,7 +22,6 @@ export default function LikedTrip() {
   const { liked } = useLiked();
   const kept = useRef(liked.find((t) => t.id === id));       // still shown after an unlike, until they leave
   const trip = liked.find((t) => t.id === id) || kept.current;
-  useEffect(() => { document.body.classList.add('map-open'); return () => document.body.classList.remove('map-open'); }, []);
   if (!trip) {
     return (
       <div className="screen" style={{ paddingTop: 60, textAlign: 'center' }}>
@@ -44,35 +44,63 @@ function Page({ trip }: { trip: ExploreTrip }) {
   const plan = usePlanTrip();
   const [tab, setTab] = useState<Tab>('overview');
   const [at, setAt] = useState(0);
-  const strip = useRef<HTMLDivElement>(null);
   const { days } = useDays(trip, home);
   const names = picturesOf(trip);
   const flight = flightFor(trip);
   const on = isLiked(trip);
   const pins: MapPin[] = trip.stops.filter((s) => s.lat != null && s.lon != null).map((s, i) => ({ key: `${s.name}-${i}`, lat: s.lat!, lon: s.lon!, label: s.name, sub: `${s.nights} night${s.nights === 1 ? '' : 's'}`, picture: s.name, country: trip.country }));
-  const go = (i: number) => strip.current?.scrollTo({ left: i * strip.current.clientWidth, behavior: 'smooth' });
+  // Laid out like a trip of your own (TripLayout): the pictures behind, the page over them, and scrolled up, a band of the
+  // picture stays on top with the trip's name next to the back button
+  const [space, slot] = useHeight<HTMLDivElement>();
+  const swipe = useSwipe(names.length, at % names.length, setAt, space);
+  const [stuck, setStuck] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
+  const lip = useRef<HTMLSpanElement>(null);
+  const onScroll = () => {
+    const el = sheet.current, l = lip.current;
+    if (el && l) setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
+  };
+  const i = at % Math.max(1, names.length);
+  const also = [trip.stops[0].name, trip.country];
   return (
-    <div className="lt scroll">
-      <div className="lt-hero">
-        <div className="lt-strip" ref={strip} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-          onClick={() => go((at + 1) % names.length)}>
-          {names.map((n) => <Picture key={n} name={n} also={[trip.stops[0].name, trip.country]} country={trip.country} alt="" />)}
-        </div>
-        {names.length > 1 && <span className="hero-dots lt-dots" aria-hidden="true">{names.map((n, i) => <i key={n} className={i === at ? 'on' : ''} />)}</span>}
-        <div className="lt-bar">
-          <button className="round" aria-label="Back" onClick={() => (history.length > 1 ? navigate(-1) : navigate('/board'))}><IconBack /></button>
-          <button className={`round lt-heart${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Unlike' : 'Like'} onClick={() => toggle({ ...trip, plan: days || trip.plan })}><IconHeart on={on} /></button>
+    <div className="trip-wrap">
+      <div className="hero-layer" style={{ height: slot + 40 }}>
+        <div className="hero-strip" style={{ transform: `translateX(${-i * 100}%)` }}>
+          {names.map((n, k) => (Math.abs(k - i) <= 1
+            ? <Picture key={n} name={n} also={also} country={trip.country} alt="" className="hero-pic" />
+            : <span key={n} className="hero-pic" />))}
         </div>
       </div>
-      <div className="lt-sheet">
-        <span className="handle" aria-hidden="true" />
-        <h1>{trip.title}</h1>
-        <p className="trip-country"><Flag country={trip.country} /><span>{trip.country} · {trip.days} days · {monthsLine(trip.best)}</span></p>
-        {trip.stops.length > 1 && <p className="trip-route">{trip.stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
-        <nav className="chips trip-chips" aria-label="Trip">
-          {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'active' : ''} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
-        </nav>
-        <div className="lt-body">
+      <div className={`trip-bar${stuck ? ' stuck' : ''}`}>
+        <div className="trip-bar-pic" aria-hidden="true">
+          <span className="trip-bar-lip" ref={lip} />
+          <Picture name={names[0]} also={also} country={trip.country} alt="" className="trip-hero" />
+        </div>
+        <button className="round" aria-label="Back" onClick={() => (history.length > 1 ? navigate(-1) : navigate('/board'))}><IconBack /></button>
+        <b className="trip-bar-title" aria-hidden={!stuck}>{trip.title}</b>
+        <button className={`round lt-heart${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Unlike' : 'Like'} onClick={() => toggle({ ...trip, plan: days || trip.plan })}><IconHeart on={on} /></button>
+      </div>
+      <div className="trip-scroll scroll" onScroll={onScroll} {...swipe.handlers}
+        onClick={(e) => {
+          // A tap on the picture (above the page) shows the next one
+          if (e.target !== e.currentTarget && e.target !== space.current) return;
+          if (swipe.swiped.current) return;
+          setAt((n) => (n + 1) % Math.max(1, names.length));
+        }}>
+        <div className="hero-space trip-hero" ref={space}>
+          {names.length > 1 && <div className="hero-tools"><span className="hero-dots" aria-hidden="true">{names.map((n, k) => <i key={n} className={k === i ? 'on' : ''} />)}</span></div>}
+        </div>
+        <div className="trip-sheet" ref={sheet}>
+          <span className="handle" aria-hidden="true" />
+          <div className="trip-title">
+            <h1>{trip.title}</h1>
+            <p className="trip-country"><Flag country={trip.country} /><span>{trip.country} · {trip.days} days · {monthsLine(trip.best)}</span></p>
+          </div>
+          {trip.stops.length > 1 && <p className="trip-route">{trip.stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
+          <nav className="chips trip-chips" aria-label="Trip">
+            {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'active' : ''} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
+          </nav>
+          <div className="trip-body">
           {tab === 'overview' && (
             <>
               <p className="ex-sum">{trip.summary}</p>
@@ -101,6 +129,7 @@ function Page({ trip }: { trip: ExploreTrip }) {
           )}
           <div className="ex-actions">
             <button className="btn big" onClick={() => plan({ ...trip, plan: days || [] })}>Plan this trip</button>
+          </div>
           </div>
         </div>
       </div>
