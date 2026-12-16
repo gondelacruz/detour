@@ -26,6 +26,7 @@ const SHELVES: { key: string; title: string }[] = [
   { key: 'city', title: 'City breaks' }, { key: 'nature', title: 'Mountains and nature' },
   { key: 'food', title: 'For food lovers' }, { key: 'cheap', title: 'On a budget' },
 ];
+let freshKept: ExploreTrip[] = [];
 let shelvesKept: Record<string, ExploreTrip[]> | null = null;     // for this visit: back on Explore, the shelves are already there
 const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return v === 'cards' || v === 'list' ? v : 'grid'; };
 
@@ -103,6 +104,22 @@ export default function Explore() {
     if (query) setFound((f) => [...got, ...(f || [])]); else setAhead((a) => [...got, ...a]);
     deck.current?.scrollTo({ left: 0, behavior: 'smooth' });
   };
+  // Opening Explore: a fresh set written by the AI, besides the hand-written shelves (once a visit). First in line unless the cards
+  // have already been swiped through
+  const [fresh, setFresh] = useState(freshKept.length > 0);
+  useEffect(() => {
+    if (freshKept.length) { setAhead((a) => (a.length ? a : freshKept)); return; }
+    if (fresh || !shelfTrips.length) return;
+    setFresh(true);
+    exploreSearch({ text: 'Fresh, varied trip ideas around the world for the next few months: a mix of cities, beaches, nature and food, some well known and some less so', origins: home ? [home] : [], friends, exclude: shelfTrips.map((t) => t.title).slice(0, 60) })
+      .then((got) => {
+        const list = (got.trips || []).filter((t) => !shelfTrips.some((x) => x.id === t.id));
+        if (!list.length) return;
+        freshKept = list;
+        if ((deck.current?.scrollLeft ?? 0) < 20) setAhead((a) => [...list, ...a]); else setMore((m) => [...m, ...list]);
+      })
+      .catch(() => { /* the shelves are there */ });
+  }, [shelfTrips.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const canPull = shown.length > 0 && !busy && !asking;
   const bottom = usePullMore('end-y', loadMore, { enabled: canPull && view !== 'cards' });
   const side = usePullMore('end-x', loadMore, { enabled: canPull && view === 'cards' });
@@ -113,15 +130,15 @@ export default function Explore() {
     onTouchEnd: () => { side.handlers.onTouchEnd(); top.handlers.onTouchEnd(); },
     onWheel: side.handlers.onWheel,
   };
+  // Past the last card the deck gives a little (and springs back when let go), with the ring filling at its edge
   const deckOf = (list: ExploreTrip[]) => (
     <div className="ex-deck-wrap">
-      <div className={`ex-deck-top${top.pull || top.busy ? ' on' : ''}`}><PullRing pull={top.pull} busy={top.busy} label="Pull for a fresh set" /></div>
-      <div className="it-deck ex-deck" ref={deck} {...deckHandlers}>
+      <div className={`ex-deck-top${top.pull || top.busy ? ' on' : ''}`}><PullRing pull={top.pull} busy={top.busy} /></div>
+      <div className="it-deck ex-deck" ref={deck} {...deckHandlers}
+        style={{ transform: side.pull && !side.busy ? `translateX(${-Math.round(side.pull * 56)}px)` : undefined, transition: side.pull && !side.busy ? 'none' : 'transform .28s ease' }}>
         {list.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}
-        <div className="ex-deck-end" aria-hidden={!side.pull && !side.busy}>
-          {side.pull || side.busy ? <PullRing pull={side.pull} busy={side.busy} label="Keep swiping for more" /> : <span>Swipe for more trips</span>}
-        </div>
       </div>
+      <div className={`ex-deck-side${side.pull || side.busy ? ' on' : ''}`}><PullRing pull={side.pull} busy={side.busy} /></div>
     </div>
   );
   const pickView = (v: View) => { setView(v); setPicking(false); try { localStorage.setItem(VIEW_KEY, v); } catch { /* fine */ } };
@@ -209,7 +226,7 @@ export default function Explore() {
         return view === 'cards' ? deckOf(browsing)
           : <div className="ex-rows">{browsing.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>;
       })()}
-      {view !== 'cards' && canPull && <div className="ex-more-end">{bottom.pull || bottom.busy ? <PullRing pull={bottom.pull} busy={bottom.busy} label="Keep pulling for more" /> : <span>Pull up for more trips</span>}</div>}
+      {view !== 'cards' && canPull && <div className="ex-more-end"><PullRing pull={bottom.pull} busy={bottom.busy} /></div>}
 
       {(busy || say || asking) && (
         <div className={`ex-ai${asking ? ' ask' : ''}`} role="status" aria-live="polite">

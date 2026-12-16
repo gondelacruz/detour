@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 //  - 'start-y': down from the top (the finger moves down), with `atTop` saying whether what is under the finger is at its top
 
 export type PullEdge = 'end-y' | 'end-x' | 'start-y';
-const FULL = 110;       // pixels of pull for a full ring
+const FULL = 200;       // pixels of pull for a full ring: a long, deliberate pull, not a flick past the end
 
 export function usePullMore(edge: PullEdge, onFire: () => Promise<unknown> | void, opts: { enabled?: boolean; atTop?: (t: HTMLElement) => boolean } = {}) {
   const [pull, setPull] = useState(0);
@@ -56,7 +56,7 @@ export function usePullMore(edge: PullEdge, onFire: () => Promise<unknown> | voi
       const now = performance.now();
       if (now - wheel.current.t > 600) wheel.current.sum = 0;
       wheel.current = { sum: wheel.current.sum + d, t: now };
-      const p = Math.min(1, wheel.current.sum / (FULL * 4));
+      const p = Math.min(1, wheel.current.sum / (FULL * 5));
       setPull(p);
       if (p >= 1) { wheel.current.sum = 0; fire(); }
     },
@@ -64,18 +64,17 @@ export function usePullMore(edge: PullEdge, onFire: () => Promise<unknown> | voi
   return { pull, busy, handlers };
 }
 
-/** The ring: fills with the pull, spins while more are found */
-export function PullRing({ pull, busy, label }: { pull: number; busy: boolean; label?: string }) {
+/** The ring: fills with the pull, spins while more are found. No words: the ring says it */
+export function PullRing({ pull, busy }: { pull: number; busy: boolean }) {
   if (!pull && !busy) return null;
   const r = 13, c = 2 * Math.PI * r;
   return (
-    <div className={`pull-ring${busy ? ' busy' : ''}`} role="status" aria-live="polite">
+    <div className={`pull-ring${busy ? ' busy' : ''}`} role="status" aria-label={busy ? 'Finding more trips' : 'Pull for more trips'}>
       <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
         <circle cx="16" cy="16" r={r} fill="none" stroke="#e3e1da" strokeWidth="3" />
         <circle cx="16" cy="16" r={r} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={busy ? c * 0.7 : c * (1 - pull)} transform="rotate(-90 16 16)" />
       </svg>
-      {label && <span>{busy ? 'Finding more trips…' : pull >= 1 ? 'Let go for more' : label}</span>}
     </div>
   );
 }
