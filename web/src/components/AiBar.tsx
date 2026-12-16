@@ -52,17 +52,18 @@ export function askPlanner(text: string) {
   window.location.href = '/#plan/ai-planner';
 }
 
-/** The keyboard's height over the page (0 when it is down): the part of the screen the visible area no longer covers */
+/** Where the visible part of the page ends while the keyboard is up: its top within the page plus its height. (Measured from the
+    top, so it is right whether the browser shrinks the page for the keyboard or slides the keyboard over it.) */
 function useKeyboard(active: boolean) {
   useEffect(() => {
     const vv = window.visualViewport;
     const root = document.documentElement;
-    if (!active || !vv) { root.style.removeProperty('--kb'); return; }
-    const update = () => root.style.setProperty('--kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+    if (!active || !vv) { root.style.removeProperty('--vv-bottom'); return; }
+    const update = () => root.style.setProperty('--vv-bottom', `${Math.round(vv.offsetTop + vv.height)}px`);
     update();
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
-    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); root.style.removeProperty('--kb'); };
+    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); root.style.removeProperty('--vv-bottom'); };
   }, [active]);
 }
 

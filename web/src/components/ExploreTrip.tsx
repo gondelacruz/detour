@@ -9,7 +9,8 @@ import { ideaFromExplore } from '../lib/ideas';
 import { deleteTrip, Person, saveTrip, updateTrip, useTrips } from '../lib/trips';
 import { MONTHS } from '../lib/dates';
 import { Flag } from './Flag';
-import { IconDown, IconHeart } from './Icons';
+import { IconClose, IconDown, IconHeart } from './Icons';
+import { useToast } from './Toast';
 import { Picture } from './Picture';
 import { Sheet } from './Sheet';
 import { MapPin, TripMap } from './TripMap';
@@ -134,6 +135,37 @@ export function usePlanTrip() {
 
 export type Detail = { home?: string; flightFor: (t: ExploreTrip) => number | null };
 
+// Trips taken off Explore with the ×: kept on this device, and never shown again
+const HIDDEN_KEY = 'detour.v2.explore.hidden';
+let hiddenIds: string[] = (() => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]'); } catch { return []; } })();
+const hiddenListeners = new Set<() => void>();
+function setHidden(ids: string[]) {
+  hiddenIds = ids.slice(-500);
+  try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenIds)); } catch { /* for this visit */ }
+  hiddenListeners.forEach((f) => f());
+}
+export function useHidden() {
+  const [, bump] = useState(0);
+  useEffect(() => { const f = () => bump((n) => n + 1); hiddenListeners.add(f); return () => { hiddenListeners.delete(f); }; }, []);
+  return { isHidden: (t: ExploreTrip) => hiddenIds.includes(t.id), hide: (t: ExploreTrip) => setHidden([...hiddenIds.filter((x) => x !== t.id), t.id]) };
+}
+
+/** The × beside the heart: takes the trip off Explore */
+export function HideButton({ trip }: { trip: ExploreTrip }) {
+  const { hide } = useHidden();
+  const say = useToast();
+  return (
+    <button className="ex-like ex-hide" aria-label={`Remove ${trip.title}`} onClick={(e) => { e.stopPropagation(); hide(trip); say('Removed. You won’t see it again'); }}>
+      <IconClose />
+    </button>
+  );
+}
+
+/** The × and the heart, together on a picture's corner (or at a row's side) */
+export function TripActions({ trip, size }: { trip: ExploreTrip; size: 'corner' | 'small' | 'row' }) {
+  return <span className={`ex-acts ${size}`}><HideButton trip={trip} /><LikeButton trip={trip} /></span>;
+}
+
 export function LikeButton({ trip, className = '' }: { trip: ExploreTrip; className?: string }) {
   const { isLiked, toggle } = useLiked();
   const on = isLiked(trip);
@@ -230,7 +262,7 @@ export function TripCard({ trip, onOpen, flight }: { trip: ExploreTrip; onOpen: 
       {add.sheet}
       <Picture name={picturesOf(trip)[0]} also={[trip.stops[0].name, trip.country]} country={trip.country} alt="" />
       {flight != null && <span className="ex-price">✈ {euros(flight)}</span>}
-      <LikeButton trip={trip} className="small" />
+      <TripActions trip={trip} size="small" />
       <span className="ex-card-txt">
         <small>{trip.country} · {trip.days} days</small>
         <b>{trip.title}</b>
@@ -257,7 +289,7 @@ export function DeckCard({ trip, ...detail }: { trip: ExploreTrip } & Detail) {
           setShown((n) => (e.clientX < r.left + r.width / 3 ? (n - 1 + names.length) % names.length : (n + 1) % names.length));
         }}>
           {names.length > 1 && <span className="hero-dots it-dots" aria-hidden="true">{names.map((d, i) => <i key={d} className={i === shown ? 'on' : ''} />)}</span>}
-          <LikeButton trip={trip} className="corner" />
+          <TripActions trip={trip} size="corner" />
           <span className="it-cover-txt">
             <span className="idea-country"><Flag country={trip.country} size={18} />{trip.country} · {trip.days} days</span>
             <b className="ex-deck-title">{trip.title}</b>
@@ -290,7 +322,7 @@ export function TripRow({ trip, ...detail }: { trip: ExploreTrip } & Detail) {
           <b>{trip.title}</b>
           <span>{trip.summary}</span>
         </span>
-        <span className="ex-row-side"><LikeButton trip={trip} /><span className="ex-row-chev" aria-hidden="true"><IconDown /></span></span>
+        <span className="ex-row-side"><TripActions trip={trip} size="row" /><span className="ex-row-chev" aria-hidden="true"><IconDown /></span></span>
       </div>
       {open && <div className="ex-row-body"><TripDetail trip={trip} {...detail} /></div>}
     </article>

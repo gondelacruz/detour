@@ -142,7 +142,7 @@ export default function Roam() {
   );
 
   return (
-    <div className={`screen roam roam-${city ? 'city' : view}${editing ? ' editing' : ''}`}>
+    <div className={`screen roam roam-v-${city ? 'city' : view}${editing ? ' editing' : ''}`}>
       <div className="screen-top">
         <div>
           <h1 className="ex-title">Roam{!city && <ViewButton view={view} onClick={() => setPicking(true)} />}</h1>

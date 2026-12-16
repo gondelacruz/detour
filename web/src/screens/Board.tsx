@@ -64,7 +64,7 @@ export default function Board() {
     { id: 'list', title: 'List', line: 'Picture on the left, the trip on the right', demo: <>{[0, 1, 2].map((i) => <span key={i} className="ex-demo-line"><Picture name={['Kyoto', 'Seville', 'Porto'][i]} alt="" /><i /></span>)}</> },
   ];
   return (
-    <div className="screen scroll">
+    <div className={`screen ${look === 'cards' && !needle && shown.length ? 'board-still' : 'scroll'}`}>
       <div className="screen-top">
         <div>
           <h1 className="ex-title">Where to next?<ViewButton view={look} onClick={() => setPicking(true)} /></h1>

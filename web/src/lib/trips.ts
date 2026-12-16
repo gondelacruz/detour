@@ -38,7 +38,7 @@ export interface SavedPlace {
   id: string; name: string; stop?: string; area?: string; note?: string; kind?: string;
   source: 'guide' | 'link' | 'typed'; link?: string; via?: string; addedAt: string;
 }
-export type PartOfDay = 'Morning' | 'Afternoon' | 'Late afternoon' | 'Evening' | 'All day';
+export type PartOfDay = 'Breakfast' | 'Morning' | 'Lunch' | 'Afternoon' | 'Late afternoon' | 'Dinner' | 'Evening' | 'Night' | 'All day';
 export interface DayItem { id: string; when: PartOfDay; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string; placeId?: string; lat?: number; lon?: number }
 export interface Day { id: string; stop: string; title: string; items: DayItem[] }
 export interface PoolPlace { name: string; area?: string; kind?: string; hours?: number; note?: string }

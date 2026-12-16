@@ -1,6 +1,6 @@
 import { MeButton } from '../components/MeButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DeckCard, NEXT_MONTH, TripCard, TripRow, TripSheet, useFares } from '../components/ExploreTrip';
+import { DeckCard, NEXT_MONTH, TripCard, TripRow, TripSheet, useFares, useHidden } from '../components/ExploreTrip';
 import { IconClose, IconHeart, IconNext } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
@@ -79,9 +79,13 @@ export default function Explore() {
   // More trips: pulled past the end of the list (or the last card), and a fresh set pulled down on a card
   const [more, setMore] = useState<ExploreTrip[]>([]);       // found while browsing, after the shelves
   const [ahead, setAhead] = useState<ExploreTrip[]>([]);     // a fresh set, shown before the rest
+  const { isHidden } = useHidden();
+  const keep = (l: ExploreTrip[]) => l.filter((t) => !isHidden(t));
+  const shelvesIn = Object.keys(shelves).length > 0;
   const shelfTrips = SHELVES.flatMap((sh) => shelves[sh.key] || []);
-  const browsing = [...ahead, ...shelfTrips, ...more].filter((t, i, l) => l.findIndex((x) => x.id === t.id) === i);
-  const shown = query ? found || [] : browsing;
+  const browsing = keep([...ahead, ...shelfTrips, ...more].filter((t, i, l) => l.findIndex((x) => x.id === t.id) === i));
+  const foundKept = found ? keep(found) : null;
+  const shown = query ? foundKept || [] : browsing;
   const deck = useRef<HTMLDivElement>(null);
   const fetchMore = async () => {
     try {
@@ -106,20 +110,27 @@ export default function Explore() {
   };
   // Opening Explore: a fresh set written by the AI, besides the hand-written shelves (once a visit). First in line unless the cards
   // have already been swiped through
-  const [fresh, setFresh] = useState(freshKept.length > 0);
+  const [fresh, setFresh] = useState<'' | 'asking' | 'done' | 'failed'>(freshKept.length > 0 ? 'done' : '');
+  const [freshTry, setFreshTry] = useState(0);
   useEffect(() => {
     if (freshKept.length) { setAhead((a) => (a.length ? a : freshKept)); return; }
-    if (fresh || !shelfTrips.length) return;
-    setFresh(true);
+    if (fresh === 'asking' || fresh === 'done' || !shelvesIn) return;
+    setFresh('asking');
     exploreSearch({ text: 'Fresh, varied trip ideas around the world for the next few months: a mix of cities, beaches, nature and food, some well known and some less so', origins: home ? [home] : [], friends, exclude: shelfTrips.map((t) => t.title).slice(0, 60) })
       .then((got) => {
         const list = (got.trips || []).filter((t) => !shelfTrips.some((x) => x.id === t.id));
+        setFresh(list.length ? 'done' : 'failed');
         if (!list.length) return;
         freshKept = list;
         if ((deck.current?.scrollLeft ?? 0) < 20) setAhead((a) => [...list, ...a]); else setMore((m) => [...m, ...list]);
       })
-      .catch(() => { /* the shelves are there */ });
-  }, [shelfTrips.length]); // eslint-disable-line react-hooks/exhaustive-deps
+      .catch(() => setFresh('failed'));
+  }, [shelvesIn, freshTry]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing on screen yet: a spinner while trips are on their way, and a way to try again if none came
+  const waiting = !shelvesIn || fresh === 'asking' || fresh === '';
+  const nothing = waiting
+    ? <div className="ex-loading" role="status"><span className="spinner" aria-hidden="true" />Finding trips for you…</div>
+    : <div className="ex-loading"><span>Couldn’t load trips just now.</span><button className="btn" onClick={() => setFreshTry((n) => n + 1)}>Try again</button></div>;
   const canPull = shown.length > 0 && !busy && !asking;
   const bottom = usePullMore('end-y', loadMore, { enabled: canPull && view !== 'cards' });
   const side = usePullMore('end-x', loadMore, { enabled: canPull && view === 'cards' });
@@ -207,25 +218,22 @@ export default function Explore() {
             <span>{busy ? 'Looking for' : 'Trips for'} <b>“{query}”</b></span>
             <button onClick={clear}>Clear</button>
           </div>
-          {found && found.length > 0 ? (
-            view === 'cards' ? deckOf(found)
-              : view === 'list' ? <div className="ex-rows">{found.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>
-                : <div className="ex-grid">{found.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div>
-          ) : busy || asking ? (
-            <div className={`ex-skel ${view}`} aria-hidden="true"><i /><i /><i /><i /></div>
+          {foundKept && foundKept.length > 0 ? (
+            view === 'cards' ? deckOf(foundKept)
+              : view === 'list' ? <div className="ex-rows">{foundKept.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>
+                : <div className="ex-grid">{foundKept.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div>
+          ) : busy ? (
+            <div className="ex-loading" role="status"><span className="spinner" aria-hidden="true" />Finding trips…</div>
           ) : null}
         </>
-      ) : view === 'grid' ? (
+      ) : !browsing.length ? nothing : view === 'grid' ? (
         <>
-          {ahead.length > 0 && <section className="ex-sec"><h2 className="ex-h">Fresh ideas</h2><div className="ex-grid">{ahead.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div></section>}
-          {SHELVES.map((sh) => <Shelf key={sh.key} title={sh.title} list={shelves[sh.key]} onOpen={setOpen} flightFor={flightFor} />)}
-          {more.length > 0 && <section className="ex-sec"><h2 className="ex-h">More trips</h2><div className="ex-grid">{more.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div></section>}
+          {keep(ahead).length > 0 && <section className="ex-sec"><h2 className="ex-h">Fresh ideas</h2><div className="ex-grid">{keep(ahead).map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div></section>}
+          {SHELVES.map((sh) => <Shelf key={sh.key} title={sh.title} list={shelves[sh.key] && keep(shelves[sh.key]!)} onOpen={setOpen} flightFor={flightFor} />)}
+          {keep(more).length > 0 && <section className="ex-sec"><h2 className="ex-h">More trips</h2><div className="ex-grid">{keep(more).map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div></section>}
         </>
-      ) : (() => {
-        if (!browsing.length) return <div className={`ex-skel ${view}`} aria-hidden="true"><i /><i /><i /></div>;
-        return view === 'cards' ? deckOf(browsing)
-          : <div className="ex-rows">{browsing.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>;
-      })()}
+      ) : view === 'cards' ? deckOf(browsing)
+        : <div className="ex-rows">{browsing.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>}
       {view !== 'cards' && canPull && <div className="ex-more-end"><PullRing pull={bottom.pull} busy={bottom.busy} /></div>}
 
       {(busy || say || asking) && (

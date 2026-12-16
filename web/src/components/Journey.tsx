@@ -11,7 +11,7 @@ import { MapPin, TripMap } from './TripMap';
 // - one city: the city itself in dark grey, its streets in a lighter grey, a round photo on each thing the group wants to
 //   do there (in no set order), joined by a dashed line, then the same things as small cards;
 // - a trip with stops, or a whole country: the country's real outline in dark grey, a photo for each stop with its nights,
-//   the dashed route between them and the flight in from home.
+//   the dashed route between them, each name placed where it covers nothing else.
 
 
 /** What there is to do in the trip, the group's own picks first, without order: places, highlights, then the plan's spots. */
@@ -149,28 +149,89 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
   }, [shape, geo, w, compact, stops.map((s) => s.name).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (shape === null) return <TripMap center={stops[0] || { lat: 0, lon: 0 }} pins={stops.map((s) => ({ key: s.name, lat: s.lat, lon: s.lon, label: s.name, sub: `${s.nights} night${s.nights === 1 ? '' : 's'}`, picture: s.name, country: name }))} height={compact ? 220 : 340} maxZoom={9} />;
-  const pts = drawn ? stops.map((s) => ({ ...s, ...drawn.at(s.lon, s.lat) })) : [];
-  const home = trip.people.find((p) => p.me)?.from;
+  const pts = drawn ? spread(stops.map((s) => ({ ...s, ...drawn.at(s.lon, s.lat) })), compact ? 40 : 56, w, drawn.h) : [];
+  const labels = drawn && !compact ? placeLabels(pts, w, drawn.h) : [];
   return (
     <div className="jy-country" ref={box}>
       <div className="jy-shape" style={{ height: drawn?.h || (compact ? 240 : 360) }}>
         {drawn && (
           <svg width={w} height={drawn.h} aria-hidden="true">
             <path d={drawn.d} transform={`translate(${drawn.dx} ${drawn.dy})`} fill="#3a3936" />
-            {home && pts[0] && <path d={`M${w - 34} 24 Q ${(w + pts[0].x) / 2} ${pts[0].y * 0.2} ${pts[0].x} ${pts[0].y}`} fill="none" stroke="#a09d93" strokeWidth="2" strokeDasharray="5 6" />}
             {pts.length > 1 && <path d={pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} fill="none" stroke="#f0b49a" strokeWidth="3" strokeDasharray="7 6" strokeLinecap="round" strokeLinejoin="round" />}
           </svg>
         )}
-        {home && pts[0] && <span className="jy-from"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ transform: 'rotate(-120deg)' }}><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" /></svg>From {home}</span>}
         {pts.map((p, i) => (
-          <div key={p.name} className={`jy-stop${p.x > w * 0.6 ? ' left' : ''}`} style={{ left: p.x, top: p.y }}>
+          <div key={p.name} className="jy-stop" style={{ left: p.x, top: p.y }}>
             <span className="jy-dot"><Picture name={p.name} country={name} alt="" />{pts.length > 1 && <i>{i + 1}</i>}</span>
-            {!compact && <span className="jy-label"><b>{p.name}</b><small>{p.nights} night{p.nights === 1 ? '' : 's'}</small></span>}
           </div>
+        ))}
+        {labels.map((l, i) => (
+          <span key={pts[i].name} className="jy-label" style={{ left: l.x, top: l.y, width: l.w }}><b>{pts[i].name}</b><small>{pts[i].nights} night{pts[i].nights === 1 ? '' : 's'}</small></span>
         ))}
       </div>
     </div>
   );
+}
+
+type Pt = { name: string; nights: number; x: number; y: number };
+/** Photos of stops close together pushed apart just enough not to cover each other, and kept inside the picture. */
+function spread<T extends Pt>(pts: T[], size: number, w: number, h: number): T[] {
+  const out = pts.map((p) => ({ ...p }));
+  const r = size / 2 + 2;
+  for (let k = 0; k < 60; k++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      const a = out[i], b = out[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      let d = Math.hypot(dx, dy);
+      if (d >= size + 4) continue;
+      if (d < 0.01) { dx = 1; dy = 0.3; d = Math.hypot(dx, dy); }
+      const push = (size + 4 - d) / 2;
+      a.x -= (dx / d) * push; a.y -= (dy / d) * push; b.x += (dx / d) * push; b.y += (dy / d) * push;
+      moved = true;
+    }
+    out.forEach((p) => { p.x = Math.min(w - r, Math.max(r, p.x)); p.y = Math.min(h - r, Math.max(r, p.y)); });
+    if (!moved) break;
+  }
+  return out;
+}
+
+/** Each stop's name where it covers no photo and no other name: beside the photo, or above or below it, whichever is clearest. */
+function placeLabels(pts: Pt[], w: number, h: number) {
+  type Box = { x: number; y: number; w: number; h: number };
+  const R = 28, GAP = 6, LH = 40;
+  const hit = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const dots: Box[] = pts.map((p) => ({ x: p.x - R, y: p.y - R, w: R * 2, h: R * 2 }));
+  const placed: Box[] = [];
+  // Busy stops first: the most crowded ones get the best places
+  const order = pts.map((_, i) => i).sort((a, b) => crowd(b) - crowd(a));
+  function crowd(i: number) { return pts.filter((q, j) => j !== i && Math.hypot(q.x - pts[i].x, q.y - pts[i].y) < 140).length; }
+  const result: Box[] = new Array(pts.length);
+  for (const i of order) {
+    const p = pts[i];
+    const lw = Math.min(140, Math.max(p.name.length * 8.6, 62) + 22);
+    const tries: Box[] = [
+      { x: p.x + R + GAP, y: p.y - LH / 2, w: lw, h: LH },
+      { x: p.x - R - GAP - lw, y: p.y - LH / 2, w: lw, h: LH },
+      { x: p.x - lw / 2, y: p.y + R + GAP, w: lw, h: LH },
+      { x: p.x - lw / 2, y: p.y - R - GAP - LH, w: lw, h: LH },
+      { x: p.x + R * 0.7, y: p.y + R * 0.7, w: lw, h: LH },
+      { x: p.x - R * 0.7 - lw, y: p.y + R * 0.7, w: lw, h: LH },
+      { x: p.x + R * 0.7, y: p.y - R * 0.7 - LH, w: lw, h: LH },
+      { x: p.x - R * 0.7 - lw, y: p.y - R * 0.7 - LH, w: lw, h: LH },
+    ];
+    let best = tries[0], score = Infinity;
+    tries.forEach((b, k) => {
+      const out = Math.max(0, -b.x) + Math.max(0, b.x + b.w - w) + Math.max(0, -b.y) + Math.max(0, b.y + b.h - h);
+      const s = [...dots, ...placed].reduce((n, o) => n + hit(b, o), 0) + out * 60 + k;
+      if (s < score) { score = s; best = b; }
+    });
+    // Inside the picture, whatever happens
+    best = { ...best, x: Math.min(w - best.w - 2, Math.max(2, best.x)), y: Math.min(h - best.h - 2, Math.max(2, best.y)) };
+    placed.push(best);
+    result[i] = best;
+  }
+  return result;
 }
 
 // ---- What we are doing ----

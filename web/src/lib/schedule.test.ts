@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromDoc, journeyNodes, moveItem, sortItems } from './schedule';
+import { dropItem, fromDoc, journeyNodes, moveItem, slotOf, sortItems } from './schedule';
 import { DayItem, Trip } from './trips';
 
 const base: Trip = { id: 't', title: 'Portugal', people: [], board: { theme: 'paper', blocks: [] }, createdAt: '', updatedAt: '' };
@@ -24,5 +24,18 @@ describe('the schedule', () => {
     expect(nodes).toHaveLength(8);
     expect(nodes[0]).toMatchObject({ label: 'Day 1', title: 'spot0' });
     expect(nodes[7]).toMatchObject({ label: 'Day 12', title: 'spot11' });
+  });
+  it('the day editor: slots, and dragging between them', () => {
+    expect(slotOf(item('a', 'Evening', 'food'))).toBe('Dinner');
+    expect(slotOf(item('a', 'Evening'))).toBe('Night');
+    expect(slotOf(item('a', 'Late afternoon'))).toBe('Afternoon');
+    const day = [item('b', 'Breakfast', 'food'), item('m', 'Morning'), item('l', 'Lunch', 'food'), item('p', 'Afternoon', 'sight', '15:00'), item('q', 'Late afternoon')];
+    // an afternoon thing dropped before lunch becomes a morning thing, after the morning one
+    const moved = dropItem(day, 'p', 'Morning');
+    expect(moved.map((i) => i.id)).toEqual(['b', 'm', 'p', 'l', 'q']);
+    expect(moved.find((i) => i.id === 'p')).toMatchObject({ when: 'Morning', time: undefined });
+    expect(moved.find((i) => i.id === 'q')?.when).toBe('Afternoon');
+    expect(dropItem(day, 'q', 'Morning', 'm').map((i) => i.id)).toEqual(['b', 'q', 'm', 'l', 'p']);
+    expect(sortItems(dropItem(day, 'q', 'Morning', 'm')).map((i) => i.id)).toEqual(['b', 'q', 'm', 'l', 'p']);
   });
 });

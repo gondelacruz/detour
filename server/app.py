@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -998,6 +998,39 @@ def explore_plan(body: ExplorePlanRequest, request: Request, conn=Depends(get_co
     try:
         return {"plan": exploretrips.plan_for(body.model_dump(), body.origin)}
     except exploretrips.NoTrips as err:
+        raise HTTPException(503, str(err))
+
+
+class DayFillItem(BaseModel):
+    slot: Annotated[str, StringConstraints(max_length=20)] = ""
+    name: Annotated[str, StringConstraints(max_length=120)] = ""
+
+
+class DayFillRequest(BaseModel):
+    place: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    country: Annotated[str, StringConstraints(max_length=60)] = ""
+    title: Annotated[str, StringConstraints(max_length=120)] = ""
+    date: Annotated[str, StringConstraints(max_length=20)] = ""
+    slots: List[Literal["Breakfast", "Morning", "Lunch", "Afternoon", "Dinner", "Night"]] = Field(min_length=1, max_length=6)
+    day: List[DayFillItem] = Field(default_factory=list, max_length=30)
+    avoid: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=80)
+
+
+_day_fill_hits = {}
+DAY_FILLS_PER_HOUR = int(os.environ.get("DETOUR_DAY_FILLS_PER_HOUR", "60"))
+
+
+@app.post("/api/day/fill")
+def day_fill(body: DayFillRequest, request: Request, conn=Depends(get_conn)):
+    """Things to do for a day's empty slots (the trip page's day editor): {items: [{slot, name, kind, area, note, hours}]}."""
+    if not (ai_content.configured() and _within_limit(_day_fill_hits, request, DAY_FILLS_PER_HOUR)
+            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+        raise HTTPException(503, "Filling the day needs Detour's AI, which is not available right now. Try again later.")
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+    try:
+        return {"items": dayfill.fill(body.model_dump())}
+    except dayfill.NoFill as err:
         raise HTTPException(503, str(err))
 
 

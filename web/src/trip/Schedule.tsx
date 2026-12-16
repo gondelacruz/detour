@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { setOpenDay } from '../lib/heroDay';
 import { Link, useOutletContext } from 'react-router-dom';
-import { IconBack, IconBed, IconClock, IconMap, IconPlus, IconSpark } from '../components/Icons';
+import { IconBack, IconBed, IconCheck, IconClock, IconMap, IconPencil, IconPlus, IconSpark } from '../components/Icons';
+import { DayEditor } from './DayEditor';
 import { ItinerariesLink } from '../components/UseOnTrip';
 import { itineraryQuery } from '../lib/applyPlan';
 import { Picture } from '../components/Picture';
@@ -27,6 +28,7 @@ export default function Schedule() {
   useEffect(() => { setOpenDay(trip.id, dayIndex); return () => setOpenDay(trip.id, null); }, [trip.id, dayIndex]);
   const [open, setOpen] = useState<DayItem | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);     // the open day in edit mode: its slots to fill and drag between
 
   if (!trip.destination || !trip.plan?.stops.length) {
     return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>The days are planned from where you go. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
@@ -70,7 +72,7 @@ export default function Schedule() {
     return (
       <>
         {outOfDate}
-        <DayByDay trip={trip} days={days} onOpen={(i) => { setDayIndex(i); document.querySelector('.page')?.scrollTo({ top: 0 }); }} />
+        <DayByDay trip={trip} days={days} onOpen={(i, edit) => { setDayIndex(i); setEditing(!!edit); document.querySelector('.page')?.scrollTo({ top: 0 }); }} />
         <ExploreItineraries trip={trip} />
         <button className="btn ghost small" style={{ margin: '18px auto 0', display: 'flex', textDecoration: 'underline' }} disabled={making} onClick={() => confirm('Plan all the days again? Changes you made are replaced.') && make()}>{making ? 'Planning…' : 'Plan the days again'}</button>
         {error && <p className="small" role="alert" style={{ color: 'var(--red)', textAlign: 'center' }}>{error}</p>}
@@ -107,8 +109,17 @@ export default function Schedule() {
         <>
           <div className="day-head">
             <span className="k" style={{ color: 'var(--accent)' }}>Day {di + 1}{date ? ` · ${longDate(date)}` : ''} · {day.stop}</span>
-            <h2 className="serif" style={{ fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{day.title}</h2>
+            <div className="day-title">
+              <h2 className="serif">{day.title}</h2>
+              <button className={`day-edit${editing ? ' on' : ''}`} aria-pressed={editing} aria-label={editing ? 'Done editing the day' : 'Edit the day'} onClick={() => setEditing(!editing)}>
+                {editing ? <><IconCheck size={15} />Done</> : <IconPencil />}
+              </button>
+            </div>
           </div>
+          {editing ? (
+            <DayEditor trip={trip} day={day} date={date} days={days} pool={pool} saved={saved} onOpen={setOpen}
+              setItems={(next) => setDays(days.map((d) => (d.id === day.id ? { ...d, items: next } : d)))} />
+          ) : <>
           <ol className="timeline">
             {items.map((it, n) => {
               const spot = !NOT_A_SPOT.has(it.kind);
@@ -130,6 +141,7 @@ export default function Schedule() {
           </ol>
           {!items.length && <p className="small muted" style={{ margin: '4px 2px 10px' }}>A free day. Add something, or keep it slow.</p>}
           <button className="find-more" style={{ marginTop: 6 }} onClick={() => setAdding(true)}><IconPlus />Add to day {di + 1}</button>
+          </>}
           {tips.length > 0 && (
             <div className="card tips">
               <span className="k">Good to know in {day.stop}</span>
@@ -165,7 +177,7 @@ const short = (iso: string) => { const d = parse(iso); return `${d.getDate()} ${
 
 /** All the days, one under the other, grouped by where you sleep: the day's number, its date and name, what is in it, and the
     night's bed. As on the current site's itinerary; a day opens to be changed. */
-function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i: number) => void }) {
+function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i: number, edit?: boolean) => void }) {
   const ranges = stopRanges(trip);
   const stays = (trip.bookings || []).filter((b) => b.kind === 'stay');
   const areaOf = (stop: string) => (trip.schedule?.stay || []).filter((x) => x.stop === stop).map((x) => x.area).slice(0, 1)[0];
@@ -191,6 +203,8 @@ function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i:
                 <i />
               </div>
             )}
+            <div className="dbd-wrap">
+            <button className="dbd-edit" aria-label={`Edit day ${i + 1}`} onClick={() => onOpen(i, true)}><IconPencil /></button>
             <button className="dbd-day" onClick={() => onOpen(i)} aria-label={`Day ${i + 1}: ${d.title}. Open the day`}>
               <span className="dbd-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
               <span className="dbd-body">
@@ -208,6 +222,7 @@ function DayByDay({ trip, days, onOpen }: { trip: Trip; days: Day[]; onOpen: (i:
                 )}
               </span>
             </button>
+            </div>
           </div>
         );
       })}

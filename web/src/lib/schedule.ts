@@ -4,14 +4,48 @@ import { Day, DayItem, PartOfDay, Schedule, Trip, uid } from './trips';
 
 // The trip's days: made by the server's day planner (the same one as the current app), then the group's to change.
 
-export const PARTS: PartOfDay[] = ['Morning', 'Afternoon', 'Late afternoon', 'Evening', 'All day'];
-const PART_ORDER = (w: string) => { const i = PARTS.indexOf(w as PartOfDay); return i < 0 ? 5 : w === 'All day' ? -1 : i; };
+/** The parts of a day as the day editor shows them, in order: each one a place to put things. */
+export type Slot = 'Breakfast' | 'Morning' | 'Lunch' | 'Afternoon' | 'Dinner' | 'Night';
+export const SLOTS: Slot[] = ['Breakfast', 'Morning', 'Lunch', 'Afternoon', 'Dinner', 'Night'];
+export const PARTS: PartOfDay[] = [...SLOTS, 'All day'];
+const ORDER: Record<string, number> = { 'All day': -1, Breakfast: 0, Morning: 1, Lunch: 2, Afternoon: 3, 'Late afternoon': 3.5, Dinner: 4, Evening: 4.5, Night: 5 };
+const PART_ORDER = (w: string) => ORDER[w] ?? 3;
+const MEALS = new Set(['food']);
+
+/** Which of the editor's slots an item sits in (older plans have late afternoons, evenings and whole days). */
+export function slotOf(it: Pick<DayItem, 'when' | 'kind'>): Slot {
+  switch (it.when) {
+    case 'Late afternoon': return 'Afternoon';
+    case 'Evening': return MEALS.has(it.kind) ? 'Dinner' : 'Night';
+    case 'All day': return 'Morning';
+    default: return (SLOTS as string[]).includes(it.when) ? (it.when as Slot) : 'Afternoon';
+  }
+}
+
+/** A day's items after one is dragged: `id` goes into `slot` before the item `before` (or at the slot's end). Every item takes its
+    slot as its part of the day, so the order shown is the order kept; the moved one loses its set time. */
+export function dropItem(items: DayItem[], id: string, slot: Slot, before?: string): DayItem[] {
+  const moving = items.find((i) => i.id === id);
+  if (!moving) return items;
+  const rest = sortItems(items.filter((i) => i.id !== id)).map((i) => ({ ...i, when: slotOf(i) as PartOfDay }));
+  const moved: DayItem = { ...moving, when: slot, time: undefined };
+  const out: DayItem[] = [];
+  for (const s of SLOTS) {
+    const here = rest.filter((i) => i.when === s);
+    if (s === slot) {
+      const at = before ? here.findIndex((i) => i.id === before) : -1;
+      here.splice(at < 0 ? here.length : at, 0, moved);
+    }
+    out.push(...here);
+  }
+  return out;
+}
 
 /** Kinds that are not a place to go to (getting there, a free afternoon, the hotel). */
 export const NOT_A_SPOT = new Set(['travel', 'free', 'stay', 'flight', 'note', 'relax']);
 
 export function fromDoc(doc: ItineraryDoc): Schedule {
-  const part = (w: string): PartOfDay => (PARTS.includes(w as PartOfDay) ? (w as PartOfDay) : 'Afternoon');
+  const part = (w: string): PartOfDay => (w in ORDER ? (w as PartOfDay) : 'Afternoon');
   return {
     days: doc.days.map((d) => ({
       id: d.id || uid(), stop: d.stop, title: d.title,
@@ -25,9 +59,9 @@ export function fromDoc(doc: ItineraryDoc): Schedule {
 /** The date of day i (0 first), when the trip has dates. */
 export const dateOfDay = (t: Trip, i: number) => (t.dates ? addDays(t.dates.start, i) : undefined);
 
-/** A day's items in the order of the day: all-day first, then by time or part of the day. */
+/** A day's items in the order of the day: all-day first, then by part of the day; within a part by time, else as they were put. */
 export function sortItems(items: DayItem[]): DayItem[] {
-  return [...items].sort((a, b) => (a.time && b.time ? a.time.localeCompare(b.time) : PART_ORDER(a.when) - PART_ORDER(b.when)));
+  return [...items].sort((a, b) => PART_ORDER(a.when) - PART_ORDER(b.when) || (a.time && b.time ? a.time.localeCompare(b.time) : 0));
 }
 
 export function moveItem(days: Day[], itemId: string, toDay: string): Day[] {
