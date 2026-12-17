@@ -8,7 +8,7 @@ import { IconBack, IconHeart } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { PlaceOverview, usePlaceData, usePlacePrice } from '../components/PlaceOverview';
 import { ExploreTrip, PlacePrice, roamPlaces } from '../lib/api';
-import { MONTHS } from '../lib/dates';
+import { PlaceBudget, placeTrip } from '../components/PlaceBits';
 import { euros, LEN, Place, setRoam, tripsPrefix, useRoam, useRoamGroup, whenText } from '../lib/roamState';
 import { useHeight, useSwipe } from '../trip/TripHero';
 import { useScreenAi } from '../components/AiBar';
@@ -60,24 +60,8 @@ export default function PlacePage({ kind }: { kind: 'city' | 'country' }) {
   const highlights = kind === 'country' ? (land?.places || []).map((p) => p.name) : city?.highlights || [];
 
   // The trip this page is, as Explore would show it: what is liked, and what the itinerary is written for
-  const trip: ExploreTrip = useMemo(() => {
-    const climate = kind === 'country' ? land?.climate : city?.climate;
-    const best = (climate?.best_months || []).map((m) => MONTHS.indexOf(m) + 1).filter((m) => m > 0);
-    const day = costs ? costs.stay + costs.food + costs.transport : null;
-    // A country: its best two or three places, the nights shared out between them
-    const where = kind === 'country' ? (highlights.length ? highlights : cityNames).slice(0, nights >= 6 ? 3 : 2) : [name];
-    const stops = where.length ? where.map((n, k) => {
-      const dot = land?.dots.find((d) => d.name === n);
-      const each = Math.floor(nights / where.length) + (k < nights % where.length ? 1 : 0);
-      return { name: n, nights: Math.max(1, each), lat: dot?.lat ?? (kind === 'city' ? city?.lat ?? null : null), lon: dot?.lon ?? (kind === 'city' ? city?.lon ?? null : null) };
-    }) : [{ name, nights, lat: null, lon: null }];
-    return {
-      id: `${kind}-${name.toLowerCase()}-${nights}`, title: nights > 2 ? `${nights} days in ${name}` : `A weekend in ${name}`, country, code: null,
-      themes: [kind], best, summary: highlights.length ? `${highlights.slice(0, 3).join(', ')}.` : `A few days in ${name}.`,
-      picture: name, stops, plan: [], days: nights + 1,
-      day_each: day, total_each: day != null ? day * nights : null,
-    };
-  }, [name, kind, nights, country, city, land, costs, highlights.join('|'), cityNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trip: ExploreTrip = useMemo(() => placeTrip({ name, kind, nights, country, city, land, highlights, cityNames }),
+    [name, kind, nights, country, city, land, highlights.join('|'), cityNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const { isLiked, toggle } = useLiked();
   const on = isLiked(trip);
 
@@ -105,7 +89,6 @@ export default function PlacePage({ kind }: { kind: 'city' | 'country' }) {
     if (el && l) setStuck(el.getBoundingClientRect().top <= l.getBoundingClientRect().top + 0.5);
   };
   const i = at % names.length;
-  const day = costs ? costs.stay + costs.food + costs.transport : null;
   const n = people.length;
   return (
     <div className={`trip-wrap city-page is-${kind}`}>
@@ -179,14 +162,7 @@ export default function PlacePage({ kind }: { kind: 'city' | 'country' }) {
               </>
             )}
             {tab === 'budget' && (
-              <div className="lt-costs">
-                <div><span>Flights, round trip{kind === 'country' && target ? ` to ${target}` : ''}{flying.length > 1 ? ', each' : ''}</span><b>{price ? euros(price.each) : '—'}</b></div>
-                <div><span>A day there: stay, food and getting around</span><b>{day != null ? euros(day) : '—'}</b></div>
-                <div><span>{nights} night{nights > 1 ? 's' : ''} there</span><b>{day != null ? euros(day * nights) : '—'}</b></div>
-                <div className="total"><span>About, each</span><b>{day != null || price ? euros((day || 0) * nights + (price?.each || 0)) : '—'}</b></div>
-                {n > 1 && day != null && price && <div><span>All {n} of you</span><b>{euros(day * nights * n + price.total)}</b></div>}
-                <p className="small muted">Estimates before any discounts{!flying.length ? '. Add where you fly from to include flights' : ''}.</p>
-              </div>
+              <PlaceBudget price={price} costs={costs} nights={nights} people={n} flying={flying.length} to={kind === 'country' ? target : undefined} />
             )}
             <div className="ex-actions two">
               <button className="btn big" onClick={() => navigate(`/add?place=${encodeURIComponent(name)}`)}>Plan a trip</button>

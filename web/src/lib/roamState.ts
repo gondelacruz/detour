@@ -32,7 +32,7 @@ export function withWays(w: When, ways: Way[]): When {
 export type Layer = 'none' | 'visa' | 'price';
 export type Ask = { text: string; countries: string[]; say: string };
 export type Mix = { kind: 'layover' | 'pair' | 'meet'; target: string; country?: string };
-export type Saved = { people: Person[]; me?: Pick<Person, 'from' | 'passports'>; where: Where; when: When; layer: Layer; ask?: Ask | null; view?: 'map' | 'list'; mix?: Mix | null };
+export type Saved = { people: Person[]; me?: Pick<Person, 'from' | 'passports'>; where: Where; anywhere?: boolean; when: When; layer: Layer; ask?: Ask | null; view?: 'map' | 'list'; mix?: Mix | null };
 export type LongWeekend = { start: string; end: string; name: string };
 export type Timing = { depart?: string; nights?: number };
 
@@ -52,17 +52,27 @@ function migrate(w: unknown): When {
   if (v.kind === 'month' && v.month && v.year) return { kind: 'any', len: v.len, months: [`${v.year}-${pad(v.month)}`] };
   return ['dates', 'any', 'weekends', 'holidays', 'nights'].includes(v.kind || '') ? (v as When) : { kind: 'any' };
 }
+// The search itself (where, when, who else) lasts for the visit: Roam opens empty, with only you. What you set about yourself (where
+// you fly from, your passports) and how the map looks are kept on the device.
+const KEEP = ['me', 'layer', 'view'] as const;
+const pick = (v: Record<string, unknown> | null, keys: readonly string[], keep: boolean) =>
+  Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k]) => keys.includes(k) === keep));
+function read(store: () => Storage): Record<string, unknown> | null {
+  try { return JSON.parse(store().getItem(KEY) || 'null'); } catch { return null; }
+}
 function load(): Saved {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
-    return v && typeof v === 'object' ? { ...empty, ...v, when: migrate(v.when) } : empty;
-  } catch { return empty; }
+  const kept = pick(read(() => localStorage), KEEP, true), visit = pick(read(() => sessionStorage), KEEP, false);
+  const v = { ...empty, ...kept, ...visit } as Saved;
+  return { ...v, when: migrate(v.when) };
 }
 let saved = load();
 const listeners = new Set<() => void>();
 export function setRoam(patch: Partial<Saved>) {
   saved = { ...saved, ...patch };
-  try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full: kept for this visit */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(pick(saved as unknown as Record<string, unknown>, KEEP, true)));
+    sessionStorage.setItem(KEY, JSON.stringify(pick(saved as unknown as Record<string, unknown>, KEEP, false)));
+  } catch { /* full: kept for this visit */ }
   listeners.forEach((l) => l());
 }
 export function useRoam(): [Saved, (patch: Partial<Saved>) => void] {

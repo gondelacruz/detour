@@ -9,10 +9,28 @@ import { clock, length, logoOf } from '../lib/flights';
 // Cheapest, Fastest or Earliest, direct only if wanted, and one card per flight with its airline, times, each stop and its wait,
 // the price and a Book button. Without live prices on the server it still offers to book on Google Flights.
 
-type Got = { options?: LiveOption[]; link?: string; problem?: string };
+export type Got = { options?: LiveOption[]; link?: string; problem?: string; status?: number };
 // Asked once a visit for each route and dates: live searches are counted
 const kept = new Map<string, Got>();
 const asking = new Map<string, Promise<Got>>();
+
+/** One route's live flights on set dates, cheapest first: asked once a visit (a live search is counted), shared by every list */
+export function fetchFlights(from: string, to: string, depart: string, ret?: string): Promise<Got> {
+  const key = [from, to, depart, ret || ''].join('|');
+  const k = kept.get(key);
+  if (k) return Promise.resolve(k);
+  let q = asking.get(key);
+  if (!q) {
+    q = liveFlights(from, to, depart, ret)
+      .then((r) => { const g = { options: [...(r.options || [])].sort((a, b) => a.price - b.price), link: r.google_url }; kept.set(key, g); return g; })
+      .catch((e) => ({ problem: e instanceof ApiError ? e.message : 'Live flights could not be checked just now.', status: e instanceof ApiError ? e.status : 0 }))
+      .finally(() => asking.delete(key));
+    asking.set(key, q);
+  }
+  return q;
+}
+/** A problem no other date would fix: live prices off, too many searches, or the month's searches used up */
+export const stopsAll = (g: Got) => !!g.problem && [503, 429, 402].includes(g.status || 0);
 
 export function FlightOptions({ from, to, depart, ret, adults = 1, auto = true, max = 6, evening }: {
   from: string; to: string; depart: string; ret?: string; adults?: number; auto?: boolean; max?: number; evening?: boolean;
@@ -31,15 +49,7 @@ export function FlightOptions({ from, to, depart, ret, adults = 1, auto = true, 
     if (!ask || kept.has(key)) return;
     let alive = true;
     setBusy(true);
-    let q = asking.get(key);
-    if (!q) {
-      q = liveFlights(from, to, depart, ret)
-        .then((r) => { const g = { options: [...(r.options || [])].sort((a, b) => a.price - b.price), link: r.google_url }; kept.set(key, g); return g; })
-        .catch((e) => ({ problem: e instanceof ApiError ? e.message : 'Live flights could not be checked just now.' }))
-        .finally(() => asking.delete(key));
-      asking.set(key, q);
-    }
-    q.then((g) => alive && setGot(g)).finally(() => alive && setBusy(false));
+    fetchFlights(from, to, depart, ret).then((g) => alive && setGot(g)).finally(() => alive && setBusy(false));
     return () => { alive = false; };
   }, [ask, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const book = (url?: string | null) => {
@@ -107,13 +117,13 @@ const code = (s?: LiveSegment, end: 'from' | 'to' = 'from') => (s ? s[end] : '')
 
 /** One flight, as a card: the airline (logo, name, flight numbers), the way there as a line (leave, how long, each stop and its wait,
     land), the price with its marks, and a Book button. Tapped, each flight of it with its times, airports and the waits between. */
-export function FlightRow({ o, open, onToggle, onBook, tags = [] }: { o: LiveOption; open: boolean; onToggle: () => void; onBook: () => void; tags?: string[] }) {
+export function FlightRow({ o, open, onToggle, onBook, tags = [], onChoose, chosen }: { o: LiveOption; open: boolean; onToggle: () => void; onBook: () => void; tags?: string[]; onChoose?: () => void; chosen?: boolean }) {
   const segs = o.segments || [];
   const first = segs[0], last = segs[segs.length - 1];
   const numbers = segs.map((g) => g.number).filter(Boolean);
   const days = Math.floor(o.arrive / 1440) - Math.floor(o.depart / 1440);
   return (
-    <article className={`fc${open ? ' open' : ''}`}>
+    <article className={`fc${open ? ' open' : ''}${chosen ? ' chosen' : ''}`}>
       <button className="fc-main" aria-expanded={open} onClick={onToggle}>
         <div className="fc-top">
           <span className="fc-logo">{first && logoOf(first) ? <img src={logoOf(first)} alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} /> : null}<i>{(o.carrier || '?').slice(0, 2).toUpperCase()}</i></span>
@@ -152,7 +162,10 @@ export function FlightRow({ o, open, onToggle, onBook, tags = [] }: { o: LiveOpt
       )}
       <div className="fc-foot">
         <button className="fc-more" onClick={onToggle}>{open ? 'Hide details' : 'Flight details'}</button>
-        <button className="btn fc-book" onClick={onBook}>Book</button>
+        <span className="fc-acts">
+          <button className={`btn ${onChoose ? 'line ' : ''}fc-book`} onClick={onBook}>Book</button>
+          {onChoose && <button className={`btn fc-choose${chosen ? ' on' : ''}`} aria-pressed={!!chosen} onClick={onChoose}>{chosen ? 'Chosen ✓' : 'Choose'}</button>}
+        </span>
       </div>
     </article>
   );
