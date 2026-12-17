@@ -1,3 +1,4 @@
+import { sameCity } from '../lib/trips';
 import { useEffect, useState } from 'react';
 import { CheapDates, cheapestDates, PlacePrice, roamPlaces } from '../lib/api';
 import { FlightOptions } from './FlightOptions';
@@ -13,7 +14,8 @@ import { WhenPicker } from './WhenPicker';
 
 export function CityFlights({ city }: { city: string }) {
   const [s, set] = useRoam();
-  const { me, people, flying, holidays, timing, group } = useRoamGroup();
+  const { people, flying, holidays, timing, group } = useRoamGroup();
+  const lead = flying[0]?.from;   // the dates are found on the first flyer's route (yours unless you are not flying)
   const [price, setPrice] = useState<PlacePrice | null>(null);
   const [loading, setLoading] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -35,23 +37,23 @@ export function CityFlights({ city }: { city: string }) {
   useEffect(() => {
     let alive = true;
     setCheap(null);
-    if (!flexible || !me.from) return;
+    if (!flexible || !lead) return;
     // Look far enough ahead to reach the last month picked, then keep only the months picked
     const now = new Date();
     const ahead = chosen.length ? Math.max(...chosen.map((k) => (+k.slice(0, 4) - now.getFullYear()) * 12 + (+k.slice(5, 7) - 1 - now.getMonth()) + 1)) : 4;
-    cheapestDates(me.from, city, Math.max(1, Math.min(21, nights)), ways.join() === 'weekends', Math.max(1, Math.min(11, ahead)))
+    cheapestDates(lead, city, Math.max(1, Math.min(21, nights)), ways.join() === 'weekends', Math.max(1, Math.min(11, ahead)))
       .then((r) => alive && setCheap({ ...r, items: r.items.filter((d) => (!chosen.length || chosen.includes(d.depart.slice(0, 7)))
         && (ways.join() !== 'nights' || [1, 2, 3, 4, 5].includes(new Date(`${d.depart}T12:00`).getDay()))) }))
       .catch(() => {});
     return () => { alive = false; };
-  }, [flexible, me.from, city, nights, ways.join(), chosen.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [flexible, lead, city, nights, ways.join(), chosen.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dates = s.when.kind === 'dates' ? s.when : null;
   const evening = s.when.kind === 'nights';
   const parts = price?.people || [];
   // The dates the real flights are for: yours, or with flexible dates the cheapest found on your route (else three weeks from now)
   const [cheapDone, setCheapDone] = useState(false);
-  useEffect(() => { setCheapDone(false); const t = setTimeout(() => setCheapDone(true), 8000); return () => clearTimeout(t); }, [flexible, me.from, city]);
+  useEffect(() => { setCheapDone(false); const t = setTimeout(() => setCheapDone(true), 8000); return () => clearTimeout(t); }, [flexible, lead, city]);
   const firstCheap = cheap?.items.find((d) => d.depart >= today());
   const fallback = addDays(today(), 21);
   const flightDates = dates ? { depart: dates.start, ret: dates.end }
@@ -64,7 +66,7 @@ export function CityFlights({ city }: { city: string }) {
       </button>
 
       {!flying.length && <p className="small muted">Add the city you fly from (in the search bar, under Who) to see prices.</p>}
-      {people.filter((p) => p.from).map((p, i) => {
+      {people.filter((p) => p.from && !sameCity(p.from, city)).map((p, i) => {
         const part = parts.find((x) => x.name === (p.me ? 'You' : p.name)) || parts[i];
         return (
           <div key={p.id} className="cf-person">

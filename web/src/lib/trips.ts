@@ -10,6 +10,10 @@ export interface Person {
   id: string; name: string; from?: string; passports?: string[]; me?: boolean;
   /** What they can spend, each, in euros: on flights, and on the whole trip (flights included) */
   budgetFlight?: number; budgetTrip?: number;
+  /** Lives where the trip goes, so needs no flights: set by hand; when not set, seen from their home city (see livesThere) */
+  local?: boolean;
+  /** On a shared trip: the Detour account this person is (so each person's own phone knows which one is "me") */
+  user?: number;
 }
 
 /** A place suggested while there is no destination: the conversation that found it is kept with the trip. */
@@ -113,10 +117,17 @@ export interface Trip {
   flyInto?: Record<string, string>;
   /** An idea's place in the person's own order, by how much they want it (0 = most); none yet: after the placed ones, newest first */
   rank?: number;
+  /** Shared with others (lib/sharing.ts): the shared copy on the server, its version this copy is up to, your part in it, who is in it,
+      and a fingerprint of the copy last agreed with the server (to see changes not sent yet). Only on this person's devices. */
+  shared?: SharedMeta;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
 }
+
+export interface ShareMember { id: number; name: string; role: string; you: boolean }
+export interface SharedMeta { id: string; version: number; role: 'owner' | 'editor'; invite?: string; members?: ShareMember[]; hash?: string;
+  activity?: { who: string; text: string; at: string }[] }
 
 /** A place in the running: who likes it, what was said about it, and its own small vision board (made first, then anyone's to edit) */
 export interface PlacePick { likes: string[]; comments: { id: string; who: string; text: string; at: string }[]; blocks?: Block[]; layout?: BoardLayout }
@@ -199,6 +210,13 @@ export async function syncTrips(): Promise<{ signedIn: boolean; email?: string }
 }
 
 const subscribe = (l: Listener) => { listeners.add(l); return () => listeners.delete(l); };
+/** For lib/sharing.ts: every trip as kept, told of each change, and a trip put back as it came from the shared copy (not re-stamped) */
+export const allTrips = () => trips;
+export const subscribeTrips = subscribe;
+export function putTrip(t: Trip) {
+  trips = trips.some((x) => x.id === t.id) ? trips.map((x) => (x.id === t.id ? t : x)) : [...trips, t];
+  emit();
+}
 const live = () => trips;
 
 export function useTrips(): Trip[] {
@@ -225,3 +243,19 @@ export function updateTrip(id: string, change: (t: Trip) => Trip) {
 export function deleteTrip(id: string) {
   updateTrip(id, (t) => ({ ...t, deleted: true }));
 }
+
+const cityKey = (s?: string) => (s || '').split(',')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+/** "Madrid" and "Madrid, Spain" (and "Málaga" and "Malaga") are the same city */
+export const sameCity = (a?: string, b?: string) => !!cityKey(a) && cityKey(a) === cityKey(b);
+
+/** Someone who lives where the trip goes needs no flights: as set by hand, else when their home city is one of the trip's
+    places (the destination, a stop, or the city flown into for a country). */
+export function livesThere(t: Pick<Trip, 'destination' | 'plan' | 'flyInto'>, p: Person): boolean {
+  if (p.local != null) return p.local;
+  if (!p.from) return false;
+  const places = [t.destination?.name, ...(t.plan?.stops || []).map((s) => s.name), ...Object.values(t.flyInto || {})];
+  return places.some((x) => sameCity(p.from, x));
+}
+
+/** The people on a trip who fly to it */
+export const flyersOf = (t: Trip) => t.people.filter((p) => !livesThere(t, p));

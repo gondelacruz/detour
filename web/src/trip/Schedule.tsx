@@ -1,3 +1,4 @@
+import { titleFor } from '../lib/tripAi';
 import { useEffect, useState } from 'react';
 import { setOpenDay } from '../lib/heroDay';
 import { Link, useOutletContext } from 'react-router-dom';
@@ -118,7 +119,7 @@ export default function Schedule() {
           </div>
           {editing ? (
             <DayEditor trip={trip} day={day} date={date} days={days} pool={pool} saved={saved} onOpen={setOpen}
-              setItems={(next) => setDays(days.map((d) => (d.id === day.id ? { ...d, items: next } : d)))} />
+              setItems={(next, rename) => setDays(days.map((d) => (d.id === day.id ? { ...d, items: next, ...(rename ? { title: titleFor({ ...d, items: next }) } : {}) } : d)))} />
           ) : <DayView day={day} onOpen={setAct} onEdit={() => setEditing(true)} />}
           {tips.length > 0 && <p className="day-tip"><b>Good to know:</b> {tips[0].text}</p>}
         </>

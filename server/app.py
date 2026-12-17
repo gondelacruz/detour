@@ -238,7 +238,8 @@ def logout(request: Request, response: Response, conn=Depends(get_conn)):
 
 @app.get("/api/me")
 def me(user=Depends(current_user)):
-    return {"user": _public(user)}
+    # the id too: on a trip planned together each person's phone knows which of its people is them by it
+    return {"user": {**_public(user), "id": user["id"]}}
 
 
 @app.get("/api/me/data")
@@ -1494,14 +1495,47 @@ def live_flights(request: Request, origin: str, destination: str, depart: str,
             "return": end.isoformat() if end else None, **{**found, "options": options}}
 
 
+# Airlines people often write by name ("Emirates 201") rather than by code ("EK 201")
+AIRLINE_NAMES = {
+    "EMIRATES": "EK", "ROYALJORDANIAN": "RJ", "QATARAIRWAYS": "QR", "QATAR": "QR", "ETIHAD": "EY", "ETIHADAIRWAYS": "EY",
+    "TURKISHAIRLINES": "TK", "TURKISH": "TK", "PEGASUS": "PC", "FLYDUBAI": "FZ", "AIRARABIA": "G9", "SAUDIA": "SV",
+    "GULFAIR": "GF", "OMANAIR": "WY", "EGYPTAIR": "MS", "MIDDLEEASTAIRLINES": "ME", "MEA": "ME", "ROYALAIRMAROC": "AT",
+    "LUFTHANSA": "LH", "AIRFRANCE": "AF", "KLM": "KL", "BRITISHAIRWAYS": "BA", "IBERIA": "IB", "VUELING": "VY",
+    "RYANAIR": "FR", "EASYJET": "U2", "WIZZAIR": "W6", "WIZZ": "W6", "TAP": "TP", "TAPAIRPORTUGAL": "TP", "ITA": "AZ",
+    "ITAAIRWAYS": "AZ", "SWISS": "LX", "AUSTRIAN": "OS", "AEGEAN": "A3", "SAS": "SK", "FINNAIR": "AY", "AIREUROPA": "UX",
+    "UNITED": "UA", "DELTA": "DL", "AMERICAN": "AA", "AMERICANAIRLINES": "AA", "AIRCANADA": "AC", "AIRINDIA": "AI",
+    "SINGAPOREAIRLINES": "SQ", "CATHAYPACIFIC": "CX", "QANTAS": "QF", "JAL": "JL", "ANA": "NH", "KOREANAIR": "KE",
+}
+
+
 def _flight_no(text):
-    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+    """TP 1023 -> TP1023; Emirates 201 -> EK201."""
+    raw = re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+    m = re.match(r"^([A-Z]{3,})(\d{1,4})$", raw)
+    if m and m.group(1) in AIRLINE_NAMES:
+        return AIRLINE_NAMES[m.group(1)] + m.group(2)
+    return raw
+
+
+def _parts(text):
+    m = re.match(r"^([A-Z0-9]{2})0*(\d{1,4})$", _flight_no(text))
+    return m.groups() if m else None
 
 
 def _same_flight(a, b):
     """TP 1023, TP1023 and TP01023 are the same flight."""
-    m1, m2 = re.match(r"^([A-Z0-9]{2})0*(\d{1,4})$", _flight_no(a)), re.match(r"^([A-Z0-9]{2})0*(\d{1,4})$", _flight_no(b))
-    return bool(m1 and m2 and m1.groups() == m2.groups())
+    m1, m2 = _parts(a), _parts(b)
+    return bool(m1 and m2 and m1 == m2)
+
+
+def _best_match(options, wanted):
+    """The option holding the most of the flights wanted (fewer flights wins a tie), and how many it holds."""
+    best, score = None, 0
+    for o in options:
+        hits = sum(1 for w in wanted if any(_same_flight(w, s["number"]) for s in o["segments"]))
+        if hits > score or (hits == score and best and hits and len(o["segments"]) < len(best["segments"])):
+            best, score = o, hits
+    return best, score
 
 
 @app.get("/api/flights/lookup")
@@ -1509,7 +1543,9 @@ def flight_lookup(request: Request, origin: str, destination: str, date_: str = 
                   numbers: str = Query(min_length=2, max_length=80), conn=Depends(get_conn)):
     """A booked flight looked up by its number (or numbers, comma separated, for a connection) on its date, on the route from the
     traveller's city to the trip: the airline and its logo, each flight's airports and times, and how long each stop is. Found in the
-    day's flights on that route (Google Flights through SerpApi): {found, segments: [...], minutes} or {found: false}."""
+    day's flights on that route (Google Flights through SerpApi): {found, segments: [...], minutes} or {found: false}.
+    The whole list is searched, not only the first options shown; when the flight is not there, once more with only its airline's
+    flights (a connection on a big carrier can be far down a list led by cheaper and direct flights)."""
     wanted = [n for n in (x.strip() for x in numbers.split(",")) if n][:4]
     if not wanted:
         raise HTTPException(400, {"code": "bad_request", "message": "Give a flight number."})
@@ -1522,17 +1558,23 @@ def flight_lookup(request: Request, origin: str, destination: str, date_: str = 
         raise HTTPException(503, {"code": "not_configured", "message": "Looking up flights is not set up on this server yet."})
     if not _live_allowed(request):
         raise HTTPException(429, {"code": "rate", "message": "Too many flight searches from here. Try again in a while."})
-    try:
-        found = live.search(conn, airports.place_airports(conn, a), airports.place_airports(conn, b), day, None)
-    except live.OverBudget as err:
-        raise HTTPException(429, {"code": err.code, "message": err.message})
-    except live.LiveError as err:
-        raise HTTPException(503 if err.code == "not_configured" else 502, {"code": err.code, "message": err.message})
+    here, there = airports.place_airports(conn, a), airports.place_airports(conn, b)
+    carriers = ",".join(dict.fromkeys(p[0] for p in map(_parts, wanted) if p))
     best, score = None, 0
-    for o in found["options"]:
-        hits = sum(1 for w in wanted if any(_same_flight(w, s["number"]) for s in o["segments"]))
-        if hits > score or (hits == score and best and hits and len(o["segments"]) < len(best["segments"])):
-            best, score = o, hits
+    for only in (None, carriers):
+        if only == "" or (only is not None and score == len(wanted)):
+            break
+        try:
+            found = live.search(conn, here, there, day, None, airlines=only)
+        except live.OverBudget as err:
+            if best:
+                break
+            raise HTTPException(429, {"code": err.code, "message": err.message})
+        except live.LiveError as err:
+            raise HTTPException(503 if err.code == "not_configured" else 502, {"code": err.code, "message": err.message})
+        option, hits = _best_match(found["options"] + found.get("more", []), wanted)
+        if hits > score:
+            best, score = option, hits
     if not best:
         return {"found": False}
     return {"found": True, "matched": score, "minutes": best["minutes"], "segments": best["segments"], "details": best["details"]}

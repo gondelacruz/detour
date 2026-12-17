@@ -55,3 +55,36 @@ class Lookup(unittest.TestCase):
             self.assertTrue(got["found"])
             self.assertEqual([s["number"] for s in got["segments"]], ["TP 1023", "TP 1758"])
             self.assertFalse(a.flight_lookup(None, "Madrid", "Istanbul", "2030-04-01", "XX 9", conn)["found"])
+
+    def _seeded(self):
+        from server.tests.test_exploretrips import seeded
+        return seeded()
+
+    def test_looks_past_the_first_options_and_by_airline_name(self):
+        from unittest import mock
+        from server import app as a, live
+        seg = lambda n, f, t: {"number": n, "from": f, "to": t, "airline": "X", "logo": "", "depart": 600, "arrive": 700, "length": 100, "layover": 0}  # noqa: E731
+        cheap = [{"minutes": 100, "segments": [seg(f"RJ {i}", "MAD", "IST")], "details": []} for i in range(12)]
+        ek = {"minutes": 600, "segments": [seg("EK 142", "MAD", "DXB"), seg("EK 123", "DXB", "IST")], "details": []}
+        with mock.patch.object(live, "configured", return_value=True), mock.patch.object(a, "_live_allowed", return_value=True), \
+                mock.patch.object(live, "search", return_value={"options": cheap, "more": [ek]}) as search:
+            got = a.flight_lookup(None, "Madrid", "Istanbul", "2030-04-01", "Emirates 142,EK0123", self._seeded())
+            self.assertTrue(got["found"])
+            self.assertEqual(got["matched"], 2)
+            self.assertEqual(search.call_count, 1)
+
+    def test_asks_again_for_the_airline_alone(self):
+        from unittest import mock
+        from server import app as a, live
+        seg = lambda n: {"number": n, "from": "MAD", "to": "IST", "airline": "X", "logo": "", "depart": 600, "arrive": 700, "length": 100, "layover": 0}  # noqa: E731
+        calls = []
+
+        def search(conn, here, there, day, ret, airlines=None):
+            calls.append(airlines)
+            return {"options": [{"minutes": 500, "segments": [seg("EK 142")], "details": []}] if airlines else
+                    [{"minutes": 100, "segments": [seg("RJ 1")], "details": []}]}
+        with mock.patch.object(live, "configured", return_value=True), mock.patch.object(a, "_live_allowed", return_value=True), \
+                mock.patch.object(live, "search", side_effect=search):
+            got = a.flight_lookup(None, "Madrid", "Istanbul", "2030-04-01", "EK 142", self._seeded())
+        self.assertTrue(got["found"])
+        self.assertEqual(calls, [None, "EK"])

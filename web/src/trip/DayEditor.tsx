@@ -23,7 +23,7 @@ type Drag = { id: string; dy: number; slot: Slot; before?: string };
 type Measure = { startY: number; startScroll: number; sections: { slot: Slot; top: number }[]; items: { id: string; slot: Slot; mid: number }[]; scroller: Element };
 
 export function DayEditor({ trip, day, date, days, setItems, onOpen, pool, saved }: {
-  trip: Trip; day: Day; date?: string; days: Day[]; setItems: (items: DayItem[]) => void; onOpen: (it: DayItem) => void;
+  trip: Trip; day: Day; date?: string; days: Day[]; setItems: (items: DayItem[], retitle?: boolean) => void; onOpen: (it: DayItem) => void;
   pool: PoolPlace[]; saved: SavedPlace[];
 }) {
   const toast = useToast();
@@ -37,7 +37,8 @@ export function DayEditor({ trip, day, date, days, setItems, onOpen, pool, saved
   const box = useRef<HTMLDivElement>(null);
 
   const add = (slot: Slot, it: Omit<DayItem, 'id' | 'when'>) => setItems([...day.items, { ...it, when: slot, id: uid() }]);
-  const addMany = (list: (Omit<DayItem, 'id'>)[]) => setItems([...day.items, ...list.map((it) => ({ ...it, id: uid() }))]);
+  // Filled by the AI (or the guide): the day's title then follows what is in it
+  const addMany = (list: (Omit<DayItem, 'id'>)[]) => setItems([...day.items, ...list.map((it) => ({ ...it, id: uid() }))], true);
 
   // ---- Filling slots with the AI (or, without it, from the city's guide) ----
   async function fill(slots: Slot[]) {

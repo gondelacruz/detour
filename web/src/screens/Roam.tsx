@@ -38,7 +38,7 @@ export default function Roam() {
   useFitAboveTabbar(mapBox);
   const navigate = useNavigate();
   const [saved, set] = useRoam();
-  const { me, people, flying, apart, holidays, timing, month, group } = useRoamGroup();
+  const { me, people, everyone, meOff, flying, apart, holidays, timing, month, group } = useRoamGroup();
   const view: View = saved.view === 'list' ? 'list' : 'map';
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<'' | 'where' | 'when' | 'who'>('');
@@ -305,7 +305,7 @@ export default function Roam() {
       )}
 
       {editing && (
-        <SearchPanel step={editing} setStep={setEditing} people={people} where={w} anywhere={anywhere} ask={saved.ask || null}
+        <SearchPanel step={editing} setStep={setEditing} people={everyone} meOff={meOff} onMeOff={(off) => set({ meOff: off })} where={w} anywhere={anywhere} ask={saved.ask || null}
           when={saved.when} holidays={holidays}
           onWhere={(where) => { setTapped(null); set({ where, anywhere: !where, ask: null, mix: null }); }} onWhen={(when) => set({ when })}
           onAsk={(a, m) => {
@@ -498,8 +498,8 @@ function WhereSearch({ people, onPick, onAsk, autoFocus }: {
 }
 
 /** The search bar open: where, when and who, one open at a time. */
-function SearchPanel({ step, setStep, people, where, anywhere, ask, when, holidays, onWhere, onWhen, onAsk, onMe, onPeople, onClear, onClose }: {
-  step: 'where' | 'when' | 'who'; setStep: (s: 'where' | 'when' | 'who') => void; people: Person[]; where: Where; anywhere: boolean; ask: Ask | null;
+function SearchPanel({ step, setStep, people, meOff, onMeOff, where, anywhere, ask, when, holidays, onWhere, onWhen, onAsk, onMe, onPeople, onClear, onClose }: {
+  step: 'where' | 'when' | 'who'; setStep: (s: 'where' | 'when' | 'who') => void; people: Person[]; meOff: boolean; onMeOff: (off: boolean) => void; where: Where; anywhere: boolean; ask: Ask | null;
   when: When; holidays: LongWeekend[];
   onWhere: (w: Where) => void; onWhen: (w: When) => void; onAsk: (a: Ask, month: number | null) => void;
   onMe: (p: Person) => void; onPeople: (p: Person[]) => void; onClear: () => void; onClose: () => void;
@@ -509,7 +509,7 @@ function SearchPanel({ step, setStep, people, where, anywhere, ask, when, holida
   const others = people.filter((p) => !p.me);
   const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports }))
     .filter((f) => !others.some((p) => p.id === f.id));
-  const whoText = others.length ? `${others.length + 1} people` : 'Only me';
+  const whoText = meOff ? (others.length === 1 ? `Only ${others[0].name}` : `${others.length} people, not me`) : others.length ? `${others.length + 1} people` : 'Only me';
   return (
     <div className="roam-panel-back" onClick={onClose}>
       <div className="roam-panel" onClick={(e) => e.stopPropagation()}>
@@ -549,13 +549,17 @@ function SearchPanel({ step, setStep, people, where, anywhere, ask, when, holida
                   <PersonForm key={p.id} person={p} nameLocked={p.me} onCancel={() => setEdit('')}
                     onSave={(np) => { if (p.me) onMe(np); else onPeople(others.map((x) => (x.id === p.id ? np : x))); setEdit(''); }} />
                 ) : (
-                  <div key={p.id} className="roam-person">
+                  <div key={p.id} className={`roam-person${p.me && meOff ? ' off' : ''}`}>
                     <span className="roam-initial">{(p.me ? 'Y' : p.name[0] || '?').toUpperCase()}</span>
                     <button className="roam-person-txt" onClick={() => setEdit(p.id)}>
                       <b>{p.me ? `${p.name === 'You' ? 'You' : `${p.name} (you)`}` : p.name}</b>
-                      <small>{personLine(p) || 'Add home city and passport'}</small>
+                      <small>{p.me && meOff ? 'Not flying on this search' : personLine(p) || 'Add home city and passport'}</small>
                     </button>
-                    {!p.me && <button className="back" aria-label={`Remove ${p.name}`} onClick={() => onPeople(others.filter((x) => x.id !== p.id))}><IconClose /></button>}
+                    {p.me
+                      ? (others.length > 0 && (meOff
+                        ? <button className="roam-me-back" onClick={() => onMeOff(false)}><IconPlus />Add me</button>
+                        : <button className="back" aria-label="Take yourself off this search" title="I'm not flying" onClick={() => onMeOff(true)}><IconClose /></button>))
+                      : <button className="back" aria-label={`Remove ${p.name}`} onClick={() => { const left = others.filter((x) => x.id !== p.id); onPeople(left); if (!left.length) onMeOff(false); }}><IconClose /></button>}
                   </div>
                 ))}
                 {saved.length > 0 && edit !== 'new' && (
@@ -682,7 +686,9 @@ function useFitAboveTabbar(ref: React.RefObject<HTMLDivElement>, gap = 10) {
         const el = ref.current, bar = document.querySelector('.tabbar');
         if (!el) return;
         if (el.classList.contains('full')) { el.style.height = ''; return; }
-        const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+        // the tab bar's top; on a laptop it is hidden (the menu is on the left) and the map runs to the foot of the window
+        const r = bar?.getBoundingClientRect();
+        const bottom = r && r.height ? r.top : window.innerHeight - 8;
         el.style.height = `${Math.max(240, Math.round(bottom - el.getBoundingClientRect().top - gap))}px`;
       });
     };

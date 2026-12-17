@@ -46,9 +46,17 @@ async function wiki(url: string): Promise<Response | null> {
 }
 class Unreachable extends Error {}
 
+const NOT_A_PHOTO = /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|logo|icon|\.svg|portrait|headshot|pyramid|population|diagram|census|statistic|_plot|evolution_of|climate_?data|\.png|\.gif/i;
+
 // Pictures found are kept on the device for a month: the same places come back on every screen
 const STORE = 'detour.v2.pics';
-const stored: Record<string, { u: string | null; t: number }> = (() => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } })();
+// (a kept answer that is no longer a photo by today's rules, such as a chart kept before they knew charts, is dropped)
+const stored: Record<string, { u: string | null; t: number }> = (() => {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORE) || '{}') as Record<string, { u: string | null; t: number }>;
+    return Object.fromEntries(Object.entries(all).filter(([, v]) => !v.u || !NOT_A_PHOTO.test(v.u)));
+  } catch { return {}; }
+})();
 const MONTH = 30 * 864e5;
 function remember(key: string, u: string | null) {
   stored[key] = { u, t: Date.now() };
@@ -76,7 +84,6 @@ async function lookup(title: string): Promise<string | null> {
   }
 }
 
-const NOT_A_PHOTO = /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|logo|icon|\.svg|portrait|headshot/i;
 const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2);
 
 /** The picture of the best Wikipedia match for words that are not a page's title ("Sunset at the Miradouro, Lisbon"): only a page

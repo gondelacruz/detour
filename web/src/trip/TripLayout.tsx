@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { IconBack, IconMore } from '../components/Icons';
+import { IconBack, IconMore, IconShare } from '../components/Icons';
+import { ShareSheet } from '../components/ShareSheet';
 import { RenameSheet } from '../components/RenameSheet';
 import { TripAi } from './TripAi';
 import { useAutoFill } from '../lib/autofill';
@@ -40,6 +41,7 @@ export default function TripLayout() {
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const planning = useAutoFill(trip);
   const tab = pathname.split('/')[3] || '';
   const heroMode: HeroMode = tab === 'schedule' ? 'schedule' : tab === 'places' ? 'places' : 'pics';
@@ -105,11 +107,15 @@ export default function TripLayout() {
         </div>
         <Link to="/board" className="round" aria-label="Back to your trips"><IconBack /></Link>
         <b className="trip-bar-title" aria-hidden={!stuck}>{trip.title}</b>
+        <button className={`round${trip.shared ? ' on' : ''}`} aria-label={trip.shared ? 'Planned together: who is in' : 'Plan it together'} onClick={() => setSharing(true)}>
+          <IconShare />{trip.shared && (trip.shared.members?.length || 0) > 1 && <i className="round-n">{trip.shared.members!.length}</i>}
+        </button>
         <button className="round" aria-label="Trip options" aria-expanded={menu} onClick={() => setMenu(!menu)}><IconMore /></button>
       </div>
       {menu && (
         <div className="card trip-menu" role="menu">
           <button role="menuitem" className="btn ghost" onClick={() => { setMenu(false); setRenaming(true); }}>Rename trip</button>
+          <button role="menuitem" className="btn ghost" onClick={() => { setMenu(false); setSharing(true); }}>{trip.shared ? 'Who is in' : 'Share with friends'}</button>
           <button role="menuitem" className="btn ghost" onClick={() => {
             if (!confirm(`Delete "${trip.title}"? This removes it from every device.`)) return;
             deleteTrip(trip.id); toast('Trip deleted'); navigate('/board');
@@ -117,6 +123,7 @@ export default function TripLayout() {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
+      {sharing && <ShareSheet trip={trip} onClose={() => setSharing(false)} />}
       <TripAi trip={trip} tab={tab} />
       {picking && <CoverPicker trip={trip} onClose={() => setPicking(false)} />}
       <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...(map ? pull.handlers : swipe.handlers)}

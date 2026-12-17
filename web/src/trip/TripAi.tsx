@@ -3,7 +3,7 @@ import { dropTodo, tickTodo, todosOf } from '../lib/todos';
 import { useScreenAi } from '../components/AiBar';
 import { dateOfDay, SLOTS, slotOf, sortItems } from '../lib/schedule';
 import { isoDay, num, ScreenAction, ScreenSpec, str } from '../lib/screenAi';
-import { stopsFromDays } from '../lib/tripAi';
+import { retitle, stopsFromDays } from '../lib/tripAi';
 import { Block, Booking, BookingKind, Day, DayItem, PartOfDay, Trip, uid, updateTrip } from '../lib/trips';
 
 /* The AI on a trip's pages: it sees the whole trip (its days and what is in them, its places, bookings, money and people) and can
@@ -160,11 +160,13 @@ export function tripSpec(trip: Trip, tab: string, navigate: (to: string) => void
   const days = trip.schedule?.days.length || 0;
   return {
     screen: `trip/${tab || 'vision'}`,
-    about: `A trip in Detour, on ${TABS[tab] ?? TABS['']}. ${days ? `Its schedule has ${days} days; "day" numbers count from 1 and each has its date.` : 'Its days are not planned yet.'} The person can ask anything about the trip and have any of it changed.`,
+    about: `A trip in Detour, on ${TABS[tab] ?? TABS['']}. ${days ? `Its schedule has ${days} days; "day" numbers count from 1 and each has its date.` : 'Its days are not planned yet.'} The person can ask anything about the trip and have any of it changed. Whenever you change what is planned on a day (add, take out or move something, or move the day to another place), ALWAYS also call rename_day for every day changed, with a short title (2 to 5 words) that fits its new plans.`,
     placeholder: 'Ask or change anything on this trip…',
     state: () => tripState(trip, tab, extra?.state),
     actions,
     snapshot: () => { const before = trip; return () => updateTrip(id, () => ({ ...before, updatedAt: new Date().toISOString() })); },
+    // A day whose plans changed always gets a title that fits them (the AI's own when it gave one)
+    after: () => { const before = trip.schedule?.days || []; change((t) => (t.schedule ? { ...t, schedule: { ...t.schedule, days: retitle(before, t.schedule.days) } } : t)); },
   };
 }
 

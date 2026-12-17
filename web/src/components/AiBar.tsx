@@ -170,6 +170,7 @@ function useHelper() {
           if (p) problems.push(p); else if (!NOT_A_CHANGE.has(a.name)) changed++;
         } catch { problems.push(`Something went wrong with ${a.name.replace(/_/g, ' ')}.`); }
       }
+      if (changed) { try { spec?.after?.(); } catch { /* the changes stand */ } }
       if (problems.length) say = `${say} ${changed ? 'Some of it did not work' : 'That did not work'}: ${problems[0]}`.trim();
       if (changed && restore) setUndo(() => () => { restore(); setUndo(null); });
     } catch (err) {

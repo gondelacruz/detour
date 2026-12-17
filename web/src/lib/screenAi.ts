@@ -22,6 +22,8 @@ export interface ScreenSpec {
   actions: Record<string, ScreenAction>;
   /** before anything is changed: gives back a way to put it all back */
   snapshot?: () => () => void;
+  /** after a turn changed something: anything that should follow from the changes (a trip's day titles) */
+  after?: () => void;
 }
 export interface HelperTurn { role: 'user' | 'assistant'; text: string; at: number }
 

@@ -11,11 +11,6 @@ export const airlineCode = (no?: string) => (no || '').toUpperCase().replace(/\s
 /** The airline's logo: the one Google gave with the flight, else Google's by its two-letter code */
 export const logoOf = (l: { logo?: string; flightNo?: string; number?: string }) =>
   l.logo || (airlineCode(l.flightNo || l.number) ? `https://www.gstatic.com/flights/airline_logos/70px/${airlineCode(l.flightNo || l.number)}.png` : '');
-const same = (a?: string, b?: string) => {
-  const x = (a || '').toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^([A-Z0-9]{2})0*(\d{1,4})$/);
-  const y = (b || '').toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^([A-Z0-9]{2})0*(\d{1,4})$/);
-  return !!x && !!y && x[1] === y[1] && x[2] === y[2];
-};
 
 /** One direction's flights filled in from what was found: flights not typed but part of the same journey are added. */
 export function legsFromSegments(dir: FlightLeg['dir'], date: string, segs: LiveSegment[]): FlightLeg[] {
@@ -38,7 +33,8 @@ export async function lookUp(legs: FlightLeg[], from?: string, to?: string, home
     if (!numbers.length || !date || !a || !b) { out.push(...mine); continue; }
     try {
       const r = await flightLookup(a, b, date, numbers);
-      if (r.found && r.segments?.length && r.segments.some((s) => numbers.some((n) => same(n, s.number)))) {
+      // The server only answers found when the flights it gives hold at least one of the numbers (it also reads "Emirates 201")
+      if (r.found && r.segments?.length) {
         out.push(...legsFromSegments(dir, date, r.segments));
         found += 1;
         continue;
@@ -49,7 +45,16 @@ export async function lookUp(legs: FlightLeg[], from?: string, to?: string, home
   return { legs: out, found };
 }
 
-/** The schedule with this booking's landing (on the day it lands) and the flight home (on its day), replacing what it put there before. */
+/** Who a booking's flights are for, as the schedule says it: '' for you (or a trip of one), else "Sara", "Sara and Omar". */
+function whoFlies(t: Trip, b: Booking): string {
+  const people = (b.who || []).map((id) => t.people.find((p) => p.id === id)).filter(Boolean) as Trip['people'];
+  if (!people.length || people.some((p) => p.me) || t.people.length < 2) return '';
+  const names = people.map((p) => p.name);
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The schedule with this booking's landing (on the day it lands) and the flight home (on its day), replacing what it put there before.
+    Your own flights move plans made before you land; someone else's landing is put on the day with their name. */
 export function withFlightsOnDays(t: Trip, b: Booking): Trip {
   if (!t.schedule || !t.dates) return t;
   const start = t.dates.start;
@@ -65,7 +70,12 @@ export function withFlightsOnDays(t: Trip, b: Booking): Trip {
   const partOf = (hhmm?: string): DayItem['when'] => { const h = Number((hhmm || '12').slice(0, 2)); return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening'; };
   const out = legs.filter((l) => l.dir === 'out');
   const land = out[out.length - 1];
-  if (land) {
+  const them = whoFlies(t, b);
+  if (land && them) {
+    const date = land.date && land.nextDay ? addDays(land.date, land.nextDay) : land.date;
+    put(date, { when: partOf(land.arr), time: land.arr, kind: 'flight', name: `${them} land${them.includes(' and ') ? '' : 's'} in ${land.toName || land.to || t.destination?.name || 'the city'}`,
+      area: out.map((l) => l.flightNo).filter(Boolean).join(' → ') || undefined, note: land.airline || undefined }, 'a');
+  } else if (land) {
     const date = land.date && land.nextDay ? addDays(land.date, land.nextDay) : land.date;
     // Nothing planned before the plane lands: those plans move to after it
     const order = ['Breakfast', 'Morning', 'Lunch', 'Afternoon', 'Late afternoon', 'Dinner', 'Evening', 'Night'];
@@ -76,7 +86,7 @@ export function withFlightsOnDays(t: Trip, b: Booking): Trip {
   }
   const back = legs.filter((l) => l.dir === 'back');
   if (back[0]) {
-    put(back[0].date, { when: back[0].dep ? partOf(back[0].dep) : 'Morning', time: back[0].dep, kind: 'flight', name: `Flight home from ${back[0].fromName || back[0].from || t.destination?.name || 'the airport'}`,
+    put(back[0].date, { when: back[0].dep ? partOf(back[0].dep) : 'Morning', time: back[0].dep, kind: 'flight', name: `${them ? `${them}'s flight` : 'Flight'} home from ${back[0].fromName || back[0].from || t.destination?.name || 'the airport'}`,
       area: back.map((l) => l.flightNo).filter(Boolean).join(' → ') || undefined, note: back[0].airline }, 'b');
   }
   return { ...t, schedule: { ...t.schedule, days } };

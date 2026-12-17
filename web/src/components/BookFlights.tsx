@@ -1,3 +1,4 @@
+import { sameCity } from '../lib/trips';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LiveOption } from '../lib/api';
 import { apartText, arrivalOf, GROUP_WINDOW_HOURS, GroupPick, groupLists, groupPlan, Pair, pickPairs, samplePairs, datePairs } from '../lib/bookDates';
@@ -30,7 +31,8 @@ export function CityBook({ city, country, onOpen }: { city: string; country?: st
   const [changing, setChanging] = useState(false);
   const pairs = useMemo(() => datePairs(s.when, holidays), [JSON.stringify(s.when), holidays]); // eslint-disable-line react-hooks/exhaustive-deps
   const exact = s.when.kind === 'dates' ? s.when : null;
-  const who: Who[] = flying.map((p) => ({ id: p.id, name: p.name, from: p.from! }));
+  // Someone who lives in the city searched needs no flight there
+  const who: Who[] = flying.filter((p) => !sameCity(p.from, city)).map((p) => ({ id: p.id, name: p.name, from: p.from! }));
   const min = pairs.length ? Math.min(...pairs.map((p) => p.nights)) : 1;
   return (
     <div className="pad roam-cityres scroll">

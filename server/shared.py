@@ -57,10 +57,14 @@ class _Missing:
 
 _MISSING = _Missing()
 # lists inside the document whose entries have a name of their own, so two people's changes to different entries both stay
-LIST_KEYS = {"days": "id", "items": "id", "flights": "id", "hotels": "stop"}
+LIST_KEYS = {"days": "id", "items": "id", "flights": "id", "hotels": "stop",
+             # the trips of the app at / (see is_trip): its lists whose entries carry an id
+             "bookings": "id", "expenses": "id", "places": "id", "todos": "id", "people": "id", "blocks": "id", "comments": "id"}
 
 
 def _ordered_ids(rows, key):
+    if not all(isinstance(r, dict) for r in rows):
+        return None
     ids = [r.get(key) for r in rows]
     return ids if all(isinstance(i, str) for i in ids) and len(set(ids)) == len(ids) else None
 
@@ -114,8 +118,13 @@ def merge(base, theirs, mine, key=None):
     return mine
 
 
+def _days(doc):
+    days = (doc.get("schedule") or {}).get("days") if is_trip(doc) else doc.get("days")
+    return [d for d in (days if isinstance(days, list) else []) if isinstance(d, dict)]
+
+
 def _item_names(doc):
-    return [i.get("name", "") for d in doc.get("days", []) for i in d.get("items", []) if i.get("kind") not in ("travel", "free")]
+    return [i.get("name", "") for d in _days(doc) for i in (d.get("items") or []) if isinstance(i, dict) and i.get("kind") not in ("travel", "free")]
 
 
 def summarize(old, new):
@@ -135,6 +144,17 @@ def summarize(old, new):
         parts.append(f"added {some(added)}")
     if removed:
         parts.append(f"removed {some(removed)}")
+    if is_trip(new):
+        for key, said in (("bookings", "added a booking"), ("expenses", "added an expense"), ("places", "saved a place"), ("people", "added someone")):
+            if len(new.get(key) or []) > len(old.get(key) or []):
+                parts.append(said)
+        if new.get("title") != old.get("title"):
+            parts.append("renamed the trip")
+        if new.get("dates") != old.get("dates"):
+            parts.append("changed the dates")
+        if not parts and old != new:
+            parts.append("edited the trip")
+        return ", ".join(parts)
     if len(new.get("flights", [])) > len(old.get("flights", [])):
         parts.append("added transport")
     if [h["name"] for h in new.get("hotels", [])] != [h["name"] for h in old.get("hotels", [])]:
@@ -157,8 +177,34 @@ def _dump(doc):
     return text
 
 
+# A trip of the app at / is kept as it is (the page owns its shape), without what is only one person's: their own order of
+# ideas, a pin, a deletion, and the marker of the sharing itself
+TRIP_OWN = ("shared", "rank", "pinned", "deleted")
+
+
+def is_trip(doc):
+    return isinstance(doc, dict) and doc.get("app") == "trip"
+
+
+def clean_trip(raw, doc_id=None):
+    if not isinstance(raw, dict):
+        raise ValueError("That is not a trip.")
+    trip_id = raw.get("id")
+    if not isinstance(trip_id, str) or not re.match(r"^[A-Za-z0-9_-]{1,60}$", trip_id):
+        raise ValueError("The trip has no id.")
+    if doc_id is not None and trip_id != doc_id:
+        raise ValueError("This is not the same trip.")
+    if not isinstance(raw.get("title"), str) or not isinstance(raw.get("people"), list):
+        raise ValueError("That is not a trip.")
+    doc = {k: v for k, v in raw.items() if k not in TRIP_OWN}
+    doc["app"] = "trip"
+    return doc
+
+
 def _server_doc(raw, doc_id=None):
     """A document ready to keep on the server: cleaned, and without the marker that only the browser uses."""
+    if is_trip(raw):
+        return clean_trip(raw, doc_id)
     doc = itinerary.clean_document(raw, doc_id)
     doc.pop("shared", None)
     return doc
@@ -258,8 +304,11 @@ def save(conn, trip_id, user, raw_doc, base_version):
         old = conn.execute("SELECT doc FROM shared_versions WHERE trip_id = ? AND version = ?", (trip_id, base_version)).fetchone()
         base = json.loads(old["doc"]) if old else theirs        # a base we no longer have: the person saving wins
         result = merge(base, theirs, mine)
-        result["rev"] = max(theirs.get("rev", 0), mine.get("rev", 0))
-        result["updated"] = max(theirs.get("updated", ""), mine.get("updated", ""))
+        if is_trip(mine):
+            result["updatedAt"] = max(str(theirs.get("updatedAt", "")), str(mine.get("updatedAt", "")))
+        else:
+            result["rev"] = max(theirs.get("rev", 0), mine.get("rev", 0))
+            result["updated"] = max(theirs.get("updated", ""), mine.get("updated", ""))
         try:
             result = _server_doc(result, theirs["id"])
         except ValueError:
@@ -289,6 +338,11 @@ def invite_preview(conn, invite):
     doc = json.loads(row["doc"])
     owner = conn.execute("SELECT name FROM users WHERE id = ?", (row["owner_id"],)).fetchone()
     count = conn.execute("SELECT COUNT(*) AS n FROM shared_members WHERE trip_id = ?", (row["id"],)).fetchone()["n"]
+    if is_trip(doc):
+        stops = [s.get("name") for s in ((doc.get("plan") or {}).get("stops") or []) if isinstance(s, dict) and s.get("name")]
+        dest = (doc.get("destination") or {}).get("name")
+        return {"title": doc.get("title"), "stops": stops or ([dest] if dest else []), "depart": (doc.get("dates") or {}).get("start"),
+                "owner": owner["name"] if owner else "Someone", "people": count, "app": "trip"}
     return {"title": doc.get("title"), "stops": [s["name"] for s in doc.get("stops", [])], "depart": doc.get("depart"),
             "owner": owner["name"] if owner else "Someone", "people": count}
 
