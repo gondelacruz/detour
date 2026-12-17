@@ -129,9 +129,22 @@ export function FirstNote() {
     const t = setTimeout(() => setShown(visible('.tabbar, .rail')), 1200);
     return () => clearTimeout(t);
   }, [state]);
+  // At the foot of the screen, just above the AI bar and the tabs
+  const [bottom, setBottom] = useState(110);
+  useEffect(() => {
+    if (!shown) return;
+    const place = () => {
+      const dock = shownEl('.dock');
+      const top = dock ? Math.min(...[...dock.children].map((c) => c.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top)) : Infinity;
+      setBottom(Number.isFinite(top) ? Math.max(12, Math.round(window.innerHeight - top + 12)) : 24);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [shown]);
   if (!shown) return null;
   return createPortal(
-    <div className="first-note" role="status">
+    <div className="first-note" role="status" style={{ bottom }}>
       <span className="first-note-icon" aria-hidden="true">D</span>
       <span className="first-note-txt"><b>Welcome to Detour</b><small>New here? A one-minute tour of where everything is.</small></span>
       <span className="first-note-btns">

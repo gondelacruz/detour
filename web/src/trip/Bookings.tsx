@@ -333,7 +333,7 @@ function FlightForm({ value, trip, home, onSave, onRemove, onClose }: {
             {mine.map(({ l, i }, n) => (
               <div key={i} className={`ff-flight${mine.length > 1 ? ' many' : ''}`}>
                 <label><span>Date</span><input type="date" className="field" value={l.date || ''} onChange={(e) => setLeg(i, { date: e.target.value })} /></label>
-                <label><span>{mine.length > 1 ? `Flight ${n + 1}` : 'Flight'}</span><input className="field" value={l.flightNo || ''} placeholder={n ? 'e.g. TK 1858' : 'e.g. TP 1023'} autoCapitalize="characters" onChange={(e) => setLeg(i, { flightNo: e.target.value.toUpperCase() })} /></label>
+                <label><span>{mine.length > 1 ? `Flight ${n + 1}` : 'Flight'}</span><input className="field" value={l.flightNo || ''} placeholder={n ? 'e.g. Turkish 1858' : 'e.g. Emirates 201'} autoCapitalize="words" onChange={(e) => setLeg(i, { flightNo: e.target.value })} /></label>
                 {mine.length > 1 && <button type="button" className="ff-x" aria-label="Remove this flight" onClick={() => setLegs(legs.filter((_, k) => k !== i))}><IconClose size={13} /></button>}
               </div>
             ))}
