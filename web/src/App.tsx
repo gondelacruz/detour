@@ -7,7 +7,7 @@ import { loadAccount } from './lib/account';
 import { syncTrips } from './lib/trips';
 import AddTrip from './screens/AddTrip';
 import Board from './screens/Board';
-import NotYet from './screens/NotYet';
+import AiChat from './screens/AiChat';
 import Track from './screens/Track';
 import Roam from './screens/Roam';
 import Explore from './screens/Explore';
@@ -52,7 +52,7 @@ export default function App() {
           <Route path="/account/:section?" element={<Shell><AccountScreen /></Shell>} />
           <Route path="/liked/:id" element={<Shell><LikedTrip /></Shell>} />
           <Route path="/explore" element={<Shell><Explore /></Shell>} />
-          <Route path="/ai" element={<Shell><NotYet tab="ai" /></Shell>} />
+          <Route path="/ai" element={<Shell><AiChat /></Shell>} />
           <Route path="/roam" element={<Shell><Roam /></Shell>} />
           <Route path="/roam/city/:name" element={<Shell><PlacePage key="city" kind="city" /></Shell>} />
           <Route path="/roam/country/:name" element={<Shell><PlacePage key="country" kind="country" /></Shell>} />

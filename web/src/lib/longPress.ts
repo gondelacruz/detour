@@ -6,8 +6,13 @@ export function useLongPress(onLong: () => void, ms = 480) {
   const timer = useRef<number>();
   const start = useRef<{ x: number; y: number } | null>(null);
   const fired = useRef(false);
+  const el = useRef<HTMLElement | null>(null);
+  const shade = useRef<number>();
   const mine = (e: React.SyntheticEvent) => (e.currentTarget as Node).contains(e.target as Node);
-  const cancel = () => { window.clearTimeout(timer.current); start.current = null; };
+  // While it is held, the thing being pressed darkens and sinks a little (lp-hold), so it is clear what the menu will be for; when the
+  // menu opens it springs back (lp-done)
+  const unmark = () => { window.clearTimeout(shade.current); el.current?.classList.remove('lp-hold'); };
+  const cancel = () => { window.clearTimeout(timer.current); start.current = null; unmark(); };
   return {
     fired,
     handlers: {
@@ -16,10 +21,19 @@ export function useLongPress(onLong: () => void, ms = 480) {
         if (e.button !== 0 || !mine(e)) return;
         fired.current = false;
         start.current = { x: e.clientX, y: e.clientY };
+        el.current = e.currentTarget as HTMLElement;
+        el.current.style.setProperty('--lp-ms', `${ms - 120}ms`);
+        if (getComputedStyle(el.current).position === 'static') el.current.style.position = 'relative';
         window.clearTimeout(timer.current);
+        window.clearTimeout(shade.current);
+        // A short wait first, so a quick tap or a scroll does not flash
+        shade.current = window.setTimeout(() => el.current?.classList.add('lp-hold'), 120);
         timer.current = window.setTimeout(() => {
           fired.current = true;
           start.current = null;
+          const t = el.current;
+          unmark();
+          if (t) { t.classList.add('lp-done'); window.setTimeout(() => t.classList.remove('lp-done'), 380); }
           try { navigator.vibrate?.(12); } catch { /* no buzz here */ }
           onLong();
         }, ms);

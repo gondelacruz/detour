@@ -339,14 +339,14 @@ MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "
 SHELVES = ("best", "beach", "city", "nature", "food", "cheap")
 
 
-def shelves(conn, today=None):
+def shelves(conn, today=None, limit=10):
     """Explore's shelves, from the hand-written trips, straight away: {best (at their best next month), beach, city, nature, food,
     cheap}: each a list of trips, those at their best next month first."""
     today = today or date.today()
     month = today.month % 12 + 1
     trips = catalogue(conn)
     good = lambda t: (month not in t["best"], t["id"])     # noqa: E731
-    out = {"best": sorted([t for t in trips if month in t["best"]], key=good)[:10]}
+    out = {"best": sorted([t for t in trips if month in t["best"]], key=good)[:limit]}
     for key in SHELVES[1:]:
-        out[key] = sorted([t for t in trips if key in t["themes"]], key=good)[:10]
+        out[key] = sorted([t for t in trips if key in t["themes"]], key=good)[:limit]
     return {"month": month, "shelves": out}

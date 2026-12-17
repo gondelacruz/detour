@@ -28,6 +28,30 @@ const SHELVES: { key: string; title: string }[] = [
 ];
 let freshKept: ExploreTrip[] = [];
 let shelvesKept: Record<string, ExploreTrip[]> | null = null;     // for this visit: back on Explore, the shelves are already there
+// Each time Explore opens it shows different trips: the shelves are picked at random from more than they show, the trips not seen
+// lately first, and the AI is asked for a different kind of trip each time, away from the ones already seen
+const SEEN_KEY = 'detour.v2.explore.seen';
+const seenBefore = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { return []; } };
+function remember(ids: string[]) {
+  const all = [...seenBefore().filter((x) => !ids.includes(x)), ...ids].slice(-200);
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(all)); } catch { /* fine */ }
+}
+function freshPicks(shelves: Record<string, ExploreTrip[]>): Record<string, ExploreTrip[]> {
+  const seen = seenBefore();
+  const used = new Set<string>();
+  const out: Record<string, ExploreTrip[]> = {};
+  for (const [k, list] of Object.entries(shelves)) {
+    const shuffled = [...list].map((t) => ({ t, r: Math.random() + (seen.includes(t.id) ? 1 + seen.indexOf(t.id) / 1000 : 0) })).sort((a, b) => a.r - b.r).map((x) => x.t);
+    // Different trips on each shelf where there are enough
+    const pick = [...shuffled.filter((t) => !used.has(t.id)), ...shuffled.filter((t) => used.has(t.id))].slice(0, 8);
+    pick.forEach((t) => used.add(t.id));
+    out[k] = pick;
+  }
+  remember([...used]);
+  return out;
+}
+const MOODS = ['islands and quiet beaches', 'food cities', 'mountains and hiking', 'road trips', 'off the beaten track places', 'cheap student cities',
+  'old towns and history', 'nature and wildlife', 'nightlife and music', 'lakes and countryside', 'deserts and big landscapes', 'winter sun', 'long weekends by train'];
 const savedView = (): View => { const v = localStorage.getItem(VIEW_KEY); return v === 'cards' || v === 'list' ? v : 'grid'; };
 
 export default function Explore() {
@@ -55,7 +79,7 @@ export default function Explore() {
   const [shelves, setShelves] = useState<Record<string, ExploreTrip[] | null>>(() => shelvesKept || {});
   useEffect(() => {
     if (shelvesKept) return;
-    exploreShelves().then((r) => { shelvesKept = r.shelves; setShelves(r.shelves); })
+    exploreShelves(40).then((r) => { shelvesKept = freshPicks(r.shelves); setShelves(shelvesKept); })
       .catch(() => setShelves(Object.fromEntries(SHELVES.map((sh) => [sh.key, []]))));
   }, []);
   // A search handed over from elsewhere (Roam's "Find trips here")
@@ -116,11 +140,14 @@ export default function Explore() {
     if (freshKept.length) { setAhead((a) => (a.length ? a : freshKept)); return; }
     if (fresh === 'asking' || fresh === 'done' || !shelvesIn) return;
     setFresh('asking');
-    exploreSearch({ text: 'Fresh, varied trip ideas around the world for the next few months: a mix of cities, beaches, nature and food, some well known and some less so', origins: home ? [home] : [], friends, exclude: shelfTrips.map((t) => t.title).slice(0, 60) })
+    const moods = [...MOODS].sort(() => Math.random() - 0.5).slice(0, 2).join(' and ');
+    const seenTitles = JSON.parse(localStorage.getItem('detour.v2.explore.seenTitles') || '[]') as string[];
+    exploreSearch({ text: `Fresh trip ideas around the world for the next few months, mostly ${moods}, some well known and some less so`, origins: home ? [home] : [], friends, exclude: [...shelfTrips.map((t) => t.title), ...seenTitles].slice(-60) })
       .then((got) => {
         const list = (got.trips || []).filter((t) => !shelfTrips.some((x) => x.id === t.id));
         setFresh(list.length ? 'done' : 'failed');
         if (!list.length) return;
+        try { localStorage.setItem('detour.v2.explore.seenTitles', JSON.stringify([...(JSON.parse(localStorage.getItem('detour.v2.explore.seenTitles') || '[]') as string[]), ...list.map((t) => t.title)].slice(-40))); } catch { /* fine */ }
         freshKept = list;
         if ((deck.current?.scrollLeft ?? 0) < 20) setAhead((a) => [...list, ...a]); else setMore((m) => [...m, ...list]);
       })

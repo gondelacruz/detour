@@ -52,7 +52,10 @@ export interface Booking {
   code?: string; link?: string; price?: number; who?: string[]; note?: string;
   /** A flight: its number, and the way back when the booking is a return */
   flightNo?: string; back?: { date?: string; time?: string; flightNo?: string };
+  /** A flight booking's flights one by one, connections included: the way there ('out') and the way home ('back') */
+  legs?: FlightLeg[];
 }
+export interface FlightLeg { dir: 'out' | 'back'; date?: string; flightNo?: string }
 export interface Expense { id: string; what: string; amount: number; paidBy: string; split: string[]; date: string; category: string; bookingId?: string }
 /** What was set aside for each part of the trip (whole group, euros), and the group's Splitwise or Tricount */
 export interface Money { budget?: Record<string, number>; links?: { splitwise?: string; tricount?: string } }

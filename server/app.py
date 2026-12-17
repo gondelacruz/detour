@@ -964,10 +964,11 @@ def roam_pair(body: RoamPairRequest, conn=Depends(get_conn)):
 
 
 @app.get("/api/explore/shelves")
-def explore_shelves(response: Response, conn=Depends(get_conn)):
-    """Explore's shelves from the hand-written trips, at once: {month, shelves: {best, beach, city, nature, food, cheap}}."""
+def explore_shelves(response: Response, limit: int = Query(default=10, ge=1, le=60), conn=Depends(get_conn)):
+    """Explore's shelves from the hand-written trips, at once: {month, shelves: {best, beach, city, nature, food, cheap}}. The app asks
+    for more than it shows and picks a different few each time it opens."""
     response.headers["Cache-Control"] = "public, max-age=3600"
-    return exploretrips.shelves(conn)
+    return exploretrips.shelves(conn, limit=limit)
 
 
 class ExplorePlanStop(BaseModel):

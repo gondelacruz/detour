@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { IconClose } from './Icons';
 
@@ -10,8 +10,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [onClose]);
+  // Only a tap that starts on the dark background closes it: the finger lifting after the long press that opened it does not
+  const downHere = useRef(false);
   return createPortal(
-    <div className="sheet-back" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+    <div className="sheet-back" onPointerDown={(e) => { downHere.current = e.target === e.currentTarget; }}
+      onClick={(e) => { e.stopPropagation(); if (downHere.current && e.target === e.currentTarget) onClose(); downHere.current = false; }}>
       <div className="sheet scroll" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="between" style={{ marginBottom: 12 }}>
           <h2 className="serif" style={{ fontSize: 22 }}>{title}</h2>

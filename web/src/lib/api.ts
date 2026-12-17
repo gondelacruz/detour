@@ -15,7 +15,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs =
     });
     if (!res.ok) {
       let detail = `The server answered ${res.status}`;
-      try { const j = await res.json(); if (typeof j.detail === 'string') detail = j.detail; } catch { /* not JSON */ }
+      try { const j = await res.json(); if (typeof j.detail === 'string') detail = j.detail; else if (typeof j.detail?.message === 'string') detail = j.detail.message; } catch { /* not JSON */ }
       throw new ApiError(res.status, detail);
     }
     return (await res.json()) as T;
@@ -80,7 +80,7 @@ export interface ExploreTrip {
 export type ExploreReply = { say: string; trips: ExploreTrip[]; by_ai: boolean; ask?: undefined } | { ask: { question: string; choices: string[] }; by_ai: boolean; trips?: undefined; say?: undefined };
 export const exploreSearch = (body: { text: string; messages?: { role: 'assistant' | 'user'; text: string }[]; origins?: string[]; friends?: { name: string; from?: string }[]; exclude?: string[] }) =>
   apiPost<ExploreReply>('explore/trips', body, 70000);
-export const exploreShelves = () => apiGet<{ month: number; shelves: Record<string, ExploreTrip[]> }>('explore/shelves');
+export const exploreShelves = (limit = 10) => apiGet<{ month: number; shelves: Record<string, ExploreTrip[]> }>('explore/shelves', { limit });
 export const explorePlan = (t: ExploreTrip, origin?: string) =>
   apiPost<{ plan: ExploreTrip['plan'] }>('explore/plan', { title: t.title, country: t.country, summary: t.summary, stops: t.stops.map((s) => ({ name: s.name, nights: s.nights })), origin }, 55000);
 
@@ -88,6 +88,13 @@ export const explorePlan = (t: ExploreTrip, origin?: string) =>
 export interface DayFillItem { slot: string; name: string; kind: string; area?: string | null; note?: string | null; hours?: number | null }
 export const dayFill = (body: { place: string; country?: string; title?: string; date?: string; slots: string[]; day: { slot: string; name: string }[]; avoid: string[] }) =>
   apiPost<{ items: DayFillItem[] }>('day/fill', body, 45000);
+
+/** The AI chat (the same planner as the first app): {say, cards, choices}. Cards are built by the server from its own tools. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AiCard = { type: string } & Record<string, any>;
+export interface AiTurn { role: 'user' | 'assistant'; text: string; shown?: string[] }
+export const aiChat = (body: { messages: AiTurn[]; travellers: { name?: string; origin?: string; passports?: string[]; you?: boolean }[] }) =>
+  apiPost<{ say: string; cards?: AiCard[]; choices?: string[] }>('planner/chat', body, 110000);
 
 // ---- Flights, visas and price tracking ----
 export interface Fare { flight: number; stay: number; kind: string; link?: string; departs_on?: string; transfers?: number }

@@ -130,7 +130,7 @@ export function DayEditor({ trip, day, date, days, setItems, onOpen, pool, saved
     <div className={`de${drag ? ' dragging' : ''}`} ref={box} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       {empty.length > 0 && (
         <button className="de-fill-all" disabled={filling.length > 0} onClick={() => fill(empty)}>
-          <IconSpark />{filling.length > 1 ? 'Filling the day…' : `Fill the ${empty.length === SLOTS.length ? 'day' : 'empty slots'} with AI`}
+          <IconSpark />{filling.length > 1 ? 'Filling the day…' : `Fill the ${empty.length === SLOTS.length ? "day" : "gaps"} with AI`}
         </button>
       )}
       {SLOTS.map((s) => {

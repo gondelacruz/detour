@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { IconBed, IconBus, IconCheck, IconPlane, IconPlus, IconSearch, IconTicket, IconTrain } from '../components/Icons';
+import { IconBed, IconBus, IconCheck, IconClose, IconPlane, IconPlus, IconSearch, IconTicket, IconTrain } from '../components/Icons';
 import { PersonForm } from '../components/PersonForm';
+import { FlightOptions } from '../components/FlightOptions';
 import { openLater, Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { flightLink, stayLink } from '../lib/api';
 import { longDate } from '../lib/dates';
 import { euro } from '../lib/money';
 import { stopRanges } from '../lib/schedule';
-import { Booking, BookingKind, Person, uid, updateTrip } from '../lib/trips';
+import { Booking, BookingKind, FlightLeg, Person, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
 const KINDS: { id: BookingKind; label: string }[] = [
@@ -25,6 +26,7 @@ export default function Bookings() {
   const [form, setForm] = useState<Partial<Booking> | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
   const [flight, setFlight] = useState<Partial<Booking> | null>(null);
+  const [finding, setFinding] = useState<Person | null>(null);
   const bookings = trip.bookings || [];
   const ranges = stopRanges(trip);
   const first = ranges[0]?.name, last = ranges[ranges.length - 1]?.name;
@@ -80,7 +82,7 @@ export default function Bookings() {
         <div className="between"><h2 className="serif">Flights</h2><span className="small muted">{booked} of {trip.people.length} booked</span></div>
         {trip.people.map((p, i) => (
           <FlightCard key={p.id} trip={trip} person={p} color={AVATARS[i % AVATARS.length]} to={first!} home={last!} flights={flightsOf(p)}
-            onFind={() => openLater(async () => (await flightLink(p.from!, first!, trip.dates?.start, trip.dates ? trip.dates.end : undefined)).url, fail)}
+            onFind={() => (trip.dates ? setFinding(p) : openLater(async () => (await flightLink(p.from!, first!)).url, fail))}
             onBooked={(b) => setFlight(b || { kind: 'flight', who: [p.id], from: p.from, to: first, date: trip.dates?.start, back: { date: trip.dates?.end } })}
             onHome={() => setPerson(p)} />
         ))}
@@ -125,6 +127,13 @@ export default function Bookings() {
 
       {flight && <FlightForm value={flight} trip={trip} onSave={(b) => { save(b); setFlight(null); }} onRemove={flight.id ? () => { remove(flight.id!); setFlight(null); } : undefined} onClose={() => setFlight(null)} />}
       {form && <BookingForm value={form} trip={trip} onSave={save} onRemove={form.id ? () => remove(form.id!) : undefined} onClose={() => setForm(null)} />}
+      {finding && trip.dates && (
+        <Sheet title={`Flights for ${finding.me ? 'you' : finding.name}`} onClose={() => setFinding(null)}>
+          <p className="small muted" style={{ margin: '-4px 0 4px' }}>{finding.from} → {first}{last !== first ? `, home from ${last}` : ''}</p>
+          <FlightOptions from={finding.from!} to={first!} depart={trip.dates.start} ret={last === first ? trip.dates.end : undefined} max={8} />
+          <button className="btn ghost" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} onClick={() => { const p = finding; setFinding(null); setFlight({ kind: 'flight', who: [p.id], from: p.from, to: first, date: trip.dates?.start, back: { date: trip.dates?.end } }); }}>I've booked: add my flights</button>
+        </Sheet>
+      )}
       {person && (
         <Sheet title={`Where ${person.me ? 'do you' : `does ${person.name}`} fly from?`} onClose={() => setPerson(null)}>
           <PersonForm person={person} nameLocked onSave={(p) => { updateTrip(trip.id, (t) => ({ ...t, people: t.people.map((x) => (x.id === p.id ? p : x)) })); setPerson(null); }} onCancel={() => setPerson(null)} />
@@ -142,10 +151,10 @@ function BookingForm({ value, trip, onSave, onRemove, onClose }: {
   const transport = b.kind !== 'stay' && b.kind !== 'other';
   const title = b.title?.trim() || (transport && b.from && b.to ? `${b.from} → ${b.to}` : '');
   return (
-    <Sheet title={value.id ? 'The booking' : 'Add a booking'} onClose={onClose}>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+    <Sheet title={value.kind === 'stay' ? (value.id ? 'Where you stay' : `Where you stay${value.to ? ` in ${value.to}` : ''}`) : value.id ? 'The booking' : 'Add a booking'} onClose={onClose}>
+      {value.kind !== 'stay' && <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
         {KINDS.map((k) => <button key={k.id} className={`chip${b.kind === k.id ? ' on' : ''}`} style={{ padding: '7px 11px', fontSize: 12.5 }} aria-pressed={b.kind === k.id} onClick={() => set({ kind: k.id })}>{k.label}</button>)}
-      </div>
+      </div>}
       <div className="form-grid">
         <label className="span2">{b.kind === 'stay' ? 'Name of the place' : 'What'}<input className="field" value={b.title || ''} placeholder={b.kind === 'stay' ? 'Hotel, hostel, Airbnb, a friend…' : transport ? 'e.g. TAP TP1023' : 'e.g. Sagrada Família tickets'} onChange={(e) => set({ title: e.target.value })} /></label>
         {transport && <label>From<input className="field" value={b.from || ''} onChange={(e) => set({ from: e.target.value })} /></label>}
@@ -197,8 +206,14 @@ function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, 
           </div>
           {b ? (
             <button className="fl-ticket" onClick={() => onBooked(b)} aria-label={`${name}'s flights: change`}>
-              <span className="fl-leg"><small>Out</small><b>{[b.flightNo, b.time].filter(Boolean).join(' · ') || longDate(b.date || '') || 'Booked'}</b></span>
-              {(b.back?.flightNo || b.back?.time || b.back?.date) && <span className="fl-leg"><small>Back</small><b>{[b.back.flightNo, b.back.time].filter(Boolean).join(' · ') || (b.back.date ? longDate(b.back.date) : '')}</b></span>}
+              {(['out', 'back'] as const).map((dir) => {
+                const ls = legsOf(b).filter((l) => l.dir === dir);
+                if (!ls.length) return null;
+                return (
+                  <span key={dir} className="fl-leg"><small>{dir === 'out' ? 'There' : 'Home'}{ls[0].date ? ` · ${longDate(ls[0].date)}` : ''}</small>
+                    <b>{legLine(ls) || 'Booked'}</b>{ls.length > 1 && <small className="fl-via">{ls.length - 1} connection{ls.length > 2 ? 's' : ''}</small>}</span>
+                );
+              })}
               <span className="fl-leg ref"><small>Booking</small><b>{b.code || '—'}</b></span>
               {b.price ? <span className="fl-leg"><small>Paid</small><b>{euro(b.price)}</b></span> : null}
             </button>
@@ -216,39 +231,62 @@ function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, 
   );
 }
 
-/** Booked flights: the way out and the way back, the booking code and what it cost, and who it is for. */
+/** A booking's flights one by one, from its legs or, for older bookings, from its way out and way back. */
+export function legsOf(b: Partial<Booking>): FlightLeg[] {
+  if (b.legs?.length) return b.legs;
+  const out: FlightLeg[] = [{ dir: 'out', date: b.date, flightNo: b.flightNo }];
+  if (b.back) out.push({ dir: 'back', date: b.back.date, flightNo: b.back.flightNo });
+  return out;
+}
+const legLine = (ls: FlightLeg[]) => ls.map((l) => l.flightNo).filter(Boolean).join(' → ');
+
+/** Booked flights: for the way there and the way home, each flight's date and number (two or more with a connection), then the
+    booking code, what it cost and who is on it. */
 function FlightForm({ value, trip, onSave, onRemove, onClose }: {
   value: Partial<Booking>; trip: TripContext['trip']; onSave: (b: Booking) => void; onRemove?: () => void; onClose: () => void;
 }) {
   const [b, setB] = useState<Partial<Booking>>(value);
-  const [oneWay, setOneWay] = useState(!!value.id && !value.back);
+  const [legs, setLegs] = useState<FlightLeg[]>(() => {
+    const got = value.id ? legsOf(value) : [{ dir: 'out' as const, date: value.date }, { dir: 'back' as const, date: value.back?.date }];
+    return got.some((l) => l.dir === 'back') || value.id ? got : [...got, { dir: 'back', date: value.back?.date }];
+  });
+  const [oneWay, setOneWay] = useState(!!value.id && !legsOf(value).some((l) => l.dir === 'back'));
   const set = (patch: Partial<Booking>) => setB({ ...b, ...patch });
-  const setBack = (patch: NonNullable<Booking['back']>) => setB({ ...b, back: { ...(b.back || {}), ...patch } });
   const who = (b.who || []).map((id) => trip.people.find((p) => p.id === id)).filter(Boolean) as Person[];
-  return (
-    <Sheet title={who.length === 1 ? (who[0].me ? 'Your flights' : `${who[0].name}'s flights`) : 'The flights'} onClose={onClose}>
+  const setLeg = (i: number, patch: Partial<FlightLeg>) => setLegs(legs.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const addLeg = (dir: FlightLeg['dir']) => {
+    const last = [...legs].reverse().find((l) => l.dir === dir);
+    const at = dir === 'out' ? legs.filter((l) => l.dir === 'out').length : legs.length;
+    setLegs([...legs.slice(0, at), { dir, date: last?.date }, ...legs.slice(at)]);
+  };
+  const part = (dir: FlightLeg['dir'], title: string, route: string) => {
+    const mine = legs.map((l, i) => ({ l, i })).filter((x) => x.l.dir === dir);
+    return (
       <div className="ff-leg">
-        <div className="ff-head"><span className="ff-k">Out</span><b>{b.from || 'Home'} → {b.to || 'There'}</b></div>
-        <div className="ff-grid">
-          <label>Date<input type="date" className="field" value={b.date || ''} onChange={(e) => set({ date: e.target.value })} /></label>
-          <label>Time<input type="time" className="field" value={b.time || ''} onChange={(e) => set({ time: e.target.value })} /></label>
-          <label className="wide">Flight<input className="field" value={b.flightNo || ''} placeholder="e.g. TP 1023" onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} /></label>
+        <div className="ff-head"><span className="ff-k">{title}</span><b>{route}</b>
+          {dir === 'back' && <label className="ff-oneway"><input type="checkbox" checked={oneWay} onChange={(e) => setOneWay(e.target.checked)} /> No flight home</label>}
         </div>
-      </div>
-      <div className="ff-leg">
-        <div className="ff-head"><span className="ff-k">Back</span><b>{b.to || 'There'} → {b.from || 'Home'}</b>
-          <label className="ff-oneway"><input type="checkbox" checked={oneWay} onChange={(e) => setOneWay(e.target.checked)} /> One way</label>
-        </div>
-        {!oneWay && (
-          <div className="ff-grid">
-            <label>Date<input type="date" className="field" value={b.back?.date || ''} onChange={(e) => setBack({ date: e.target.value })} /></label>
-            <label>Time<input type="time" className="field" value={b.back?.time || ''} onChange={(e) => setBack({ time: e.target.value })} /></label>
-            <label className="wide">Flight<input className="field" value={b.back?.flightNo || ''} placeholder="e.g. TP 1026" onChange={(e) => setBack({ flightNo: e.target.value.toUpperCase() })} /></label>
-          </div>
+        {!(dir === 'back' && oneWay) && (
+          <>
+            {mine.map(({ l, i }, n) => (
+              <div key={i} className={`ff-flight${mine.length > 1 ? ' many' : ''}`}>
+                <label><span>Date</span><input type="date" className="field" value={l.date || ''} onChange={(e) => setLeg(i, { date: e.target.value })} /></label>
+                <label><span>{mine.length > 1 ? `Flight ${n + 1}` : 'Flight'}</span><input className="field" value={l.flightNo || ''} placeholder={n ? 'e.g. TK 1858' : 'e.g. TP 1023'} autoCapitalize="characters" onChange={(e) => setLeg(i, { flightNo: e.target.value.toUpperCase() })} /></label>
+                {mine.length > 1 && <button type="button" className="ff-x" aria-label="Remove this flight" onClick={() => setLegs(legs.filter((_, k) => k !== i))}><IconClose size={13} /></button>}
+              </div>
+            ))}
+            <button type="button" className="ff-more" onClick={() => addLeg(dir)}><IconPlus size={13} />Add a connecting flight</button>
+          </>
         )}
       </div>
+    );
+  };
+  return (
+    <Sheet title={who.length === 1 ? (who[0].me ? 'Your flights' : `${who[0].name}'s flights`) : 'The flights'} onClose={onClose}>
+      {part('out', 'There', `${b.from || 'Home'} → ${b.to || 'There'}`)}
+      {part('back', 'Home', `${b.to || 'There'} → ${b.from || 'Home'}`)}
       <div className="ff-grid" style={{ marginTop: 4 }}>
-        <label>Booking code<input className="field" value={b.code || ''} placeholder="ABC123" onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></label>
+        <label>Booking code<input className="field" value={b.code || ''} placeholder="ABC123" autoCapitalize="characters" onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></label>
         <label>Price (€, total)<input type="number" inputMode="decimal" min="0" step="0.01" className="field" value={b.price ?? ''} onChange={(e) => set({ price: e.target.value ? Number(e.target.value) : undefined })} /></label>
       </div>
       <span className="k" style={{ display: 'block', margin: '14px 0 6px' }}>On this booking</span>
@@ -260,10 +298,16 @@ function FlightForm({ value, trip, onSave, onRemove, onClose }: {
       </div>
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 18 }}>
         {onRemove ? <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button> : <span />}
-        <button className="btn" onClick={() => onSave({
-          id: b.id || uid(), kind: 'flight', ...b, back: oneWay ? undefined : b.back,
-          title: b.flightNo || `${b.from || ''} → ${b.to || ''}`,
-        } as Booking)}><IconCheck size={15} />Save</button>
+        <button className="btn" onClick={() => {
+          const kept = legs.filter((l) => l.dir === 'out' || !oneWay);
+          const out = kept.filter((l) => l.dir === 'out'), back = kept.filter((l) => l.dir === 'back');
+          onSave({
+            id: b.id || uid(), kind: 'flight', ...b, legs: kept,
+            date: out[0]?.date, time: undefined, flightNo: legLine(out) || undefined,
+            back: back.length ? { date: back[0].date, flightNo: legLine(back) || undefined } : undefined,
+            title: legLine(out) || `${b.from || ''} → ${b.to || ''}`,
+          } as Booking);
+        }}><IconCheck size={15} />Save</button>
       </div>
     </Sheet>
   );
