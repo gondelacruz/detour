@@ -18,11 +18,11 @@ import { coverNames, pickedOf } from '../lib/cover';
 
 /** An idea liked on Explore, until it has dates: its days and places, the dates in mind, the flights to follow, the money */
 export const LIKED_TABS = [
-  { to: '', label: 'Overview' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
+  { to: '', label: 'Overview' }, { to: 'todo', label: 'To do' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
   { to: 'dates', label: 'Dates' }, { to: 'trackers', label: 'Flights' }, { to: 'expenses', label: 'Expenses' },
 ];
 export const TRIP_TABS = [
-  { to: '', label: 'Overview' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
+  { to: '', label: 'Overview' }, { to: 'todo', label: 'To do' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
   { to: 'bookings', label: 'Bookings' }, { to: 'expenses', label: 'Expenses' },
 ];
 

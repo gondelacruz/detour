@@ -31,11 +31,15 @@ USER_AGENT = "Mozilla/5.0 (compatible; DetourLinkReader/1.0)"
 
 SYSTEM = """You read the caption or text of a link that someone pasted into their trip planner, and list the places in it that a
 traveller could visit: restaurants, cafes, bars, sights, viewpoints, museums, beaches, neighbourhoods, shops.
-Reply with one JSON object and nothing else: {"places": [{"name": "...", "area": "...", "note": "..."}]}
+Reply with one JSON object and nothing else: {"places": [{"name": "...", "area": "...", "note": "...", "kind": "..."}]}
 - Only places named in the text (hashtags count, like #shibuyasky). Never invent one. At most 10.
 - "name": the place's proper name. "area": the neighbourhood or city if the text says it, else "". "note": what the text says about
-  it in a few words, else "".
+  it in a few words, else "". "kind": what it is, one of restaurant, cafe, bar, sight, museum, nature, beach, shopping, activity,
+  neighbourhood, stay, other.
 - If the text names no place, reply {"places": []}."""
+
+
+KINDS = {"restaurant", "cafe", "bar", "sight", "museum", "nature", "beach", "shopping", "activity", "neighbourhood", "stay", "other"}
 
 
 class LinkError(Exception):
@@ -164,7 +168,7 @@ def _plain(value, limit):
 def source_of(host):
     host = host.lower()
     for name, needle in (("tiktok", "tiktok.com"), ("instagram", "instagram.com"), ("youtube", "youtube.com"),
-                         ("youtube", "youtu.be"), ("maps", "google.")):
+                         ("youtube", "youtu.be"), ("pinterest", "pinterest."), ("pinterest", "pin.it"), ("maps", "google.")):
         if needle in host:
             return name
     if host.endswith("goo.gl"):
@@ -222,7 +226,8 @@ def places_in(said, cities, call=None):
         if not name or name.lower() in seen:
             continue
         seen.add(name.lower())
-        out.append({"name": name, "area": _plain(p.get("area"), 60), "note": _plain(p.get("note"), 140)})
+        kind = _plain(p.get("kind"), 20).lower()
+        out.append({"name": name, "area": _plain(p.get("area"), 60), "note": _plain(p.get("note"), 140), "kind": kind if kind in KINDS else "other"})
     return out[:10]
 
 

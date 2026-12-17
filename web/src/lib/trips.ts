@@ -37,7 +37,13 @@ export type Theme = 'paper' | 'night' | 'blossom';
 export interface SavedPlace {
   id: string; name: string; stop?: string; area?: string; note?: string; kind?: string;
   source: 'guide' | 'link' | 'typed'; link?: string; via?: string; addedAt: string;
+  /** Ticked off: been there, or sorted */
+  done?: boolean;
+  /** Taken from another itinerary: still to fit into the days (a to do until it is on one) */
+  toSchedule?: boolean;
 }
+/** A to do of the group's own */
+export interface Todo { id: string; text: string; done?: boolean; at: string }
 export type PartOfDay = 'Breakfast' | 'Morning' | 'Lunch' | 'Afternoon' | 'Late afternoon' | 'Dinner' | 'Evening' | 'Night' | 'All day';
 export interface DayItem { id: string; when: PartOfDay; time?: string; kind: string; name: string; area?: string; hours?: number; note?: string; placeId?: string; lat?: number; lon?: number }
 export interface Day { id: string; stop: string; title: string; items: DayItem[] }
@@ -62,7 +68,11 @@ export interface FlightLeg {
 }
 export interface Expense { id: string; what: string; amount: number; paidBy: string; split: string[]; date: string; category: string; bookingId?: string }
 /** What was set aside for each part of the trip (whole group, euros), and the group's Splitwise or Tricount */
-export interface Money { budget?: Record<string, number>; links?: { splitwise?: string; tricount?: string } }
+export interface Money {
+  budget?: Record<string, number>; links?: { splitwise?: string; tricount?: string };
+  /** Parts of the budget set by the day instead (a night, for where you sleep): the amount, and whether it is each person's */
+  daily?: Record<string, { amount: number; each: boolean }>;
+}
 
 export interface Trip {
   id: string;
@@ -96,6 +106,13 @@ export interface Trip {
   explore?: { id: string; summary: string; picture?: string; themes: string[]; best: number[]; day_each: number | null; total_each: number | null };
   /** Pinned to the front of the Board, when */
   pinned?: string;
+  /** The group's own to dos; and the suggested ones (by their key) they ticked off or took away */
+  todos?: Todo[];
+  todoState?: Record<string, 'done' | 'hidden'>;
+  /** For a place in the running that is a country: the city the group chose to fly into, by the country's name */
+  flyInto?: Record<string, string>;
+  /** An idea's place in the person's own order, by how much they want it (0 = most); none yet: after the placed ones, newest first */
+  rank?: number;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;

@@ -11,7 +11,8 @@ import { useAccount } from '../lib/account';
 import { buildCalendar, CalCell, CalTrip } from '../lib/calendar';
 import { daysBetween, rangeText, todayIso } from '../lib/dates';
 import { useHolidays } from '../lib/holidays';
-import { isIdea } from '../lib/ideas';
+import { byInterest, isIdea, setInterest } from '../lib/ideas';
+import { OrderSheet } from '../components/OrderSheet';
 import { useLongPress } from '../lib/longPress';
 import { deleteTrip, daysOf, Trip, updateTrip, useTrips } from '../lib/trips';
 import { useScreenAi } from '../components/AiBar';
@@ -26,24 +27,6 @@ const TABS: { id: Tab; label: string }[] = [
 type View = 'cards' | 'calendar' | 'list';
 const TAB_KEY = 'detour.v2.boardTab';
 const VIEW_KEY = 'detour.v2.boardLook';
-// Liked trips (ideas) can be sorted: newest or oldest liked, cheapest, shortest or longest, in season now, by name
-type IdeaSort = 'newest' | 'oldest' | 'cheapest' | 'shortest' | 'longest' | 'season' | 'name';
-const IDEA_SORTS: { id: IdeaSort; label: string }[] = [{ id: 'newest', label: 'Newest' }, { id: 'oldest', label: 'Oldest' }, { id: 'cheapest', label: 'Cheapest' },
-  { id: 'shortest', label: 'Shortest' }, { id: 'longest', label: 'Longest' }, { id: 'season', label: 'In season now' }, { id: 'name', label: 'A–Z' }];
-const SORT_KEY = 'detour.v2.ideaSort';
-const nightsOf = (t: Trip) => (t.plan?.stops || []).reduce((n, s) => n + (s.nights || 0), 0) || 1e6;
-const costOf = (t: Trip) => t.explore?.total_each ?? 1e9;
-function sortedIdeas(list: Trip[], by: IdeaSort): Trip[] {
-  const now = new Date().getMonth() + 1, next = (now % 12) + 1;
-  const season = (t: Trip) => (t.explore?.best.includes(now) ? 0 : t.explore?.best.includes(next) ? 1 : 2);
-  const newest = (a: Trip, b: Trip) => b.createdAt.localeCompare(a.createdAt);
-  const cmp: Record<IdeaSort, (a: Trip, b: Trip) => number> = {
-    newest, oldest: (a, b) => -newest(a, b), cheapest: (a, b) => costOf(a) - costOf(b) || newest(a, b),
-    shortest: (a, b) => nightsOf(a) - nightsOf(b) || newest(a, b), longest: (a, b) => (nightsOf(b) % 1e6) - (nightsOf(a) % 1e6) || newest(a, b),
-    season: (a, b) => season(a) - season(b) || newest(a, b), name: (a, b) => a.title.localeCompare(b.title),
-  };
-  return [...list].sort(cmp[by]);
-}
 const savedTab = (): Tab => { const v = localStorage.getItem(TAB_KEY); return v === 'liked' ? 'ideas' : TABS.some((x) => x.id === v) ? (v as Tab) : 'upcoming'; };
 /** Pinned trips first, the last pinned at the front; the rest as they were */
 const pinFirst = (l: Trip[]) => [...l.filter((t) => t.pinned).sort((a, b) => b.pinned!.localeCompare(a.pinned!)), ...l.filter((t) => !t.pinned)];
@@ -64,15 +47,17 @@ export default function Board() {
   const upcoming = dated.filter((t) => t.dates!.end >= today);
   const past = dated.filter((t) => t.dates!.end < today).reverse();
   const plans = trips.filter((t) => !t.dates && !t.explore);
-  const [ideaSort, setIdeaSort] = useState<IdeaSort>(() => (IDEA_SORTS.some((x) => x.id === localStorage.getItem(SORT_KEY)) ? localStorage.getItem(SORT_KEY) as IdeaSort : 'newest'));
-  const sortIdeas = (v: IdeaSort) => { setIdeaSort(v); localStorage.setItem(SORT_KEY, v); document.querySelector('.deck')?.scrollTo({ left: 0 }); window.scrollTo({ top: 0 }); };
-  const ideas = sortedIdeas(trips.filter(isIdea), ideaSort);
+  // Ideas are in the person's own order, by how much they want each: dragged into place
+  const ideas = byInterest(trips.filter(isIdea));
+  const [ordering, setOrdering] = useState(false);
+  // After the cards move, the row snaps back to the card it showed: wait for that, then show the first
+  const orderIdeas = (ids: string[]) => { setInterest(ideas, ids); setTimeout(() => document.querySelector('.deck')?.scrollTo({ left: 0, behavior: 'smooth' }), 80); };
   const needle = q.trim().toLowerCase();
   const found = needle ? trips.filter((t) => [t.title, t.destination?.name, t.destination?.country].some((x) => x?.toLowerCase().includes(needle))) : [];
   const line = [upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'trip' : 'trips'} coming up` : 'Nothing booked yet', plans.length ? `${plans.length} ${plans.length === 1 ? 'plan' : 'plans'}` : ''].filter(Boolean).join(' · ');
   // The calendar is a way to see what is coming up; elsewhere the cards show instead
   const look: View = view === 'calendar' && tab !== 'upcoming' ? 'cards' : view;
-  const shown = pinFirst(tab === 'upcoming' ? upcoming : tab === 'plans' ? plans : tab === 'ideas' ? ideas : past);
+  const shown = tab === 'ideas' ? ideas : pinFirst(tab === 'upcoming' ? upcoming : tab === 'plans' ? plans : past);
   const empty = {
     upcoming: <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>No trips planned yet</b><p className="small muted" style={{ marginTop: 4 }}>Add one with dates, or pick a free weekend on the calendar.</p></Link>,
     plans: <Link to="/add" className="empty-board pad-box"><b className="serif" style={{ fontSize: 19 }}>Somewhere, someday?</b><p className="small muted" style={{ marginTop: 4 }}>Trips you're making without dates wait here until you pick them.</p></Link>,
@@ -86,12 +71,13 @@ export default function Board() {
     { id: 'list', title: 'List', line: 'Picture on the left, the trip on the right', demo: <>{[0, 1, 2].map((i) => <span key={i} className="ex-demo-line"><Picture name={['Kyoto', 'Seville', 'Porto'][i]} alt="" /><i /></span>)}</> },
   ];
   useScreenAi({
-    screen: 'board', about: 'The Board: the person\'s trips, in tabs (upcoming trips with dates, plans without dates, ideas liked on Explore (sortable), past trips), shown as cards, a calendar or a list.',
-    state: () => ({ tab, view: look, idea_sort: ideaSort, search: q, showing: shown.map((t) => t.id), trips: trips.filter((t) => !t.deleted).map((t) => ({ id: t.id, title: t.title, where: t.destination?.name, dates: t.dates ? `${t.dates.start} to ${t.dates.end}` : undefined, people: t.people.length, pinned: !!t.pinned || undefined, idea: isIdea(t) || undefined })) }),
+    screen: 'board', about: 'The Board: the person\'s trips, in tabs (upcoming trips with dates, plans without dates, ideas liked on Explore, in the person\'s own order of interest, most wanted first, past trips), shown as cards, a calendar or a list.',
+    state: () => ({ tab, view: look, search: q, showing: shown.map((t) => t.id), trips: trips.filter((t) => !t.deleted).map((t) => ({ id: t.id, title: t.title, where: t.destination?.name, dates: t.dates ? `${t.dates.start} to ${t.dates.end}` : undefined, people: t.people.length, pinned: !!t.pinned || undefined, idea: isIdea(t) || undefined })) }),
     actions: {
       show_tab: { does: 'Shows a tab of the board.', args: '{tab: upcoming, plans, ideas or past}', run: (a) => { const v = str(a.tab) as Tab; if (TABS.some((x) => x.id === v)) chooseTab(v); else return 'There is no such tab.'; } },
       show_as: { does: 'Shows the trips as cards, a calendar or a list.', args: '{view: cards, calendar or list}', run: (a) => { const v = str(a.view) as View; if (['cards', 'calendar', 'list'].includes(v)) chooseView(v); } },
-      sort_ideas: { does: 'Sorts the ideas (liked trips).', args: `{by: ${IDEA_SORTS.map((o) => o.id).join(', ')}}`, run: (a) => { const v = str(a.by) as IdeaSort; if (!IDEA_SORTS.some((o) => o.id === v)) return 'There is no such order.'; sortIdeas(v); chooseTab('ideas'); } },
+      order_ideas: { does: 'Puts the ideas (liked trips) in a new order of interest, the most wanted first. Ideas left out keep their order after the ones given.', args: '{ids: [idea ids, most wanted first]}',
+        run: (a) => { const given = (Array.isArray(a.ids) ? a.ids : []).map((x) => str(x)).filter((id) => ideas.some((t) => t.id === id)); if (!given.length) return 'Those are not ideas here.'; orderIdeas([...new Set(given), ...ideas.map((t) => t.id).filter((id) => !given.includes(id))]); chooseTab('ideas'); } },
       search: { does: 'Searches the trips by words (empty to clear).', args: '{text}', run: (a) => setQ(str(a.text, 60)) },
       pin_trip: { does: 'Pins a trip to the front of the board, or unpins it.', args: '{id, pinned: true or false}', run: (a) => { if (!trips.some((t) => t.id === a.id)) return 'That trip is not here.'; updateTrip(str(a.id), (t) => ({ ...t, pinned: a.pinned === false ? undefined : new Date().toISOString() })); } },
       rename_trip: { does: 'Renames a trip.', args: '{id, title}', run: (a) => { const v = str(a.title, 80); if (v && trips.some((t) => t.id === a.id)) updateTrip(str(a.id), (t) => ({ ...t, title: v })); } },
@@ -128,35 +114,38 @@ export default function Board() {
             {TABS.map((v) => <button key={v.id} className={tab === v.id ? 'on' : ''} aria-pressed={tab === v.id} onClick={() => chooseTab(v.id)}>{v.label}</button>)}
           </div>
           {tab === 'ideas' && ideas.length > 1 && (
-            <div className="chips idea-sort" role="group" aria-label="Sort ideas">
-              <span>Sort</span>
-              {IDEA_SORTS.map((o) => <button key={o.id} className={ideaSort === o.id ? 'on' : ''} aria-pressed={ideaSort === o.id} onClick={() => sortIdeas(o.id)}>{o.label}</button>)}
+            <div className="idea-order">
+              <span>The ones you want most first</span>
+              <button onClick={() => setOrdering(true)}>Reorder</button>
             </div>
           )}
           {look === 'calendar' ? (
             <div className="pad" style={{ marginTop: 18 }}><CalendarView trips={dated} /></div>
           ) : !shown.length ? empty : look === 'list' ? (
             <div className="pad" style={{ marginTop: 18 }}><TripList trips={shown} onMenu={setMenu} /></div>
-          ) : <Deck trips={shown} onMenu={setMenu} />}
+          ) : <Deck trips={shown} onMenu={setMenu} ranked={tab === 'ideas' && ideas.length > 1} />}
         </>
       )}
-      {menu && <TripMenu trip={menu} onClose={() => setMenu(null)} />}
+      {menu && <TripMenu trip={menu} onClose={() => setMenu(null)} onTop={isIdea(menu) && ideas.length > 1 ? () => orderIdeas([menu.id, ...ideas.map((t) => t.id).filter((id) => id !== menu.id)]) : undefined} />}
+      {ordering && <OrderSheet title="Your ideas, in order" hint="Drag the ones you want most to the top. Your Board shows them in this order."
+        items={ideas.map((t) => ({ id: t.id, title: t.title, line: [daysOf(t) ? `${daysOf(t)} days` : '', t.explore?.total_each ? `about €${Math.round(t.explore.total_each)} each` : ''].filter(Boolean).join(' · '), picture: pickedOf(t)[0], name: coverOf(t), country: t.destination?.country }))}
+        onOrder={orderIdeas} onClose={() => setOrdering(false)} />}
       {picking && <ViewPicker title="How should trips look?" view={look} options={options} onPick={chooseView} onClose={() => setPicking(false)} />}
     </div>
   );
 }
 
 /** Held down on a trip: pin it to the front, or delete it (asked once more first) */
-function TripMenu({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+function TripMenu({ trip, onClose, onTop }: { trip: Trip; onClose: () => void; onTop?: () => void }) {
   const toast = useToast();
   const [sure, setSure] = useState(false);
   return (
     <Sheet title={sure ? `Delete ${trip.title}?` : trip.title} onClose={onClose}>
       {!sure ? (
         <div className="board-menu">
-          <button onClick={() => { updateTrip(trip.id, (t) => ({ ...t, pinned: t.pinned ? undefined : new Date().toISOString() })); toast(trip.pinned ? 'Unpinned' : 'Pinned to the front'); onClose(); }}>
+          {onTop ? <button onClick={() => { onTop(); toast('Moved to the top of your ideas'); onClose(); }}><IconPinTop />Want it most (move to the top)</button> : <button onClick={() => { updateTrip(trip.id, (t) => ({ ...t, pinned: t.pinned ? undefined : new Date().toISOString() })); toast(trip.pinned ? 'Unpinned' : 'Pinned to the front'); onClose(); }}>
             <IconPinTop />{trip.pinned ? 'Unpin' : 'Pin to the front'}
-          </button>
+          </button>}
           <button className="danger" onClick={() => setSure(true)}><IconTrash />Delete</button>
         </div>
       ) : (
@@ -188,20 +177,20 @@ function cardLine(t: Trip) {
 }
 
 /** Big picture cards side by side: swipe for the next. The whole card opens the trip. */
-function Deck({ trips, onMenu }: { trips: Trip[]; onMenu: (t: Trip) => void }) {
+function Deck({ trips, onMenu, ranked }: { trips: Trip[]; onMenu: (t: Trip) => void; ranked?: boolean }) {
   return (
     <div className="deck" aria-label="Trips">
-      {trips.map((t) => <DeckCard key={t.id} t={t} onMenu={onMenu} />)}
+      {trips.map((t, i) => <DeckCard key={t.id} t={t} onMenu={onMenu} rank={ranked ? i + 1 : undefined} />)}
     </div>
   );
 }
 
-function DeckCard({ t, onMenu }: { t: Trip; onMenu: (t: Trip) => void }) {
+function DeckCard({ t, onMenu, rank }: { t: Trip; onMenu: (t: Trip) => void; rank?: number }) {
   const press = useLongPress(() => onMenu(t));
         const who = t.people.filter((p) => !p.me).map((p) => p.name);
         return (
           <Link to={`/trip/${t.id}`} className="trip-card" {...press.handlers}>
-            {t.pinned && <span className="trip-pin" aria-label="Pinned"><IconPinTop /></span>}
+            {rank ? <span className="trip-rank" aria-label={`Number ${rank} of your ideas`}>{rank}</span> : t.pinned && <span className="trip-pin" aria-label="Pinned"><IconPinTop /></span>}
             <Picture src={pickedOf(t)[0]} name={coverOf(t)} also={(t.vibe?.ideas || []).slice(1, 4).map((i) => i.place)} country={t.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
             <span className="trip-card-when">{cardLine(t)}</span>
             <span className="trip-card-txt">

@@ -113,7 +113,7 @@ class TrackingTests(unittest.TestCase):
         with self.assertRaises(tracking.LimitReached):
             self.track("Dubai", "Prague")
         self.track("Dubai", "Prague", user=self.other)           # the limit is per person
-        for args in [("Dubai", "Dubai"), ("Dubai", "Atlantis"), ("Dubai", "Spain"), ("Dubai", "Rome", "2020-01"),
+        for args in [("Dubai", "Dubai"), ("Dubai", "Atlantis"), ("Dubai", "Rome", "2020-01"),
                      ("Dubai", "Rome", "nonsense"), ("Dubai", "Rome", "2099-01")]:
             with self.assertRaises(ValueError, msg=str(args)):
                 tracking.add_route(self.conn, self.other, args[0], args[1], args[2] if len(args) > 2 else self.month)

@@ -8,6 +8,7 @@ import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { useAccount } from '../lib/account';
+import { FlyIntoPick } from '../components/FlyIntoPick';
 import { ApiError, cityInfo, PlaceHit, searchPlaces, trackedRoutes, trackRoute, TrackedRoute, tripIdeas } from '../lib/api';
 import { withDestination } from '../lib/destination';
 import { MONTHS_SHORT, rangeText } from '../lib/dates';
@@ -453,10 +454,14 @@ export function IdeaTrackers() {
             <div key={idea.place} className="trk-card">
               <div className="trk-head">
                 <Picture name={idea.place} country={idea.kind === 'city' ? idea.country : undefined} alt="" className="trk-pic" />
-                <span className="trk-name"><b>{idea.place}</b><small>{f?.country || idea.country}{cheapest?.place === idea.place && ideas.length > 1 ? ' · cheapest for the group' : ''}{idea.kind === 'country' && f?.city ? ` · to ${f.city}` : ''}</small></span>
+                <span className="trk-name"><b>{idea.place}</b><small>{f?.country || idea.country}{cheapest?.place === idea.place && ideas.length > 1 ? ' · cheapest for the group' : ''}</small></span>
                 {any ? <span className="trk-alert">{target ? `Alert under ${euros(target)}` : 'Tracking'}</span>
                   : <button className="trk-btn" disabled={busy === idea.place} onClick={() => track(idea)}>{busy === idea.place ? '…' : 'Track'}</button>}
               </div>
+              {idea.kind === 'country' && f?.flyInto && f.city && (
+                <FlyIntoPick fly={f.flyInto} city={f.city} chosen={f.flyInto.chosen}
+                  onPick={(c) => updateTrip(trip.id, (t) => ({ ...t, flyInto: { ...t.flyInto, [idea.place]: c } }))} />
+              )}
               {(f?.fares || origins.map((o) => ({ ...o, fare: undefined }))).map(({ person, origin, fare }) => {
                 const r = routeOf(origin, f?.city);
                 const price = r?.latest?.price_eur ?? fare?.flight;

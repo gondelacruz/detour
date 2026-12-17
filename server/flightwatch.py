@@ -27,6 +27,8 @@ CHECK_HOURS = 6              # how often the job runs (see the workflow); the ch
 WINDOW_DAYS = 120            # the longest window of dates a dynamic watch may have
 AHEAD_DAYS = 330             # how far ahead a trip may start
 AI_EVERY_HOURS = 24          # the AI reads the news for a watch at most this often, unless a new low or the person's price is hit
+# Times of day a flexible watch may leave or come back at: (name, first hour, hour it ends), by the departure's local time
+TIMES = [("morning", 5, 12), ("afternoon", 12, 18), ("evening", 18, 24), ("night", 0, 5)]
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 VERDICTS = ("buy", "wait", "watch")
 SOURCE_LIVE = "aviasales-cache"
@@ -55,6 +57,21 @@ def _place(conn, name):
     return conn.execute("SELECT * FROM places WHERE lower(name) = lower(?)", (name,)).fetchone()
 
 
+def _times(raw):
+    """Four booleans (morning, afternoon, evening, night); all on when not given or none is on."""
+    if not isinstance(raw, list) or len(raw) != len(TIMES):
+        return [True] * len(TIMES)
+    on = [bool(t) for t in raw]
+    return on if any(on) else [True] * len(TIMES)
+
+
+def _in_times(hour, times):
+    """A departure hour inside the times asked for; an hour that is not known is kept (stored fares do not say)."""
+    if hour is None or all(times):
+        return True
+    return any(on and a <= hour < b for on, (_, a, b) in zip(times, TIMES))
+
+
 def _days(raw):
     if not isinstance(raw, list) or len(raw) != 7:
         return [True] * 7
@@ -64,13 +81,33 @@ def _days(raw):
 
 # ---------------------------------------------------------------- the search a watch keeps
 
+def _can_pair(start, end, shortest, longest, out_days, back_days):
+    """Some day out and day back in the window fit the days of the week and the length of stay."""
+    for i in range((end - start).days + 1):
+        depart = start + timedelta(days=i)
+        if not out_days[depart.weekday()]:
+            continue
+        last = (end - depart).days if longest is None else min(longest, (end - depart).days)
+        if any(back_days[(depart + timedelta(days=n)).weekday()] for n in range(shortest, last + 1)):
+            return True
+    return False
+
+
 def clean_spec(conn, raw, today=None):
     """The watch as Detour keeps it, or ValueError saying what is missing. raw is
     {passengers: [{name, from}], destination, dates: {mode: set, depart, return} or
-    {mode: dynamic, from, to, min_nights, out_days[7], back_days[7], one_way}, target_eur}."""
+    {mode: dynamic, from, to, min_nights, max_nights, out_days[7], back_days[7], out_times[4], back_times[4], one_way}, target_eur}.
+    max_nights is the longest stay (None: up to the end of the window); the times are morning, afternoon, evening and night."""
     today = today or date.today()
     raw = raw if isinstance(raw, dict) else {}
     dest = _place(conn, raw.get("destination"))
+    if not dest or dest["kind"] == "country":   # a trip that is a country so far: its best airport for these passengers
+        from . import fly_into
+        origins = [p.get("from") for p in raw.get("passengers") or [] if isinstance(p, dict)]
+        try:
+            dest = _place(conn, fly_into.choose(conn, dest["name"] if dest else raw.get("destination"), origins, use_ai=False)["city"])
+        except ValueError:
+            dest = None
     if not dest:
         raise ValueError("Add where you want to fly to." if not raw.get("destination") else f"Detour does not know {raw.get('destination')} yet.")
     if not place_code(dest):
@@ -108,8 +145,18 @@ def clean_spec(conn, raw, today=None):
             nights = 1
         if not one_way and (end - start).days < nights:
             raise ValueError(f"The window is shorter than {nights} nights.")
-        dates = {"mode": "dynamic", "from": start.isoformat(), "to": end.isoformat(), "min_nights": nights,
-                 "out_days": _days(d.get("out_days")), "back_days": _days(d.get("back_days")), "one_way": one_way}
+        try:
+            longest = int(d["max_nights"]) if d.get("max_nights") not in (None, "", False) else None
+        except (TypeError, ValueError):
+            longest = None
+        if longest is not None:
+            longest = max(nights, min(60, longest))
+        out_days, back_days = _days(d.get("out_days")), _days(d.get("back_days"))
+        if not one_way and not _can_pair(start, end, nights, longest, out_days, back_days):
+            raise ValueError("No dates in that window fit those days and that length of stay: change one of them.")
+        dates = {"mode": "dynamic", "from": start.isoformat(), "to": end.isoformat(), "min_nights": nights, "max_nights": longest,
+                 "out_days": out_days, "back_days": back_days,
+                 "out_times": _times(d.get("out_times")), "back_times": _times(d.get("back_times")), "one_way": one_way}
         first = start
     else:
         if not d.get("depart"):
@@ -173,7 +220,13 @@ def date_text(dates):
     out, back = dates["out_days"], dates["back_days"]
     text = f"any dates between {_short(dates['from'])} and {_short(dates['to'])}"
     if not dates["one_way"]:
-        text += f", at least {dates['min_nights']} night{'s' if dates['min_nights'] != 1 else ''}"
+        lo, hi = dates["min_nights"], dates.get("max_nights")
+        if hi == lo:
+            text += f", {lo} night{'s' if lo != 1 else ''}"
+        elif hi:
+            text += f", {lo} to {hi} nights"
+        else:
+            text += f", at least {lo} night{'s' if lo != 1 else ''}"
     else:
         text += ", one way"
     for days, word in ((out, "leaving"), (back, "coming back")):
@@ -182,6 +235,12 @@ def date_text(dates):
         if not all(days):
             picked = [DAY_NAMES[i] for i, on in enumerate(days) if on]
             text += f", {word} on a {' or '.join(picked) if len(picked) <= 2 else ', '.join(picked[:-1]) + ' or ' + picked[-1]}"
+    for key, word in (("out_times", "leaving"), ("back_times", "coming back")):
+        times = dates.get(key)
+        if not times or all(times) or (word == "coming back" and dates["one_way"]):
+            continue
+        picked = [TIMES[i][0] for i, on in enumerate(times) if on]
+        text += f", {word} in the {' or '.join(picked)}" if len(picked) <= 2 else f", {word} in the {', '.join(picked[:-1])} or {picked[-1]}"
     return text
 
 
@@ -227,11 +286,13 @@ def _fits(offer, filters):
     return not (hours and isinstance(minutes, (int, float)) and minutes > hours * 60)
 
 
-def _cheapest_by_day(offers, first, last, filters=None):
+def _cheapest_by_day(offers, first, last, filters=None, times=None):
     out = {}
     for o in offers:
         day = o.get("departs_on")
         if not day or not isinstance(o.get("price"), (int, float)) or not _fits(o, filters or {}):
+            continue
+        if times and not _in_times(o.get("hour"), times):
             continue
         if first.isoformat() <= day <= last.isoformat() and (day not in out or o["price"] < out[day]):
             out[day] = float(o["price"])
@@ -261,8 +322,8 @@ def price(conn, spec, offers_for, today=None):
             for m in _months(back_a, back_b):
                 backs += offers_for(d_code, o_code, m, direct)
         plan.append({"from": origin, "count": count, "names": names, "code": o_code,
-                     "out": _cheapest_by_day(outs, out_a, out_b, filters),
-                     "back": _cheapest_by_day(backs, back_a, back_b, filters) if back_a else {}})
+                     "out": _cheapest_by_day(outs, out_a, out_b, filters, dates.get("out_times")),
+                     "back": _cheapest_by_day(backs, back_a, back_b, filters, dates.get("back_times")) if back_a else {}})
 
     best = None
     span = (out_b - out_a).days
@@ -281,7 +342,8 @@ def price(conn, spec, offers_for, today=None):
         if dates["mode"] == "set":
             backs = [back_a]
         else:
-            backs = [depart + timedelta(days=n) for n in range(dates["min_nights"], (back_b - depart).days + 1)]
+            last = (back_b - depart).days if not dates.get("max_nights") else min(dates["max_nights"], (back_b - depart).days)
+            backs = [depart + timedelta(days=n) for n in range(dates["min_nights"], last + 1)]
         for r in backs:
             rk = r.isoformat()
             if dates["mode"] == "dynamic" and not dates["back_days"][r.weekday()]:
@@ -480,6 +542,21 @@ def add_watch(conn, user_id, raw, offers_for=None, source=None, today=None, now=
         save_history(conn, row["id"], "google", google_history(conn, spec, depart, ret, search, today))
     conn.commit()
     return row["id"]
+
+
+def replace_watch(conn, user_id, watch_id, raw, **kw):
+    """The same watch with a new search (other dates, say): the new one is checked first, then takes the old one's place, with a
+    new price line. Returns the new id, or None when there is no such watch. ValueError for bad input."""
+    if not conn.execute("SELECT 1 FROM flight_watches WHERE id = ? AND user_id = ?", (watch_id, user_id)).fetchone():
+        return None
+    spec = clean_spec(conn, raw, kw.get("today"))
+    keys = ("passengers", "destination", "dates", "filters")
+    for row in conn.execute("SELECT spec FROM flight_watches WHERE user_id = ? AND id != ?", (user_id, watch_id)).fetchall():
+        old = _row_spec(row)
+        if old and {k: old.get(k) for k in keys} == {k: spec[k] for k in keys}:
+            raise ValueError("You are already watching those flights.")
+    remove_watch(conn, user_id, watch_id)
+    return add_watch(conn, user_id, spec, **kw)
 
 
 def set_target(conn, user_id, watch_id, target_eur):
@@ -839,11 +916,12 @@ def check_all(conn, offers_for, source, log=print, today=None, now=None, use_ai=
 DRAFT_SYSTEM = """You change a flight watch that a person is setting up in a travel app, from what they type. You get the watch as JSON and \
 their words. Return the whole watch, changed, as JSON only:
 {"passengers": [{"name": "", "from": "City"}], "destination": "City", "dates": {"mode": "set", "depart": "YYYY-MM-DD", "return": "YYYY-MM-DD or null"} \
-or {"mode": "dynamic", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "min_nights": 3, "out_days": [7 booleans, Monday first], \
-"back_days": [7 booleans], "one_way": false}, "target_eur": number or null, "filters": {"direct": false, "max_hours": null or whole hours}, \
+or {"mode": "dynamic", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "min_nights": 3, "max_nights": 5 or null, "out_days": [7 booleans, Monday first], \
+"back_days": [7 booleans], "out_times": [4 booleans: morning, afternoon, evening, night], "back_times": [4 booleans], "one_way": false}, "target_eur": number or null, "filters": {"direct": false, "max_hours": null or whole hours}, \
 "say": "one short sentence on what you changed"}
 Rules: keep everything they did not ask to change. Cities, not airports. A flexible request ("any weekend in March", "sometime in \
-January for a week") is dynamic dates. "Let the AI decide" or "find the cheapest" sets target_eur to null. "Non-stop" or "direct" sets filters.direct; "no flights longer than 8 hours" sets filters.max_hours. A price they give is for the whole \
+January for a week") is dynamic dates: "for a week" is min_nights 6 and max_nights 8, "a long weekend" leaves Thursday or Friday \
+and comes back Sunday or Monday, "after work" leaves in the evening. "Let the AI decide" or "find the cheapest" sets target_eur to null. "Non-stop" or "direct" sets filters.direct; "no flights longer than 8 hours" sets filters.max_hours. A price they give is for the whole \
 group unless they say per person (then multiply by the passengers). Dates are in the future: today is {today}."""
 
 
