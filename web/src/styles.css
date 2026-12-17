@@ -2101,3 +2101,6 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .qp-sum .acc-chev { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
 .qp-facts { font-size: 12.5px; color: var(--muted); margin: 12px 2px 0; }
 .qp-see { width: 100%; margin: 14px 0; }
+.idea-sort { margin-top: 10px; align-items: center; }
+.idea-sort > span { flex: none; font: 700 11px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding-left: 2px; }
+.idea-sort button { padding: 6px 12px; font-size: 12.5px; }

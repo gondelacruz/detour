@@ -23,50 +23,104 @@ const THEMES: [RegExp, string][] = [
 ];
 export const themeOf = (text: string): string | null => THEMES.find(([re]) => re.test(text))?.[1] || null;
 
-async function lookup(title: string): Promise<string | null> {
+// Wikipedia turns a burst of requests away (429): a screen of pictures asks a few at a time, and a refusal is retried rather
+// than taken as "no picture" (that fell through to a search, which found MasterChef for Sydney).
+let running = 0;
+const waiting: (() => void)[] = [];
+async function wiki(url: string): Promise<Response | null> {
+  if (running >= 4) await new Promise<void>((ok) => waiting.push(ok));
+  running += 1;
   try {
-    const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
-    if (!res.ok) return null;
+    for (let k = 0; k < 4; k += 1) {
+      try {
+        const res = await fetch(url);
+        if (res.status !== 429 && res.status < 500) return res;
+      } catch { /* the network: try again */ }
+      await new Promise((ok) => setTimeout(ok, 600 * 2 ** k));
+    }
+    return null;
+  } finally {
+    running -= 1;
+    waiting.shift()?.();
+  }
+}
+class Unreachable extends Error {}
+
+// Pictures found are kept on the device for a month: the same places come back on every screen
+const STORE = 'detour.v2.pics';
+const stored: Record<string, { u: string | null; t: number }> = (() => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } })();
+const MONTH = 30 * 864e5;
+function remember(key: string, u: string | null) {
+  stored[key] = { u, t: Date.now() };
+  try {
+    const keys = Object.keys(stored);
+    if (keys.length > 600) keys.sort((a, b) => stored[a].t - stored[b].t).slice(0, 100).forEach((k) => delete stored[k]);
+    localStorage.setItem(STORE, JSON.stringify(stored));
+  } catch { /* full */ }
+}
+
+/** The main picture of the page with this title; null when it has none; throws when Wikipedia could not be reached */
+async function lookup(title: string): Promise<string | null> {
+  const res = await wiki(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
+  if (!res) throw new Unreachable();
+  if (!res.ok) return null;
+  try {
     const page = await res.json();
     if (page.type === 'disambiguation') return null;
     const src: string | undefined = page.originalimage?.source || page.thumbnail?.source;
     // A country's or region's page often leads with its flag, coat of arms or a locator map: not a picture of the place
-    if (!src || /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|\.svg/i.test(src)) return null;
+    if (!src || NOT_A_PHOTO.test(src)) return null;
     return tidy(src);
   } catch {
     return null;
   }
 }
 
-const NOT_A_PHOTO = /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|logo|icon|\.svg/i;
+const NOT_A_PHOTO = /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|logo|icon|\.svg|portrait|headshot/i;
+const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2);
 
-/** The picture of the best Wikipedia match for words that are not a page's title ("Sunset at the Miradouro, Lisbon"). */
-async function search(words: string): Promise<string | null> {
+/** The picture of the best Wikipedia match for words that are not a page's title ("Sunset at the Miradouro, Lisbon"): only a page
+    whose title has the place's own name in it, so a search for "Sydney Australia" cannot land on a TV show. */
+async function search(name: string, extra = ''): Promise<string | null> {
+  const q = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: `${name} ${extra}`.trim(), gsrlimit: '8', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '960', format: 'json', origin: '*' });
+  const res = await wiki(`https://en.wikipedia.org/w/api.php?${q}`);
+  if (!res) throw new Unreachable();
   try {
-    const q = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: words, gsrlimit: '6', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '960', format: 'json', origin: '*' });
-    const res = await fetch(`https://en.wikipedia.org/w/api.php?${q}`);
-    if (!res.ok) return null;
     const data = await res.json();
-    const pages = Object.values(data.query?.pages || {}) as { index: number; thumbnail?: { source: string } }[];
-    const hit = pages.sort((a, b) => a.index - b.index).find((p) => p.thumbnail?.source && !NOT_A_PHOTO.test(p.thumbnail.source));
+    const need = words(name);
+    const pages = Object.values(data.query?.pages || {}) as { index: number; title: string; thumbnail?: { source: string } }[];
+    const hit = pages.sort((a, b) => a.index - b.index).find((p) => p.thumbnail?.source && !NOT_A_PHOTO.test(p.thumbnail.source)
+      && need.every((w) => words(p.title).includes(w)));
     return hit?.thumbnail?.source ? tidy(hit.thumbnail.source) : null;
   } catch {
     return null;
   }
 }
 
-/** The main picture of a place: tries "Kyoto", then "Kyoto, Japan", then a search for the words. */
+/** The main picture of a place: tries "Kyoto", then "Kyoto, Japan", then a search for pages named after it. */
 export function pictureOf(name: string, country?: string): Promise<string | null> {
   const key = `${name}|${country || ''}`;
+  const kept = stored[key];
+  if (kept && Date.now() - kept.t < MONTH) return Promise.resolve(kept.u);
   if (!cache.has(key)) {
-    cache.set(key, (async () => (await lookup(name)) || (country ? await lookup(`${name}, ${country}`) : null) || search(country ? `${name} ${country}` : name))());
+    cache.set(key, (async () => {
+      try {
+        const u = (await lookup(name)) || (country ? await lookup(`${name}, ${country}`) : null) || (await search(name, country));
+        remember(key, u);
+        return u;
+      } catch {
+        cache.delete(key);   // Wikipedia was busy: asked again next time
+        return null;
+      }
+    })());
   }
   return cache.get(key)!;
 }
 
 /** A picture for something with none of its own: one of the pictures of where it is, a different one for each name. */
 export async function standIn(name: string, where: string): Promise<string | null> {
-  const list = await picturesOf(where, 12);
+  // The tourism page's pictures: a country's own page is full of its politicians
+  const list = await countryPictures(where, 12);
   if (!list.length) return pictureOf(where);
   const n = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return list[n % list.length];
@@ -79,14 +133,14 @@ export function picturesOf(title: string, count = 6): Promise<string[]> {
   if (!listCache.has(title)) {
     listCache.set(title, (async () => {
       try {
-        const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodeURIComponent(title)}`);
-        if (!res.ok) return [];
+        const res = await wiki(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodeURIComponent(title)}`);
+        if (!res || !res.ok) { if (!res) listCache.delete(title); return []; }
         const data = await res.json();
         const urls: string[] = [];
         for (const item of data.items || []) {
           if (item.type !== 'image') continue;
           const src: string | undefined = item.srcset?.[item.srcset.length - 1]?.src || item.original?.source;
-          if (!src || /\.svg|flag|map|logo|icon|coat_of_arms|locator/i.test(src)) continue;
+          if (!src || NOT_A_PHOTO.test(src) || /map/i.test(src) || item.showInGallery === false) continue;
           urls.push(tidy(src));
           if (urls.length >= count) break;
         }
@@ -116,8 +170,8 @@ export function wikiAbout(name: string, city?: string): Promise<WikiAbout | null
     aboutCache.set(key, (async () => {
       const summary = async (title: string): Promise<WikiAbout | null> => {
         try {
-          const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
-          if (!res.ok) return null;
+          const res = await wiki(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
+          if (!res || !res.ok) return null;
           const p = await res.json();
           if (p.type !== 'standard' || !p.extract) return null;
           const img: string | undefined = p.originalimage?.source || p.thumbnail?.source;
@@ -130,7 +184,8 @@ export function wikiAbout(name: string, city?: string): Promise<WikiAbout | null
       if (direct && (!city || direct.extract.toLowerCase().includes(city.toLowerCase()))) return direct;
       try {
         const q = new URLSearchParams({ action: 'query', list: 'search', srsearch: `${name} ${city || ''}`.trim(), srlimit: '1', format: 'json', origin: '*' });
-        const res = await fetch(`https://en.wikipedia.org/w/api.php?${q}`);
+        const res = await wiki(`https://en.wikipedia.org/w/api.php?${q}`);
+        if (!res) return direct;
         const title = (await res.json()).query?.search?.[0]?.title;
         return title ? await summary(title) : direct;
       } catch { return direct; }

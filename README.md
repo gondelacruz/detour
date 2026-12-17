@@ -1,6 +1,6 @@
 # Detour
 
-Group trip planner for students and budget travelers. Current state: the app shell with a home page, two pages (Plan a trip, My trips) with side menus, and the floating helper button. Features come next.
+Group trip planner for students and budget travelers. The app is the React app in `web/` (below), served by the FastAPI server at the site's root. The first app (plain JavaScript files at the repository's root) has been removed; its old `/v2/` addresses redirect to the same screens at `/`. The sections further down that describe pages of the first app and its jsdom checks (`tools/check_*.js`) are kept for the history of the server features; those pages and checks no longer exist.
 
 ## Run it
 
@@ -9,30 +9,30 @@ The site is now served by a small Python server (FastAPI + SQLite), which also h
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r server/requirements.txt
-python -m server.seed                      # builds server/detour.db from the front-end data files (needs node)
+python -m server.seed                      # builds server/detour.db from server/seed/ (regenerated from tools/source/ with node tools/export_data.js)
 uvicorn server.app:app --reload --port 8000
 ```
 
 Then open http://localhost:8000. Run the tests with `python -m unittest discover -s server/tests -t .`
 
-With the server running, `node tools/smoke_browser.js` opens every main screen in Chromium on an iPhone 13 and a laptop (needs Playwright: `npm i playwright && npx playwright install chromium`). It checks for script errors, sideways scrolling on the phone, the tab bar, the Explore country card's AI button and the AI chat's itinerary card. The AI is never called. `SHOTS=dir` keeps screenshots, `BASE=` points it at another server. GitHub Actions (`.github/workflows/tests.yml`) runs the server tests and this smoke test on every pull request and push to main.
+GitHub Actions (`.github/workflows/tests.yml`) runs the server tests, the app's tests and build, and the browser smoke test on every pull request and push to main.
 
-## Detour v2 (the new app, `web/`)
+## The app (`web/`)
 
-The front end is being rebuilt in React + TypeScript + Vite, in `web/`. The FastAPI server stays as it is and serves the built app at **/v2/**, next to the current site, until v2 does everything the current site does; then it moves to `/`.
+React + TypeScript + Vite, in `web/`, served by the FastAPI server at **/** (any path that is not a file of the build gets the app's index.html).
 
 ```bash
 cd web && npm ci
-npm run build        # web/dist, served by the server at http://localhost:8000/v2/
-npm run dev          # or: a live-reloading copy at http://localhost:5173/v2/ that sends /api to the server on port 8000
+npm run build        # web/dist, served by the server at http://localhost:8000/
+npm run dev          # or: a live-reloading copy at http://localhost:5173/ that sends /api to the server on port 8000
 npm test             # unit tests (calendar, trip plans, merging trips between devices)
 ```
 
-The built app (`web/dist`) is committed, so the server can serve /v2/ without Node installed (Render only installs the Python packages). **After changing anything in `web/src`, run `npm run build` and commit `web/dist` too**; CI fails if the committed build doesn't match the source.
+The built app (`web/dist`) is committed, so the server can serve the app without Node installed (Render only installs the Python packages). **After changing anything in `web/src`, run `npm run build` and commit `web/dist` too**; CI fails if the committed build doesn't match the source.
 
-With the server running and the app built, `node tools/smoke_v2.js` adds trips on a phone and a laptop in Chromium and checks the Board, the Add trip questions, the destination questions and shortlist, the vision board, the Places, Schedule, Bookings and Expenses tabs, and that a signed-in trip reaches another device. CI runs it after `tools/smoke_browser.js`.
+With the server running and the app built, `node tools/smoke_v2.js` adds trips on a phone and a laptop in Chromium and checks the Board, the Add trip questions, the destination questions and shortlist, the vision board, the Places, Schedule, Bookings and Expenses tabs, and that a signed-in trip reaches another device. CI runs it.
 
-What is in v2 so far:
+What is in the app:
 - **Board** (`src/screens/Board.tsx`): a calendar of the next 12 months (three side by side on a laptop) or a list. Free weekends and public holidays of your home country are dashed stretches with a small "+ Add trip" tag; a trip shows as one picture strip per week row with its name. A "long weekend idea" points at the next holiday that one or two days off turn into a long weekend. Trips without dates wait under "No dates yet".
 - **Add trip** (`src/screens/AddTrip.tsx`): guided questions, each optional: dates (or what limits them: certain months, weekends only, or a number of days off; your public holidays always count), who is coming (you, your account's common travellers, or someone new with the city they fly from and their passports, for visas), where (checked against the server's places, with a picture), and for a country three ways to do it (across it, a couple of cities, one city), sized to the dates. With no destination, a short Q&A (`POST /api/trip-ideas`) that ends in destination ideas to go with or keep for later.
 - **The trip** (`src/trip/`): tabs Home, Places, Schedule, Bookings, Expenses.
@@ -45,7 +45,7 @@ What is in v2 so far:
 - Destination ideas scroll sideways, each with pictures and the trip day by day.
 - Explore, Roam and Track say what they will be and open the current site's version meanwhile.
 
-Trips are kept in the browser (`detour.v2.trips`) and, signed in, on the server as the `trips` item of `/api/me/data`; the newer copy of each trip wins (`src/lib/trips.ts`). Signing in is still done on the current site (the account button); the cookie is shared. Pictures come from Wikipedia in the browser.
+Trips are kept in the browser (`detour.v2.trips`) and, signed in, on the server as the `trips` item of `/api/me/data`; the newer copy of each trip wins (`src/lib/trips.ts`). Pictures come from Wikipedia in the browser.
 
 ## API
 
@@ -65,7 +65,7 @@ Trips are kept in the browser (`detour.v2.trips`) and, signed in, on the server 
 - `POST /api/trip-cost`: what a trip costs one person, line by line. Body: `stops` (`[{name, nights}]`), optional `flight` (`{eur, basis: live|cached|estimate, source, checked_at, detail}`, the per-person price the screen already shows) and `travellers` (`[{name, passports, origin}]`, passports as codes or country names, for visa fees). Returns `lines` (flights, stay, food, transport, visa; each with `eur`, `basis` and `detail`), `total_eur`, `complete`, `unpriced`, and each traveller's own visa items with the page the fee came from
 - `POST /api/trip-deck`: the deck of one trip (cover, route, visas, costs, day by day, stays, photos to look up, tips, checklist) as JSON. Body: `stops` (`[{name, nights}]`), optional `travellers` (`[{name, passports, origin}]`), `people`, `depart` (a date), `flight` (as for `/api/trip-cost`) and `discounts` (up to 20 plain-text lines). See Trip deck
 - `POST /api/trip-deck/pptx`: the same deck as a PowerPoint file. The body is the same plus `photos` (up to 12 of `{query, url, credit}`, the pictures the viewer found); the server downloads a photo only from `upload.wikimedia.org` over https and leaves out any it cannot fetch
-- `POST /api/trip-ideas`: the destination questions of v2. Body: `messages` (`[{role: user|assistant, text}]`), optional `months`, `start`, `end`, `origins` (cities), `people` and `ideas_now`. Returns either `{ask: {question, choices}}` or `{say, title, ideas: [{place, country, kind, why, tags}]}`. Uses the AI when it is set up (at most three questions); otherwise three fixed questions and the explore guide. Counts toward the chat limits.
+- `POST /api/trip-ideas`: the destination questions of the Add trip flow. Body: `messages` (`[{role: user|assistant, text}]`), optional `months`, `start`, `end`, `origins` (cities), `people` and `ideas_now`. Returns either `{ask: {question, choices}}` or `{say, title, ideas: [{place, country, kind, why, tags}]}`. Uses the AI when it is set up (at most three questions); otherwise three fixed questions and the explore guide. Counts toward the chat limits.
 - `POST /api/link/places`: the places in a link someone pasted. Body: `url` (http or https, public addresses only, at most three redirects), optional `cities`. Returns `{url, source, title, author, places: [{name, area, note}]}`; Google Maps links are read from the address, TikTok and YouTube through their oEmbed, other pages from their title and description. 400 with a message for a link that cannot be read; limited per hour.
 - `POST /api/itinerary/document`: a new, saveable itinerary for a trip (the Itineraries workspace). Body: `trip_id` (letters, digits and `_ . : -`), `stops` (`[{name, nights}]`), optional `title`, `people` (1 to 30) and `depart`. Returns the document (see Itineraries workspace). Saves nothing: the browser keeps it. 400 for an unknown place.
 - `PUT /api/me/data/itineraries`: the saved itineraries of a signed-in person, `{trip id: document}`, cleaned and size-limited by `server/itinerary.py` (a bad document is refused with 400 naming it, and the old copy stays).

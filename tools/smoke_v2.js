@@ -1,4 +1,4 @@
-// A smoke test of the v2 React app (/v2/) in a real browser, on a phone and on a laptop.
+// A smoke test of the app in a real browser, on a phone and on a laptop.
 //   cd web && npm ci && npm run build                (the server serves web/dist)
 //   python -m uvicorn server.app:app --port 8000     (with the database seeded)
 //   node tools/smoke_v2.js                           (BASE=http://host:port to point elsewhere; SHOTS=dir to keep screenshots)
@@ -44,9 +44,9 @@ function nextWeekend() {
 (async () => {
   const browser = await chromium.launch();
   const { page, errors } = await open(browser, devices['iPhone 13']);
-  await page.goto(`${BASE}/v2/`);
+  await page.goto(`${BASE}/`);
   await page.waitForSelector('text=Calendar');
-  check(page.url().endsWith('/v2/board'), 'the app opens on the Board');
+  check(page.url().endsWith('/board'), 'the app opens on the Board');
   check(await page.locator('.addtag').count() > 0, 'free weekends carry an Add trip tag');
   check(await noSideways(page), 'phone: the Board does not scroll sideways');
   await shot(page, 'board');
@@ -60,7 +60,7 @@ function nextWeekend() {
 
   // A free weekend starts a trip with its dates filled in
   const [from, to] = nextWeekend();
-  await page.goto(`${BASE}/v2/add?from=${from}`);
+  await page.goto(`${BASE}/add?from=${from}`);
   await page.waitForSelector('text=When are you going?');
   check(await page.locator('.tabbar').isVisible(), 'the tab bar stays while adding a trip');
   check(await page.locator(`[aria-label^="${to}"][aria-pressed="true"]`).count() === 1, 'a Friday from the calendar picks the weekend');
@@ -191,20 +191,20 @@ function nextWeekend() {
   // Laptop: the same trips
   const lap = await open(browser, { viewport: { width: 1440, height: 900 } });
   await lap.ctx.addInitScript((s) => localStorage.setItem('detour.v2.trips', s), stored);
-  await lap.page.goto(`${BASE}/v2/board`);
+  await lap.page.goto(`${BASE}/board`);
   await lap.page.waitForSelector('text=Calendar');
   const columns = await lap.page.evaluate(() => getComputedStyle(document.querySelector('.months')).gridTemplateColumns.split(' ').length);
   check(columns === 3, 'laptop: three months side by side');
   await shot(lap.page, 'laptop-board');
   const portugal = JSON.parse(stored).find((t) => t.destination);
-  await lap.page.goto(`${BASE}/v2/trip/${portugal.id}`);
+  await lap.page.goto(`${BASE}/trip/${portugal.id}`);
   await lap.page.waitForSelector('.polaroid');
   check(await noSideways(lap.page), 'laptop: the trip fits');
   await shot(lap.page, 'laptop-trip');
-  await lap.page.goto(`${BASE}/v2/trip/${portugal.id}/schedule`);
+  await lap.page.goto(`${BASE}/trip/${portugal.id}/schedule`);
   await lap.page.waitForSelector('.dbd-day');
   await shot(lap.page, 'laptop-schedule');
-  await lap.page.goto(`${BASE}/v2/explore`);
+  await lap.page.goto(`${BASE}/explore`);
   check(await lap.page.locator('text=Coming to the new app next').count() === 1, 'tabs not rebuilt yet point to the current app');
   check(lap.errors.length === 0, `laptop: no script errors${lap.errors.length ? `: ${lap.errors.join(' | ')}` : ''}`);
 
@@ -213,7 +213,7 @@ function nextWeekend() {
   const email = `smoke-v2-${Date.now()}@example.com`;
   const reg = await one.ctx.request.post(`${BASE}/api/auth/register`, { data: { email, password: 'smoke test password', name: 'Smoke' } });
   check(reg.ok(), 'a test account can be made');
-  await one.page.goto(`${BASE}/v2/add`);
+  await one.page.goto(`${BASE}/add`);
   await one.page.click('text=Not yet');
   await one.page.click('text=Continue');
   await one.page.click('text=Continue');
@@ -225,7 +225,7 @@ function nextWeekend() {
   await one.page.waitForTimeout(2500);   // the copy is sent a moment after the change
   const two = await open(browser, { viewport: { width: 1440, height: 900 }, storageState: await one.ctx.storageState() });
   await two.page.evaluate(() => localStorage.clear()).catch(() => {});
-  await two.page.goto(`${BASE}/v2/board`);
+  await two.page.goto(`${BASE}/board`);
   await two.page.waitForSelector('.nd-card:has-text("Lisbon")', { timeout: 8000 }).catch(() => {});
   check(await two.page.locator('.nd-card:has-text("Lisbon")').count() === 1, 'signed in, the trip reaches the other device');
   await one.ctx.request.delete(`${BASE}/api/me`, { data: { password: 'smoke test password' } }).catch(() => {});   // the test account goes again

@@ -11,7 +11,7 @@ import AiChat from './screens/AiChat';
 import Track from './screens/Track';
 import Roam from './screens/Roam';
 import Explore from './screens/Explore';
-import AccountScreen from './screens/Account';
+import AccountScreen, { ResetPassword } from './screens/Account';
 import LikedTrip from './screens/LikedTrip';
 import Bookings from './trip/Bookings';
 import Expenses from './trip/Expenses';
@@ -32,7 +32,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onFocus);
   }, []);
   return (
-    <BrowserRouter basename="/v2">
+    <BrowserRouter>
       <ToastProvider>
         <AiBarProvider>
         <Routes>
@@ -57,6 +57,7 @@ export default function App() {
           <Route path="/roam/city/:name" element={<Shell><PlacePage key="city" kind="city" /></Shell>} />
           <Route path="/roam/country/:name" element={<Shell><PlacePage key="country" kind="country" /></Shell>} />
           <Route path="/track" element={<Shell><Track /></Shell>} />
+          <Route path="/reset/:token" element={<Shell><ResetPassword /></Shell>} />
           <Route path="*" element={<Navigate to="/board" replace />} />
         </Routes>
         </AiBarProvider>

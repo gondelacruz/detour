@@ -310,7 +310,7 @@ function Who({ me, setMe, people, setPeople, unsure, setUnsure, onNext }: {
             {on(p.id) && <button className="btn ghost small" style={{ padding: '4px 0 4px 8px', color: 'var(--accent)' }} onClick={() => setEditing(p.id)}>Edit</button>}
           </div>
         ))}
-        {!account.signedIn && !saved.length && <p className="small muted" style={{ margin: '0 2px' }}>Your saved travellers show here when you are signed in. <a href="/v2/account/travellers" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</a></p>}
+        {!account.signedIn && !saved.length && <p className="small muted" style={{ margin: '0 2px' }}>Your saved travellers show here when you are signed in. <a href="/account/travellers" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</a></p>}
         {editing === 'new' ? <PersonForm onSave={(p) => { setPeople([...people, p]); setEditing(''); }} onCancel={() => setEditing('')} /> : (
           <button className="add-person" onClick={() => setEditing('new')}>+ Add someone new</button>
         )}

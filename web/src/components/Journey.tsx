@@ -96,7 +96,7 @@ const ALIAS: Record<string, string> = {
 
 export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolean }) {
   const name = trip.destination?.country || trip.destination?.name || '';
-  const stops = (trip.plan?.stops || []).filter((s) => s.lat != null && s.lon != null) as { name: string; nights: number; lat: number; lon: number }[];
+  const route = trip.plan?.stops || [];
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(350);
   const [shape, setShape] = useState<Geo | null | undefined>(undefined);
@@ -118,6 +118,32 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
     ro.observe(el);
     return () => ro.disconnect();
   }, [shape]);
+  // Where each stop is: its saved point when that is inside the country; else (none saved, or one that landed elsewhere, like the
+  // Galicia in Poland for a trip in Spain) looked up near the trip's place
+  const box4 = useMemo(() => {
+    if (!shape) return null;
+    const flat = (shape.geometry.coordinates as unknown as number[][][][]).flat(2) as unknown as number[][];
+    const pts2 = shape.geometry.type === 'Polygon' ? (shape.geometry.coordinates as unknown as number[][][]).flat() : flat;
+    const xs = pts2.map((c) => c[0]), ys = pts2.map((c) => c[1]);
+    return { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 1, y0: Math.min(...ys) - 1, y1: Math.max(...ys) + 1 };
+  }, [shape]);
+  const inside = (s: { lat?: number; lon?: number }) => s.lat != null && s.lon != null && (!box4 || (s.lon >= box4.x0 && s.lon <= box4.x1 && s.lat >= box4.y0 && s.lat <= box4.y1));
+  const dest = trip.destination;
+  const anchor = dest?.lat != null && dest?.lon != null && inside(dest) ? { lat: dest.lat, lon: dest.lon }
+    : (() => { const s = route.find((x) => inside(x)); return s ? { lat: s.lat!, lon: s.lon! } : box4 ? { lat: (box4.y0 + box4.y1) / 2, lon: (box4.x0 + box4.x1) / 2 } : undefined; })();
+  const lost = shape === undefined ? [] : route.filter((s) => !inside(s)).map((s) => s.name);
+  const looked = useSpotsAt(anchor ? [...new Set(lost)].map((n) => ({ name: `${n}, ${name}`, near: anchor })) : []);
+  const placed = route.map((s) => {
+    if (inside(s)) return { name: s.name, nights: s.nights, lat: s.lat!, lon: s.lon! };
+    const p = looked[`${s.name}, ${name}`];
+    return p ? { name: s.name, nights: s.nights, lat: p.lat, lon: p.lon } : null;
+  }).filter((x): x is { name: string; nights: number; lat: number; lon: number } => !!x);
+  // A place gone back to (Madrid, Galicia, then Madrid) is one stop on the map with both its numbers; the line still goes back
+  const stops = placed.reduce<{ name: string; nights: number; lat: number; lon: number; order: number[] }[]>((out, s, k) => {
+    const same = out.find((o) => o.name.toLowerCase() === s.name.toLowerCase());
+    if (same) { same.nights += s.nights; same.order.push(k + 1); } else out.push({ ...s, order: [k + 1] });
+    return out;
+  }, []);
   const drawn = useMemo(() => {
     if (!shape || !geo) return null;
     // Only the mainland and the islands the trip goes to: far-off islands and territories would shrink the country
@@ -146,7 +172,7 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
     const dx = pad + (w - pad * 2 - (x1 - x0)) / 2 - x0, dy = pad - y0;
     const at = (lon: number, lat: number) => { const p = proj([lon, lat])!; return { x: p[0] + dx, y: p[1] + dy }; };
     return { d: path(f as never) || '', dx, dy, h: y1 - y0 + pad * 2, at };
-  }, [shape, geo, w, compact, stops.map((s) => s.name).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shape, geo, w, compact, stops.map((s) => `${s.name}@${s.lat},${s.lon}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (shape === null) return <TripMap center={stops[0] || { lat: 0, lon: 0 }} pins={stops.map((s) => ({ key: s.name, lat: s.lat, lon: s.lon, label: s.name, sub: `${s.nights} night${s.nights === 1 ? '' : 's'}`, picture: s.name, country: name }))} height={compact ? 220 : 340} maxZoom={9} />;
   const pts = drawn ? spread(stops.map((s) => ({ ...s, ...drawn.at(s.lon, s.lat) })), compact ? 40 : 56, w, drawn.h) : [];
@@ -157,12 +183,12 @@ export function CountryJourney({ trip, compact }: { trip: Trip; compact?: boolea
         {drawn && (
           <svg width={w} height={drawn.h} aria-hidden="true">
             <path d={drawn.d} transform={`translate(${drawn.dx} ${drawn.dy})`} fill="#3a3936" />
-            {pts.length > 1 && <path d={pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} fill="none" stroke="#f0b49a" strokeWidth="3" strokeDasharray="7 6" strokeLinecap="round" strokeLinejoin="round" />}
+            {placed.length > 1 && <path d={placed.map((s, i) => { const p = pts.find((q) => q.name.toLowerCase() === s.name.toLowerCase())!; return p ? `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}` : ''; }).join(' ').replace(/^L/, 'M')} fill="none" stroke="#f0b49a" strokeWidth="3" strokeDasharray="7 6" strokeLinecap="round" strokeLinejoin="round" />}
           </svg>
         )}
         {pts.map((p, i) => (
           <div key={p.name} className="jy-stop" style={{ left: p.x, top: p.y }}>
-            <span className="jy-dot"><Picture name={p.name} country={name} alt="" />{pts.length > 1 && <i>{i + 1}</i>}</span>
+            <span className="jy-dot"><Picture name={p.name} country={name} alt="" />{placed.length > 1 && <i>{(stops[i]?.order || [i + 1]).join('·')}</i>}</span>
           </div>
         ))}
         {labels.map((l, i) => (

@@ -772,7 +772,7 @@ def _notify(conn, watch, spec, now_eur, advice, now):
     user = conn.execute("SELECT email, name FROM users WHERE id = ?", (watch["user_id"],)).fetchone()
     conn.execute("UPDATE flight_watches SET notified_at = ?, notified_eur = ? WHERE id = ?", (now, now_eur, watch["id"]))
     if user and mailer.provider():
-        link = (mailer.public_url() or "").rstrip("/") + "/#plan/tracker"
+        link = (mailer.public_url() or "").rstrip("/") + "/track"
         try:
             mailer.send(user["email"], *alert_message(user["name"], spec, now_eur, advice, link))
         except mailer.MailError as err:

@@ -4,7 +4,7 @@ import { Flag } from '../components/Flag';
 import { IconBack, IconClose, IconPlus, IconSearch } from '../components/Icons';
 import { PlaceSearch } from '../components/PlaceSearch';
 import { loadOutlines, TripMap } from '../components/TripMap';
-import { AccountDoc, Discount, logIn, logOut, register, saveAccount, useAccount, useAccountDoc, Visit } from '../lib/account';
+import { AccountDoc, Discount, loadAccount, logIn, logOut, register, saveAccount, useAccount, useAccountDoc, Visit } from '../lib/account';
 import { apiDelete, apiGet, apiPost, ApiError, visaFor, VisaCheck } from '../lib/api';
 import { countries, findCountries } from '../lib/countries';
 
@@ -124,6 +124,44 @@ function SignIn() {
         {mode === 'forgot' && <button type="button" className="acc-link" onClick={() => { setMode('login'); setSent(false); }}>Back to log in</button>}
       </div>
     </form>
+  );
+}
+
+// ---------- a new password, from the link in the email ----------
+
+export function ResetPassword() {
+  const { token = '' } = useParams();
+  const navigate = useNavigate();
+  const [pass, setPass] = useState('');
+  const [again, setAgain] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async () => {
+    setError('');
+    if (pass.length < 8) { setError('Use at least 8 characters for the password.'); return; }
+    if (pass !== again) { setError('The two passwords are not the same.'); return; }
+    setBusy(true);
+    try { await apiPost('auth/reset', { token, password: pass }, 20000); await loadAccount(); navigate('/account', { replace: true }); }
+    catch (e) { setError(e instanceof ApiError ? e.message : 'Detour could not be reached.'); }
+    setBusy(false);
+  };
+  return (
+    <div className="screen scroll">
+      <form className="pad acc-sign" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="card acc-sign-card">
+          <h2 className="serif">Choose a new password</h2>
+          <p className="small muted">You'll be signed in here, and out everywhere else.</p>
+          <label className="acc-pass">
+            <input className="field" type={show ? 'text' : 'password'} placeholder="New password (8 or more characters)" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+            <button type="button" className="acc-eye" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
+          </label>
+          <input className="field" type={show ? 'text' : 'password'} placeholder="Repeat it" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          {error && <p className="acc-error" role="alert">{error}</p>}
+          <button className="btn big" disabled={busy}>{busy ? 'One moment…' : 'Save the new password'}</button>
+        </div>
+      </form>
+    </div>
   );
 }
 

@@ -134,6 +134,19 @@ class Search(unittest.TestCase):
                 live.search(self.conn, "DXB", "GYD", self.soon, None)
 
 
+    def test_empty_answer_for_several_airports_is_asked_again_with_the_main_ones(self):
+        asked = []
+
+        def fetcher(params):
+            asked.append((params["departure_id"], params["arrival_id"]))
+            return {"best_flights": []} if len(asked) == 1 else {"best_flights": [{"price": 500, "flights": [
+                {"departure_airport": {"id": "MAD", "time": "2027-05-01 10:00"}, "arrival_airport": {"id": "SYD", "time": "2027-05-02 22:00"},
+                 "duration": 1500, "airline": "Qantas", "flight_number": "QF 1"}]}]}
+
+        found = live.search(self.conn, "MAD", "SYD,WSI", date(2027, 5, 1), date(2027, 5, 10), fetcher=fetcher, now=1.0)
+        assert asked == [("MAD", "SYD,WSI"), ("MAD", "SYD")]
+        assert found["options"][0]["price"] == 500
+
 class Api(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

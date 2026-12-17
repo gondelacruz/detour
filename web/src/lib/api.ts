@@ -128,7 +128,7 @@ export interface LiveOption { price: number; carrier: string; stops: number; min
 export const flightLookup = (origin: string, destination: string, date: string, numbers: string[]) =>
   apiGet<{ found: boolean; minutes?: number; segments?: LiveSegment[]; details?: string[] }>('flights/lookup', { origin, destination, date, numbers: numbers.join(',') }, 30000);
 export const liveFlights = (origin: string, destination: string, depart: string, ret?: string) =>
-  apiGet<{ options: LiveOption[]; google_url?: string }>('flights/live', { origin, destination, depart, ...(ret ? { return: ret } : {}) }, 30000);
+  apiGet<{ options: LiveOption[]; google_url?: string }>('flights/live', { origin, destination, depart, ...(ret ? { return: ret } : {}) }, 70000);
 export interface MeetCity { name: string; country: string; lat: number; lon: number; total: number; each: number; spread: number; parts: { name: string; from: string; eur: number }[] }
 /** Meet in the middle: where the group gets together for the least */
 export const roamMeet = (body: RoamAsk & { country?: string }) => apiPost<{ people: number; cities: MeetCity[] }>('roam/meet', body, 20000);

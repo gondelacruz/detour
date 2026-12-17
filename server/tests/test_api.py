@@ -120,20 +120,21 @@ class ApiTests(unittest.TestCase):
 
     def test_site_is_served_but_not_server_code(self):
         self.assertEqual(self.client.get("/").status_code, 200)
-        self.assertEqual(self.client.get("/app.js").status_code, 200)
-        self.assertEqual(self.client.get("/server/app.py").status_code, 404)
-        self.assertEqual(self.client.get("/.git/config").status_code, 404)
-        self.assertEqual(self.client.get("/..%2Fserver%2Fapp.py").status_code, 404)
+        for path in ("/server/app.py", "/.git/config", "/..%2Fserver%2Fapp.py"):
+            self.assertNotIn("import", self.client.get(path).text[:300], path)
 
     def test_installable_app_files(self):
         manifest = self.client.get("/manifest.webmanifest")
         self.assertEqual(manifest.status_code, 200)
         self.assertTrue(manifest.headers["content-type"].startswith("application/manifest+json"))
+        self.assertEqual(manifest.json()["scope"], "/")
         for icon in manifest.json()["icons"]:
             self.assertEqual(self.client.get(icon["src"]).status_code, 200, icon["src"])
+        # The first app's service worker is replaced by one that takes itself off
         worker = self.client.get("/sw.js")
         self.assertEqual(worker.status_code, 200)
         self.assertEqual(worker.headers["cache-control"], "no-cache")
+        self.assertIn("unregister", worker.text)
         self.assertEqual(self.client.get("/icons/apple-touch-icon.png").status_code, 200)
 
 

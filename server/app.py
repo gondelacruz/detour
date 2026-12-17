@@ -26,7 +26,6 @@ from .visa import STATUS_GROUP, STATUS_LABEL, passport_check
 
 ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("detour")
-SITE_SUFFIXES = {".html", ".js", ".css", ".webmanifest"}
 
 app = FastAPI(title="Detour")
 app.add_middleware(GZipMiddleware, minimum_size=1000)     # the fare and destination lists are long and repetitive
@@ -207,7 +206,7 @@ def forgot_password(body: ForgotRequest, request: Request, background: Backgroun
     if user:
         token = auth.create_reset(conn, user["id"])
         # After the #, so the token is never sent to a server, a log or another site as a referrer
-        background.add_task(_send_mail, user["email"], mailer.reset_message(user["name"], f"{base}/#reset/{token}", auth.RESET_MINUTES))
+        background.add_task(_send_mail, user["email"], mailer.reset_message(user["name"], f"{base}/reset/{token}", auth.RESET_MINUTES))
     return {"ok": True}
 
 
@@ -1651,48 +1650,36 @@ from . import sharing_routes  # noqa: E402
 sharing_routes.register(app, get_conn, current_user)
 
 
-# Detour v2, the React app in web/ (built with `npm run build` into web/dist). It lives at /v2/ next to the current site until
-# it does everything the current site does. Any path that is not one of its files is one of its screens, so it gets the app's
-# index.html (the app reads the path itself).
+# The app: the React app in web/, built with `npm run build` into web/dist and served from the site's root. Any path that is not
+# one of its files is one of its screens, so it gets the app's index.html (the app reads the path itself). The app used to live
+# at /v2/: those addresses go to the same screen here. Only files inside web/dist are ever served, so server code, the database
+# and .git are never exposed.
 WEB_DIST = ROOT / "web" / "dist"
-
-
-@app.get("/v2", include_in_schema=False)
-def v2_root():
-    return RedirectResponse("/v2/")
-
-
-@app.get("/v2/{path:path}", include_in_schema=False)
-def v2(path: str):
-    index = WEB_DIST / "index.html"
-    if not index.is_file():
-        return PlainTextResponse("The new app is not built here. Run: cd web && npm ci && npm run build", status_code=503)
-    file = (WEB_DIST / path).resolve()
-    if path and file.is_file() and WEB_DIST.resolve() in file.parents:
-        # Built files have a hash in their name, so they can be kept for a long time
-        cache = "public, max-age=31536000, immutable" if "/assets/" in f"/{path}" else "no-cache"
-        return FileResponse(file, headers={"Cache-Control": cache})
-    return FileResponse(index, headers={"Cache-Control": "no-cache"})
-
-
-# The site itself. Only html, js and css files directly in the repo root are served, so server code,
-# the database and .git are never exposed.
-@app.get("/")
-def index():
-    return FileResponse(ROOT / "index.html")
-
 
 app.mount("/data", StaticFiles(directory=ROOT / "data"), name="data")
 app.mount("/icons", StaticFiles(directory=ROOT / "icons"), name="icons")
 
 
-@app.get("/{filename}")
-def site_file(filename: str):
-    path = ROOT / filename
-    if path.parent != ROOT or path.suffix not in SITE_SUFFIXES or not path.is_file():
+@app.get("/v2", include_in_schema=False)
+@app.get("/v2/{path:path}", include_in_schema=False)
+def old_v2(path: str = ""):
+    return RedirectResponse(f"/{path}", status_code=301)
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/{path:path}", include_in_schema=False)
+def web_app(path: str = ""):
+    if path == "api" or path.startswith("api/"):
         raise HTTPException(404)
-    if path.suffix == ".webmanifest":
-        return FileResponse(path, media_type="application/manifest+json")
-    if path.name == "sw.js":     # the service worker: always the latest, so a new version of the app reaches phones at once
-        return FileResponse(path, headers={"Cache-Control": "no-cache"})
-    return FileResponse(path)
+    index = WEB_DIST / "index.html"
+    if not index.is_file():
+        return PlainTextResponse("The app is not built here. Run: cd web && npm ci && npm run build", status_code=503)
+    file = (WEB_DIST / path).resolve()
+    if path and file.is_file() and WEB_DIST.resolve() in file.parents:
+        # Built files have a hash in their name, so they can be kept for a long time; the rest (the service worker, the
+        # manifest) are asked for fresh each time
+        cache = "public, max-age=31536000, immutable" if "/assets/" in f"/{path}" else "no-cache"
+        if file.suffix == ".webmanifest":
+            return FileResponse(file, media_type="application/manifest+json", headers={"Cache-Control": cache})
+        return FileResponse(file, headers={"Cache-Control": cache})
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

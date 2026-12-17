@@ -220,6 +220,12 @@ def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None,
     payload = (fetcher or fetch)(params)
     result = parse(payload)
     record_search(conn)
+    # Nothing for a city's several airports: once more with only the main one of each end (one airport Google does not
+    # know empties the whole search)
+    if not result["options"] and ("," in origin_ids or "," in dest_ids) and spent_this_month(conn) < monthly_limit():
+        payload = (fetcher or fetch)({**params, "departure_id": origin_ids.split(",")[0], "arrival_id": dest_ids.split(",")[0]})
+        result = parse(payload)
+        record_search(conn)
     result = {**result, "checked_at": datetime.fromtimestamp(now, timezone.utc).replace(microsecond=0).isoformat(),
               "cached": False}
     _cache[key] = (now, result)
