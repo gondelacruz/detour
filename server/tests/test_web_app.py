@@ -1,4 +1,5 @@
-"""The v2 React app at /v2/: its files, its screens (any other path gets index.html) and nothing outside web/dist."""
+"""The app (web/dist) at the site's root: its files, its screens (any other path gets index.html), the old /v2/ addresses,
+and nothing outside web/dist."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from server import app as app_module
 
 
-class V2AppTests(unittest.TestCase):
+class WebAppTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         dist = Path(self.tmp.name) / "dist"
@@ -26,23 +27,32 @@ class V2AppTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_files_and_screens(self):
-        self.assertEqual(self.client.get("/v2", follow_redirects=False).headers["location"], "/v2/")
-        js = self.client.get("/v2/assets/index-abc.js")
+        js = self.client.get("/assets/index-abc.js")
         self.assertEqual(js.status_code, 200)
         self.assertIn("immutable", js.headers["cache-control"])
-        for screen in ("/v2/", "/v2/board", "/v2/trip/abc123/places"):
+        for screen in ("/", "/board", "/trip/abc123/places", "/reset/sometoken123"):
             res = self.client.get(screen)
             self.assertEqual(res.status_code, 200)
             self.assertIn("root", res.text)
             self.assertEqual(res.headers["cache-control"], "no-cache")
 
+    def test_old_v2_addresses_go_to_the_same_screen(self):
+        self.assertEqual(self.client.get("/v2", follow_redirects=False).headers["location"], "/")
+        self.assertEqual(self.client.get("/v2/", follow_redirects=False).headers["location"], "/")
+        self.assertEqual(self.client.get("/v2/trip/abc/schedule", follow_redirects=False).headers["location"], "/trip/abc/schedule")
+
+    def test_the_api_is_never_the_app(self):
+        self.assertEqual(self.client.get("/api/no-such-thing").status_code, 404)
+        self.assertEqual(self.client.get("/api/health").status_code, 200)
+
     def test_nothing_outside_dist(self):
-        for path in ("/v2/../secret.txt", "/v2/%2e%2e/secret.txt", "/v2/assets/../../secret.txt"):
+        for path in ("/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt", "/server/app.py", "/.git/config"):
             self.assertNotEqual(self.client.get(path).text, "no", path)
+            self.assertNotIn("import", self.client.get(path).text[:200], path)
 
     def test_not_built(self):
         with mock.patch.object(app_module, "WEB_DIST", Path(self.tmp.name) / "missing"):
-            self.assertEqual(self.client.get("/v2/board").status_code, 503)
+            self.assertEqual(self.client.get("/board").status_code, 503)
 
 
 if __name__ == "__main__":

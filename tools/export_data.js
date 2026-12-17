@@ -9,14 +9,14 @@ const root = path.join(__dirname, '..');
 const outDir = path.join(root, 'server', 'seed');
 fs.mkdirSync(outDir, { recursive: true });
 
-const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const read = (name) => fs.readFileSync(path.join(root, 'tools', 'source', name), 'utf8');
 const context = vm.createContext({});
 ['countries.js', 'cities.js', 'regions.js', 'visa-data.js'].forEach((file) => {
   vm.runInContext(read(file), context, { filename: file });
 });
 
-// REGION_OF lives in ui.js, which needs the browser, so only that one object is read from it.
-const regionBlock = read('ui.js').match(/const REGION_OF = (\{[\s\S]*?\n\});/);
+// REGION_OF, kept from the first app's ui.js
+const regionBlock = read('region-of.js').match(/const REGION_OF = (\{[\s\S]*?\n\});/);
 const regionOf = regionBlock ? vm.runInContext(`(${regionBlock[1]})`, context) : {};
 
 const data = vm.runInContext(

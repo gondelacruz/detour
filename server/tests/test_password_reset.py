@@ -19,7 +19,7 @@ CLEAN = {k: "" for k in ("RESEND_API_KEY", "BREVO_API_KEY", "DETOUR_MAIL_FROM", 
 
 def token_in(message):
     """The token inside the reset link of a sent (to, subject, text, html) message."""
-    return re.search(r"#reset/([A-Za-z0-9_-]+)", message[2]).group(1)
+    return re.search(r"/reset/([A-Za-z0-9_-]+)", message[2]).group(1)
 
 
 class ResetApiTests(unittest.TestCase):
@@ -81,8 +81,8 @@ class ResetApiTests(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         to, subject, text, html = self.sent[0]
         self.assertEqual(to, "link@example.com")
-        self.assertIn(f"{BASE}/#reset/", text)
-        self.assertIn(f"{BASE}/#reset/", html)
+        self.assertIn(f"{BASE}/reset/", text)
+        self.assertIn(f"{BASE}/reset/", html)
         token = token_in(self.sent[0])
         conn = db.connect()
         stored = [r["token_hash"] for r in conn.execute("SELECT token_hash FROM password_resets")]
@@ -277,7 +277,7 @@ class MailerTests(unittest.TestCase):
             mailer.send("ana@example.com", "Hi", "t", "h")
 
     def test_what_a_person_typed_is_escaped_in_the_html(self):
-        subject, text, body = mailer.reset_message('<script>alert(1)</script> "Ana"', f'{BASE}/#reset/abc"onmouseover="x', 60)
+        subject, text, body = mailer.reset_message('<script>alert(1)</script> "Ana"', f'{BASE}/reset/abc"onmouseover="x', 60)
         self.assertNotIn("<script>", body)
         self.assertNotIn('"onmouseover', body)
         self.assertIn("60 minutes", text)

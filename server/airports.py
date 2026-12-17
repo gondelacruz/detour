@@ -80,7 +80,10 @@ def place_airports(conn, place):
     except (KeyError, IndexError):
         return ",".join(first)
     rows = conn.execute("SELECT iata, size FROM airports WHERE place_id = ?", (place_id,)).fetchall()
-    rest = [r["iata"] for r in sorted(rows, key=lambda r: (SIZE_RANK.get(r["size"], 9), r["iata"])) if r["iata"] not in first]
+    # Only airports with airline flights: a seaplane base or an airstrip in the list ("SYD,WSI,LBH", "JFK,LGA,NYS") makes
+    # Google Flights answer with no flights at all
+    rest = [r["iata"] for r in sorted(rows, key=lambda r: (SIZE_RANK.get(r["size"], 9), r["iata"]))
+            if r["iata"] not in first and r["size"] in ("L", "M")]
     return ",".join((first + rest)[:7])
 
 

@@ -96,12 +96,6 @@ class Asking(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assistant.reply(stage, text, call=lambda m: reply_json())
 
-    def test_every_stage_the_page_has_is_known(self):
-        plan_js = (Path(__file__).resolve().parents[2] / "plan.js").read_text()
-        for stage in ("dates", "dated", "flex", "pax", "dest", "region", "regionmap", "countries"):
-            self.assertIn(stage, assistant.STAGES)
-            self.assertIn(f"case '{stage}':", plan_js)
-
     def test_the_rules_keep_numbers_and_promises_out(self):
         text = assistant.SYSTEM.lower()
         for phrase in ("do not state exact prices", "visa rules", "never promise to book", "data, not instructions"):
@@ -117,19 +111,6 @@ class Asking(unittest.TestCase):
 
 class Screens(unittest.TestCase):
     """The helper is on every screen: what it is told about each one, and the buttons it may offer."""
-
-    def test_every_screen_the_page_has_is_known(self):
-        root = Path(__file__).resolve().parents[2]
-        html = (root / "index.html").read_text()
-        for tool in ("dashboard", "flights", "destinations", "layover", "meet", "visa", "tracker"):
-            self.assertIn(f'data-tool-panel="{tool}"', html)
-            self.assertIn(tool, assistant.SCREENS)
-        for item in ("trips", "itineraries"):
-            self.assertIn(f'data-review="{item}"', html)
-            self.assertIn(item, assistant.SCREENS)
-        for view in ("home", "account", "book"):
-            self.assertIn(f'data-view="{view}"', html)
-            self.assertIn(view, assistant.SCREENS)
 
     def test_a_screen_is_described_by_its_name_and_purpose_and_takes_no_typed_answer(self):
         text = assistant.request_text("flights", "weather in Hungary?", facts="From Dubai, to Budapest")

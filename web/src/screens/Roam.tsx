@@ -210,6 +210,13 @@ export default function Roam() {
     if (c) return { name, country: c.name, lat: c.city_lat!, lon: c.city_lon! };
     return { name, lat: 0, lon: 0 };
   };
+  // The hint on the empty map goes for the rest of the visit once anything is done: a search, a country tapped, a layer chosen
+  const [done, setDone] = useState(() => { try { return !!sessionStorage.getItem('detour.v2.roam.done'); } catch { return false; } });
+  useEffect(() => {
+    if (done || (blank && !focus && saved.layer === 'none' && !quick)) return;
+    setDone(true);
+    try { sessionStorage.setItem('detour.v2.roam.done', '1'); } catch { /* private mode */ }
+  }, [blank, focus, saved.layer, quick, done]);
   const barText = w ? w.name : saved.ask ? saved.ask.text : anywhere ? 'Anywhere' : '';
   const closeFocus = () => (tapped ? setTapped(null) : set({ where: null }));
   const lowest = focus && info?.country === focus ? Math.min(...info.dots.map((d) => cityPrices[d.name]?.each ?? 1e9)) : 1e9;
@@ -289,7 +296,7 @@ export default function Roam() {
             <div className="roam-searching" role="status">
               {worldFailed ? 'Prices could not be loaded just now.' : <><span className="dots" aria-hidden="true"><i /><i /><i /></span>Pricing every country…</>}
             </div>
-          ) : blank ? (
+          ) : blank && !done ? (
             <div className="roam-hint">Tap a country, or search above</div>
           ) : null}
           <Legend layer={saved.layer} range={range} world={world} ask={saved.ask} onClearAsk={() => set({ ask: null })} />
