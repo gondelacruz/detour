@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CityFlights } from '../components/CityFlights';
+import { CityBook } from '../components/BookFlights';
+import { QuickPlace } from '../components/QuickPlace';
 import { IconClose, IconExpand, IconPlus, IconSearch, IconShrink, IconSpark } from '../components/Icons';
 import { MeButton } from '../components/MeButton';
 import { PersonForm, personLine } from '../components/PersonForm';
@@ -13,8 +14,9 @@ import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { WhenPicker } from '../components/WhenPicker';
 import { useAccount } from '../lib/account';
 import { CountryInfo, exploreAsk, Layovers, layovers, MeetCity, PairCity, PlaceHit, PlacePrice, RoamCountry, roamMeet, roamPair, roamPlaces, RoamWorld, roamWorld, searchPlaces } from '../lib/api';
+type Quick = { name: string; country?: string; lat: number; lon: number; known?: PlacePrice };
 import { useWhereIs } from '../lib/geo';
-import { Ask, euros, getCountry, Layer, LongWeekend, Mix, Place, Timing, tripsPrefix, useRoam, useRoamGroup, VISA_COLOURS, VISA_TEXT, When, Where, whenText } from '../lib/roamState';
+import { Ask, euros, getCountry, Layer, LongWeekend, Mix, Place, Timing, useRoam, useRoamGroup, VISA_COLOURS, VISA_TEXT, When, Where, whenText } from '../lib/roamState';
 import { Person, uid } from '../lib/trips';
 import { useScreenAi } from '../components/AiBar';
 import { isoDay, str } from '../lib/screenAi';
@@ -50,27 +52,37 @@ export default function Roam() {
   const [world, setWorld] = useState<RoamWorld | null>(null);
   const [worldFailed, setWorldFailed] = useState(false);
   const ask = JSON.stringify({ people: group, ...timing });
+  const w = saved.where;
+  const anywhere = !!saved.anywhere && !w;
+  // Nothing searched yet: an empty map, until a country is tapped or a search is made
+  const blank = !w && !anywhere && !saved.ask;
+  const wantWorld = !blank || saved.layer !== 'none';
   useEffect(() => {
     let live = true;
     setWorld(null); setWorldFailed(false);
+    if (!wantWorld) return;
     const t = setTimeout(() => roamWorld(JSON.parse(ask)).then((w) => live && setWorld(w)).catch(() => { if (live) { setWorld(null); setWorldFailed(true); } }), 150);
     return () => { live = false; clearTimeout(t); };
-  }, [ask]);
+  }, [ask, wantWorld]);
+  // The destination tapped: its quick sheet
+  const [quick, setQuick] = useState<Quick | null>(null);
+  const searchCity = (q: Quick) => { setQuick(null); set({ where: { name: q.name, kind: 'city', country: q.country, lat: q.lat, lon: q.lon }, anywhere: false, ask: null, mix: null }); };
 
   // The AI bar: what the map shows, and how to change it
   const cheapest = world ? Object.values(world.countries).filter((c) => c.price != null).sort((a, b) => a.price! - b.price!).slice(0, 15) : [];
   useScreenAi({
     screen: 'roam', about: 'Roam: a world map of where the person (and friends) can fly, with each country\'s visa needs and the flight price each, for the dates chosen. Searching a place zooms to it; a country\'s or city\'s page has flights, prices and an itinerary.',
-    state: () => ({ from: me.from, friends: people.map((p) => ({ name: p.name, from: p.from })), where: saved.where?.name || 'anywhere', when: whenText(saved.when), layer: saved.layer, view,
+    state: () => ({ from: me.from, friends: people.map((p) => ({ name: p.name, from: p.from })), where: saved.where?.name || (anywhere ? 'anywhere' : 'nothing searched yet'), destination_open: quick?.name, when: whenText(saved.when), layer: saved.layer, view,
       marked_countries: saved.ask?.countries, cheapest_countries: cheapest.map((c) => ({ name: c.name, each_eur: c.price, cheapest_city: c.city, visa: c.visa?.label })) }),
     actions: {
       set_where: { does: 'Zooms the map to a city or a country.', args: '{name}', run: async (a) => {
         const hits = await searchPlaces(str(a.name, 80)).catch(() => [] as PlaceHit[]);
         const h = hits[0];
         if (!h) return `I could not find ${str(a.name, 80)} on the map.`;
-        set({ where: { name: h.name, kind: h.kind, country: h.country, lat: h.lat, lon: h.lon }, ask: null, mix: null });
+        set({ where: { name: h.name, kind: h.kind, country: h.country, lat: h.lat, lon: h.lon }, anywhere: false, ask: null, mix: null });
       } },
-      clear_where: { does: 'Shows the whole world again.', args: '{}', run: () => set({ where: null, ask: null, mix: null }) },
+      search_anywhere: { does: 'Searches everywhere: the map shows the cheapest destinations (or, for friends flying from different cities, where everyone meets for the least).', args: '{}', run: () => set({ where: null, anywhere: true, ask: null, mix: null }) },
+      clear_where: { does: 'Empties the search: an empty map again.', args: '{}', run: () => set({ where: null, anywhere: false, ask: null, mix: null }) },
       mark_countries: { does: 'Marks on the map the countries that fit a wish ("warm in February", "cheap beaches", "no visa"), as the search box does.', args: '{wish}', run: async (a) => {
         const text = str(a.wish, 300);
         const got = await exploreAsk(text, [me.from, ...people.map((p) => p.from)].filter(Boolean) as string[]);
@@ -95,7 +107,6 @@ export default function Roam() {
   });
 
   // The country zoomed into: the one tapped, else the one searched
-  const w = saved.where;
   const [tapped, setTapped] = useState<string | null>(null);
   const focus = tapped || (w?.kind === 'country' ? w.name : null);
   useEffect(() => { setTapped(null); }, [w?.name]);
@@ -117,6 +128,18 @@ export default function Roam() {
     return () => { live = false; };
   }, [dotNames, ask]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Friends flying from different cities, no city searched: where everyone meets for the least (in the country, if one)
+  const [meet, setMeet] = useState<MeetCity[] | null>(null);
+  const meeting = apart && (anywhere || !!saved.ask || !!focus);
+  useEffect(() => {
+    let live = true;
+    setMeet(null);
+    if (!meeting) return;
+    roamMeet({ ...JSON.parse(ask), country: focus || undefined }).then((r) => live && setMeet(r.cities)).catch(() => live && setMeet([]));
+    return () => { live = false; };
+  }, [meeting, ask, focus]);
+  const meetShown = (meet || []).filter((c) => !saved.ask?.countries?.length || focus || saved.ask.countries.includes(c.country));
+
   const paint = useMemo(() => {
     const out: Record<string, string> = {};
     if (world && saved.layer !== 'none') {
@@ -137,15 +160,16 @@ export default function Roam() {
 
   // Where everyone flies from, as dots with their initial
   const homes = useWhereIs(people.map((p) => p.from || '').filter(Boolean));
-  const pins: MapPin[] = useMemo(() => people.filter((p) => p.from && homes[p.from!]).map((p) => ({ key: `home:${p.id}`, lat: homes[p.from!]!.lat, lon: homes[p.from!]!.lon,
+  const pins: MapPin[] = useMemo(() => (blank && !focus ? [] : people).filter((p) => p.from && homes[p.from!]).map((p) => ({ key: `home:${p.id}`, lat: homes[p.from!]!.lat, lon: homes[p.from!]!.lon,
     label: p.me ? 'You' : p.name, sub: p.from, picture: '', initial: (p.me ? 'Y' : p.name[0] || '?').toUpperCase() })),
-  [JSON.stringify(people.map((p) => [p.id, p.from])), homes]); // eslint-disable-line react-hooks/exhaustive-deps
+  [JSON.stringify(people.map((p) => [p.id, p.from])), homes, blank, focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The dots: the mixed trip's places when one is showing, else the cities of the country zoomed into
   const dots: MapDot[] = useMemo(() => {
     if (mix && mixDots.length) return mixDots;
+    if (meeting) return meetShown.map((c, i) => ({ key: `city:${c.name}`, lat: c.lat, lon: c.lon, label: c.name, big: i < 8, note: `${euros(c.each)} each` }));
     // Anywhere: the cheapest city of each country, the cheapest first, as priced dots
-    if (!focus && !mix && world) {
+    if (!focus && !mix && world && !blank) {
       return Object.values(world.countries)
         .filter((c) => c.city && c.city_price && c.city_lat != null && c.city_lon != null && !(saved.ask?.countries?.length && !saved.ask.countries.includes(c.name)))
         .sort((a, b) => a.city_price! - b.city_price!)
@@ -156,20 +180,14 @@ export default function Roam() {
     if (!info || info.country !== focus) return [];
     return info.dots.map((d, i) => ({ key: `city:${d.name}`, lat: d.lat, lon: d.lon, label: d.name, big: i === 0 || !!d.curated,
       note: cityPrices[d.name] ? euros(cityPrices[d.name].each) : '' }));
-  }, [info, focus, cityPrices, mix, mixDots, world, saved.ask]);
-  const countryOfCity = useMemo(() => new Map(Object.values(world?.countries || {}).filter((c) => c.city).map((c) => [c.city!, c.name])), [world]);
+  }, [info, focus, cityPrices, mix, mixDots, world, saved.ask, blank, meeting, meet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { document.body.classList.toggle('map-open', full); return () => document.body.classList.remove('map-open'); }, [full]);
 
   const others = saved.people.length;
   const whoText = others ? `${others + 1} people` : 'Only me';
-  const startMix = (m: Mix) => {
-    if (!me.from) { setEditing('who'); return; }
-    setMixDots([]); set({ mix: m }); setMixOpen(true);
-  };
   const mixTitle = !mix ? '' : mix.kind === 'layover' ? `Layovers on the way to ${mix.target}` : mix.kind === 'pair' ? `${mix.target} and another city` : `Meet in the middle${mix.country ? ` in ${mix.country}` : ''}`;
   const city = w?.kind === 'city' && !mix ? w : null;
-  const sameCity = flying.length >= 2 && !apart ? flying[0].from : '';
   const views: ViewOption<View>[] = [
     { id: 'map', title: 'Map', line: 'The world, coloured by visas or prices', demo: <span className="ex-demo-card roam-demo-map"><i /><i /><i /></span> },
     { id: 'list', title: 'List', line: 'Places one under another, cheapest first', demo: <>{['Lisbon', 'Rome', 'Prague'].map((n) => <span key={n} className="ex-demo-line"><Picture name={n} alt="" /><i /></span>)}</> },
@@ -182,6 +200,20 @@ export default function Roam() {
       onShow={view === 'map' ? () => setMixOpen(false) : undefined} />
   );
 
+  // What a dot or a row stands for, to open its quick sheet
+  const quickOf = (name: string): Quick => {
+    const m = meet?.find((c) => c.name === name);
+    if (m) return { name, country: m.country, lat: m.lat, lon: m.lon, known: { each: m.each, total: m.total, people: m.parts.map((p) => ({ name: p.name, from: p.from, eur: p.eur })) } };
+    const d = info?.dots.find((x) => x.name === name);
+    if (d && focus) return { name, country: focus, lat: d.lat, lon: d.lon, known: cityPrices[name] };
+    const c = Object.values(world?.countries || {}).find((x) => x.city === name);
+    if (c) return { name, country: c.name, lat: c.city_lat!, lon: c.city_lon! };
+    return { name, lat: 0, lon: 0 };
+  };
+  const barText = w ? w.name : saved.ask ? saved.ask.text : anywhere ? 'Anywhere' : '';
+  const closeFocus = () => (tapped ? setTapped(null) : set({ where: null }));
+  const lowest = focus && info?.country === focus ? Math.min(...info.dots.map((d) => cityPrices[d.name]?.each ?? 1e9)) : 1e9;
+
   return (
     <div className={`screen roam roam-v-${city ? 'city' : view}${editing ? ' editing' : ''}`}>
       <div className="screen-top">
@@ -193,16 +225,15 @@ export default function Roam() {
       </div>
 
       <div className="roam-bar-row">
-        <button className="roam-bar" onClick={() => setEditing('where')} aria-label={`Search: ${w ? w.name : 'Anywhere'}, ${whenText(saved.when)}, ${whoText}. Change`}>
+        <button className={`roam-bar${barText ? '' : ' empty'}`} onClick={() => setEditing('where')} aria-label={`Search: ${barText || 'nothing yet'}, ${whenText(saved.when)}, ${whoText}. Change`}>
           <IconSearch />
-          <span><b>{w ? w.name : saved.ask ? saved.ask.text : 'Anywhere'}</b><small>{whenText(saved.when)} · {whoText}</small></span>
+          <span><b>{barText || 'Where to?'}</b><small>{whenText(saved.when)} · {whoText}</small></span>
         </button>
-        {(w || saved.ask) && <button className="roam-bar-x" aria-label="Clear where" onClick={() => set({ where: null, ask: null })}><IconClose size={14} /></button>}
+        {barText && <button className="roam-bar-x" aria-label="Clear the search" onClick={() => { setTapped(null); set({ where: null, anywhere: false, ask: null, mix: null }); }}><IconClose size={14} /></button>}
       </div>
 
       {city ? (
-        <CityResult city={city} onOpen={() => navigate(cityPath(city))} onPlan={() => navigate(`/add?place=${encodeURIComponent(city.name)}`)}
-          onExplore={() => navigate(`/explore?q=${encodeURIComponent(`${tripsPrefix(saved.when)} around ${city.name}`)}`)} />
+        <CityBook city={city.name} country={city.country} onOpen={() => navigate(cityPath(city))} />
       ) : view === 'list' ? (
         <div className="pad roam-list-wrap scroll">
           {mix ? (
@@ -210,10 +241,16 @@ export default function Roam() {
               <div className="between"><h2 className="ex-h" style={{ margin: 0 }}>{mixTitle}</h2><button className="back" aria-label="Close" onClick={() => { set({ mix: null }); setMixDots([]); }}><IconClose /></button></div>
               {mixList}
             </section>
+          ) : blank && !focus ? (
+            <div className="roam-start">
+              <p>Search for a city or a country, or look everywhere.</p>
+              <button className="btn big" onClick={() => set({ anywhere: true })}>Anywhere</button>
+              <button className="btn line big" onClick={() => setEditing('where')}><IconSearch />Search a place</button>
+            </div>
           ) : (
             <RoamList world={world} focus={focus} info={info} cityPrices={cityPrices} ask={saved.ask || null} flying={flying.length}
-              onCountry={(c) => openPlace({ name: c, kind: 'country' })} onCity={openPlace} onBack={() => (tapped ? setTapped(null) : set({ where: null }))}
-              onMeet={apart ? () => startMix({ kind: 'meet', target: '' }) : undefined} />
+              meet={meeting ? meetShown : null} meetBusy={meeting && !meet}
+              onCountry={(c) => openPlace({ name: c, kind: 'country' })} onCity={(n) => setQuick(quickOf(n))} onBack={closeFocus} />
           )}
         </div>
       ) : (
@@ -223,11 +260,12 @@ export default function Roam() {
             gestures="full" labels numbers={false} line={false} countries={paint} outlined={focus || undefined} dots={dots}
             onDot={(key) => {
               const [, name] = key.split(/:(.*)/);
-              openPlace({ name, kind: 'city', country: key.startsWith('mix:') ? undefined : focus || countryOfCity.get(name) || undefined });
+              if (key.startsWith('mix:')) openPlace({ name, kind: 'city' });
+              else setQuick(quickOf(name));
             }}
             onPick={(p) => {
-              if (p.kind === 'country') openPlace({ name: p.name, kind: 'country' });
-              else openPlace({ name: p.name, kind: 'city', country: focus || undefined });
+              if (p.kind === 'country') { setTapped(p.name); return; }
+              setQuick({ name: p.name, country: focus || undefined, lat: 0, lon: 0 });
             }} />
           <button className="roam-full" onClick={() => setFull(!full)} aria-label={full ? 'Leave full screen' : 'Full screen'}>{full ? <IconShrink /> : <IconExpand />}</button>
           {mix ? (
@@ -236,21 +274,23 @@ export default function Roam() {
               <button className="back" aria-label="Close" onClick={() => { set({ mix: null }); setMixDots([]); }}><IconClose /></button>
             </div>
           ) : focus ? (
-            <div className="roam-chip roam-mixchip">
-              <button onClick={() => openPlace({ name: focus, kind: 'country' })}>
-                <Picture name={focus} country={focus} alt="" />
-                <span>{focus}</span><small>{info ? `${info.dots.length} cities · tap a dot, or here for all about ${focus}` : 'Finding the cities…'}</small>
+            <div className="roam-chip roam-country">
+              <button className="back" aria-label="Close" onClick={closeFocus}><IconClose /></button>
+              <button className="roam-country-go" onClick={() => openPlace({ name: focus, kind: 'country' })} aria-label={`All about ${focus}`}>
+                <Picture name={focus} country={focus} wide alt="" />
+                <span><b>{focus}</b><small>{!info ? 'Finding the cities…' : meeting ? (meet ? `${meetShown.length} places to meet` : 'Finding where to meet…')
+                  : lowest < 1e9 ? `From ${euros(lowest)} · ${info.dots.length} cities` : `${info.dots.length} cities`}</small></span>
+                <i className="roam-country-arrow" aria-hidden="true">›</i>
               </button>
-              <button className="back" aria-label="Close" onClick={() => (tapped ? setTapped(null) : set({ where: null }))}><IconClose /></button>
             </div>
-          ) : flying.length > 0 && !world ? (
+          ) : meeting && !meet ? (
+            <div className="roam-searching" role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Finding where you can all meet…</div>
+          ) : !blank && flying.length > 0 && !world ? (
             <div className="roam-searching" role="status">
               {worldFailed ? 'Prices could not be loaded just now.' : <><span className="dots" aria-hidden="true"><i /><i /><i /></span>Pricing every country…</>}
             </div>
-          ) : apart ? (
-            <button className="roam-meet" onClick={() => startMix({ kind: 'meet', target: '' })}><MixIcon kind="meet" />Meet in the middle</button>
-          ) : sameCity ? (
-            <button className="roam-meet" onClick={() => set({ view: 'list' })}><IconSearch />Cheapest from {sameCity}</button>
+          ) : blank ? (
+            <div className="roam-hint">Tap a country, or search above</div>
           ) : null}
           <Legend layer={saved.layer} range={range} world={world} ask={saved.ask} onClearAsk={() => set({ ask: null })} />
           <Layers layer={saved.layer} onPick={(layer) => set({ layer })} />
@@ -258,18 +298,23 @@ export default function Roam() {
       )}
 
       {editing && (
-        <SearchPanel step={editing} setStep={setEditing} people={people} where={w} ask={saved.ask || null}
+        <SearchPanel step={editing} setStep={setEditing} people={people} where={w} anywhere={anywhere} ask={saved.ask || null}
           when={saved.when} holidays={holidays}
-          onWhere={(where) => set({ where, ask: null, mix: null })} onWhen={(when) => set({ when })}
+          onWhere={(where) => { setTapped(null); set({ where, anywhere: !where, ask: null, mix: null }); }} onWhen={(when) => set({ when })}
           onAsk={(a, m) => {
             const now = new Date();
             const months = m ? [`${m < now.getMonth() + 1 ? now.getFullYear() + 1 : now.getFullYear()}-${String(m).padStart(2, '0')}`] : null;
-            set({ ask: a, where: null, mix: null, ...(months ? { when: { kind: 'any', months } } : {}) });
+            set({ ask: a, where: null, anywhere: false, mix: null, ...(months ? { when: { kind: 'any', months } } : {}) });
           }}
           onMe={(p) => set({ me: { from: p.from, passports: p.passports } })}
           onPeople={(list) => set({ people: list })}
-          onClear={() => set({ people: [], where: null, when: { kind: 'any' }, ask: null, mix: null })}
+          onClear={() => { setTapped(null); set({ people: [], where: null, anywhere: false, when: { kind: 'any' }, ask: null, mix: null }); }}
           onClose={() => setEditing('')} />
+      )}
+      {quick && (
+        <QuickPlace key={quick.name} name={quick.name} country={quick.country} known={quick.known} onClose={() => setQuick(null)}
+          onFull={() => { const q = quick; setQuick(null); openPlace({ name: q.name, kind: 'city', country: q.country }); }}
+          onSeeFlights={() => searchCity(quick)} />
       )}
       {mix && mixOpen && view === 'map' && <Sheet title={mixTitle} onClose={() => setMixOpen(false)}>{mixList}</Sheet>}
       {picking && <ViewPicker title="How should Roam look?" view={view} options={views} onPick={(v) => { set({ view: v }); setPicking(false); }} onClose={() => setPicking(false)} />}
@@ -277,40 +322,42 @@ export default function Roam() {
   );
 }
 
-/** A city searched for: no map, its flights (v1), and what to do next */
-function CityResult({ city, onOpen, onPlan, onExplore }: { city: NonNullable<Where>; onOpen: () => void; onPlan: () => void; onExplore: () => void }) {
-  return (
-    <div className="pad roam-cityres scroll">
-      <button className="roam-cityhead" onClick={onOpen}>
-        <Picture name={city.name} country={city.country} alt="" />
-        <span><b>{city.name}</b><small>{city.country} · see everything about it</small></span>
-        <i className="acc-chev" aria-hidden="true">›</i>
-      </button>
-      <h2 className="ex-h">Flights</h2>
-      <CityFlights city={city.name} />
-      <div className="ex-actions two">
-        <button className="btn big" onClick={onPlan}>Plan a trip</button>
-        <button className="btn big" onClick={onExplore}>Explore</button>
-      </div>
-    </div>
-  );
-}
-
-/** The list view: countries cheapest first (the AI's suggestions on top), or a country's cities once one is chosen */
-function RoamList({ world, focus, info, cityPrices, ask, flying, onCountry, onCity, onBack, onMeet }: {
+/** The list view: a country's cities, the places to meet (friends from different cities), or the cheapest city of each country
+    (the AI's suggestions on top). A row opens its quick sheet. */
+function RoamList({ world, focus, info, cityPrices, ask, flying, meet, meetBusy, onCountry, onCity, onBack }: {
   world: RoamWorld | null; focus: string | null; info: CountryInfo | null; cityPrices: Record<string, PlacePrice>; ask: Ask | null; flying: number;
-  onCountry: (c: string) => void; onCity: (p: Place) => void; onBack: () => void; onMeet?: () => void;
+  meet: MeetCity[] | null; meetBusy: boolean; onCountry: (c: string) => void; onCity: (name: string) => void; onBack: () => void;
 }) {
   const [limit, setLimit] = useState(40);
+  const head = focus && <div className="roam-list-head"><button className="back" aria-label="Back" onClick={onBack}><IconClose /></button><h2 className="ex-h">{meet ? `Where to meet in ${focus}` : `Cities in ${focus}`}</h2><button className="acc-link" onClick={() => onCountry(focus)}>About {focus} ›</button></div>;
+  if (meet) {
+    return (
+      <>
+        {head}
+        {ask && <p className="roam-said">{ask.say}</p>}
+        {meetBusy ? <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Finding where you can all meet…</p>
+          : !meet.length && <p className="small muted">No place works for everyone's flights yet.</p>}
+        <div className="roam-rows">
+          {meet.map((c) => (
+            <button key={c.name} className="roam-row" onClick={() => onCity(c.name)}>
+              <Picture name={c.name} country={c.country} alt="" />
+              <span><b>{c.name}</b><small>{c.country} · {c.parts.map((p) => `${p.name} ${euros(p.eur)}`).join(' · ')}</small></span>
+              <b className="roam-row-eur">{euros(c.each)}<small>each</small></b>
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  }
   if (focus) {
     const cities = (info?.dots || []).slice().sort((a, b) => (cityPrices[a.name]?.each ?? 1e9) - (cityPrices[b.name]?.each ?? 1e9));
     return (
       <>
-        <div className="roam-list-head"><button className="back" aria-label="Back to every country" onClick={onBack}><IconClose /></button><h2 className="ex-h">Cities in {focus}</h2><button className="acc-link" onClick={() => onCountry(focus)}>About {focus}</button></div>
+        {head}
         {!info && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Finding the cities…</p>}
         <div className="roam-rows">
           {cities.map((d) => (
-            <button key={d.name} className="roam-row" onClick={() => onCity({ name: d.name, kind: 'city', country: focus })}>
+            <button key={d.name} className="roam-row" onClick={() => onCity(d.name)}>
               <Picture name={d.name} country={focus} alt="" />
               <span><b>{d.name}</b><small>{d.curated ? 'A favourite' : focus}</small></span>
               <b className="roam-row-eur">{cityPrices[d.name] ? euros(cityPrices[d.name].each) : flying ? '…' : ''}</b>
@@ -320,24 +367,23 @@ function RoamList({ world, focus, info, cityPrices, ask, flying, onCountry, onCi
       </>
     );
   }
-  const all = Object.values(world?.countries || {});
   const suggested = new Set(ask?.countries || []);
-  const sorted = all.slice().sort((a, b) => Number(suggested.has(b.name)) - Number(suggested.has(a.name)) || (a.price ?? 1e9) - (b.price ?? 1e9) || a.name.localeCompare(b.name));
+  const all = Object.values(world?.countries || {}).filter((c) => c.city && (!suggested.size || suggested.has(c.name)));
+  const sorted = all.sort((a, b) => (a.city_price ?? a.price ?? 1e9) - (b.city_price ?? b.price ?? 1e9) || a.name.localeCompare(b.name));
   return (
     <>
       {ask && <p className="roam-said">{ask.say}</p>}
-      {onMeet && <button className="roam-meet inline" onClick={onMeet}><MixIcon kind="meet" />Meet in the middle</button>}
       {!world && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Pricing every country…</p>}
       <div className="roam-rows">
         {sorted.slice(0, limit).map((c: RoamCountry) => (
-          <button key={c.name} className={`roam-row${suggested.has(c.name) ? ' suggested' : ''}`} onClick={() => onCountry(c.name)}>
-            <Picture name={c.name} country={c.name} wide alt="" />
-            <span><b>{c.name}</b><small>{c.visa ? <><i className="roam-dot" style={{ background: VISA_COLOURS[c.visa.group] }} />{VISA_TEXT[c.visa.group]}</> : null}{c.city ? `${c.visa ? ' · ' : ''}to ${c.city}` : ''}</small></span>
-            <b className="roam-row-eur">{c.price != null ? euros(c.price) : ''}</b>
+          <button key={c.name} className="roam-row" onClick={() => onCity(c.city!)}>
+            <Picture name={c.city!} country={c.name} alt="" />
+            <span><b>{c.city}</b><small>{c.name}{c.visa ? <> · <i className="roam-dot" style={{ background: VISA_COLOURS[c.visa.group] }} />{VISA_TEXT[c.visa.group]}</> : null}</small></span>
+            <b className="roam-row-eur">{c.city_price != null ? euros(c.city_price) : c.price != null ? euros(c.price) : ''}</b>
           </button>
         ))}
       </div>
-      {sorted.length > limit && <button className="btn ghost big" style={{ marginTop: 12 }} onClick={() => setLimit(limit + 40)}>Show more countries</button>}
+      {sorted.length > limit && <button className="btn ghost big" style={{ marginTop: 12 }} onClick={() => setLimit(limit + 40)}>Show more places</button>}
       {world && !world.priced && <p className="small muted">Add where you fly from (under Who) to see prices.</p>}
     </>
   );
@@ -445,8 +491,8 @@ function WhereSearch({ people, onPick, onAsk, autoFocus }: {
 }
 
 /** The search bar open: where, when and who, one open at a time. */
-function SearchPanel({ step, setStep, people, where, ask, when, holidays, onWhere, onWhen, onAsk, onMe, onPeople, onClear, onClose }: {
-  step: 'where' | 'when' | 'who'; setStep: (s: 'where' | 'when' | 'who') => void; people: Person[]; where: Where; ask: Ask | null;
+function SearchPanel({ step, setStep, people, where, anywhere, ask, when, holidays, onWhere, onWhen, onAsk, onMe, onPeople, onClear, onClose }: {
+  step: 'where' | 'when' | 'who'; setStep: (s: 'where' | 'when' | 'who') => void; people: Person[]; where: Where; anywhere: boolean; ask: Ask | null;
   when: When; holidays: LongWeekend[];
   onWhere: (w: Where) => void; onWhen: (w: When) => void; onAsk: (a: Ask, month: number | null) => void;
   onMe: (p: Person) => void; onPeople: (p: Person[]) => void; onClear: () => void; onClose: () => void;
@@ -463,14 +509,14 @@ function SearchPanel({ step, setStep, people, where, ask, when, holidays, onWher
         <div className="roam-panel-top"><button className="back" aria-label="Close" onClick={onClose}><IconClose /></button></div>
 
         <section className={`roam-sec${step === 'where' ? ' on' : ''}`}>
-          {step !== 'where' ? <button className="roam-sec-head" onClick={() => setStep('where')}><span>Where</span><b>{where ? where.name : ask ? ask.text : 'Anywhere'}</b></button> : (
+          {step !== 'where' ? <button className="roam-sec-head" onClick={() => setStep('where')}><span>Where</span><b>{where ? where.name : ask ? ask.text : anywhere ? 'Anywhere' : 'Anywhere or a place'}</b></button> : (
             <>
               <h2>Where to?</h2>
               <WhereSearch people={people} autoFocus={!where && !ask}
                 onPick={(h) => { onWhere({ name: h.name, kind: h.kind, country: h.country, lat: h.lat, lon: h.lon }); setStep('when'); }}
                 onAsk={(a, m) => { onAsk(a, m); setStep('when'); }} />
               <div className="roam-opts">
-                <button aria-pressed={!where && !ask} onClick={() => { onWhere(null); setStep('when'); }}>Anywhere</button>
+                <button aria-pressed={anywhere} onClick={() => { onWhere(null); setStep('when'); }}>Anywhere</button>
                 {where && <button aria-pressed="true">{where.name}</button>}
                 {ask && <button aria-pressed="true"><IconSpark />{ask.text}</button>}
               </div>
