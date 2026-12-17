@@ -105,3 +105,36 @@ export async function countryPictures(name: string, count = 6): Promise<string[]
   const seen = await picturesOf(`Tourism in ${name}`, count);
   return seen.length ? seen : picturesOf(name, count);
 }
+
+export interface WikiAbout { title: string; extract: string; url: string; image?: string; lat?: number; lon?: number }
+const aboutCache = new Map<string, Promise<WikiAbout | null>>();
+
+/** What Wikipedia says about a place: its page's summary (tries the name, then a search for the name and its city). */
+export function wikiAbout(name: string, city?: string): Promise<WikiAbout | null> {
+  const key = `${name}|${city || ''}`;
+  if (!aboutCache.has(key)) {
+    aboutCache.set(key, (async () => {
+      const summary = async (title: string): Promise<WikiAbout | null> => {
+        try {
+          const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
+          if (!res.ok) return null;
+          const p = await res.json();
+          if (p.type !== 'standard' || !p.extract) return null;
+          const img: string | undefined = p.originalimage?.source || p.thumbnail?.source;
+          return { title: p.title, extract: p.extract, url: p.content_urls?.mobile?.page || p.content_urls?.desktop?.page || '', image: img && !NOT_A_PHOTO.test(img) ? tidy(img) : undefined,
+            lat: p.coordinates?.lat, lon: p.coordinates?.lon };
+        } catch { return null; }
+      };
+      const direct = await summary(name);
+      // The bare name is only trusted when the page is about somewhere near (or when there is no city to check against)
+      if (direct && (!city || direct.extract.toLowerCase().includes(city.toLowerCase()))) return direct;
+      try {
+        const q = new URLSearchParams({ action: 'query', list: 'search', srsearch: `${name} ${city || ''}`.trim(), srlimit: '1', format: 'json', origin: '*' });
+        const res = await fetch(`https://en.wikipedia.org/w/api.php?${q}`);
+        const title = (await res.json()).query?.search?.[0]?.title;
+        return title ? await summary(title) : direct;
+      } catch { return direct; }
+    })());
+  }
+  return aboutCache.get(key)!;
+}

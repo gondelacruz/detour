@@ -1,6 +1,8 @@
 import { MeButton } from '../components/MeButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DeckCard, NEXT_MONTH, TripCard, TripRow, TripSheet, useFares, useHidden } from '../components/ExploreTrip';
+import { DeckCard, NEXT_MONTH, TripCard, TripRow, TripSheet, useFares, useHidden, useLiked } from '../components/ExploreTrip';
+import { useScreenAi } from '../components/AiBar';
+import { str } from '../lib/screenAi';
 import { IconClose, IconHeart, IconNext } from '../components/Icons';
 import { Picture } from '../components/Picture';
 import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
@@ -212,6 +214,22 @@ export default function Explore() {
   const clear = () => { setQuery(''); setTalk([]); setFound(null); setSay(''); setChoices([]); };
   const detail = { home, flightFor };
   const searching = !!query;
+
+  const hidden = useHidden();
+  const liked = useLiked();
+  const onShow = (found || browsing).slice(0, 40);
+  const byId = (v: unknown) => onShow.find((t) => t.id === v);
+  useScreenAi({
+    screen: 'explore', about: 'Explore: ready-made trip ideas to browse (shelves by theme, or what a search found); each can be opened, liked (it becomes an idea on the Board) or hidden.',
+    state: () => ({ searched: query || undefined, said: say || undefined, trips: onShow.map((t) => ({ id: t.id, title: t.title, country: t.country, days: t.days, themes: t.themes.slice(0, 3), each_eur: t.total_each ?? undefined })) }),
+    actions: {
+      search_trips: { does: 'Searches for trip ideas with the person\'s words ("a cheap beach week in March", "cities for food lovers").', args: '{text}', run: (a) => { const t = str(a.text, 300); if (t) submit(t); } },
+      clear_search: { does: 'Goes back from a search to the shelves.', args: '{}', run: () => clear() },
+      open_idea: { does: 'Opens one of the trip ideas on show.', args: '{id}', run: (a) => { const t = byId(a.id); if (!t) return 'That trip is not on show.'; setOpen(t); } },
+      like_idea: { does: 'Likes a trip idea: it is kept as an idea on the Board.', args: '{id}', run: (a) => { const t = byId(a.id); if (!t) return 'That trip is not on show.'; if (!liked.isLiked(t)) liked.toggle(t); } },
+      hide_idea: { does: 'Takes a trip idea off Explore.', args: '{id}', run: (a) => { const t = byId(a.id); if (!t) return 'That trip is not on show.'; hidden.hide(t); } },
+    },
+  });
 
   const options: ViewOption<View>[] = [
     { id: 'grid', title: 'Grid', line: 'Two by two, pictures first', demo: <><span className="ex-demo-row"><Picture name="Santorini" alt="" /><Picture name="Kyoto" alt="" /></span><span className="ex-demo-row"><Picture name="Machu Picchu" alt="" /><Picture name="Zanzibar" alt="" /></span></> },

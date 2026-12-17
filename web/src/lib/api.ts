@@ -86,6 +86,10 @@ export const explorePlan = (t: ExploreTrip, origin?: string) =>
 
 /** Things to do for a day's empty slots, written by the AI (the day editor's "Fill with AI"). */
 export interface DayFillItem { slot: string; name: string; kind: string; area?: string | null; note?: string | null; hours?: number | null }
+export interface ActivityBrief { about: string; highlights: string[]; tips: string[]; how_long: string; best_time: string; cost: string; good_for: string[]; nearby: { name: string; why: string }[] }
+/** The page about one thing to do on a trip, written by the AI */
+export const activityBrief = (q: { name: string; city: string; country?: string; kind?: string; area?: string; note?: string }) =>
+  apiGet<ActivityBrief>('activity/brief', Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>, 45000);
 export const dayFill = (body: { place: string; country?: string; title?: string; date?: string; slots: string[]; day: { slot: string; name: string }[]; avoid: string[] }) =>
   apiPost<{ items: DayFillItem[] }>('day/fill', body, 45000);
 

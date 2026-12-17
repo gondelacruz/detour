@@ -14,6 +14,8 @@ import { useHolidays } from '../lib/holidays';
 import { isIdea } from '../lib/ideas';
 import { useLongPress } from '../lib/longPress';
 import { deleteTrip, daysOf, Trip, updateTrip, useTrips } from '../lib/trips';
+import { useScreenAi } from '../components/AiBar';
+import { isoDay, snapshotTrips, str } from '../lib/screenAi';
 
 const MONTHS_SHOWN = 12;
 
@@ -63,6 +65,19 @@ export default function Board() {
       demo: <span className="ex-demo-cal">{Array.from({ length: 28 }, (_, i) => <i key={i} className={i >= 9 && i <= 12 ? 'on' : i === 19 || i === 20 ? 'free' : ''} />)}</span> },
     { id: 'list', title: 'List', line: 'Picture on the left, the trip on the right', demo: <>{[0, 1, 2].map((i) => <span key={i} className="ex-demo-line"><Picture name={['Kyoto', 'Seville', 'Porto'][i]} alt="" /><i /></span>)}</> },
   ];
+  useScreenAi({
+    screen: 'board', about: 'The Board: the person\'s trips, in tabs (upcoming trips with dates, plans without dates, ideas liked on Explore, past trips), shown as cards, a calendar or a list.',
+    state: () => ({ tab, view: look, search: q, showing: shown.map((t) => t.id), trips: trips.filter((t) => !t.deleted).map((t) => ({ id: t.id, title: t.title, where: t.destination?.name, dates: t.dates ? `${t.dates.start} to ${t.dates.end}` : undefined, people: t.people.length, pinned: !!t.pinned || undefined, idea: isIdea(t) || undefined })) }),
+    actions: {
+      show_tab: { does: 'Shows a tab of the board.', args: '{tab: upcoming, plans, ideas or past}', run: (a) => { const v = str(a.tab) as Tab; if (TABS.some((x) => x.id === v)) chooseTab(v); else return 'There is no such tab.'; } },
+      show_as: { does: 'Shows the trips as cards, a calendar or a list.', args: '{view: cards, calendar or list}', run: (a) => { const v = str(a.view) as View; if (['cards', 'calendar', 'list'].includes(v)) chooseView(v); } },
+      search: { does: 'Searches the trips by words (empty to clear).', args: '{text}', run: (a) => setQ(str(a.text, 60)) },
+      pin_trip: { does: 'Pins a trip to the front of the board, or unpins it.', args: '{id, pinned: true or false}', run: (a) => { if (!trips.some((t) => t.id === a.id)) return 'That trip is not here.'; updateTrip(str(a.id), (t) => ({ ...t, pinned: a.pinned === false ? undefined : new Date().toISOString() })); } },
+      rename_trip: { does: 'Renames a trip.', args: '{id, title}', run: (a) => { const v = str(a.title, 80); if (v && trips.some((t) => t.id === a.id)) updateTrip(str(a.id), (t) => ({ ...t, title: v })); } },
+      set_dates: { does: 'Sets a trip\'s dates.', args: '{id, start: "YYYY-MM-DD", end: "YYYY-MM-DD"}', run: (a) => { const s0 = isoDay(a.start), e = isoDay(a.end); if (!s0 || !e || e < s0 || !trips.some((t) => t.id === a.id)) return 'Those dates do not work.'; updateTrip(str(a.id), (t) => ({ ...t, dates: { start: s0, end: e, flexible: false } })); } },
+    },
+    snapshot: () => snapshotTrips(trips),
+  });
   return (
     <div className={`screen ${look === 'cards' && !needle && shown.length ? 'board-still' : 'scroll'}`}>
       <div className="screen-top">

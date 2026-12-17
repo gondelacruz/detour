@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { setOpenDay } from '../lib/heroDay';
 import { Link, useOutletContext } from 'react-router-dom';
-import { IconBack, IconBed, IconClock, IconMap, IconSpark } from '../components/Icons';
+import { IconBack, IconBed, IconCheck, IconClock, IconMap, IconPencil, IconSpark } from '../components/Icons';
 import { DayEditor } from './DayEditor';
+import { Activity } from './Activity';
 import { ItinerariesLink } from '../components/UseOnTrip';
 import { itineraryQuery } from '../lib/applyPlan';
 import { Picture } from '../components/Picture';
@@ -10,7 +11,7 @@ import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { ApiError, itineraryDocument } from '../lib/api';
 import { daysBetween, longDate, parse } from '../lib/dates';
-import { dateOfDay, fromDoc, mapsLink, moveItem, NOT_A_SPOT, PARTS, sortItems, stopRanges } from '../lib/schedule';
+import { dateOfDay, fromDoc, mapsLink, moveItem, NOT_A_SPOT, PARTS, slotOf, sortItems, stopRanges } from '../lib/schedule';
 import { Day, DayItem, daysOf, PartOfDay, Trip, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
@@ -26,6 +27,9 @@ export default function Schedule() {
   // The map at the top shows the open day's spots
   useEffect(() => { setOpenDay(trip.id, dayIndex); return () => setOpenDay(trip.id, null); }, [trip.id, dayIndex]);
   const [open, setOpen] = useState<DayItem | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [act, setAct] = useState<DayItem | null>(null);
+  useEffect(() => { setEditing(false); setAct(null); }, [dayIndex]);
 
   if (!trip.destination || !trip.plan?.stops.length) {
     return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>The days are planned from where you go. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
@@ -105,18 +109,59 @@ export default function Schedule() {
         <>
           <div className="day-head">
             <span className="k" style={{ color: 'var(--accent)' }}>Day {di + 1}{date ? ` · ${longDate(date)}` : ''}{stopsCount > 1 ? ` · ${day.stop}` : ''}</span>
-            <h2 className="serif day-name">{day.title}</h2>
+            <div className="day-name-row">
+              <h2 className="serif day-name">{day.title}</h2>
+              <button className={`day-edit${editing ? ' on' : ''}`} onClick={() => setEditing(!editing)} aria-pressed={editing}>
+                {editing ? <><IconCheck size={14} />Done</> : <><IconPencil />Edit</>}
+              </button>
+            </div>
           </div>
-          <DayEditor trip={trip} day={day} date={date} days={days} pool={pool} saved={saved} onOpen={setOpen}
-            setItems={(next) => setDays(days.map((d) => (d.id === day.id ? { ...d, items: next } : d)))} />
+          {editing ? (
+            <DayEditor trip={trip} day={day} date={date} days={days} pool={pool} saved={saved} onOpen={setOpen}
+              setItems={(next) => setDays(days.map((d) => (d.id === day.id ? { ...d, items: next } : d)))} />
+          ) : <DayView day={day} onOpen={setAct} onEdit={() => setEditing(true)} />}
           {tips.length > 0 && <p className="day-tip"><b>Good to know:</b> {tips[0].text}</p>}
         </>
+      )}
+      {act && day && day.items.some((x) => x.id === act.id) && (
+        <Activity trip={trip} dayIndex={di} item={day.items.find((x) => x.id === act.id)!} onClose={() => setAct(null)} onOpen={setAct} onEdit={setOpen} />
       )}
       {open && <ItemSheet trip={trip} item={open} days={days} onClose={() => setOpen(null)}
         onSave={(patch) => { setItem(open.id, patch); setOpen(null); }}
         onMove={(to) => { setDays(moveItem(days, open.id, to)); setOpen(null); toast('Moved'); }}
         onRemove={() => { removeItem(open.id); setOpen(null); }} stop={day.stop} />}
     </>
+  );
+}
+
+/** A day to read: what is planned, part of the day by part of the day, each thing opening its own page. Edit (beside the day's name)
+    turns it into the editor. */
+function DayView({ day, onOpen, onEdit }: { day: Day; onOpen: (it: DayItem) => void; onEdit: () => void }) {
+  const items = sortItems(day.items);
+  if (!items.length) {
+    return <button className="dv-empty" onClick={onEdit}><b>Nothing planned yet</b><small>Tap to add things, or ask the AI to fill the day</small></button>;
+  }
+  const groups: { slot: string; items: DayItem[] }[] = [];
+  for (const it of items) { const sl = slotOf(it); const g = groups[groups.length - 1]; if (g && g.slot === sl) g.items.push(it); else groups.push({ slot: sl, items: [it] }); }
+  return (
+    <div className="dv">
+      {groups.map((g) => (
+        <section key={g.slot} className={`dv-slot s-${g.slot.toLowerCase()}`}>
+          <h3>{g.slot}</h3>
+          {g.items.map((it) => (
+            <button key={it.id} className="dv-item" onClick={() => onOpen(it)}>
+              {!NOT_A_SPOT.has(it.kind) ? <Picture name={it.name} country={day.stop} alt="" className="dv-pic" /> : <span className="dv-pic dv-ico">{it.kind === 'flight' ? '✈︎' : it.kind === 'stay' ? <IconBed /> : <IconClock />}</span>}
+              <span className="dv-what">
+                <b>{it.name}</b>
+                <small>{[it.time, it.area].filter(Boolean).join(' · ') || ' '}</small>
+                {it.note && <em>{it.note}</em>}
+              </span>
+              <IconMap />
+            </button>
+          ))}
+        </section>
+      ))}
+    </div>
   );
 }
 
