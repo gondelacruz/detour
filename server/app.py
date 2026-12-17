@@ -1369,6 +1369,50 @@ def live_flights(request: Request, origin: str, destination: str, depart: str,
             "return": end.isoformat() if end else None, **{**found, "options": options}}
 
 
+def _flight_no(text):
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+
+
+def _same_flight(a, b):
+    """TP 1023, TP1023 and TP01023 are the same flight."""
+    m1, m2 = re.match(r"^([A-Z0-9]{2})0*(\d{1,4})$", _flight_no(a)), re.match(r"^([A-Z0-9]{2})0*(\d{1,4})$", _flight_no(b))
+    return bool(m1 and m2 and m1.groups() == m2.groups())
+
+
+@app.get("/api/flights/lookup")
+def flight_lookup(request: Request, origin: str, destination: str, date_: str = Query(alias="date"),
+                  numbers: str = Query(min_length=2, max_length=80), conn=Depends(get_conn)):
+    """A booked flight looked up by its number (or numbers, comma separated, for a connection) on its date, on the route from the
+    traveller's city to the trip: the airline and its logo, each flight's airports and times, and how long each stop is. Found in the
+    day's flights on that route (Google Flights through SerpApi): {found, segments: [...], minutes} or {found: false}."""
+    wanted = [n for n in (x.strip() for x in numbers.split(",")) if n][:4]
+    if not wanted:
+        raise HTTPException(400, {"code": "bad_request", "message": "Give a flight number."})
+    try:
+        day = date.fromisoformat(date_)
+        a, b = optimizer._place(conn, origin), optimizer._place(conn, destination)
+    except ValueError as err:
+        raise HTTPException(400, {"code": "bad_request", "message": str(err)})
+    if not live.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "Looking up flights is not set up on this server yet."})
+    if not _live_allowed(request):
+        raise HTTPException(429, {"code": "rate", "message": "Too many flight searches from here. Try again in a while."})
+    try:
+        found = live.search(conn, airports.place_airports(conn, a), airports.place_airports(conn, b), day, None)
+    except live.OverBudget as err:
+        raise HTTPException(429, {"code": err.code, "message": err.message})
+    except live.LiveError as err:
+        raise HTTPException(503 if err.code == "not_configured" else 502, {"code": err.code, "message": err.message})
+    best, score = None, 0
+    for o in found["options"]:
+        hits = sum(1 for w in wanted if any(_same_flight(w, s["number"]) for s in o["segments"]))
+        if hits > score or (hits == score and best and hits and len(o["segments"]) < len(best["segments"])):
+            best, score = o, hits
+    if not best:
+        return {"found": False}
+    return {"found": True, "matched": score, "minutes": best["minutes"], "segments": best["segments"], "details": best["details"]}
+
+
 def _client_of(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for", "")
     return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")

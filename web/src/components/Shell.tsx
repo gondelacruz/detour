@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useLongPress } from '../lib/longPress';
 import { AiBar, useAi } from './AiBar';
 import { IconBoard, IconGlobe, IconSearch, IconSpark, IconTrend } from './Icons';
 
@@ -16,6 +17,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const ai = useAi();
   const { pathname } = useLocation();
   const onTrip = pathname.startsWith('/trip/') || pathname === '/add';
+  const navigate = useNavigate();
+  // AI: a tap raises the bar here (answers come over it); held down, the full-screen conversation opens
+  const hold = useLongPress(() => { ai.setOpen(true); navigate('/ai'); }, 450);
   // Where the tab bar's top is, for the AI bar to sit right on it
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -31,6 +35,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <main className="panel"><div className="panel-inner">{children}</div></main>
+      <div className="dock">
       <AiBar />
       <nav className="tabbar" aria-label="Main" ref={bar}>
         {TABS.map((t) => t.to ? (
@@ -39,11 +44,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {t.icon}<span>{t.label}</span>
           </NavLink>
         ) : (
-          <button key={t.label} type="button" className={`tab is-ai${ai.open || pathname === '/ai' ? ' on' : ''}`} aria-expanded={ai.open} onClick={() => ai.setOpen(pathname === '/ai' || !ai.open)}>
+          <button key={t.label} type="button" className={`tab is-ai${ai.open || pathname === '/ai' ? ' on' : ''}`} aria-expanded={ai.open} title="Tap to ask here, hold for the full screen"
+            {...hold.handlers} onClick={() => ai.setOpen(pathname === '/ai' || !ai.open)}>
             {t.icon}<span>{t.label}</span>
           </button>
         ))}
       </nav>
+      </div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { FlightOptions } from '../components/FlightOptions';
 import { openLater, Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { flightLink, stayLink } from '../lib/api';
+import { length, logoOf, lookUp, withFlightsOnDays } from '../lib/flights';
 import { longDate } from '../lib/dates';
 import { euro } from '../lib/money';
 import { stopRanges } from '../lib/schedule';
@@ -125,7 +126,15 @@ export default function Bookings() {
       </section>
       {spent > 0 && <p className="small muted" style={{ textAlign: 'center', marginTop: 10 }}>{euro(spent)} booked so far.</p>}
 
-      {flight && <FlightForm value={flight} trip={trip} onSave={(b) => { save(b); setFlight(null); }} onRemove={flight.id ? () => { remove(flight.id!); setFlight(null); } : undefined} onClose={() => setFlight(null)} />}
+      {flight && <FlightForm value={flight} trip={trip} home={last} onSave={(b) => {
+        const mine = !trip.people.some((p) => p.me) || trip.people.some((p) => p.me && (b.who || []).includes(p.id));
+        updateTrip(trip.id, (t) => {
+          const next = { ...t, bookings: (t.bookings || []).some((x) => x.id === b.id) ? t.bookings!.map((x) => (x.id === b.id ? b : x)) : [...(t.bookings || []), b] };
+          return mine ? withFlightsOnDays(next, b) : next;
+        });
+        if (mine && trip.schedule && (b.legs || []).some((l) => l.arr)) toast('Your landing is on the schedule');
+        setFlight(null);
+      }} onRemove={flight.id ? () => { remove(flight.id!); setFlight(null); } : undefined} onClose={() => setFlight(null)} />}
       {form && <BookingForm value={form} trip={trip} onSave={save} onRemove={form.id ? () => remove(form.id!) : undefined} onClose={() => setForm(null)} />}
       {finding && trip.dates && (
         <Sheet title={`Flights for ${finding.me ? 'you' : finding.name}`} onClose={() => setFinding(null)}>
@@ -206,16 +215,12 @@ function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, 
           </div>
           {b ? (
             <button className="fl-ticket" onClick={() => onBooked(b)} aria-label={`${name}'s flights: change`}>
-              {(['out', 'back'] as const).map((dir) => {
-                const ls = legsOf(b).filter((l) => l.dir === dir);
-                if (!ls.length) return null;
-                return (
-                  <span key={dir} className="fl-leg"><small>{dir === 'out' ? 'There' : 'Home'}{ls[0].date ? ` · ${longDate(ls[0].date)}` : ''}</small>
-                    <b>{legLine(ls) || 'Booked'}</b>{ls.length > 1 && <small className="fl-via">{ls.length - 1} connection{ls.length > 2 ? 's' : ''}</small>}</span>
-                );
-              })}
-              <span className="fl-leg ref"><small>Booking</small><b>{b.code || '—'}</b></span>
-              {b.price ? <span className="fl-leg"><small>Paid</small><b>{euro(b.price)}</b></span> : null}
+              {(['out', 'back'] as const).map((dir) => <Journey key={dir} dir={dir} legs={legsOf(b).filter((l) => l.dir === dir)} />)}
+              <span className="tk-foot">
+                <span><small>Booking</small><b className="mono">{b.code || '—'}</b></span>
+                {b.price ? <span><small>Paid</small><b>{euro(b.price)}</b></span> : null}
+                <span className="tk-edit">Change</span>
+              </span>
             </button>
           ) : (
             <div className="fl-actions">
@@ -231,6 +236,39 @@ function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, 
   );
 }
 
+/** One way of a booked trip as on a boarding pass: the airline and its logo, the times and airports of each flight, how long each
+    flight is and where and how long you wait between them. Flights not looked up show what was typed. */
+function Journey({ dir, legs }: { dir: FlightLeg['dir']; legs: FlightLeg[] }) {
+  if (!legs.length) return null;
+  const first = legs[0], last = legs[legs.length - 1];
+  const looked = legs.some((l) => l.dep);
+  return (
+    <span className="tk">
+      <span className="tk-top">
+        <small>{dir === 'out' ? 'There' : 'Home'}{first.date ? ` · ${longDate(first.date)}` : ''}</small>
+        {legs.length > 1 ? <small className="tk-stops">{legs.length - 1} stop{legs.length > 2 ? 's' : ''}</small> : looked ? <small className="tk-stops direct">Direct</small> : null}
+      </span>
+      {looked && (
+        <span className="tk-main">
+          <span><b>{first.dep}</b><small>{first.from}</small></span>
+          <span className="tk-line"><i /><small>{first.minutes || last.minutes ? length(legs.reduce((n, l) => n + (l.minutes || 0) + (l.layover || 0), 0)) : ''}</small><i /></span>
+          <span className="end"><b>{last.arr}{last.nextDay ? <sup>+{last.nextDay}</sup> : null}</b><small>{last.to}</small></span>
+        </span>
+      )}
+      {legs.map((l, i) => (
+        <span key={i} className="tk-seg">
+          <span className="tk-logo">{logoOf(l) ? <img src={logoOf(l)} alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} /> : null}<i>{(l.airline || l.flightNo || '?').slice(0, 2)}</i></span>
+          <span className="tk-what">
+            <b>{l.airline || 'Flight'} · {l.flightNo || '—'}</b>
+            {l.dep ? <small>{l.dep} {l.fromName || l.from} → {l.arr}{l.nextDay ? ' (+1)' : ''} {l.toName || l.to}{l.minutes ? ` · ${length(l.minutes)}` : ''}</small> : <small>{l.date ? longDate(l.date) : ''}</small>}
+            {l.layover && i < legs.length - 1 ? <span className="tk-wait">{length(l.layover)} stop in {legs[i + 1].fromName || l.to}</span> : null}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** A booking's flights one by one, from its legs or, for older bookings, from its way out and way back. */
 export function legsOf(b: Partial<Booking>): FlightLeg[] {
   if (b.legs?.length) return b.legs;
@@ -242,10 +280,12 @@ const legLine = (ls: FlightLeg[]) => ls.map((l) => l.flightNo).filter(Boolean).j
 
 /** Booked flights: for the way there and the way home, each flight's date and number (two or more with a connection), then the
     booking code, what it cost and who is on it. */
-function FlightForm({ value, trip, onSave, onRemove, onClose }: {
-  value: Partial<Booking>; trip: TripContext['trip']; onSave: (b: Booking) => void; onRemove?: () => void; onClose: () => void;
+function FlightForm({ value, trip, home, onSave, onRemove, onClose }: {
+  value: Partial<Booking>; trip: TripContext['trip']; home?: string; onSave: (b: Booking) => void; onRemove?: () => void; onClose: () => void;
 }) {
   const [b, setB] = useState<Partial<Booking>>(value);
+  const [looking, setLooking] = useState(false);
+  const toast = useToast();
   const [legs, setLegs] = useState<FlightLeg[]>(() => {
     const got = value.id ? legsOf(value) : [{ dir: 'out' as const, date: value.date }, { dir: 'back' as const, date: value.back?.date }];
     return got.some((l) => l.dir === 'back') || value.id ? got : [...got, { dir: 'back', date: value.back?.date }];
@@ -298,16 +338,21 @@ function FlightForm({ value, trip, onSave, onRemove, onClose }: {
       </div>
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 18 }}>
         {onRemove ? <button className="btn ghost" style={{ color: 'var(--red)' }} onClick={onRemove}>Remove</button> : <span />}
-        <button className="btn" onClick={() => {
-          const kept = legs.filter((l) => l.dir === 'out' || !oneWay);
+        <button className="btn" disabled={looking} onClick={async () => {
+          const typed = legs.filter((l) => l.dir === 'out' || !oneWay);
+          // Each flight looked up by its number: the airline, the times, the airports and the stops
+          setLooking(true);
+          const { legs: kept, found } = await lookUp(typed, b.from, b.to, home);
+          setLooking(false);
+          if (typed.some((l) => l.flightNo) && !found) toast('Couldn’t find those flights to fill in. Saved as typed.');
           const out = kept.filter((l) => l.dir === 'out'), back = kept.filter((l) => l.dir === 'back');
           onSave({
             id: b.id || uid(), kind: 'flight', ...b, legs: kept,
-            date: out[0]?.date, time: undefined, flightNo: legLine(out) || undefined,
-            back: back.length ? { date: back[0].date, flightNo: legLine(back) || undefined } : undefined,
+            date: out[0]?.date, time: out[0]?.dep, flightNo: legLine(out) || undefined,
+            back: back.length ? { date: back[0].date, time: back[0].dep, flightNo: legLine(back) || undefined } : undefined,
             title: legLine(out) || `${b.from || ''} → ${b.to || ''}`,
           } as Booking);
-        }}><IconCheck size={15} />Save</button>
+        }}><IconCheck size={15} />{looking ? 'Finding your flights…' : 'Save'}</button>
       </div>
     </Sheet>
   );

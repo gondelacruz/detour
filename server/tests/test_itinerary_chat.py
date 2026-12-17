@@ -181,7 +181,7 @@ class Reading(unittest.TestCase):
         self.rejected(json.dumps({"say": 3}), "must be text")
         self.rejected(reply_json("x", {"summary": "s", "ops": []}), "at least one")
         self.rejected(reply_json("x", {"summary": "", "ops": [{"op": "title", "day": 1, "title": "A"}]}), "empty")
-        self.rejected(reply_json("x", proposal(*[{"op": "title", "day": 1, "title": f"T{n}"} for n in range(9)])), "at most 8")
+        self.rejected(reply_json("x", proposal(*[{"op": "title", "day": 1, "title": f"T{n}"} for n in range(41)])), "at most 40")
         self.rejected(reply_json("x", proposal({"op": "delete", "id": "i_tiles001"})), "op must be")
         self.rejected(reply_json("x", "do it"), "null or an object")
         self.rejected(reply_json("y" * 800), "too long")

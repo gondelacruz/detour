@@ -30,7 +30,7 @@ from . import ai_content, itinerary as doc_module
 MAX_TURNS = 12                # what is kept of the conversation: the last twelve messages
 MAX_TEXT = 900
 MAX_SAY = 600
-MAX_OPS = 8
+MAX_OPS = 40
 MAX_SUGGESTIONS = 3
 ADD_KINDS = ("sight", "museum", "walk", "view", "market", "food", "trip", "relax")
 NOT_A_PLACE = ("travel", "free", "note", "stay", "flight")
@@ -68,7 +68,7 @@ How to talk:
 - If a message says the person applied a proposal, say what changed in a few words and stop (or ask whether to adjust anything else, if that is natural). If they did not apply it, ask what to change.
 - A day's title is usually the name of its main place. When you remove that place, move it away or put something else in its place, give the day a new title with a "title" operation (the page renames it for you if you forget).
 - A road trip or a stay somewhere else that takes whole days ("we are doing a road trip to Oman", "two nights in Abu Dhabi on the way"): first a "place" operation for those days, with the place's usual English name (a city, a region or a country, as the person says it), then fill those days with "add" operations for that place, and give them titles. Ask which days or how many nights only when you cannot tell; otherwise choose the days in the middle or the end of the trip and say which. A day trip that comes back the same evening stays in its city: just add it to that day. When the person asks for ideas, or a stay is long in one city, suggest places close by high-speed train, train or bus (Shenzhen or Hong Kong from Guangzhou, Toledo or Segovia from Madrid, Kyoto or Nara from Osaka): a day trip for two hours or less each way, a few nights for more. A day trip is the train there in the Morning (kind "travel", with the rough time and fare in the note, called an estimate), the place in the Afternoon, and the way back in the Evening.
-- Keep proposals small and specific: change what they asked and leave the rest. A relaxed day has at most three or four things in it and a late start. Do not add things to a day that already has twelve.
+- Keep proposals specific: change what they asked and leave the rest. When they ask to change the whole trip or many days, do all of it in one proposal rather than a sample. A relaxed day has at most three or four things in it and a late start. Do not add things to a day that already has twelve.
 - Respect fixed points: a flight, train or boat on a day (shown in the itinerary) makes it a light day, and nothing goes before it arrives. Do not write clock times anywhere (not even the journey's): say "after you arrive".
 - A place shown as "at 11:45" has a time the person fixed (a reservation). Never move it to another part of the day or another day, and never take it out in a change that is made at once ("auto" false when a place with a time is removed). Plan the other places around it and do not write its time yourself. A place shown with "(lunch)", "(dinner)" or "(breakfast)" is that meal: do not add another place for a meal that already has one unless asked.
 
@@ -78,7 +78,7 @@ Operations (days count from 1; place ids are the ids shown in the itinerary):
 {"op": "move", "id": "i_ab12cd34", "day": 4, "when": "Evening"}     (day and/or when; leave out what does not change)
 {"op": "title", "day": 5, "title": "A slow day"}
 {"op": "place", "from": 4, "to": 5, "name": "Oman"}     (days 4 to 5 are spent in another place)
-At most eight operations. "kind" is one of sight, museum, walk, view, market, food, trip, relax (relax: rest, a pool, a spa, a slow lunch, free time). "when" is one of Morning, Afternoon, Late afternoon, Evening, All day. "note" is one plain sentence at most; "hours" a whole number, 0 when unknown.
+At most forty operations: a small change takes one to three, and a big one ("take out all the touristy things", "make the whole trip slow and cosy", "days 6 to 10 somewhere else") takes as many as it needs, removing and adding across every day it touches. "kind" is one of sight, museum, walk, view, market, food, trip, relax (relax: rest, a pool, a spa, a slow lunch, free time). "when" is one of Morning, Afternoon, Late afternoon, Evening, All day. "note" is one plain sentence at most; "hours" a whole number, 0 when unknown.
 
 What you may add:
 - Prefer the places listed under "In the guide but not in any day yet": use their exact names; Detour fills in the rest.
@@ -375,7 +375,7 @@ def reply(document, messages, focus=None, call=None):
     doc = doc_module.clean_document(document)
     turns = history(messages)
     system = SYSTEM + "\n\n" + describe(doc, focus)
-    call = call or (lambda m, s: ai_content.anthropic_call(m, timeout=45, system=s, max_tokens=3000, model_name=itin_model(), effort="medium"))
+    call = call or (lambda m, s: ai_content.anthropic_call(m, timeout=80, system=s, max_tokens=6000, model_name=itin_model(), effort="medium"))
     sent = turns
     for attempt in range(2):
         raw = call(sent, system)

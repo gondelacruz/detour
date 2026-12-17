@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { IconBack, IconMore } from '../components/Icons';
 import { RenameSheet } from '../components/RenameSheet';
+import { TripAi } from './TripAi';
 import { useAutoFill } from '../lib/autofill';
 import { Flag } from '../components/Flag';
 import { Picture } from '../components/Picture';
@@ -58,6 +59,14 @@ export default function TripLayout() {
     if (next.at !== top.at || next.title !== top.title) setTop(next);
   });
   const pull = usePull(sheet, Math.max(0, wrapH - top.at - top.title));
+  // The tab being looked at slides to the middle of the row, so the ones on either side show
+  const chips = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = chips.current, on = row?.querySelector<HTMLElement>('a.active');
+    if (!row || !on) return;
+    const left = row.scrollLeft + on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
+    row.scrollTo({ left: Math.max(0, left), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [pathname, trip?.id]);
   const [at, setAt] = useState(0);
   const [picking, setPicking] = useState(false);
   const deckLen = trip ? heroDeck(trip).length : 1;
@@ -108,6 +117,7 @@ export default function TripLayout() {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
+      <TripAi trip={trip} />
       {picking && <CoverPicker trip={trip} onClose={() => setPicking(false)} />}
       <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...(map ? pull.handlers : swipe.handlers)}
         onClick={(e) => {
@@ -140,7 +150,7 @@ export default function TripLayout() {
             </p>
           </div>
           {stops.length > 1 && <p className="trip-route">{stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
-          <nav className="chips trip-chips" aria-label="Trip">
+          <nav className="chips trip-chips" aria-label="Trip" ref={chips}>
             {(trip.explore && !trip.dates ? LIKED_TABS : trip.destination ? TRIP_TABS : IDEA_TABS).map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
           </nav>
           <div className="trip-body">

@@ -101,7 +101,7 @@ def _option(raw, from_best):
                 "to": seg["arrival_airport"].get("id"), "to_name": seg["arrival_airport"].get("name"),
                 "depart": _minutes_from(day_start, seg["departure_airport"]["time"]),
                 "arrive": _minutes_from(day_start, seg["arrival_airport"]["time"]),
-                "number": seg.get("flight_number") or "", "airline": seg.get("airline") or "",
+                "number": seg.get("flight_number") or "", "airline": seg.get("airline") or "", "logo": seg.get("airline_logo") or "",
                 "length": int(seg.get("duration") or 0),
                 "layover": int(layovers[i].get("duration") or 0) if i < len(layovers) else 0,
             })
