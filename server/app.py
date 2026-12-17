@@ -1505,6 +1505,7 @@ AIRLINE_NAMES = {
     "ITAAIRWAYS": "AZ", "SWISS": "LX", "AUSTRIAN": "OS", "AEGEAN": "A3", "SAS": "SK", "FINNAIR": "AY", "AIREUROPA": "UX",
     "UNITED": "UA", "DELTA": "DL", "AMERICAN": "AA", "AMERICANAIRLINES": "AA", "AIRCANADA": "AC", "AIRINDIA": "AI",
     "SINGAPOREAIRLINES": "SQ", "CATHAYPACIFIC": "CX", "QANTAS": "QF", "JAL": "JL", "ANA": "NH", "KOREANAIR": "KE",
+    "UAE": "EK", "RJA": "RJ", "QTR": "QR", "ETD": "EY", "THY": "TK", "SVA": "SV",   # the codes on boarding passes and trackers
 }
 
 
@@ -1528,14 +1529,66 @@ def _same_flight(a, b):
     return bool(m1 and m2 and m1 == m2)
 
 
+def _squash(text):
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+
+
+def _want(text):
+    """What a traveller typed for one flight: its airline code, or the airline's name, or neither, and the number.
+    "EK 201", "Emirates 201", "emirates201", "Royal Jordanian 112" and a bare "201" all work."""
+    code = _parts(text)
+    if code:
+        return {"code": code[0], "name": None, "digits": code[1]}
+    m = re.match(r"^(.*?)0*(\d{1,4})$", _squash(text))
+    if not m:
+        return None
+    name = m.group(1) or None
+    if name and len(name) == 2:
+        return {"code": name, "name": None, "digits": m.group(2)}
+    return {"code": None, "name": name, "digits": m.group(2)}
+
+
+def _is_flight(want, seg):
+    """Whether one flight of an option is the flight wanted: the same number, by the same airline when one was named
+    (by its code, or by its name as the airline is called in the results)."""
+    got = _parts(seg["number"])
+    if not want or not got or got[1] != want["digits"]:
+        return False
+    if want["code"]:
+        return got[0] == want["code"]
+    if want["name"]:
+        called = _squash(seg.get("airline"))
+        return bool(called) and (called.startswith(want["name"]) or want["name"].startswith(called))
+    return True
+
+
 def _best_match(options, wanted):
     """The option holding the most of the flights wanted (fewer flights wins a tie), and how many it holds."""
+    wants = [_want(w) for w in wanted]
     best, score = None, 0
     for o in options:
-        hits = sum(1 for w in wanted if any(_same_flight(w, s["number"]) for s in o["segments"]))
+        hits = sum(1 for w in wants if any(_is_flight(w, s) for s in o["segments"]))
         if hits > score or (hits == score and best and hits and len(o["segments"]) < len(best["segments"])):
             best, score = o, hits
     return best, score
+
+
+def _carriers(wanted, options):
+    """The airline codes of the flights wanted, for a second search with only their flights: as typed, or, for an airline
+    given by name, the code its flights carry in the results already found."""
+    codes = []
+    for w in map(_want, wanted):
+        if not w:
+            continue
+        if w["code"]:
+            codes.append(w["code"])
+        elif w["name"]:
+            for o in options:
+                for s in o["segments"]:
+                    called, got = _squash(s.get("airline")), _parts(s["number"])
+                    if got and called and (called.startswith(w["name"]) or w["name"].startswith(called)):
+                        codes.append(got[0])
+    return ",".join(dict.fromkeys(codes))
 
 
 @app.get("/api/flights/lookup")
@@ -1545,7 +1598,8 @@ def flight_lookup(request: Request, origin: str, destination: str, date_: str = 
     traveller's city to the trip: the airline and its logo, each flight's airports and times, and how long each stop is. Found in the
     day's flights on that route (Google Flights through SerpApi): {found, segments: [...], minutes} or {found: false}.
     The whole list is searched, not only the first options shown; when the flight is not there, once more with only its airline's
-    flights (a connection on a big carrier can be far down a list led by cheaper and direct flights)."""
+    flights (a connection on a big carrier can be far down a list led by cheaper and direct flights). A flight can be given as
+    "EK 201", by the airline's name ("Emirates 201") or by its number alone ("201")."""
     wanted = [n for n in (x.strip() for x in numbers.split(",")) if n][:4]
     if not wanted:
         raise HTTPException(400, {"code": "bad_request", "message": "Give a flight number."})
@@ -1559,10 +1613,10 @@ def flight_lookup(request: Request, origin: str, destination: str, date_: str = 
     if not _live_allowed(request):
         raise HTTPException(429, {"code": "rate", "message": "Too many flight searches from here. Try again in a while."})
     here, there = airports.place_airports(conn, a), airports.place_airports(conn, b)
-    carriers = ",".join(dict.fromkeys(p[0] for p in map(_parts, wanted) if p))
-    best, score = None, 0
-    for only in (None, carriers):
-        if only == "" or (only is not None and score == len(wanted)):
+    best, score, seen = None, 0, []
+    for second in (False, True):
+        only = _carriers(wanted, seen) if second else None
+        if second and (not only or score == len(wanted)):
             break
         try:
             found = live.search(conn, here, there, day, None, airlines=only)
@@ -1572,7 +1626,8 @@ def flight_lookup(request: Request, origin: str, destination: str, date_: str = 
             raise HTTPException(429, {"code": err.code, "message": err.message})
         except live.LiveError as err:
             raise HTTPException(503 if err.code == "not_configured" else 502, {"code": err.code, "message": err.message})
-        option, hits = _best_match(found["options"] + found.get("more", []), wanted)
+        seen = found["options"] + found.get("more", [])
+        option, hits = _best_match(seen, wanted)
         if hits > score:
             best, score = option, hits
     if not best:
