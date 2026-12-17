@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useAiBarFor } from '../components/AiBar';
+import { cardWords, CHAT_KEY, ChatMsg, loadChat, plannerTravellers, useAiBarFor } from '../components/AiBar';
 import { IconSpark } from '../components/Icons';
 import { MeButton } from '../components/MeButton';
 import { Picture } from '../components/Picture';
-import { aiChat, AiCard, AiTurn, ApiError } from '../lib/api';
+import { aiChat, AiCard, ApiError, LiveOption } from '../lib/api';
+import { FlightRow } from '../components/FlightOptions';
 import { rangeText } from '../lib/dates';
 import { useAccount } from '../lib/account';
 
@@ -12,12 +13,11 @@ import { useAccount } from '../lib/account';
 // built from Detour's own numbers (real flights with a Book button, places with their price, hotels, restaurants, visas), and its
 // questions come with answers to tap. Typed in the AI bar; the conversation stays for the visit.
 
-type Msg = AiTurn & { cards?: AiCard[]; choices?: string[] };
-const KEY = 'detour.v2.aichat';
-const load = (): Msg[] => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { return []; } };
+type Msg = ChatMsg;
+const KEY = CHAT_KEY;
+const load = loadChat;
 const STARTERS = ['Where can I go for a long weekend in March?', 'Cheapest flights to Istanbul next month', 'Plan 10 days in Japan', 'A warm beach in February under €600', 'Do I need a visa for Vietnam?'];
 const eur = (n?: number | null) => (n == null ? '—' : `€${Math.round(n).toLocaleString('en')}`);
-const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 export default function AiChat() {
   const account = useAccount();
@@ -35,8 +35,7 @@ export default function AiChat() {
     if (!t || busy) return;
     const next: Msg[] = [...msgs, { role: 'user', text: t }];
     setMsgs(next); setBusy(true); setProblem('');
-    const travellers = [{ name: account.name && account.name !== 'You' ? account.name : 'Me', origin: account.homeCity || '', passports: account.passports, you: true },
-      ...account.friends.slice(0, 6).map((f) => ({ name: f.name, origin: f.from || '', passports: f.passports || [] }))];
+    const travellers = plannerTravellers(account);
     try {
       const r = await aiChat({ messages: next.slice(-20).map((m) => ({ role: m.role, text: m.text.slice(0, 1900), shown: (m.cards || []).map(cardWords).slice(0, 4) })), travellers });
       setMsgs([...next, { role: 'assistant', text: r.say || '', cards: r.cards || [], choices: r.choices || [] }]);
@@ -88,14 +87,6 @@ export default function AiChat() {
   );
 }
 
-/** A card in a few words, sent back with the conversation so the AI knows what was shown. */
-function cardWords(c: AiCard): string {
-  if (c.type === 'flights') return `Flights ${c.origin} to ${c.destination}`;
-  if (c.type === 'destinations' || c.type === 'meet') return `Places: ${(c.items || []).map((i: { name: string }) => i.name).slice(0, 6).join(', ')}`;
-  if (c.type === 'trip') return `Trip: ${(c.stops || []).map((s: { name: string }) => s.name).join(', ')}`;
-  return c.type;
-}
-
 /** The answer's words: paragraphs, lists and **bold** */
 function Text({ text }: { text: string }) {
   const bold = (s: string) => s.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
@@ -110,17 +101,13 @@ function Text({ text }: { text: string }) {
 function Card({ card: c }: { card: AiCard }) {
   const navigate = useNavigate();
   const open = (url?: string | null) => url && window.open(url, '_blank', 'noopener');
+  const [openFl, setOpenFl] = useState<number | null>(null);
   switch (c.type) {
     case 'flights':
       return (
         <div className="aic-card">
           <small className="fo-head">{c.origin} → {c.destination} · {c.return ? rangeText(c.depart, c.return) : c.depart} · per person</small>
-          {(c.options || []).map((o: { price: number; carrier: string; stops: number; minutes: number; depart: number; arrive: number; hubs?: string[]; google_url?: string }, k: number) => (
-            <div key={k} className="fo-opt">
-              <span className="fo-times"><b>{clock(o.depart)} → {clock(o.arrive)}</b><small>{o.carrier} · {o.stops ? `${o.stops} stop${o.stops > 1 ? 's' : ''}${o.hubs?.length ? ` in ${o.hubs.join(', ')}` : ''}` : 'Direct'} · {Math.floor(o.minutes / 60)}h{o.minutes % 60 ? ` ${String(o.minutes % 60).padStart(2, '0')}` : ''}</small></span>
-              <span className="fo-buy"><b>{eur(o.price)}</b><button className="btn" onClick={() => open(o.google_url || c.google_url)}>Book</button></span>
-            </div>
-          ))}
+          {(c.options || []).map((o: LiveOption, k: number) => <FlightRow key={k} o={o} open={openFl === k} onToggle={() => setOpenFl(openFl === k ? null : k)} onBook={() => open(o.google_url || c.google_url)} />)}
           {c.google_url && <button className="btn line fo-all" onClick={() => open(c.google_url)}>All flights on Google Flights</button>}
         </div>
       );

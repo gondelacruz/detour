@@ -117,7 +117,12 @@ export interface CheapDates { origin: string; destination: string; nights: numbe
 export const cheapestDates = (origin: string, destination: string, nights: number, weekend: boolean, months = 3) =>
   apiGet<CheapDates>('dashboard/cheapest-dates', { origin, destination, nights, weekend, months }, 30000);
 /** Real flights for one route and dates, for one adult (503 when live prices are not set up) */
-export interface LiveOption { price: number; carrier: string; stops: number; minutes: number; depart: number; arrive: number; hubs: string[]; google_url?: string | null }
+/** One flight of an option: airports, minutes from the first departure day's midnight, its number, and the wait after it */
+export interface LiveSegment { from: string; from_name?: string; to: string; to_name?: string; depart: number; arrive: number; number: string; airline: string; logo?: string; length: number; layover: number }
+export interface LiveOption { price: number; carrier: string; stops: number; minutes: number; depart: number; arrive: number; hubs: string[]; google_url?: string | null; segments?: LiveSegment[]; details?: string[]; co2_kg?: number | null }
+/** A booked flight looked up by its number(s) on its date and route */
+export const flightLookup = (origin: string, destination: string, date: string, numbers: string[]) =>
+  apiGet<{ found: boolean; minutes?: number; segments?: LiveSegment[]; details?: string[] }>('flights/lookup', { origin, destination, date, numbers: numbers.join(',') }, 30000);
 export const liveFlights = (origin: string, destination: string, depart: string, ret?: string) =>
   apiGet<{ options: LiveOption[]; google_url?: string }>('flights/live', { origin, destination, depart, ...(ret ? { return: ret } : {}) }, 30000);
 export interface MeetCity { name: string; country: string; lat: number; lon: number; total: number; each: number; spread: number; parts: { name: string; from: string; eur: number }[] }
