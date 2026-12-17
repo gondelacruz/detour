@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { IconUp } from './Icons';
 
 /* The one AI bar of the app, as on the current site: pressing AI in the tab bar raises it above the tab bar. A screen can take it
    over while it is open (the destination questions do): then what is typed goes to that screen, and the bar rises by itself.
-   Otherwise a question goes to the current site's AI planner, which opens with it. */
+   Otherwise a question opens the AI tab's conversation with it. */
 
 export interface AiUse {
   placeholder: string;
@@ -46,11 +47,6 @@ export function useAiBarFor(spec: AiUse | null) {
   useEffect(() => { if (on && spec?.open) setOpen(true); }, [on, spec?.open]);
 }
 
-/** Hands a general question to the current site's AI planner (planner.js picks it up). */
-export function askPlanner(text: string) {
-  try { sessionStorage.setItem('detour.v2.ask', text); } catch { /* private mode: the planner opens without it */ }
-  window.location.href = '/#plan/ai-planner';
-}
 
 /** Where the visible part of the page ends while the keyboard is up: its top within the page plus its height. (Measured from the
     top, so it is right whether the browser shrinks the page for the keyboard or slides the keyboard over it.) */
@@ -68,10 +64,11 @@ function useKeyboard(active: boolean) {
 }
 
 export function AiBar() {
-  const { open, use, setOpen } = useAi();
+  const { open, use } = useAi();
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const navigate = useNavigate();
   // Typing: the tab bar goes away and the bar sits right on the keyboard; done, the tab bar comes back
   useEffect(() => { document.documentElement.classList.toggle('ai-typing', open && typing); }, [open, typing]);
   useEffect(() => () => document.documentElement.classList.remove('ai-typing'), []);
@@ -91,7 +88,7 @@ export function AiBar() {
     setText('');
     box.current?.blur();
     if (use) use.send(t);
-    else { setOpen(false); askPlanner(t); }
+    else navigate('/ai', { state: { ask: t } });
   };
   const lines = text.length > 30 || text.includes('\n');
   return (

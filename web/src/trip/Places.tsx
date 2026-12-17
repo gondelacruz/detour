@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { IconClose, IconLink, IconMap, IconPlus } from '../components/Icons';
 import { Picture } from '../components/Picture';
+import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { ApiError, LinkPlaces, linkPlaces } from '../lib/api';
-import { mapsLink, sortItems } from '../lib/schedule';
+import { dateOfDay, mapsLink, Slot, SLOTS, sortItems } from '../lib/schedule';
+import { longDate } from '../lib/dates';
 import { SavedPlace, Trip, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
@@ -27,6 +29,7 @@ export default function Places() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('All');
   const [typed, setTyped] = useState('');
+  const [toDay, setToDay] = useState<SavedPlace | null>(null);
   const setPlaces = (next: SavedPlace[]) => updateTrip(trip.id, (t) => ({ ...t, places: next }));
 
   async function read(link: string) {
@@ -136,6 +139,7 @@ export default function Places() {
                     <span className="pill" style={{ padding: '3px 8px', fontSize: 10.5, background: '#f1efe8' }}>{p.via || (p.source === 'guide' ? 'City guide' : 'Added by hand')}</span>
                     {onDay(p) > 0 && <span className="pill" style={{ padding: '3px 8px', fontSize: 10.5, background: 'var(--accent-soft)', color: 'var(--accent-dark)' }}>Day {onDay(p)}</span>}
                   </span>
+                  {trip.schedule && !onDay(p) && <button className="to-day" onClick={() => setToDay(p)}><IconPlus size={12} />Add to a day</button>}
                 </span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <a className="icon-btn" href={p.link && p.source === 'link' && /google\.|goo\.gl/.test(p.link) ? p.link : mapsLink(p.name, p.area || p.stop || trip.destination?.name)} target="_blank" rel="noreferrer" aria-label={`${p.name} on the map`}><IconMap /></a>
@@ -146,6 +150,7 @@ export default function Places() {
           </div>
         </section>
       ))}
+      {toDay && <ToDaySheet trip={trip} place={toDay} onClose={() => setToDay(null)} onDone={(n) => { setToDay(null); toast(`On day ${n}`); }} />}
       {!places.length && <p className="small muted" style={{ margin: '14px 2px' }}>No places yet. Paste a link, type one, or start with the ideas below.</p>}
       {suggestions.length > 0 && (
         <>
@@ -173,4 +178,31 @@ function guideIdeas(t: Trip): { name: string; area?: string; note?: string; kind
     return Object.entries(t.schedule.pool).flatMap(([stop, list]) => list.filter((p) => !inDays.has(p.name.toLowerCase())).map((p) => ({ ...p, stop })));
   }
   return (t.highlights || []).map((h) => ({ name: h, stop: t.plan?.stops[0]?.name || t.destination?.name }));
+}
+
+/** A saved place onto a day of the schedule: which day, then when in it. */
+function ToDaySheet({ trip, place, onClose, onDone }: { trip: Trip; place: SavedPlace; onClose: () => void; onDone: (day: number) => void }) {
+  const days = trip.schedule?.days || [];
+  const first = Math.max(0, days.findIndex((d) => !place.stop || d.stop === place.stop));
+  const [di, setDi] = useState(first);
+  const [slot, setSlot] = useState<Slot>(place.kind === 'food' ? 'Lunch' : 'Afternoon');
+  const add = () => {
+    const day = days[di];
+    if (!day) return;
+    updateTrip(trip.id, (t) => ({ ...t, schedule: { ...t.schedule!, days: t.schedule!.days.map((d) => (d.id === day.id ? { ...d, items: [...d.items, { id: uid(), when: slot, kind: place.kind || 'sight', name: place.name, area: place.area, note: place.note, placeId: place.id }] } : d)) } }));
+    onDone(di + 1);
+  };
+  return (
+    <Sheet title={`Add ${place.name} to a day`} onClose={onClose}>
+      <span className="k">Which day</span>
+      <div className="day-strip scroll" style={{ margin: '8px 0 14px', padding: 0 }}>
+        {days.map((d, i) => { const dd = dateOfDay(trip, i); return <button key={d.id} className={`day-chip${i === di ? ' on' : ''}`} aria-pressed={i === di} onClick={() => setDi(i)}><small>Day {i + 1}</small><b>{dd ? longDate(dd).split(' ').slice(0, 2).join(' ') : i + 1}</b><small>{d.stop}</small></button>; })}
+      </div>
+      <span className="k">When</span>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6, margin: '8px 0 16px' }}>
+        {SLOTS.map((x) => <button key={x} className={`chip${slot === x ? ' on' : ''}`} style={{ padding: '7px 12px', fontSize: 13 }} aria-pressed={slot === x} onClick={() => setSlot(x)}>{x}</button>)}
+      </div>
+      <button className="btn big" onClick={add}>Add to day {di + 1}</button>
+    </Sheet>
+  );
 }

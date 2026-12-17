@@ -39,7 +39,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {t.icon}<span>{t.label}</span>
           </NavLink>
         ) : (
-          <button key={t.label} type="button" className={`tab is-ai${ai.open ? ' on' : ''}`} aria-expanded={ai.open} onClick={() => ai.setOpen(!ai.open)}>
+          <button key={t.label} type="button" className={`tab is-ai${ai.open || pathname === '/ai' ? ' on' : ''}`} aria-expanded={ai.open} onClick={() => ai.setOpen(pathname === '/ai' || !ai.open)}>
             {t.icon}<span>{t.label}</span>
           </button>
         ))}

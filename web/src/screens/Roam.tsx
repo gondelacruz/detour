@@ -30,6 +30,8 @@ type View = 'map' | 'list';
 export const cityPath = (p: Place) => placePath({ ...p, kind: 'city' });
 
 export default function Roam() {
+  const mapBox = useRef<HTMLDivElement>(null);
+  useFitAboveTabbar(mapBox);
   const navigate = useNavigate();
   const [saved, set] = useRoam();
   const { me, people, flying, apart, holidays, timing, month, group } = useRoamGroup();
@@ -176,7 +178,7 @@ export default function Roam() {
           )}
         </div>
       ) : (
-        <div className={`roam-map${full ? ' full' : ''}`}>
+        <div className={`roam-map${full ? ' full' : ''}`} ref={mapBox}>
           <TripMap center={{ lat: 30, lon: 12 }} frame="center" pins={pins}
             maxZoom={focus ? 3.4 : full ? 1 : 0.35} height={400}
             gestures="full" labels numbers={false} line={false} countries={paint} outlined={focus || undefined} dots={dots}
@@ -576,4 +578,31 @@ function MixList({ mix, me, people, group, timing, onDots, onOpen, onExplore, on
       <p className="small muted">Prices are estimates from stored fares, per person.</p>
     </div>
   );
+}
+
+/** The map's height: from where it starts down to just above the tab bar, measured, so it neither hides behind the bar nor leaves a gap. */
+function useFitAboveTabbar(ref: React.RefObject<HTMLDivElement>, gap = 10) {
+  useEffect(() => {
+    let raf = 0;
+    const fit = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const el = ref.current, bar = document.querySelector('.tabbar');
+        if (!el) return;
+        if (el.classList.contains('full')) { el.style.height = ''; return; }
+        const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+        el.style.height = `${Math.max(240, Math.round(bottom - el.getBoundingClientRect().top - gap))}px`;
+      });
+    };
+    fit();
+    const t = setTimeout(fit, 300);
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body);
+    const bar = document.querySelector('.tabbar');
+    if (bar) ro.observe(bar);
+    if (ref.current?.parentElement) ro.observe(ref.current.parentElement);
+    window.addEventListener('resize', fit);
+    window.visualViewport?.addEventListener('resize', fit);
+    return () => { clearTimeout(t); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('resize', fit); window.visualViewport?.removeEventListener('resize', fit); };
+  });
 }
