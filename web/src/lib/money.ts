@@ -153,6 +153,27 @@ export function estimateBudget(t: Trip): Record<PartId, number> {
   };
 }
 
+/** How many times a part set by the day counts: the days of the trip (nights, for where you sleep), times the people when each */
+export function dailyCount(t: Trip, part: string, each: boolean) {
+  const days = Math.max(1, daysOf(t) || 5);
+  const n = part === 'Stay' ? Math.max(1, days - 1) : days;
+  return n * (each ? Math.max(1, t.people.length) : 1);
+}
+
+/** The whole-trip amounts of the parts set by the day */
+export function dailyTotals(t: Trip): Partial<Record<PartId, number>> {
+  const out: Partial<Record<PartId, number>> = {};
+  Object.entries(t.money?.daily || {}).forEach(([part, d]) => {
+    if (PARTS.some((p) => p.id === part) && part !== 'Flights' && d && d.amount >= 0) out[part as PartId] = Math.round(d.amount * dailyCount(t, part, d.each));
+  });
+  return out;
+}
+
+/** What the group can spend on one day of the trip, on the day-to-day parts (food, getting around, things to do, other) */
+export function dayBudget(view: MoneyView) {
+  return PARTS.filter((p) => p.daily).reduce((a, p) => a + (view.budget[p.id] || 0), 0) / view.days;
+}
+
 export interface MoneyView {
   budget: Record<PartId, number>; spent: Record<PartId, number>; heading: Record<PartId, number>;
   totalBudget: number; totalSpent: number; totalHeading: number; days: number; gone: number; perDay: number;
@@ -161,7 +182,7 @@ export interface MoneyView {
 /** Where the spending is heading: flights and stays are what was paid (or the budget while nothing is); the daily parts go on at the
     pace of the days gone by, or the budget before the trip starts. Paying someone back is not spending. */
 export function moneyView(t: Trip, today: string): MoneyView {
-  const budget = { ...estimateBudget(t), ...(t.money?.budget || {}) } as Record<PartId, number>;
+  const budget = { ...estimateBudget(t), ...(t.money?.budget || {}), ...dailyTotals(t) } as Record<PartId, number>;
   const spent = Object.fromEntries(PARTS.map((p) => [p.id, 0])) as Record<PartId, number>;
   (t.expenses || []).filter((e) => e.category !== 'Paid back').forEach((e) => { spent[partOf(e.category)] += e.amount; });
   const days = Math.max(1, daysOf(t) || 5);

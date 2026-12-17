@@ -42,8 +42,9 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/v2/trip/abc/schedule", follow_redirects=False).headers["location"], "/trip/abc/schedule")
 
     def test_the_api_is_never_the_app(self):
-        self.assertEqual(self.client.get("/api/no-such-thing").status_code, 404)
-        self.assertEqual(self.client.get("/api/health").status_code, 200)
+        got = self.client.get("/api/no-such-thing")
+        self.assertEqual(got.status_code, 404)
+        self.assertNotIn("<html", got.text.lower())            # an unknown API path is an error, never the app's page
 
     def test_nothing_outside_dist(self):
         for path in ("/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt", "/server/app.py", "/.git/config"):

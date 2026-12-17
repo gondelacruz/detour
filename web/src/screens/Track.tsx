@@ -5,7 +5,8 @@ import { MeButton } from '../components/MeButton';
 import { PlaceSearch } from '../components/PlaceSearch';
 import { Sheet } from '../components/Sheet';
 import { useAccount } from '../lib/account';
-import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, ApiError, flyInto, FlyInto } from '../lib/api';
+import { FlyIntoPick } from '../components/FlyIntoPick';
 import { rangeText, shortDate } from '../lib/dates';
 import { PickDates } from './AddTrip';
 import { useScreenAi } from '../components/AiBar';
@@ -19,7 +20,8 @@ import { isoDay, str } from '../lib/screenAi';
 
 type Who = { name: string; from: string };
 type Dates = { mode: 'set'; depart: string | null; return: string | null }
-  | { mode: 'dynamic'; from: string | null; to: string | null; min_nights: number; out_days: boolean[]; back_days: boolean[]; one_way: boolean };
+  | { mode: 'dynamic'; from: string | null; to: string | null; min_nights: number; max_nights?: number | null; out_days: boolean[]; back_days: boolean[];
+      out_times?: boolean[]; back_times?: boolean[]; one_way: boolean };
 interface Spec { passengers: Who[]; destination: string; dates: Dates; target_eur: number | null; filters: { direct: boolean; max_hours: number | null } }
 interface Watch {
   id: number; spec: Spec; summary: string; target_eur: number | null; checked_at: string | null; people: number;
@@ -37,6 +39,13 @@ const SPANS: [string, number][] = [['1D', 1], ['1W', 7], ['1M', 30], ['History',
 const VERDICT = { buy: 'Book now', wait: 'Wait', watch: 'Watching' };
 const euros = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`;
 const allDays = () => [true, true, true, true, true, true, true];
+// Times of day to leave or come back at, by the flight's local time (the server's TIMES)
+const TIMES: [string, string][] = [['Morning', '5–12'], ['Afternoon', '12–18'], ['Evening', '18–24'], ['Night', '0–5']];
+const allTimes = () => [true, true, true, true];
+const listOf = (words: string[]) => (words.length <= 2 ? words.join(' or ') : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`);
+const daysText = (l: boolean[]) => (l.every(Boolean) ? 'any day' : l.map((on, i) => (on ? DAY_NAMES[i] : '')).filter(Boolean).join(', '));
+const timesText = (l?: boolean[]) => (!l || l.every(Boolean) ? '' : ` (${listOf(TIMES.filter((_, i) => l[i]).map(([n]) => n.toLowerCase()))})`);
+const stayText = (lo: number, hi?: number | null) => (hi === lo ? `${lo} night${lo === 1 ? '' : 's'}` : hi ? `${lo}–${hi} nights` : `${lo}+ nights`);
 
 function ago(iso?: string | null) {
   if (!iso) return '';
@@ -50,8 +59,7 @@ function datesText(d?: Dates) {
   if (!d) return 'Pick dates';
   if (d.mode === 'dynamic') {
     if (!d.from || !d.to) return 'Pick a window';
-    const days = (l: boolean[]) => (l.some((x) => !x) ? l.map((on, i) => (on ? DAY_NAMES[i] : '')).filter(Boolean).join(', ') : 'any day');
-    return `${shortDate(d.from)} – ${shortDate(d.to)}, ${d.min_nights}+ nights · leave ${days(d.out_days)}${d.one_way ? '' : `, back ${days(d.back_days)}`}`;
+    return `${shortDate(d.from)} – ${shortDate(d.to)}${d.one_way ? ', one way' : `, ${stayText(d.min_nights, d.max_nights)}`} · leave ${daysText(d.out_days)}${timesText(d.out_times)}${d.one_way ? '' : `, back ${daysText(d.back_days)}${timesText(d.back_times)}`}`;
   }
   if (!d.depart) return 'Pick dates';
   return d.return ? rangeText(d.depart, d.return) : `${shortDate(d.depart)} · one way`;
@@ -70,6 +78,16 @@ export default function Track() {
   const [people, setPeople] = useState<Who[] | null>(null);
   const who = people || [{ name: account.signedIn && account.name !== 'You' ? account.name : '', from: account.homeCity || '' }];
   const [dest, setDest] = useState('');
+  // A country: the airport to fly into is picked for these passengers (and can be changed)
+  const [land, setLand] = useState<{ country: string; fly: FlyInto | null; failed?: string } | null>(null);
+  const pickWhere = (name: string, kind: 'city' | 'country') => {
+    if (kind === 'city') { setDest(name); setLand(null); setOpen('when'); return; }
+    setLand({ country: name, fly: null }); setDest('');
+    const month = dates.mode === 'set' ? dates.depart?.slice(0, 7) : dates.from?.slice(0, 7);
+    flyInto(name, who.map((p) => p.from).filter(Boolean), month || undefined)
+      .then((f) => { setLand({ country: name, fly: f }); setDest(f.city); })
+      .catch((e) => setLand({ country: name, fly: null, failed: e instanceof ApiError ? e.message : 'No airport could be picked just now.' }));
+  };
   const [dates, setDates] = useState<Dates>({ mode: 'set', depart: null, return: null });
   const [direct, setDirect] = useState(false);
   const [hours, setHours] = useState(ANY_HOURS);
@@ -84,8 +102,20 @@ export default function Track() {
     state: () => ({ signed_in: account.signedIn, new_watch: { to: dest || undefined, dates, who, direct, max_hours: hours >= ANY_HOURS ? null : hours },
       watching: (board?.watches || []).map((w) => ({ summary: w.summary, now_eur: w.now?.total_eur, best_eur: w.points.length ? Math.min(...w.points.map((p) => p.total_eur)) : undefined, call: w.advice?.verdict, why: w.advice?.headline })) }),
     actions: {
-      set_watch_to: { does: 'Sets where the new watch flies to.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) setDest(c); } },
+      set_watch_to: { does: 'Sets where the new watch flies to: a city, or a country (the best airport for the passengers is then picked).', args: '{city?: name, country?: name}',
+        run: (a) => { const k = str(a.country, 60); if (k) { pickWhere(k, 'country'); return; } const c = str(a.city, 60); if (c) { setDest(c); setLand(null); } } },
       set_watch_dates: { does: 'Sets the dates of the new watch.', args: '{depart: "YYYY-MM-DD", return?: "YYYY-MM-DD"}', run: (a) => { const d = isoDay(a.depart); if (!d) return 'That date does not work.'; setDates({ mode: 'set', depart: d, return: isoDay(a.return) || null }); } },
+      set_watch_window: { does: 'Sets flexible dates for the new watch: the window to look in, how long the stay is, and the days of the week and times of day to leave and come back (times: morning, afternoon, evening, night).',
+        args: '{from: "YYYY-MM-DD", to: "YYYY-MM-DD", min_nights?: number, max_nights?: number or null, leave_days?: ["Mon".."Sun"], back_days?: [...], leave_times?: ["evening", ...], back_times?: [...], one_way?: boolean}',
+        run: (a) => {
+          const f = isoDay(a.from), t = isoDay(a.to);
+          if (!f || !t || t < f) return 'Those dates do not work.';
+          const days = (v: unknown) => (Array.isArray(v) && v.length ? DAY_NAMES.map((d) => v.some((x) => str(x).toLowerCase().startsWith(d.toLowerCase()))) : allDays());
+          const times = (v: unknown) => (Array.isArray(v) && v.length ? TIMES.map(([n]) => v.some((x) => str(x).toLowerCase() === n.toLowerCase())) : allTimes());
+          const lo = typeof a.min_nights === 'number' ? Math.max(1, Math.round(a.min_nights)) : 3;
+          setDates({ mode: 'dynamic', from: f, to: t, min_nights: lo, max_nights: typeof a.max_nights === 'number' ? Math.max(lo, Math.round(a.max_nights)) : null,
+            out_days: days(a.leave_days), back_days: days(a.back_days), out_times: times(a.leave_times), back_times: times(a.back_times), one_way: a.one_way === true });
+        } },
       set_watch_from: { does: 'Sets where the person flies from for the new watch.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) setPeople([{ ...who[0], from: c }, ...who.slice(1)]); } },
       set_watch_filters: { does: 'Direct flights only, and a longest flight time.', args: '{direct?: true or false, max_hours?: number}', run: (a) => { if (typeof a.direct === 'boolean') setDirect(a.direct); if (typeof a.max_hours === 'number') setHours(Math.max(1, Math.min(ANY_HOURS, a.max_hours))); } },
       review_watch: { does: 'Opens the review of the new watch, to confirm it.', args: '{}', run: () => { if (!dest) return 'Pick where to first.'; setReview({ ...spec }); } },
@@ -100,7 +130,7 @@ export default function Track() {
       </div>
       <button className="roam-bar trk-pill" onClick={() => setOpen('where')} aria-label={`Search: ${dest || 'Where to?'}, ${datesText(dates)}, ${whoText}. Change`}>
         <IconSearch />
-        <span><b>{dest || 'Where to?'}</b><small>{datesText(dates)} · {whoText}{filterCount ? ` · ${filterCount} filter${filterCount > 1 ? 's' : ''}` : ''}</small></span>
+        <span><b>{land?.fly && dest ? `${land.country} (into ${dest})` : dest || 'Where to?'}</b><small>{datesText(dates)} · {whoText}{filterCount ? ` · ${filterCount} filter${filterCount > 1 ? 's' : ''}` : ''}</small></span>
       </button>
       {dest && <div className="pad trk-go"><button className="btn big" onClick={() => setReview({ ...spec })}>Review and track</button></div>}
 
@@ -119,11 +149,18 @@ export default function Track() {
           <div className="roam-panel" onClick={(e) => e.stopPropagation()}>
             <div className="roam-panel-top"><button className="back" aria-label="Close" onClick={() => setOpen('')}><IconClose /></button></div>
             <section className={`roam-sec${open === 'where' ? ' on' : ''}`}>
-              {open !== 'where' ? <button className="roam-sec-head" onClick={() => setOpen('where')}><span>Where</span><b>{dest || 'Pick a city'}</b></button> : (
+              {open !== 'where' ? <button className="roam-sec-head" onClick={() => setOpen('where')}><span>Where</span><b>{land?.fly && dest ? `${land.country} · ${dest}` : dest || 'Pick a place'}</b></button> : (
                 <>
                   <h2>Where to?</h2>
-                  <PlaceSearch id="trk-to" label="Destination" placeholder="Search a city" kind="city" autoFocus={!dest} onPick={(h) => { setDest(h.name); setOpen('when'); }} />
-                  {dest && <div className="roam-opts"><button aria-pressed="true"><IconPin />{dest}</button></div>}
+                  <PlaceSearch id="trk-to" label="Destination" placeholder="Search a city or a country" autoFocus={!dest} onPick={(h) => pickWhere(h.name, h.kind)} />
+                  {land ? (
+                    <div className="card trk-land">
+                      <b>{land.country}</b>
+                      {land.fly ? <FlyIntoPick fly={land.fly} city={dest || land.fly.city} chosen={dest !== land.fly.city} onPick={setDest} />
+                        : land.failed ? <p className="small muted">{land.failed}</p> : <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Finding the best airport…</p>}
+                      {land.fly && <button className="btn" style={{ marginTop: 6 }} onClick={() => setOpen('when')}>Next: when</button>}
+                    </div>
+                  ) : dest && <div className="roam-opts"><button aria-pressed="true"><IconPin />{dest}</button></div>}
                 </>
               )}
             </section>
@@ -153,7 +190,7 @@ export default function Track() {
               )}
             </section>
             <div className="roam-panel-foot">
-              <button className="btn ghost" onClick={() => { setDest(''); setDates({ mode: 'set', depart: null, return: null }); setPeople(null); setDirect(false); setHours(ANY_HOURS); }}>Clear all</button>
+              <button className="btn ghost" onClick={() => { setDest(''); setLand(null); setDates({ mode: 'set', depart: null, return: null }); setPeople(null); setDirect(false); setHours(ANY_HOURS); }}>Clear all</button>
               <button className="btn" disabled={!dest} onClick={() => { setOpen(''); setReview({ ...spec }); }}><IconSearch />Review</button>
             </div>
           </div>
@@ -195,36 +232,103 @@ function WhoBody({ people, onChange }: { people: Who[]; onChange: (p: Who[]) => 
 function DatesBody({ dates, onDone }: { dates: Dates; onDone: (d: Dates) => void }) {
   const [mode, setMode] = useState<Dates['mode']>(dates.mode);
   const set = dates.mode === 'set' ? dates : null;
-  const dyn = dates.mode === 'dynamic' ? dates : null;
-  const [range, setRange] = useState({ start: (set?.depart || dyn?.from) || '', end: (set?.return || dyn?.to) || '' });
+  const [range, setRange] = useState({ start: set?.depart || '', end: set?.return || '' });
   const [flexible, setFlexible] = useState(false);
-  const [nights, setNights] = useState(dyn?.min_nights || 3);
-  const [out, setOut] = useState(dyn?.out_days || allDays());
-  const [back, setBack] = useState(dyn?.back_days || allDays());
-  const [oneWay, setOneWay] = useState(false);
-  const flip = (l: boolean[], i: number) => l.map((x, j) => (j === i ? !x : x));
+  const [oneWay, setOneWay] = useState(set ? !!set.depart && !set.return : false);
   return (
     <>
       <div className="seg" role="group" style={{ marginBottom: 14 }}>
         <button type="button" aria-pressed={mode === 'set'} onClick={() => setMode('set')}>Specific dates</button>
         <button type="button" aria-pressed={mode === 'dynamic'} onClick={() => setMode('dynamic')}>Flexible</button>
       </div>
-      {mode === 'dynamic' && <p className="small muted" style={{ margin: '-4px 2px 10px' }}>Tap the first and last day you could travel; the cheapest dates inside are watched.</p>}
-      <PickDates range={range} setRange={setRange} flexible={flexible} setFlexible={setFlexible} onNext={() => onDone(mode === 'set'
-        ? { mode: 'set', depart: range.start, return: oneWay ? null : range.end }
-        : { mode: 'dynamic', from: range.start, to: range.end, min_nights: nights, out_days: out, back_days: back, one_way: oneWay })} />
-      {mode === 'dynamic' && (
-        <div className="card trk-dyn">
-          <div className="between"><span>At least</span><span className="row"><button className="back" aria-label="Fewer nights" onClick={() => setNights(Math.max(1, nights - 1))}>−</button><b>{nights} night{nights === 1 ? '' : 's'}</b><button className="back" aria-label="More nights" onClick={() => setNights(Math.min(60, nights + 1))}>+</button></span></div>
-          <small>Leave on</small>
-          <div className="trk-days">{DAY_NAMES.map((d, i) => <button key={d} aria-pressed={out[i]} onClick={() => setOut(flip(out, i))}>{d}</button>)}</div>
-          {!oneWay && <><small>Come back on</small><div className="trk-days">{DAY_NAMES.map((d, i) => <button key={d} aria-pressed={back[i]} onClick={() => setBack(flip(back, i))}>{d}</button>)}</div></>}
-        </div>
+      {mode === 'dynamic' ? <FlexDates dates={dates.mode === 'dynamic' ? dates : null} onDone={onDone} /> : (
+        <>
+          <PickDates bare range={range} setRange={setRange} flexible={flexible} setFlexible={setFlexible} calendarOnly onNext={() => {}} />
+          <button className="card between trk-switch" role="switch" aria-checked={oneWay} onClick={() => setOneWay(!oneWay)}>
+            One way<span className="switch" style={{ background: oneWay ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: oneWay ? '21px' : '3px' }} />
+          </button>
+          <p className="small muted trk-dyn-say">{!range.start ? 'Tap the day you leave.' : oneWay ? `Leaving ${shortDate(range.start)}, one way.` : range.end ? `${rangeText(range.start, range.end)}.` : 'Now tap the day you come back.'}</p>
+          <button className="btn big" disabled={!range.start || (!oneWay && !range.end)} onClick={() => onDone({ mode: 'set', depart: range.start, return: oneWay ? null : range.end })}>Use these dates</button>
+        </>
       )}
+    </>
+  );
+}
+
+/** Flexible dates: the window to look in (tapped on the calendar, or a month at a time), how long the trip is (shortest and longest
+    stay), the days of the week and the times of day to leave and to come back; the cheapest dates that fit are watched. */
+function FlexDates({ dates, onDone }: { dates: Extract<Dates, { mode: 'dynamic' }> | null; onDone: (d: Dates) => void }) {
+  const [range, setRange] = useState({ start: dates?.from || '', end: dates?.to || '' });
+  const [lo, setLo] = useState(dates?.min_nights || 3);
+  const [hi, setHi] = useState<number | null>(dates ? dates.max_nights ?? null : 5);
+  const [out, setOut] = useState(dates?.out_days || allDays());
+  const [back, setBack] = useState(dates?.back_days || allDays());
+  const [outT, setOutT] = useState(dates?.out_times || allTimes());
+  const [backT, setBackT] = useState(dates?.back_times || allTimes());
+  const [oneWay, setOneWay] = useState(!!dates?.one_way);
+  const [flex, setFlex] = useState(false);
+  const flip = (l: boolean[], i: number) => { const n = l.map((x, j) => (j === i ? !x : x)); return n.some(Boolean) ? n : l; };
+  // A month at a time: from its first day (or today) to its last
+  const months = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: 8 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+      return { label: d.toLocaleDateString('en-GB', { month: 'short' }), start: i ? iso(d) : iso(now), end: iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)) };
+    });
+  }, []);
+  const STAYS: [string, number, number | null][] = [['Weekend', 1, 2], ['Long weekend', 3, 4], ['A week', 6, 8], ['Two weeks', 13, 15]];
+  const DAYSETS: [string, boolean[], boolean[]][] = [
+    ['Any day', allDays(), allDays()],
+    ['Weekends', [false, false, false, true, true, true, false], [true, false, false, false, false, false, true]],
+    ['Weekdays', [true, true, true, true, true, false, false], [true, true, true, true, true, false, false]],
+  ];
+  const same = (a: boolean[], b: boolean[]) => a.every((x, i) => x === b[i]);
+  const span = range.start && range.end ? Math.round((new Date(range.end).getTime() - new Date(range.start).getTime()) / 86400000) : 0;
+  const problem = !range.start || !range.end ? 'Pick the window first: tap its first and last day, or a month.'
+    : !oneWay && span < lo ? `The window is ${span} night${span === 1 ? '' : 's'} long: shorter than the shortest stay.` : '';
+  const done = () => onDone({ mode: 'dynamic', from: range.start, to: range.end, min_nights: lo, max_nights: oneWay ? null : hi, out_days: out, back_days: back, out_times: outT, back_times: backT, one_way: oneWay });
+  const Stepper = ({ value, set, min, label }: { value: number; set: (n: number) => void; min: number; label: string }) => (
+    <span className="row trk-step"><button className="back" aria-label={`${label}: fewer`} disabled={value <= min} onClick={() => set(value - 1)}>−</button><b>{value}</b><button className="back" aria-label={`${label}: more`} onClick={() => set(Math.min(60, value + 1))}>+</button></span>
+  );
+  return (
+    <>
+      <div className="trk-flex-sec">
+        <small>Look between</small>
+        <div className="trk-chips">{months.map((m) => <button key={m.label} aria-pressed={range.start === m.start && range.end === m.end} onClick={() => setRange({ start: m.start, end: m.end })}>{m.label}</button>)}</div>
+        <PickDates bare range={range} setRange={setRange} flexible={flex} setFlexible={setFlex} calendarOnly onNext={() => {}} />
+        <p className="small muted trk-dyn-say">{range.start && range.end ? `${rangeText(range.start, range.end)}: the cheapest dates inside are watched.` : range.start ? 'Now tap the last day you could be back.' : 'Tap the first day you could leave and the last you could be back.'}</p>
+      </div>
       <button className="card between trk-switch" role="switch" aria-checked={oneWay} onClick={() => setOneWay(!oneWay)}>
         One way<span className="switch" style={{ background: oneWay ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: oneWay ? '21px' : '3px' }} />
       </button>
-      {oneWay && mode === 'set' && range.start && <button className="btn big" style={{ marginTop: 12 }} onClick={() => onDone({ mode: 'set', depart: range.start, return: null })}>Use {shortDate(range.start)}, one way</button>}
+      {!oneWay && (
+        <div className="card trk-dyn">
+          <small>How long</small>
+          <div className="trk-chips">{STAYS.map(([l, a, b]) => <button key={l} aria-pressed={lo === a && hi === b} onClick={() => { setLo(a); setHi(b); }}>{l}</button>)}</div>
+          <div className="between"><span>Shortest stay</span><span className="row" style={{ gap: 6 }}><Stepper value={lo} min={1} label="Shortest stay" set={(n) => { setLo(n); if (hi != null && hi < n) setHi(n); }} /><span className="small muted">nights</span></span></div>
+          <div className="between"><span>Longest stay</span>
+            {hi == null ? <button className="acc-link" onClick={() => setHi(lo + 2)}>Any length · set one</button>
+              : <span className="row" style={{ gap: 6 }}><Stepper value={hi} min={lo} label="Longest stay" set={setHi} /><button className="acc-link" onClick={() => setHi(null)}>any</button></span>}
+          </div>
+        </div>
+      )}
+      <div className="card trk-dyn">
+        <div className="between"><small>Leave on</small><span className="trk-sets">{DAYSETS.map(([l, o]) => <button key={l} aria-pressed={same(out, o)} onClick={() => setOut(o)}>{l}</button>)}</span></div>
+        <div className="trk-days">{DAY_NAMES.map((d, i) => <button key={d} aria-pressed={out[i]} onClick={() => setOut(flip(out, i))}>{d}</button>)}</div>
+        <small>Leaving at</small>
+        <div className="trk-times">{TIMES.map(([n, h], i) => <button key={n} aria-pressed={outT[i]} onClick={() => setOutT(flip(outT, i))}><b>{n}</b><span>{h}</span></button>)}</div>
+      </div>
+      {!oneWay && (
+        <div className="card trk-dyn">
+          <div className="between"><small>Come back on</small><span className="trk-sets">{DAYSETS.map(([l, , b]) => <button key={l} aria-pressed={same(back, b)} onClick={() => setBack(b)}>{l}</button>)}</span></div>
+          <div className="trk-days">{DAY_NAMES.map((d, i) => <button key={d} aria-pressed={back[i]} onClick={() => setBack(flip(back, i))}>{d}</button>)}</div>
+          <small>Coming back at</small>
+          <div className="trk-times">{TIMES.map(([n, h], i) => <button key={n} aria-pressed={backT[i]} onClick={() => setBackT(flip(backT, i))}><b>{n}</b><span>{h}</span></button>)}</div>
+        </div>
+      )}
+      <p className="small muted trk-dyn-say">{problem || datesText({ mode: 'dynamic', from: range.start, to: range.end, min_nights: lo, max_nights: oneWay ? null : hi, out_days: out, back_days: back, out_times: outT, back_times: backT, one_way: oneWay })}</p>
+      <button className="btn big" disabled={!!problem} onClick={done}>Use these dates</button>
     </>
   );
 }
@@ -276,6 +380,13 @@ function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: 
   const [span, setSpan] = useState(hasHistory ? -1 : 30);
   const [more, setMore] = useState(false);
   const [goal, setGoal] = useState<string | null>(null);
+  const [redate, setRedate] = useState(false);
+  const [redateErr, setRedateErr] = useState('');
+  const changeDates = async (dates: Dates) => {
+    setRedateErr('');
+    try { await apiPut(`watches/${w.id}`, { spec: { ...w.spec, dates } }); setRedate(false); onChange(); }
+    catch (e) { setRedateErr(e instanceof ApiError ? e.message : 'Those dates could not be watched.'); }
+  };
   const froms = [...new Set(w.spec.passengers.map((p) => p.from))];
   const names = w.spec.passengers.map((p) => p.name).filter(Boolean);
   const seen = w.points.map((p) => p.total_eur);
@@ -294,7 +405,15 @@ function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: 
       <button className="trk-x" aria-label="Stop watching" onClick={async () => { await apiDelete(`watches/${w.id}`).catch(() => {}); onChange(); }}><IconClose /></button>
       <small className="trk-tag">{froms.join(' + ')} → {w.spec.destination}</small>
       <h3>{w.spec.destination}</h3>
-      <p className="small muted">{names.length === w.people ? names.join(', ') : `${w.people} passenger${w.people === 1 ? '' : 's'}`} · {datesText(w.spec.dates)}</p>
+      <p className="small muted">{names.length === w.people ? names.join(', ') : `${w.people} passenger${w.people === 1 ? '' : 's'}`} · {datesText(w.spec.dates)}
+        {' '}<button className="acc-link" onClick={() => setRedate(true)}>Change dates</button></p>
+      {redate && (
+        <Sheet title="Change the dates" onClose={() => setRedate(false)}>
+          <p className="small muted" style={{ marginTop: -6, marginBottom: 12 }}>The price line starts again from the new dates.</p>
+          <DatesBody dates={w.spec.dates} onDone={changeDates} />
+          {redateErr && <p className="acc-error" style={{ marginTop: 10 }}>{redateErr}</p>}
+        </Sheet>
+      )}
       <div className="trk-stats">
         <div><span>Now</span><b>{w.now ? euros(w.now.total_eur) : '—'}</b>
           {w.now && <small className={ch != null && ch < 0 ? 'down' : ch != null && ch > 0 ? 'up' : ''}>{ch == null ? 'new' : ch === 0 ? 'flat today' : `${ch < 0 ? '▼' : '▲'} ${euros(Math.abs(ch))} today`}</small>}</div>

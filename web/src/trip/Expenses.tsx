@@ -4,7 +4,7 @@ import { IconPlus, IconUpload } from '../components/Icons';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { longDate, todayIso } from '../lib/dates';
-import { balances, estimateBudget, euro, importExpenses, moneyView, PartId, partOf, PARTS, settle } from '../lib/money';
+import { balances, dailyCount, dayBudget, estimateBudget, euro, importExpenses, moneyView, PartId, partOf, PARTS, settle } from '../lib/money';
 import { Expense, Money, Person, Trip, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
@@ -85,16 +85,29 @@ export default function Expenses() {
 
       <section className="money-card">
         <div className="between"><h3>Budget</h3><button className="link-btn" onClick={() => { setMoney({ budget: undefined }); toast('Back to the estimate'); }}>Reset to the estimate</button></div>
-        {PARTS.map((p) => <BudgetLine key={p.id} label={p.label} colour={p.color} budget={view.budget[p.id] || 0} spent={view.spent[p.id]} perDay={p.daily ? (view.budget[p.id] || 0) / view.days : 0}
-          onChange={(v) => setMoney({ budget: { ...estimateBudget(trip), ...(trip.money?.budget || {}), [p.id]: v } })} />)}
+        <p className="small muted" style={{ margin: '2px 0 6px' }}>Set each part for the whole trip, or by the day when that is easier to know (a night, for where you sleep).</p>
+        {PARTS.map((p) => <BudgetLine key={p.id} trip={trip} part={p.id} label={p.label} colour={p.color} budget={view.budget[p.id] || 0} spent={view.spent[p.id]} perDay={p.daily ? (view.budget[p.id] || 0) / view.days : 0}
+          onChange={(v) => setMoney({ budget: { ...estimateBudget(trip), ...(trip.money?.budget || {}), [p.id]: v } })}
+          onDaily={(d) => { const daily = { ...(trip.money?.daily || {}) }; if (d) daily[p.id] = d; else delete daily[p.id]; setMoney({ daily }); }} />)}
       </section>
 
       <section className="money-card">
-        <div className="between"><h3>Day by day</h3><span className="small muted">about {euro(Math.round(view.perDay))} a day to spend</span></div>
+        <div className="between"><h3>Day by day</h3><span className="small muted">about {euro(Math.round(dayBudget(view)))} a day to spend</span></div>
         {!byDay.size && <p className="small muted" style={{ marginTop: 6 }}>Nothing spent yet. Add what you pay as you go, or bring it in from Splitwise or Tricount below.</p>}
         {[...byDay.entries()].map(([date, list]) => (
           <div key={date} className="day-spend">
-            <div className="between"><b>{longDate(date)}</b><b>{euro(list.reduce((s, e) => s + e.amount, 0))}</b></div>
+            {(() => {
+              // The day-to-day parts against what a day may take (flights and stays are paid once)
+              const dayly = list.filter((e) => PARTS.find((p) => p.id === partOf(e.category))?.daily).reduce((a, e) => a + e.amount, 0);
+              const cap = dayBudget(view);
+              return (
+                <>
+                  <div className="between"><b>{longDate(date)}</b><b>{euro(list.reduce((s, e) => s + e.amount, 0))}</b></div>
+                  {cap > 0 && dayly > 0 && <div className="day-cap"><span className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (dayly / cap) * 100)}%`, background: dayly > cap ? 'var(--red)' : 'var(--accent)' }} /></span>
+                    <small className={dayly > cap ? 'over' : ''}>{euro(Math.round(dayly))} of {euro(Math.round(cap))} for the day{dayly > cap ? ` · ${euro(Math.round(dayly - cap))} over` : ''}</small></div>}
+                </>
+              );
+            })()}
             {list.map((e) => (
               <button key={e.id} className="spend-row" onClick={() => setForm(e)}>
                 <i style={{ background: PARTS.find((p) => p.id === partOf(e.category))?.color }} />
@@ -116,20 +129,50 @@ export default function Expenses() {
   );
 }
 
-function BudgetLine({ label, colour, budget, spent, perDay, onChange }: { label: string; colour: string; budget: number; spent: number; perDay: number; onChange: (v: number) => void }) {
+function BudgetLine({ trip, part, label, colour, budget, spent, perDay, onChange, onDaily }: {
+  trip: Trip; part: PartId; label: string; colour: string; budget: number; spent: number; perDay: number;
+  onChange: (v: number) => void; onDaily: (d: { amount: number; each: boolean } | undefined) => void;
+}) {
+  const daily = trip.money?.daily?.[part];
+  const many = trip.people.length > 1;
+  const unit = part === 'Stay' ? 'night' : 'day';
   const [edit, setEdit] = useState(false);
-  const [value, setValue] = useState(String(budget));
+  const shown = daily ? daily.amount : budget;
+  const [value, setValue] = useState(String(shown));
   const over = budget > 0 && spent > budget;
-  const done = () => { const v = Number(value.replace(',', '.')); if (Number.isFinite(v) && v >= 0) onChange(Math.round(v)); setEdit(false); };
+  const done = () => {
+    const v = Number(value.replace(',', '.'));
+    if (Number.isFinite(v) && v >= 0) { if (daily) onDaily({ ...daily, amount: Math.round(v) }); else onChange(Math.round(v)); }
+    setEdit(false);
+  };
+  // To by the day: what the whole-trip amount comes to a day (each, when there are several of you); back: the whole amount it made
+  const toDaily = () => { const each = many; onDaily({ amount: Math.max(0, Math.round(budget / dailyCount(trip, part, each))), each }); };
+  const toTrip = () => { onDaily(undefined); onChange(budget); };
+  const count = daily ? dailyCount(trip, part, daily.each) : 0;
   return (
     <div className="budget-line">
       <div className="between">
-        <span><b>{label}</b><small>{euro(spent)} spent{perDay ? ` · ${euro(Math.round(perDay))} a day` : ''}</small></span>
+        <span><b>{label}</b><small>{euro(spent)} spent{daily ? ` · ${euro(budget)} in all` : perDay ? ` · ${euro(Math.round(perDay))} a day` : ''}</small></span>
         {edit
-          ? <input className="budget-input" autoFocus inputMode="decimal" aria-label={`Budget for ${label}`} value={value} onChange={(e) => setValue(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') setEdit(false); }} />
-          : <button className="budget-amount" aria-label={`Change the budget for ${label}`} onClick={() => { setValue(String(budget)); setEdit(true); }}>{euro(budget)}</button>}
+          ? <input className="budget-input" autoFocus inputMode="decimal" aria-label={`Budget for ${label}${daily ? ` a ${unit}` : ''}`} value={value} onChange={(e) => setValue(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') setEdit(false); }} />
+          : <button className="budget-amount" aria-label={`Change the budget for ${label}`} onClick={() => { setValue(String(shown)); setEdit(true); }}>{euro(shown)}{daily && <small> /{unit}{daily.each && many ? ' each' : ''}</small>}</button>}
       </div>
       <div className="bar" aria-hidden="true"><i style={{ width: `${budget ? Math.min(100, (spent / budget) * 100) : spent ? 100 : 0}%`, background: over ? 'var(--red)' : colour }} /></div>
+      {part !== 'Flights' && (
+        <div className="budget-by">
+          <span className="seg mini" role="group" aria-label={`${label}: set for`}>
+            <button type="button" aria-pressed={!daily} onClick={() => daily && toTrip()}>Whole trip</button>
+            <button type="button" aria-pressed={!!daily} onClick={() => !daily && toDaily()}>A {unit}</button>
+          </span>
+          {daily && many && (
+            <span className="seg mini" role="group" aria-label={`${label}: for whom`}>
+              <button type="button" aria-pressed={daily.each} onClick={() => onDaily({ amount: daily.each ? daily.amount * trip.people.length : Math.round(daily.amount / trip.people.length), each: true })}>Each</button>
+              <button type="button" aria-pressed={!daily.each} onClick={() => onDaily({ amount: daily.each ? daily.amount * trip.people.length : daily.amount, each: false })}>Group</button>
+            </span>
+          )}
+          {daily && <small className="muted">× {count / (daily.each && many ? trip.people.length : 1)} {unit}s{daily.each && many ? ` × ${trip.people.length}` : ''}</small>}
+        </div>
+      )}
     </div>
   );
 }

@@ -86,7 +86,7 @@ export function addToPlaces(t: Trip, entry: PlanEntry, from: string, day?: numbe
   const stop = stops.find((s) => s.toLowerCase() === entry.place.toLowerCase());
   const added: SavedPlace[] = itemsFor(entry, day)
     .filter((x) => !have.has(x.name.toLowerCase()))
-    .map((x) => ({ id: uid(), name: x.name, stop, area: entry.place, kind: x.kind, source: 'typed', via: `From “${from}” on Explore`, addedAt: new Date().toISOString() }));
+    .map((x) => ({ id: uid(), name: x.name, stop, area: entry.place, kind: x.kind, source: 'typed', via: `From “${from}” on Explore`, toSchedule: true, addedAt: new Date().toISOString() }));
   return { ...t, places: [...(t.places || []), ...added] };
 }
 

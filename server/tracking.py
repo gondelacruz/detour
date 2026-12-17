@@ -50,9 +50,17 @@ def _seed_history(conn, origin_id, dest_id, month):
 
 def add_route(conn, user_id, origin_name, dest_name, month, target_eur=None):
     """Starts tracking. Returns the new route's id. Raises ValueError for bad input, LimitReached at the limit."""
-    origin, dest = _place(conn, origin_name), _place(conn, dest_name)
-    if dest["kind"] == "country":
-        raise ValueError(f"{dest['name']} is a country: pick a city or an airport to track flights to.")
+    origin = _place(conn, origin_name)
+    try:
+        dest = _place(conn, dest_name)
+    except ValueError:
+        dest = None
+    if not dest or dest["kind"] == "country":   # a country: its best airport from this origin
+        from . import fly_into
+        try:
+            dest = _place(conn, fly_into.choose(conn, dest["name"] if dest else dest_name, [origin_name], month, use_ai=False)["city"])
+        except ValueError:
+            raise ValueError(f"Unknown place: {dest_name}")
     if origin["id"] == dest["id"]:
         raise ValueError("From and to are the same place.")
     codes = place_code(origin), place_code(dest)

@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { dropTodo, tickTodo, todosOf } from '../lib/todos';
 import { useScreenAi } from '../components/AiBar';
 import { dateOfDay, SLOTS, slotOf, sortItems } from '../lib/schedule';
 import { isoDay, num, ScreenAction, ScreenSpec, str } from '../lib/screenAi';
@@ -11,7 +12,7 @@ import { Block, Booking, BookingKind, Day, DayItem, PartOfDay, Trip, uid, update
 
 const TABS: Record<string, string> = {
   '': 'the vision board (pictures, notes and highlights of the trip)', schedule: 'the schedule: the days of the trip and what is planned in each',
-  places: 'the places saved for the trip, to put on days later', bookings: 'the bookings: flights, stays, trains and other tickets',
+  places: 'the places saved for the trip, by city and kind, each ticked off and put on a day', todo: 'the to do list: what is left to organise (dates, flights, stays, visas, tickets, places to fit in)', bookings: 'the bookings: flights, stays, trains and other tickets',
   expenses: 'the money: what each person paid and the budget',
 };
 const WHENS: PartOfDay[] = [...SLOTS, 'All day'];
@@ -36,7 +37,9 @@ function tripState(t: Trip, tab: string, extra?: unknown) {
       day: i + 1, date: dateOfDay(t, i), place: d.stop, title: d.title,
       items: sortItems(d.items).map((it) => ({ id: it.id, slot: slotOf(it), time: it.time, name: it.name, kind: it.kind, area: it.area || undefined })),
     })),
-    places: (t.places || []).slice(0, 40).map((p) => ({ id: p.id, name: p.name, area: p.area })),
+    places: (t.places || []).slice(0, 40).map((p) => ({ id: p.id, name: p.name, area: p.area, city: p.stop, kind: p.kind, ticked: p.done || undefined })),
+    to_do: todosOf(t).map((v) => ({ key: v.key, text: v.text, done: v.done || undefined })),
+    budget_per_day: t.money?.daily,
     bookings: (t.bookings || []).map((b) => ({ id: b.id, kind: b.kind, title: b.title, date: b.date, until: b.until, from: b.from, to: b.to })),
     expenses: (t.expenses || []).slice(-40).map((e) => ({ id: e.id, what: e.what, amount: e.amount, paid_by: e.paidBy, date: e.date })),
     ...(extra ? { looking_at: extra } : {}),
@@ -50,7 +53,7 @@ export function tripSpec(trip: Trip, tab: string, navigate: (to: string) => void
   const setDays = (fn: (days: Day[], t: Trip) => Day[]) => change((t) => (t.schedule ? { ...t, schedule: { ...t.schedule, days: fn(t.schedule.days.map((d) => ({ ...d, items: [...d.items] })), t) } } : t));
   const dayAt = (v: unknown, t: Trip) => { const n = num(v); return Number.isInteger(n) && n >= 1 && n <= (t.schedule?.days.length || 0) ? n - 1 : -1; };
   const actions: Record<string, ScreenAction> = {
-    open_tab: { does: 'Shows a tab of this trip.', args: '{tab: "vision", "schedule", "places", "bookings" or "expenses"}',
+    open_tab: { does: 'Shows a tab of this trip.', args: '{tab: "vision", "todo", "schedule", "places", "bookings" or "expenses"}',
       run: (a) => { const tb = str(a.tab); navigate(`/trip/${id}${tb === 'vision' || !TABS[tb] ? '' : `/${tb}`}`); } },
     rename_trip: { does: 'Renames the trip.', args: '{title}', run: (a) => { const v = str(a.title, 80); if (v) change((t) => ({ ...t, title: v })); } },
     set_dates: { does: 'Sets the trip\'s dates (the schedule then has to follow).', args: '{start: "YYYY-MM-DD", end: "YYYY-MM-DD"}',
@@ -121,6 +124,14 @@ export function tripSpec(trip: Trip, tab: string, navigate: (to: string) => void
     // ---- places, bookings, money, board ----
     save_place: { does: 'Saves a place to the trip\'s Places list (to put on a day later).', args: '{name, area?, kind?, note?}',
       run: (a) => { const n = str(a.name, 80); if (n) change((t) => ({ ...t, places: [...(t.places || []), { id: uid(), name: n, area: str(a.area, 60) || undefined, kind: str(a.kind, 20) || undefined, note: str(a.note, 240) || undefined, source: 'typed', addedAt: new Date().toISOString() }] })); } },
+    tick_place: { does: 'Ticks a place on the Places list off (been there, sorted), or back on.', args: '{id, ticked: true or false}',
+      run: (a) => change((t) => ({ ...t, places: (t.places || []).map((p) => (p.id === a.id ? { ...p, done: a.ticked !== false } : p)) })) },
+    add_todo: { does: 'Adds a to do to the trip\'s to do list.', args: '{text}',
+      run: (a) => { const text = str(a.text, 140); if (text) change((t) => ({ ...t, todos: [...(t.todos || []), { id: uid(), text, at: new Date().toISOString() }] })); } },
+    tick_todo: { does: 'Ticks a to do off, or back on, by its key from to_do.', args: '{key}',
+      run: (a) => { const v = todosOf(trip).find((x) => x.key === str(a.key)); if (!v) return 'That to do is not on the list.'; change((t) => tickTodo(t, v)); } },
+    remove_todo: { does: 'Takes a to do off the list, by its key.', args: '{key}',
+      run: (a) => { const v = todosOf(trip).find((x) => x.key === str(a.key)); if (!v) return 'That to do is not on the list.'; change((t) => dropTodo(t, v)); } },
     remove_place: { does: 'Takes a place off the Places list.', args: '{id}', run: (a) => change((t) => ({ ...t, places: (t.places || []).filter((p) => p.id !== a.id) })) },
     add_booking: { does: 'Records something booked: a stay, a train, a bus, a boat, a car or anything else (a flight is added with its number on the Bookings tab).', args: '{kind: stay, train, bus, boat, car or other, title, date?: "YYYY-MM-DD", until?: "YYYY-MM-DD", time?: "HH:MM", from?, to?, code?, price?: euros}',
       run: (a) => {

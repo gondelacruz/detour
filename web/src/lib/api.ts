@@ -154,6 +154,18 @@ export interface TrackedRoute {
   latest: { price_eur: number; day: string; departs_on: string; link: string | null } | null;
   change_week_eur: number | null; lowest_eur: number | null; below_target: boolean;
 }
+/** The airport to fly into for a trip that is a country so far, and why: the AI's pick when it is set up, else Detour's rules */
+export interface FlyInto { country: string; city: string; code: string; why: string; by: 'ai' | 'rules'; options: { city: string; code: string; eur: number | null }[] }
+const flyCache = new Map<string, Promise<FlyInto>>();
+export function flyInto(country: string, origins: string[], month?: string, context?: string) {
+  const key = JSON.stringify([country, [...origins].sort(), month, context]);
+  if (!flyCache.has(key)) flyCache.set(key, apiPost<FlyInto>('fly-into', { country, origins, month, context: (context || '').slice(0, 600) }, 30000).catch((e) => { flyCache.delete(key); throw e; }));
+  return flyCache.get(key)!;
+}
+/** The best day (from 1) and part of the day in a trip for one place, and why */
+export interface BestTime { day: number; when: 'Breakfast' | 'Morning' | 'Lunch' | 'Afternoon' | 'Dinner' | 'Night'; why: string; by: 'ai' | 'rules' }
+export const bestTime = (days: { stop: string; date?: string; weekday?: string; items: { when: string; name: string }[] }[], place: { name: string; kind?: string; area?: string; stop?: string; note?: string }) =>
+  apiPost<BestTime>('schedule/best-time', { days, place }, 30000);
 export const trackedRoutes = () => apiGet<{ limit: number; routes: TrackedRoute[] }>('tracking');
 export const trackRoute = (body: { origin: string; destination: string; month: string; target_eur?: number }) => apiPost<{ id: number }>('tracking', body);
 
@@ -180,8 +192,8 @@ export const tripIdeas = (body: {
 
 // ---- A pasted link's places (server/linkread.py) ----
 export interface LinkPlaces {
-  source: 'tiktok' | 'instagram' | 'youtube' | 'maps' | 'web'; title: string; text: string; author: string; url: string;
-  places: { name: string; area: string; note: string }[]; by_ai: boolean;
+  source: 'tiktok' | 'instagram' | 'youtube' | 'pinterest' | 'maps' | 'web'; title: string; text: string; author: string; url: string;
+  places: { name: string; area: string; note: string; kind?: string }[]; by_ai: boolean;
 }
 export const linkPlaces = (url: string, cities: string[]) => apiPost<LinkPlaces>('link/places', { url, cities }, 40000);
 

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -278,6 +278,56 @@ class TargetRequest(BaseModel):
     target_eur: Optional[float] = None
 
 
+class FlyIntoRequest(BaseModel):
+    country: str = Field(max_length=80)
+    origins: List[str] = Field(default_factory=list, max_length=9)
+    month: Optional[str] = Field(default=None, max_length=7)
+    context: str = Field(default="", max_length=600)
+
+
+_fly_hits = {}   # client address -> times of its recent airport picks
+FLY_INTO_PER_HOUR = int(os.environ.get("DETOUR_FLY_INTO_PER_HOUR", "30"))
+
+
+@app.post("/api/fly-into")
+def fly_into_country(body: FlyIntoRequest, request: Request, conn=Depends(get_conn)):
+    """The airport to fly into for a trip that is a country so far: {country, city, code, why, by, options}."""
+    use_ai = ai_content.configured() and _within_limit(_fly_hits, request, FLY_INTO_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    try:
+        got = fly_into.choose(conn, body.country, body.origins, body.month, body.context, use_ai=use_ai)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if got["by"] == "ai":
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    return got
+
+
+class BestTimeRequest(BaseModel):
+    days: List[dict] = Field(min_length=1, max_length=besttime.MAX_DAYS)
+    place: dict
+
+
+_best_hits = {}   # client address -> times of its recent "find a time" asks
+BEST_TIME_PER_HOUR = int(os.environ.get("DETOUR_BEST_TIME_PER_HOUR", "40"))
+
+
+@app.post("/api/schedule/best-time")
+def best_time(body: BestTimeRequest, request: Request, conn=Depends(get_conn)):
+    """The best day and part of the day in a trip for one place: {day, when, why, by}."""
+    use_ai = ai_content.configured() and _within_limit(_best_hits, request, BEST_TIME_PER_HOUR) \
+        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    try:
+        got = besttime.choose(body.days, body.place, use_ai=use_ai)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if got["by"] == "ai":
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    return got
+
+
 @app.get("/api/tracking")
 def tracked(user=Depends(current_user), conn=Depends(get_conn)):
     return {"limit": tracking.MAX_TRACKED, "routes": tracking.list_routes(conn, user["id"])}
@@ -381,6 +431,20 @@ def rewatch(watch_id: int, body: TargetRequest, user=Depends(current_user), conn
     if not found:
         raise HTTPException(404, "No such watch")
     return {"ok": True}
+
+
+@app.put("/api/watches/{watch_id}")
+def change_watch(watch_id: int, body: WatchRequest, background: BackgroundTasks, user=Depends(current_user), conn=Depends(get_conn)):
+    """The watch with new dates (or another change to its search): a new price line from now."""
+    try:
+        new_id = flightwatch.replace_watch(conn, user["id"], watch_id, body.spec)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if new_id is None:
+        raise HTTPException(404, "No such watch")
+    if ai_content.configured():
+        background.add_task(_advise_later, new_id)
+    return {"id": new_id}
 
 
 @app.delete("/api/watches/{watch_id}")

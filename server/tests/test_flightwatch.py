@@ -16,9 +16,9 @@ def fares(table):
     def offers_for(o, d, month, direct=False):
         out = []
         for n, fare in (table.get((o, d)) or {}).items():
-            eur, transfers, minutes = fare if isinstance(fare, tuple) else (fare, 0, None)
+            eur, transfers, minutes, hour = (fare + (None,))[:4] if isinstance(fare, tuple) else (fare, 0, None, None)
             if iso(n).startswith(month):
-                out.append({"price": eur, "departs_on": iso(n), "currency": "eur", "transfers": transfers, "minutes": minutes})
+                out.append({"price": eur, "departs_on": iso(n), "currency": "eur", "transfers": transfers, "minutes": minutes, "hour": hour})
         return out
     return offers_for
 
@@ -79,6 +79,23 @@ class Spec(Base):
         self.assertIn("at least 3 nights", flightwatch.describe(s))
         self.assertIn("leaving on a Friday", flightwatch.describe(s))
 
+    def test_length_of_stay_and_times_of_day_in_words(self):
+        s = flightwatch.clean_spec(self.conn, spec(dates={"mode": "dynamic", "from": iso(30), "to": iso(60), "min_nights": 3, "max_nights": 5,
+                                                          "out_times": [False, False, True, False], "back_times": [True, True, True, True]}), TODAY)
+        self.assertEqual((s["dates"]["min_nights"], s["dates"]["max_nights"]), (3, 5))
+        self.assertIn("3 to 5 nights", flightwatch.describe(s))
+        self.assertIn("leaving in the evening", flightwatch.describe(s))
+        self.assertNotIn("coming back in", flightwatch.describe(s))
+        same = flightwatch.clean_spec(self.conn, spec(dates={"mode": "dynamic", "from": iso(30), "to": iso(60), "min_nights": 4, "max_nights": 4}), TODAY)
+        self.assertIn(", 4 nights", flightwatch.describe(same))
+
+    def test_a_window_no_dates_fit_is_refused(self):
+        # Leaving only on a Monday and back only on a Monday, staying 2 to 3 nights: never
+        days = [True, False, False, False, False, False, False]
+        with self.assertRaisesRegex(ValueError, "No dates"):
+            flightwatch.clean_spec(self.conn, spec(dates={"mode": "dynamic", "from": iso(30), "to": iso(60), "min_nights": 2, "max_nights": 3,
+                                                          "out_days": days, "back_days": days}), TODAY)
+
 
 class Price(Base):
     def test_set_dates_add_up_every_leg(self):
@@ -103,6 +120,17 @@ class Price(Base):
         self.assertEqual(got["total_eur"], 260)
         self.assertEqual((got["depart"], got["return"]), (iso(33), iso(38)))
 
+    def test_longest_stay_and_times_of_day_narrow_the_dates(self):
+        one = [{"name": "", "from": "Dubai"}]
+        table = {("DXB", "AMM"): {31: (50, 0, None, 7), 33: (80, 0, None, 19)}, ("AMM", "DXB"): {36: (60, 0, None, 10), 44: (20, 0, None, 10)}}
+        loose = flightwatch.clean_spec(self.conn, spec(passengers=one, dates={"mode": "dynamic", "from": iso(30), "to": iso(45), "min_nights": 3}), TODAY)
+        self.assertEqual(flightwatch.price(self.conn, loose, fares(table), TODAY)["total_eur"], 70)       # 31 out, 44 back: 13 nights
+        short = dict(loose, dates=dict(loose["dates"], max_nights=5))
+        self.assertEqual(flightwatch.price(self.conn, short, fares(table), TODAY)["total_eur"], 110)     # 31 out, 36 back
+        evening = dict(short, dates=dict(short["dates"], out_times=[False, False, True, False]))
+        got = flightwatch.price(self.conn, evening, fares(table), TODAY)
+        self.assertEqual((got["depart"], got["return"], got["total_eur"]), (iso(33), iso(36), 140))
+
 
 class Watches(Base):
     table = {("DXB", "AMM"): {40: 150}, ("AMM", "DXB"): {47: 140}, ("LON", "AMM"): {40: 200}, ("AMM", "LON"): {47: 210}}
@@ -110,6 +138,18 @@ class Watches(Base):
     def add(self, **over):
         return flightwatch.add_watch(self.conn, self.user, spec(**over), fares(self.table), "test", today=TODAY,
                                      now="2027-01-10T00:00:00+00:00")
+
+    def test_new_dates_replace_the_watch(self):
+        wid = self.add()
+        new = flightwatch.replace_watch(self.conn, self.user, wid, spec(dates={"mode": "dynamic", "from": iso(38), "to": iso(50), "min_nights": 5, "max_nights": 8}),
+                                        offers_for=fares(self.table), source="test", today=TODAY, now="2027-01-10T00:00:00+00:00")
+        got = flightwatch.list_watches(self.conn, self.user)
+        self.assertEqual([w["id"] for w in got], [new])
+        self.assertEqual(got[0]["spec"]["dates"]["max_nights"], 8)
+        self.assertIsNone(flightwatch.replace_watch(self.conn, self.user + 1, new, spec()))
+        with self.assertRaisesRegex(ValueError, "passed"):
+            flightwatch.replace_watch(self.conn, self.user, new, spec(dates={"mode": "set", "depart": iso(-3), "return": None}), today=TODAY)
+        self.assertEqual(len(flightwatch.list_watches(self.conn, self.user)), 1)
 
     def test_add_checks_once_and_lists(self):
         wid = self.add()

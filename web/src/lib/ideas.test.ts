@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ideaFromExplore, isIdea } from './ideas';
+import { byInterest, ideaFromExplore, isIdea, moveId } from './ideas';
 
 const liked = {
   id: 'x1', title: 'Slow Lisbon and Sintra', country: 'Portugal', code: 'PT', themes: ['city'], best: [4, 5], summary: 'Tiles.',
@@ -17,5 +17,18 @@ describe('a liked trip becomes an idea', () => {
     expect(t.schedule!.days.map((d) => d.items.length)).toEqual([2, 1, 1, 0]);
     expect(t.dateLimits!.months).toEqual(['Apr', 'May']);
     expect(t.board.blocks.length).toBeGreaterThan(3);
+  });
+});
+
+describe('ideas in order of interest', () => {
+  const t = (id: string, createdAt: string, rank?: number) => ({ id, createdAt, rank }) as unknown as import('./trips').Trip;
+  it('puts placed ideas first, in their place, then the rest newest first', () => {
+    const l = [t('a', '2026-01-01'), t('b', '2026-01-03'), t('c', '2026-01-02', 1), t('d', '2026-01-01', 0)];
+    expect(byInterest(l).map((x) => x.id)).toEqual(['d', 'c', 'b', 'a']);
+  });
+  it('moves one to a new place', () => {
+    expect(moveId(['a', 'b', 'c', 'd'], 'd', 0)).toEqual(['d', 'a', 'b', 'c']);
+    expect(moveId(['a', 'b', 'c', 'd'], 'a', 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveId(['a', 'b'], 'a', 9)).toEqual(['b', 'a']);
   });
 });

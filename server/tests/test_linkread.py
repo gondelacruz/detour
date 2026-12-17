@@ -52,11 +52,16 @@ class LinkRead(unittest.TestCase):
     def test_the_model_names_the_places(self):
         said = {"source": "tiktok", "title": "10 ramen spots in Tokyo #ichiran #afuri", "text": "", "author": "ramenhunter",
                 "url": "https://www.tiktok.com/@r/video/1", "maps_name": None}
-        answer = json.dumps({"places": [{"name": "Ichiran", "area": "Shibuya", "note": "Solo booths"}, {"name": "Afuri"},
+        answer = json.dumps({"places": [{"name": "Ichiran", "area": "Shibuya", "note": "Solo booths", "kind": "Restaurant"}, {"name": "Afuri", "kind": "spaceship"},
                                         {"name": "ichiran"}, {"name": ""}]})
         got = linkread.reply(said["url"], ["Tokyo"], call=lambda *a, **k: answer, reader=lambda url: said)
         self.assertTrue(got["by_ai"])
         self.assertEqual([p["name"] for p in got["places"]], ["Ichiran", "Afuri"])
+        self.assertEqual([p["kind"] for p in got["places"]], ["restaurant", "other"])
+
+    def test_pinterest_links_are_known(self):
+        self.assertEqual(linkread.source_of("www.pinterest.co.uk"), "pinterest")
+        self.assertEqual(linkread.source_of("pin.it"), "pinterest")
 
     def test_without_the_model_the_title_is_the_place(self):
         said = {"source": "web", "title": "Café A Brasileira | Lisbon Guide", "text": "A famous café in Chiado.", "author": "",

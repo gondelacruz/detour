@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import ssl
+import re
 import sys
 import time
 import urllib.error
@@ -51,9 +52,15 @@ class RateLimited(Exception):
     pass
 
 
+def _hour(stamp):
+    """The local hour a flight leaves at, from "2026-12-20T07:35:00+01:00"; None when it is not there."""
+    m = re.match(r"\d{4}-\d\d-\d\dT(\d\d):", str(stamp or ""))
+    return int(m.group(1)) if m else None
+
+
 def aviasales_cheapest(token, origin, destination, month, direct=False):
     """The cheapest cached one-way prices for a route in a month, cheapest first, up to 30 tickets: a list of dicts
-    with price, currency, departs_on, transfers, minutes (time in the air and between flights; None when not given) (empty when
+    with price, currency, departs_on, hour (local hour it leaves; None when not given), transfers, minutes (time in the air and between flights; None when not given) (empty when
     nothing is cached). direct asks for non-stop tickets only.
     Raises RuntimeError on a real failure, RateLimited on HTTP 429."""
     params = {"origin": origin, "destination": destination, "departure_at": month, "one_way": "true",
@@ -75,6 +82,7 @@ def aviasales_cheapest(token, origin, destination, month, direct=False):
     rows = [r for r in (data if isinstance(data, list) else []) if isinstance(r.get("price"), (int, float))]
     currency = str(payload.get("currency", "eur")).lower()
     return [{"price": r["price"], "currency": currency, "departs_on": str(r.get("departure_at", ""))[:10] or None,
+             "hour": _hour(r.get("departure_at")),
              "transfers": r.get("transfers"),
              "minutes": next((r[k] for k in ("duration_to", "duration") if isinstance(r.get(k), (int, float)) and r[k] > 0), None)}
             for r in sorted(rows, key=lambda r: r["price"])]

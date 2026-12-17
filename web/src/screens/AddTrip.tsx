@@ -212,10 +212,11 @@ export default function AddTrip() {
   );
 }
 
-export function PickDates({ range, setRange, flexible, setFlexible, onNext, bare, nextLabel }: {
+export function PickDates({ range, setRange, flexible, setFlexible, onNext, bare, nextLabel, calendarOnly }: {
   range: { start: string; end: string }; setRange: (r: { start: string; end: string }) => void;
   flexible: boolean; setFlexible: (v: boolean) => void; onNext: () => void;
   bare?: boolean; nextLabel?: string;     // bare: no question above it (inside another screen's own heading)
+  calendarOnly?: boolean;                 // just the month to tap the days on: no "can move" switch, line or button
 }) {
   const account = useAccount();
   const holidays = useHolidays(account.homeCountry, account.ready);
@@ -261,6 +262,7 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext, bare
           })}
         </div>
       </div>
+      {!calendarOnly && <>
       <button className="card between" style={{ width: '100%', marginTop: 14, padding: '14px 16px', font: '600 14px var(--sans)' }} role="switch" aria-checked={flexible} onClick={() => setFlexible(!flexible)}>
         My dates can move a couple of days
         <span className="switch" style={{ background: flexible ? 'var(--accent)' : '#d4d2ca', ['--knob' as string]: flexible ? '21px' : '3px' }} />
@@ -271,6 +273,7 @@ export function PickDates({ range, setRange, flexible, setFlexible, onNext, bare
           : range.start ? 'Now tap the last day.' : 'Tap the first day.'}
       </p>
       <button className="btn big" disabled={!range.start || !range.end} onClick={onNext}>{nextLabel || 'Continue'}</button>
+      </>}
     </>
   );
 }

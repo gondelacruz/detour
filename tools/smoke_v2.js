@@ -125,7 +125,7 @@ function nextWeekend() {
   await page.click('button:has-text("Add 1 place")');
   await page.fill('#place-typed', 'Time Out Market');
   await page.press('#place-typed', 'Enter');
-  check(await page.locator('.place-card').count() === 2, 'places come from a link and by hand');
+  check(await page.locator('.pl-card').count() === 2, 'places come from a link and by hand');
   await shot(page, 'places');
 
   // Bookings: each person from home, where everyone sleeps

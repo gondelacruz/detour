@@ -1,7 +1,7 @@
 import type { ExploreTrip } from './api';
 import { applyAll } from './applyPlan';
 import { MONTHS_SHORT } from './dates';
-import { defaultBlocks, Person, Trip, uid } from './trips';
+import { defaultBlocks, Person, Trip, uid, updateTrip } from './trips';
 
 // A trip liked on Explore becomes an idea: a trip of your own with no dates yet, its route and its days from Explore, and the same
 // page as every trip (vision board, schedule, places, the dates you have in mind, flights to track, expenses). The Board shows
@@ -31,3 +31,18 @@ export function ideaFromExplore(t: ExploreTrip, me: Person): Trip {
 }
 
 export const isIdea = (t: Trip) => !!t.explore && !t.dates;
+
+/** Ideas in the person's own order, the one they want most first; ones not placed yet come after them, newest first */
+export const byInterest = (list: Trip[]) => [...list].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.createdAt.localeCompare(a.createdAt));
+
+/** The new order, from ids: each idea gets its place (only those whose place changed are saved) */
+export function setInterest(ideas: Trip[], ids: string[]) {
+  ids.forEach((id, i) => { if (ideas.find((t) => t.id === id)?.rank !== i) updateTrip(id, (t) => ({ ...t, rank: i })); });
+}
+
+/** Moves one id to a new index */
+export function moveId(ids: string[], id: string, to: number) {
+  const rest = ids.filter((x) => x !== id);
+  rest.splice(Math.max(0, Math.min(to, rest.length)), 0, id);
+  return rest;
+}

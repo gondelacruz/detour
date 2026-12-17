@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAccount } from './account';
-import { cityInfo, countryInfo, Fare, faresFrom, visaFor, VisaCheck } from './api';
+import { cityInfo, countryInfo, Fare, faresFrom, flyInto, FlyInto, visaFor, VisaCheck } from './api';
 import { countries } from './countries';
 import { daysBetween, MONTHS, MONTHS_SHORT } from './dates';
 import { Idea, Person, Trip } from './trips';
@@ -12,8 +12,10 @@ export interface PersonFare { person: Person; origin: string; fare?: Fare }
 export interface Facts {
   loading: boolean;
   country: string; code?: string;
-  /** The city flights and weather are for: the place itself, or a country's first city */
+  /** The city flights and weather are for: the place itself, or for a country the airport to fly into */
   city?: string;
+  /** A country: why that airport, and the others to switch to (the group's own choice wins over the pick) */
+  flyInto?: FlyInto & { chosen: boolean };
   month?: string; high?: number; weather?: string;
   costs?: { stay: number; food: number; transport: number };
   fares: PersonFare[];
@@ -50,6 +52,7 @@ export function originsOf(t: Trip, homeCity?: string): { person: Person; origin:
 async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
   const month = tripMonth(t);
   const nights = tripNights(t);
+  let pick: FlyInto | undefined;
   let city: string | undefined, country = idea.country, costs: Facts['costs'], high: number | undefined, rain = 60, cities: string[] = [];
   if (idea.kind === 'city') {
     const info = await once(`city:${idea.place}:${month}`, () => cityInfo(idea.place, month)).catch(() => null);
@@ -59,6 +62,13 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
   } else {
     const info = await once(`country:${idea.place}`, () => countryInfo(idea.place)).catch(() => null);
     costs = info?.costs; cities = info?.cities.slice(0, 4) || []; city = cities[0]; country = info?.country || idea.place;
+    // The airport to fly into: the group's own choice, else the pick for this trip (who flies from where, when, what it is about)
+    const ym = t.dates?.start.slice(0, 7) || (month ? `${month >= new Date().getMonth() + 1 ? new Date().getFullYear() : new Date().getFullYear() + 1}-${String(month).padStart(2, '0')}` : undefined);
+    const about = [t.title, t.plan?.stops.map((s) => s.name).join(', '), (t.highlights || []).join(', '), t.dateLimits?.note].filter(Boolean).join('. ');
+    pick = await flyInto(country, originsOf(t, homeCity).map((o) => o.origin), ym, about).catch(() => undefined);
+    const own = t.flyInto?.[idea.place];
+    const fly = own || pick?.city;
+    if (fly) { city = fly; cities = [fly, ...cities.filter((c) => c !== fly)]; }
     if (city) {
       const c = await once(`city:${city}:${month}`, () => cityInfo(city!, month)).catch(() => null);
       high = c?.climate?.month?.high; rain = c?.climate?.month?.rain_mm ?? rain;
@@ -68,7 +78,8 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
   const fares: PersonFare[] = await Promise.all(originsOf(t, homeCity).map(async ({ person, origin }) => {
     const all = await once(`fares:${origin}:${nights}:${depart || ''}`, () => faresFrom(origin, nights, depart)).catch(() => null);
     const options = cities.map((c) => all?.fares[c]).filter(Boolean) as Fare[];
-    return { person, origin, fare: options.sort((a, b) => a.flight - b.flight)[0] };
+    // To the airport flown into when there is a fare for it; else the cheapest of the country's cities
+    return { person, origin, fare: (city && all?.fares[city]) || options.sort((a, b) => a.flight - b.flight)[0] };
   }));
   const prices = fares.map((f) => f.fare?.flight).filter((n): n is number => n != null);
   const flightMax = prices.length ? Math.max(...prices) : undefined;
@@ -90,6 +101,7 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
     }
   }
   return {
+    flyInto: pick ? { ...pick, city: city || pick.city, chosen: !!t.flyInto?.[idea.place] } : undefined,
     loading: false, country, code, city, month: month ? MONTHS[month - 1] : undefined, high: high != null ? Math.round(high) : undefined,
     weather: high != null ? weatherWord(high, rain) : undefined, costs, fares,
     flightFrom: prices.length ? Math.min(...prices) : undefined, flightMax, each, nightEach: stay != null ? Math.round(stay) : undefined, visa,
@@ -100,7 +112,7 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
 export function useFacts(trip: Trip, ideas: Idea[]): Record<string, Facts> {
   const account = useAccount();
   const [facts, setFacts] = useState<Record<string, Facts>>({});
-  const key = JSON.stringify([ideas.map((i) => i.place), trip.people.map((p) => [p.from, p.passports]), trip.dates, trip.dateLimits?.months, account.homeCity]);
+  const key = JSON.stringify([ideas.map((i) => i.place), trip.people.map((p) => [p.from, p.passports]), trip.dates, trip.dateLimits?.months, account.homeCity, trip.flyInto]);
   useEffect(() => {
     let live = true;
     ideas.forEach((idea) => {

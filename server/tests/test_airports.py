@@ -347,8 +347,10 @@ class Codes(unittest.TestCase):
         month = (date.today().replace(day=1) + timedelta(days=40)).strftime("%Y-%m")
         rid = tracking.add_route(conn, user, "Katowice", "Hobart", month)
         self.assertEqual(tracking.list_routes(conn, user)[0]["id"], rid)
-        with self.assertRaises(ValueError):
-            tracking.add_route(conn, user, "Dubai", "Spain", month)       # a country is somewhere to start, not to track
+        # A country is tracked to its best airport (server/fly_into.py): a city in it, never the country itself
+        rid = tracking.add_route(conn, user, "Dubai", "Spain", month)
+        got = conn.execute("SELECT p.kind, p.country_code FROM tracked_routes r JOIN places p ON p.id = r.destination_id WHERE r.id = ?", (rid,)).fetchone()
+        self.assertEqual((got["kind"], got["country_code"]), ("city", "ES"))
 
 
 class Api(unittest.TestCase):

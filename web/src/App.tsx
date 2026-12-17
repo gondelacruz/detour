@@ -16,6 +16,8 @@ import LikedTrip from './screens/LikedTrip';
 import Bookings from './trip/Bookings';
 import Expenses from './trip/Expenses';
 import { IdeaDates, IdeaDestinations, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
+import TodoTab from './trip/Todo';
+import ShareIn from './screens/ShareIn';
 import Places from './trip/Places';
 import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
@@ -40,6 +42,7 @@ export default function App() {
           <Route path="/trip/:id" element={<Shell><TripLayout /></Shell>}>
             <Route index element={<TripHome />} />
             <Route path="places" element={<Places />} />
+            <Route path="todo" element={<TodoTab />} />
             <Route path="schedule" element={<Schedule />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="expenses" element={<Expenses />} />
@@ -49,6 +52,7 @@ export default function App() {
             <Route path="who" element={<IdeaWho />} />
           </Route>
           <Route path="/board" element={<Shell><Board /></Shell>} />
+          <Route path="/share" element={<Shell><ShareIn /></Shell>} />
           <Route path="/account/:section?" element={<Shell><AccountScreen /></Shell>} />
           <Route path="/liked/:id" element={<Shell><LikedTrip /></Shell>} />
           <Route path="/explore" element={<Shell><Explore /></Shell>} />
