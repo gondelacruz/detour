@@ -117,7 +117,7 @@ export default function TripLayout() {
         </div>
       )}
       {renaming && <RenameSheet trip={trip} onClose={() => setRenaming(false)} />}
-      <TripAi trip={trip} />
+      <TripAi trip={trip} tab={tab} />
       {picking && <CoverPicker trip={trip} onClose={() => setPicking(false)} />}
       <div className={`trip-scroll scroll${pull.open ? ' pulled' : ''}`} ref={scroller} onScroll={onScroll} {...(map ? pull.handlers : swipe.handlers)}
         onClick={(e) => {

@@ -8,6 +8,8 @@ import { useAccount } from '../lib/account';
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api';
 import { rangeText, shortDate } from '../lib/dates';
 import { PickDates } from './AddTrip';
+import { useScreenAi } from '../components/AiBar';
+import { isoDay, str } from '../lib/screenAi';
 
 // Track: the first app's flight tracker. A search kept: who flies (each from their own city), where to and when (set dates, or a
 // window with a number of nights and the days of the week you can leave and come back), and two filters. Review says in words what
@@ -76,6 +78,19 @@ export default function Track() {
   const spec: Spec = { passengers: who, destination: dest, dates, target_eur: null, filters: { direct, max_hours: hours >= ANY_HOURS ? null : hours } };
   const filterCount = (direct ? 1 : 0) + (hours < ANY_HOURS ? 1 : 0);
   const whoText = who.length === 1 ? `${who[0].name || 'You'}${who[0].from ? ` from ${who[0].from}` : ', where from?'}` : `${who.length} passengers`;
+
+  useScreenAi({
+    screen: 'track', about: 'Track: flight prices the person watches (checked every few hours, with a call on when to book), and a bar to set up a new watch: where to, when, who flies from where, filters; then Review and track.',
+    state: () => ({ signed_in: account.signedIn, new_watch: { to: dest || undefined, dates, who, direct, max_hours: hours >= ANY_HOURS ? null : hours },
+      watching: (board?.watches || []).map((w) => ({ summary: w.summary, now_eur: w.now?.total_eur, best_eur: w.points.length ? Math.min(...w.points.map((p) => p.total_eur)) : undefined, call: w.advice?.verdict, why: w.advice?.headline })) }),
+    actions: {
+      set_watch_to: { does: 'Sets where the new watch flies to.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) setDest(c); } },
+      set_watch_dates: { does: 'Sets the dates of the new watch.', args: '{depart: "YYYY-MM-DD", return?: "YYYY-MM-DD"}', run: (a) => { const d = isoDay(a.depart); if (!d) return 'That date does not work.'; setDates({ mode: 'set', depart: d, return: isoDay(a.return) || null }); } },
+      set_watch_from: { does: 'Sets where the person flies from for the new watch.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) setPeople([{ ...who[0], from: c }, ...who.slice(1)]); } },
+      set_watch_filters: { does: 'Direct flights only, and a longest flight time.', args: '{direct?: true or false, max_hours?: number}', run: (a) => { if (typeof a.direct === 'boolean') setDirect(a.direct); if (typeof a.max_hours === 'number') setHours(Math.max(1, Math.min(ANY_HOURS, a.max_hours))); } },
+      review_watch: { does: 'Opens the review of the new watch, to confirm it.', args: '{}', run: () => { if (!dest) return 'Pick where to first.'; setReview({ ...spec }); } },
+    },
+  });
 
   return (
     <div className="screen scroll trk">

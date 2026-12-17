@@ -11,6 +11,8 @@ import { ExploreTrip, PlacePrice, roamPlaces } from '../lib/api';
 import { MONTHS } from '../lib/dates';
 import { euros, LEN, Place, setRoam, tripsPrefix, useRoam, useRoamGroup, whenText } from '../lib/roamState';
 import { useHeight, useSwipe } from '../trip/TripHero';
+import { useScreenAi } from '../components/AiBar';
+import { str } from '../lib/screenAi';
 
 // A city or a country from Roam, as a page of its own laid out like a trip: its pictures across the top (swipe or tap for the
 // next) with the like button, then the rounded page with its name and tabs. Overview is everything v1's card said; a country has
@@ -78,6 +80,17 @@ export default function PlacePage({ kind }: { kind: 'city' | 'country' }) {
   }, [name, kind, nights, country, city, land, costs, highlights.join('|'), cityNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const { isLiked, toggle } = useLiked();
   const on = isLiked(trip);
+
+  useScreenAi({
+    screen: `place/${kind}`, about: `The page of ${kind === 'city' ? 'a city' : 'a country'}, ${name}: an overview (what it is like, highlights, costs a day), ${kind === 'country' ? 'its cities with prices, ' : ''}flights there for the group, a few days' itinerary and a budget. It can be liked (kept as an idea on the Board).`,
+    state: () => ({ name, kind, country, tab, liked: on, highlights: highlights.slice(0, 10), costs_per_day_eur: costs || undefined, flight_each_eur: price?.each ?? undefined, nights,
+      cities: kind === 'country' ? byPrice.slice(0, 12).map((c) => ({ name: c, each_eur: cityPrices[c]?.each })) : undefined }),
+    actions: {
+      show_tab: { does: 'Shows a tab of this page.', args: `{tab: ${TABS.map((x) => x.id).join(', ')}}`, run: (a) => { const t = str(a.tab) as Tab; if (TABS.some((x) => x.id === t)) setTab(t); else return 'There is no such tab.'; } },
+      like: { does: 'Likes this place (kept as an idea on the Board), or unlikes it.', args: '{liked: true or false}', run: (a) => { if ((a.liked !== false) !== on) toggle(trip); } },
+      ...(kind === 'country' ? { fly_to_city: { does: 'Shows the flights to one of the country\'s cities.', args: '{city}', run: (a: Record<string, unknown>) => { const c = cityNames.find((x) => x.toLowerCase() === str(a.city).toLowerCase()); if (!c) return 'That city is not on the list.'; setFlyTo(c); setTab('flights'); } } } : {}),
+    },
+  });
 
   // Laid out like a trip of your own: the pictures behind, the page over them, and scrolled up, a band of the picture with the name
   const names = [name, ...(kind === 'country' ? cityNames : highlights).filter((x) => x !== name).slice(0, 4)];

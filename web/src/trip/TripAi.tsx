@@ -1,93 +1,165 @@
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { AiPanel, useAi, useAiBarFor } from '../components/AiBar';
-import { ApiError } from '../lib/api';
-import { applyOps, ItinOp, itineraryChat, NEW_TRIP, toDocument } from '../lib/tripAi';
-import { Trip, updateTrip } from '../lib/trips';
+import { useScreenAi } from '../components/AiBar';
+import { dateOfDay, SLOTS, slotOf, sortItems } from '../lib/schedule';
+import { isoDay, num, ScreenAction, ScreenSpec, str } from '../lib/screenAi';
+import { stopsFromDays } from '../lib/tripAi';
+import { Block, Booking, BookingKind, Day, DayItem, PartOfDay, Trip, uid, updateTrip } from '../lib/trips';
 
-/* The AI on a trip's page, as in the first app: what is typed in the AI bar is about this trip ("take out the touristy things, it's
-   Christmas at home", "26 to 30 I'm in Galicia"), and the answer comes right over the bar with the changes it would make, to apply
-   or not (a small clear change is made at once, with an undo). The page stays where it is. A whole new trip goes to the AI tab. */
+/* The AI on a trip's pages: it sees the whole trip (its days and what is in them, its places, bookings, money and people) and can
+   change any of it: "take out the touristy things, it's Christmas at home", "26 to 30 I'm in Galicia", "add dinner near the hotel on
+   Friday", "Ana paid €40 for the taxi". Every change can be undone from the answer's bubble. */
 
-interface Msg { role: 'user' | 'assistant'; text: string; hidden?: boolean }
-interface Proposal { summary: string; ops: ItinOp[]; state: 'open' | 'applied' | 'dropped'; before?: Pick<Trip, 'schedule' | 'plan'> }
+const TABS: Record<string, string> = {
+  '': 'the vision board (pictures, notes and highlights of the trip)', schedule: 'the schedule: the days of the trip and what is planned in each',
+  places: 'the places saved for the trip, to put on days later', bookings: 'the bookings: flights, stays, trains and other tickets',
+  expenses: 'the money: what each person paid and the budget',
+};
+const WHENS: PartOfDay[] = [...SLOTS, 'All day'];
+const KINDS = ['sight', 'museum', 'walk', 'view', 'market', 'food', 'trip', 'relax', 'travel', 'free', 'note'];
+const partOf = (v: unknown): PartOfDay | null => {
+  const s = str(v).toLowerCase();
+  if (s === 'evening') return 'Night';
+  if (s === 'late afternoon') return 'Afternoon';
+  return WHENS.find((w) => w.toLowerCase() === s) || null;
+};
+const time = (v: unknown) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()) ? v.trim() : undefined);
 
-const keyOf = (id: string) => `detour.v2.tripai.${id}`;
-const loadMsgs = (id: string): Msg[] => { try { return JSON.parse(sessionStorage.getItem(keyOf(id)) || '[]'); } catch { return []; } };
-
-function opWords(op: ItinOp): string {
-  switch (op.op) {
-    case 'add': return `Day ${op.day}: ${op.item?.name}`;
-    case 'remove': return op.day ? `Day ${op.day}: ${op.name}` : `${op.name}`;
-    case 'move': return `${op.name} → ${op.day ? `day ${op.day}` : ''}${op.day && op.when ? ', ' : ''}${op.when ? op.when.toLowerCase() : ''}`;
-    case 'title': return `Day ${op.day} is now “${op.title}”`;
-    case 'place': return `Days ${op.from}${op.to && op.to !== op.from ? `–${op.to}` : ''} in ${op.name}`;
-  }
+/** What the trip page shows, for the AI: compact, with the real ids */
+function tripState(t: Trip, tab: string, extra?: unknown) {
+  const days = t.schedule?.days || [];
+  return {
+    tab: tab || 'vision',
+    trip: { title: t.title, where: t.destination ? `${t.destination.name}${t.destination.kind === 'city' && t.destination.country ? `, ${t.destination.country}` : ''}` : 'not picked yet',
+      dates: t.dates ? `${t.dates.start} to ${t.dates.end}` : 'no dates yet', stops: t.plan?.stops.map((s) => `${s.name} (${s.nights} nights)`) },
+    people: t.people.map((p) => ({ id: p.id, name: p.name, from: p.from, me: p.me || undefined })),
+    days: days.map((d, i) => ({
+      day: i + 1, date: dateOfDay(t, i), place: d.stop, title: d.title,
+      items: sortItems(d.items).map((it) => ({ id: it.id, slot: slotOf(it), time: it.time, name: it.name, kind: it.kind, area: it.area || undefined })),
+    })),
+    places: (t.places || []).slice(0, 40).map((p) => ({ id: p.id, name: p.name, area: p.area })),
+    bookings: (t.bookings || []).map((b) => ({ id: b.id, kind: b.kind, title: b.title, date: b.date, until: b.until, from: b.from, to: b.to })),
+    expenses: (t.expenses || []).slice(-40).map((e) => ({ id: e.id, what: e.what, amount: e.amount, paid_by: e.paidBy, date: e.date })),
+    ...(extra ? { looking_at: extra } : {}),
+  };
 }
 
-export function TripAi({ trip }: { trip: Trip }) {
-  const { slot, open } = useAi();
+/** The trip's screen for the AI: its state and everything it can change. `extra` is what is open on top (an activity's page). */
+export function tripSpec(trip: Trip, tab: string, navigate: (to: string) => void, extra?: { state: unknown; actions?: Record<string, ScreenAction> }): ScreenSpec {
+  const id = trip.id;
+  const change = (fn: (t: Trip) => Trip) => updateTrip(id, fn);
+  const setDays = (fn: (days: Day[], t: Trip) => Day[]) => change((t) => (t.schedule ? { ...t, schedule: { ...t.schedule, days: fn(t.schedule.days.map((d) => ({ ...d, items: [...d.items] })), t) } } : t));
+  const dayAt = (v: unknown, t: Trip) => { const n = num(v); return Number.isInteger(n) && n >= 1 && n <= (t.schedule?.days.length || 0) ? n - 1 : -1; };
+  const actions: Record<string, ScreenAction> = {
+    open_tab: { does: 'Shows a tab of this trip.', args: '{tab: "vision", "schedule", "places", "bookings" or "expenses"}',
+      run: (a) => { const tb = str(a.tab); navigate(`/trip/${id}${tb === 'vision' || !TABS[tb] ? '' : `/${tb}`}`); } },
+    rename_trip: { does: 'Renames the trip.', args: '{title}', run: (a) => { const v = str(a.title, 80); if (v) change((t) => ({ ...t, title: v })); } },
+    set_dates: { does: 'Sets the trip\'s dates (the schedule then has to follow).', args: '{start: "YYYY-MM-DD", end: "YYYY-MM-DD"}',
+      run: (a) => { const s = isoDay(a.start), e = isoDay(a.end); if (!s || !e || e < s) return 'Those dates do not work.'; change((t) => ({ ...t, dates: { start: s, end: e, flexible: false } })); } },
+    add_person: { does: 'Adds someone to the trip.', args: '{name, from?: their home city}',
+      run: (a) => { const n = str(a.name, 40); if (n) change((t) => ({ ...t, people: [...t.people, { id: uid(), name: n, from: str(a.from, 60) || undefined }] })); } },
+    remove_person: { does: 'Takes someone off the trip.', args: '{id}', run: (a) => change((t) => ({ ...t, people: t.people.filter((p) => p.id !== a.id || p.me) })) },
+    // ---- the days ----
+    add_item: { does: 'Adds something to a day: a place to see, a meal, a walk, free time.', args: `{day: number from 1, slot: ${WHENS.join(', ')}, name, kind: ${KINDS.join(', ')}, area?, note?: one short sentence, time?: "HH:MM", hours?}`,
+      run: (a) => {
+        const name = str(a.name, 80);
+        if (!name) return 'That needs a name.';
+        let bad = '';
+        setDays((days, t) => {
+          const i = dayAt(a.day, t);
+          if (i < 0) { bad = `There is no day ${a.day}.`; return days; }
+          const kind = KINDS.includes(str(a.kind)) ? str(a.kind) : 'sight';
+          const item: DayItem = { id: uid(), when: partOf(a.slot) || (kind === 'food' ? 'Dinner' : 'Afternoon'), kind, name,
+            ...(str(a.area, 60) ? { area: str(a.area, 60) } : {}), ...(str(a.note, 240) ? { note: str(a.note, 240) } : {}), ...(time(a.time) ? { time: time(a.time) } : {}),
+            ...(num(a.hours) > 0 ? { hours: Math.min(12, num(a.hours)) } : {}) };
+          days[i].items.push(item);
+          return days;
+        });
+        return bad || undefined;
+      } },
+    remove_item: { does: 'Takes something out of the days.', args: '{id}',
+      run: (a) => {
+        let found = false;
+        setDays((days) => days.map((d) => ({ ...d, items: d.items.filter((it) => { if (it.id === a.id) { found = true; return false; } return true; }) })));
+        return found ? undefined : 'Something to remove was not there.';
+      } },
+    move_item: { does: 'Moves something to another day and/or part of the day, or gives it a time.', args: `{id, day?: number from 1, slot?: ${WHENS.join(', ')}, time?: "HH:MM"}`,
+      run: (a) => {
+        let bad = 'Something to move was not there.';
+        setDays((days, t) => {
+          const from = days.findIndex((d) => d.items.some((it) => it.id === a.id));
+          if (from < 0) return days;
+          const to = a.day == null ? from : dayAt(a.day, t);
+          if (to < 0) { bad = `There is no day ${a.day}.`; return days; }
+          const it = days[from].items.find((x) => x.id === a.id)!;
+          const when = partOf(a.slot);
+          const moved: DayItem = { ...it, ...(when ? { when } : {}), ...(a.time !== undefined ? { time: time(a.time) } : {}) };
+          days[from].items = days[from].items.filter((x) => x.id !== a.id);
+          days[to].items.push(moved);
+          bad = '';
+          return days;
+        });
+        return bad || undefined;
+      } },
+    edit_item: { does: 'Changes the name, note or area of something in the days.', args: '{id, name?, note?, area?}',
+      run: (a) => setDays((days) => days.map((d) => ({ ...d, items: d.items.map((it) => (it.id === a.id ? { ...it, ...(str(a.name, 80) ? { name: str(a.name, 80) } : {}), ...(a.note !== undefined ? { note: str(a.note, 240) || undefined } : {}), ...(a.area !== undefined ? { area: str(a.area, 60) || undefined } : {}) } : it)) }))) },
+    rename_day: { does: 'Gives a day a new title.', args: '{day: number from 1, title}',
+      run: (a) => { const v = str(a.title, 80); if (v) setDays((days, t) => { const i = dayAt(a.day, t); if (i >= 0) days[i] = { ...days[i], title: v }; return days; }); } },
+    set_days_place: { does: 'Spends some days of the trip in another place (a road trip, a few nights somewhere else, going home): those days move there; then fill them with add_item.', args: '{from: day number, to: day number, place}',
+      run: (a) => {
+        const place = str(a.place, 60);
+        if (!place) return 'That needs a place.';
+        let bad = '';
+        change((t) => {
+          if (!t.schedule) return t;
+          const f = dayAt(a.from, t), l = dayAt(a.to ?? a.from, t);
+          if (f < 0 || l < f) { bad = 'Those days are not in the trip.'; return t; }
+          const days = t.schedule.days.map((d, i) => (i >= f && i <= l ? { ...d, stop: place } : d));
+          return { ...t, schedule: { ...t.schedule, days }, ...(t.plan ? { plan: { ...t.plan, stops: stopsFromDays(t.plan.stops, days) } } : {}) };
+        });
+        return bad || undefined;
+      } },
+    // ---- places, bookings, money, board ----
+    save_place: { does: 'Saves a place to the trip\'s Places list (to put on a day later).', args: '{name, area?, kind?, note?}',
+      run: (a) => { const n = str(a.name, 80); if (n) change((t) => ({ ...t, places: [...(t.places || []), { id: uid(), name: n, area: str(a.area, 60) || undefined, kind: str(a.kind, 20) || undefined, note: str(a.note, 240) || undefined, source: 'typed', addedAt: new Date().toISOString() }] })); } },
+    remove_place: { does: 'Takes a place off the Places list.', args: '{id}', run: (a) => change((t) => ({ ...t, places: (t.places || []).filter((p) => p.id !== a.id) })) },
+    add_booking: { does: 'Records something booked: a stay, a train, a bus, a boat, a car or anything else (a flight is added with its number on the Bookings tab).', args: '{kind: stay, train, bus, boat, car or other, title, date?: "YYYY-MM-DD", until?: "YYYY-MM-DD", time?: "HH:MM", from?, to?, code?, price?: euros}',
+      run: (a) => {
+        const kind = (['stay', 'train', 'bus', 'boat', 'car', 'other'].includes(str(a.kind)) ? str(a.kind) : 'other') as BookingKind;
+        const b: Booking = { id: uid(), kind, title: str(a.title, 80) || kind, date: isoDay(a.date) || undefined, until: isoDay(a.until) || undefined, time: time(a.time),
+          from: str(a.from, 60) || undefined, to: str(a.to, 60) || undefined, code: str(a.code, 30) || undefined, price: num(a.price) > 0 ? num(a.price) : undefined };
+        change((t) => ({ ...t, bookings: [...(t.bookings || []), b] }));
+      } },
+    remove_booking: { does: 'Deletes a booking from the trip.', args: '{id}', run: (a) => change((t) => ({ ...t, bookings: (t.bookings || []).filter((b) => b.id !== a.id) })) },
+    add_expense: { does: 'Records money spent: who paid, how much, split between whom (everyone when not said).', args: '{what, amount: euros, paid_by: person id, split?: [person ids], date?: "YYYY-MM-DD", category?: food, stay, transport, fun or other}',
+      run: (a) => {
+        const amount = num(a.amount);
+        if (!(amount > 0)) return 'That needs an amount.';
+        change((t) => {
+          const ids = t.people.map((p) => p.id);
+          const paidBy = ids.includes(str(a.paid_by)) ? str(a.paid_by) : (t.people.find((p) => p.me) || t.people[0])?.id || 'me';
+          const split = Array.isArray(a.split) ? (a.split as unknown[]).map((x) => str(x)).filter((x) => ids.includes(x)) : [];
+          return { ...t, expenses: [...(t.expenses || []), { id: uid(), what: str(a.what, 80) || 'Expense', amount, paidBy, split: split.length ? split : ids, date: isoDay(a.date) || new Date().toISOString().slice(0, 10), category: str(a.category, 20) || 'other' }] };
+        });
+      } },
+    remove_expense: { does: 'Deletes an expense.', args: '{id}', run: (a) => change((t) => ({ ...t, expenses: (t.expenses || []).filter((e) => e.id !== a.id) })) },
+    add_note: { does: 'Puts a note on the trip\'s vision board.', args: '{text}',
+      run: (a) => { const text = str(a.text, 400); if (text) change((t) => ({ ...t, board: { ...t.board, blocks: [...t.board.blocks, { id: uid(), type: 'note', size: 'half', text } as Block] } })); } },
+    ...(extra?.actions || {}),
+  };
+  const days = trip.schedule?.days.length || 0;
+  return {
+    screen: `trip/${tab || 'vision'}`,
+    about: `A trip in Detour, on ${TABS[tab] ?? TABS['']}. ${days ? `Its schedule has ${days} days; "day" numbers count from 1 and each has its date.` : 'Its days are not planned yet.'} The person can ask anything about the trip and have any of it changed.`,
+    placeholder: 'Ask or change anything on this trip…',
+    state: () => tripState(trip, tab, extra?.state),
+    actions,
+    snapshot: () => { const before = trip; return () => updateTrip(id, () => ({ ...before, updatedAt: new Date().toISOString() })); },
+  };
+}
+
+/** The trip's pages: the AI is asked about this trip, on the tab on show */
+export function TripAi({ trip, tab }: { trip: Trip; tab: string }) {
   const navigate = useNavigate();
-  const [msgs, setMsgs] = useState<Msg[]>(() => loadMsgs(trip.id));
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const [chips, setChips] = useState<string[]>([]);
-  const [prop, setProp] = useState<Proposal | null>(null);
-  const [shown, setShown] = useState(false);
-  const can = !!trip.destination && !!trip.schedule?.days.length;
-  useEffect(() => { try { sessionStorage.setItem(keyOf(trip.id), JSON.stringify(msgs.slice(-20))); } catch { /* fine */ } }, [msgs, trip.id]);
-  useEffect(() => { if (!open) setShown(false); }, [open]);
-
-  const apply = (p: Proposal) => {
-    const before = { schedule: trip.schedule, plan: trip.plan };
-    updateTrip(trip.id, (t) => applyOps(t, p.ops));
-    setProp({ ...p, state: 'applied', before });
-    setMsgs((m) => [...m, { role: 'user', text: 'I applied the changes.', hidden: true }]);
-  };
-  const undo = (p: Proposal) => {
-    if (p.before) updateTrip(trip.id, (t) => ({ ...t, schedule: p.before!.schedule, plan: p.before!.plan }));
-    setProp({ ...p, state: 'dropped', before: undefined });
-    setMsgs((m) => [...m, { role: 'user', text: 'I undid those changes.', hidden: true }]);
-  };
-
-  async function send(text: string) {
-    const t = text.trim();
-    if (!t || busy) return;
-    if (NEW_TRIP.test(t)) { navigate('/ai', { state: { ask: t } }); return; }
-    if (prop?.state === 'open') setProp({ ...prop, state: 'dropped' });
-    const next: Msg[] = [...msgs, { role: 'user', text: t }];
-    setMsgs(next); setShown(true); setBusy(true); setProblem(''); setChips([]);
-    try {
-      const r = await itineraryChat(toDocument(trip), next.slice(-20).map((m) => ({ role: m.role, text: m.text.slice(0, 1900) })));
-      setMsgs([...next, { role: 'assistant', text: r.say || '' }]);
-      setChips(r.suggestions || []);
-      if (r.proposal?.ops?.length) {
-        const p: Proposal = { summary: r.proposal.summary, ops: r.proposal.ops, state: 'open' };
-        if (r.proposal.auto) apply(p); else setProp(p);
-      } else setProp(null);
-    } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : 'The AI did not answer in time. Try again.');
-    } finally { setBusy(false); }
-  }
-
-  useAiBarFor(can ? { placeholder: 'Change this trip…', send, busy } : null);
-  if (!can || !shown || !slot) return null;
-  return createPortal(
-    <AiPanel title={`AI · ${trip.title}`} msgs={msgs.filter((m) => !m.hidden).slice(-6)} busy={busy} problem={problem} chips={chips} onChip={send}
-      onClose={() => setShown(false)} onFull={() => navigate('/ai')}>
-      {prop && prop.state !== 'dropped' && (
-        <div className={`ai-prop${prop.state === 'applied' ? ' done' : ''}`}>
-          <b>{prop.state === 'applied' ? 'Done: ' : ''}{prop.summary}</b>
-          <ul>{prop.ops.map((o, i) => <li key={i} className={o.op}>{opWords(o)}</li>)}</ul>
-          <div className="row">
-            {prop.state === 'open'
-              ? <><button type="button" className="no" onClick={() => setProp({ ...prop, state: 'dropped' })}>Not now</button><button type="button" className="yes" onClick={() => apply(prop)}>Apply</button></>
-              : <button type="button" className="no" onClick={() => undo(prop)}>Undo</button>}
-          </div>
-        </div>
-      )}
-    </AiPanel>,
-    slot,
-  );
+  useScreenAi(tripSpec(trip, tab, navigate));
+  return null;
 }

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam
+from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -1033,6 +1033,68 @@ def day_fill(body: DayFillRequest, request: Request, conn=Depends(get_conn)):
         return {"items": dayfill.fill(body.model_dump())}
     except dayfill.NoFill as err:
         raise HTTPException(503, str(err))
+
+
+class ScreenAction(BaseModel):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    does: Annotated[str, StringConstraints(max_length=300)] = ""
+    args: Annotated[str, StringConstraints(max_length=300)] = ""
+
+
+class ScreenTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: Annotated[str, StringConstraints(max_length=2000)]
+
+
+class ScreenAskRequest(BaseModel):
+    screen: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    about: Annotated[str, StringConstraints(max_length=400)] = ""
+    state: Any = None
+    actions: List[ScreenAction] = Field(default_factory=list, max_length=30)
+    history: List[ScreenTurn] = Field(default_factory=list, max_length=16)
+    text: Annotated[str, StringConstraints(min_length=1, max_length=1500)]
+    today: Annotated[str, StringConstraints(max_length=20)] = ""
+
+
+@app.post("/api/screen/ask")
+def screen_ask(body: ScreenAskRequest, request: Request, conn=Depends(get_conn)):
+    """The AI bar on any screen of the new app: {say, actions: [{name, args}]}, actions only among those the screen offered (see
+    screenai.py). Errors carry detail.code: not_configured (503), rate or budget (429), upstream (502), bad_request (400)."""
+    if len(json.dumps(body.state, default=str)) > screenai.MAX_STATE:
+        raise HTTPException(400, {"code": "bad_request", "message": "There is too much on this screen to send."})
+    if not ai_content.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
+    if not _chat_allowed(request):
+        raise HTTPException(429, {"code": "rate", "message": "That is a lot of questions. Try again in a little while."})
+    if ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "budget", "message": "The AI has had its questions for today. Try again tomorrow."})
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+    try:
+        return screenai.ask(body.screen, body.about, body.state, [a.model_dump() for a in body.actions],
+                            [t.model_dump() for t in body.history], body.text, today=body.today)
+    except screenai.NoAnswer as err:
+        raise HTTPException(502, {"code": "upstream", "message": str(err)})
+
+
+_brief_hits = {}
+
+
+@app.get("/api/activity/brief")
+def activity_brief(request: Request, name: str = Query(..., min_length=1, max_length=100), city: str = Query(..., min_length=1, max_length=80),
+                   country: str = Query("", max_length=60), kind: str = Query("", max_length=20), area: str = Query("", max_length=60),
+                   note: str = Query("", max_length=240), conn=Depends(get_conn)):
+    """The page about one thing to do: {about, highlights, tips, how_long, best_time, cost, good_for, nearby} (screenai.brief)."""
+    if not ai_content.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
+    if not _within_limit(_brief_hits, request, 120) or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "rate", "message": "Try again in a little while."})
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+    try:
+        return screenai.brief(name, city, country, kind, area, note)
+    except screenai.NoAnswer as err:
+        raise HTTPException(502, {"code": "upstream", "message": str(err)})
 
 
 class TripIdeasRequest(BaseModel):

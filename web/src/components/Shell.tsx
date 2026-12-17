@@ -25,13 +25,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const el = bar.current;
     if (!el) return;
-    const set = () => document.documentElement.style.setProperty('--tabbar-top', `${Math.round(window.innerHeight - el.getBoundingClientRect().top)}px`);
+    const set = () => { const r = el.getBoundingClientRect(); if (r.height && !document.documentElement.classList.contains('ai-typing')) document.documentElement.style.setProperty('--tabbar-top', `${Math.round(window.innerHeight - r.top)}px`); };
     set();
+    // (again once the styles and fonts are in, and when the page moves under it)
+    const later = [100, 600, 1500].map((ms) => window.setTimeout(set, ms));
     const ro = new ResizeObserver(set);
     ro.observe(el);
     window.addEventListener('resize', set);
-    return () => { ro.disconnect(); window.removeEventListener('resize', set); };
-  }, []);
+    return () => { later.forEach(clearTimeout); ro.disconnect(); window.removeEventListener('resize', set); };
+  }, [pathname, ai.open]);
   return (
     <div className="shell">
       <main className="panel"><div className="panel-inner">{children}</div></main>

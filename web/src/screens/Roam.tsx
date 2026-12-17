@@ -15,7 +15,9 @@ import { useAccount } from '../lib/account';
 import { CountryInfo, exploreAsk, Layovers, layovers, MeetCity, PairCity, PlaceHit, PlacePrice, RoamCountry, roamMeet, roamPair, roamPlaces, RoamWorld, roamWorld, searchPlaces } from '../lib/api';
 import { useWhereIs } from '../lib/geo';
 import { Ask, euros, getCountry, Layer, LongWeekend, Mix, Place, Timing, tripsPrefix, useRoam, useRoamGroup, VISA_COLOURS, VISA_TEXT, When, Where, whenText } from '../lib/roamState';
-import { Person } from '../lib/trips';
+import { Person, uid } from '../lib/trips';
+import { useScreenAi } from '../components/AiBar';
+import { isoDay, str } from '../lib/screenAi';
 
 // Roam: where can you go, and for how much (v1's "Explore the map"). One search bar, compact until tapped: where (one box for a
 // country, a city, a region or a few words for the AI: "somewhere warm in March"), when (specific dates, or flexible: weekends,
@@ -54,6 +56,43 @@ export default function Roam() {
     const t = setTimeout(() => roamWorld(JSON.parse(ask)).then((w) => live && setWorld(w)).catch(() => { if (live) { setWorld(null); setWorldFailed(true); } }), 150);
     return () => { live = false; clearTimeout(t); };
   }, [ask]);
+
+  // The AI bar: what the map shows, and how to change it
+  const cheapest = world ? Object.values(world.countries).filter((c) => c.price != null).sort((a, b) => a.price! - b.price!).slice(0, 15) : [];
+  useScreenAi({
+    screen: 'roam', about: 'Roam: a world map of where the person (and friends) can fly, with each country\'s visa needs and the flight price each, for the dates chosen. Searching a place zooms to it; a country\'s or city\'s page has flights, prices and an itinerary.',
+    state: () => ({ from: me.from, friends: people.map((p) => ({ name: p.name, from: p.from })), where: saved.where?.name || 'anywhere', when: whenText(saved.when), layer: saved.layer, view,
+      marked_countries: saved.ask?.countries, cheapest_countries: cheapest.map((c) => ({ name: c.name, each_eur: c.price, cheapest_city: c.city, visa: c.visa?.label })) }),
+    actions: {
+      set_where: { does: 'Zooms the map to a city or a country.', args: '{name}', run: async (a) => {
+        const hits = await searchPlaces(str(a.name, 80)).catch(() => [] as PlaceHit[]);
+        const h = hits[0];
+        if (!h) return `I could not find ${str(a.name, 80)} on the map.`;
+        set({ where: { name: h.name, kind: h.kind, country: h.country, lat: h.lat, lon: h.lon }, ask: null, mix: null });
+      } },
+      clear_where: { does: 'Shows the whole world again.', args: '{}', run: () => set({ where: null, ask: null, mix: null }) },
+      mark_countries: { does: 'Marks on the map the countries that fit a wish ("warm in February", "cheap beaches", "no visa"), as the search box does.', args: '{wish}', run: async (a) => {
+        const text = str(a.wish, 300);
+        const got = await exploreAsk(text, [me.from, ...people.map((p) => p.from)].filter(Boolean) as string[]);
+        if (!got.countries.length) return got.say || 'Nothing fits that.';
+        const now = new Date(), m = got.month;
+        const months = m ? [`${m < now.getMonth() + 1 ? now.getFullYear() + 1 : now.getFullYear()}-${String(m).padStart(2, '0')}`] : null;
+        set({ ask: { text, countries: got.countries, say: got.say }, where: null, mix: null, ...(months ? { when: { kind: 'any', months } } : {}) });
+      } },
+      set_when: { does: 'Sets when to travel: exact dates, or flexible (any time, weekends, long weekends) in some months, for a length.', args: '{kind: dates, any, weekends or holidays, start?: "YYYY-MM-DD", end?: "YYYY-MM-DD", months?: ["YYYY-MM"], length?: short, week or two}', run: (a) => {
+        const kind = str(a.kind), len = (['short', 'week', 'two'].includes(str(a.length)) ? str(a.length) : undefined) as 'short' | 'week' | 'two' | undefined;
+        const months = Array.isArray(a.months) ? (a.months as unknown[]).map((x) => str(x)).filter((x) => /^\d{4}-\d{2}$/.test(x)) : undefined;
+        if (kind === 'dates') { const st = isoDay(a.start), en = isoDay(a.end); if (!st || !en || en < st) return 'Those dates do not work.'; set({ when: { kind: 'dates', start: st, end: en } }); }
+        else if (kind === 'weekends' || kind === 'holidays') set({ when: { kind, months, len } });
+        else set({ when: { kind: 'any', months, len } });
+      } },
+      set_home: { does: 'Sets the city the person flies from.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) set({ me: { ...saved.me, from: c } }); } },
+      add_friend: { does: 'Adds a friend flying from their own city, so prices are for the group.', args: '{name, from}', run: (a) => { const n = str(a.name, 40); if (n) set({ people: [...saved.people, { id: uid(), name: n, from: str(a.from, 60) || undefined }] }); } },
+      remove_friends: { does: 'Takes every friend off, back to just the person.', args: '{}', run: () => set({ people: [] }) },
+      show_layer: { does: 'Colours the map by visa needs or by flight price, or neither.', args: '{layer: visa, price or none}', run: (a) => { const l = str(a.layer) as Layer; if (['visa', 'price', 'none'].includes(l)) set({ layer: l }); } },
+      show_as: { does: 'Shows the places as a map or a list.', args: '{view: map or list}', run: (a) => { const v = str(a.view); if (v === 'map' || v === 'list') set({ view: v }); } },
+    },
+  });
 
   // The country zoomed into: the one tapped, else the one searched
   const w = saved.where;

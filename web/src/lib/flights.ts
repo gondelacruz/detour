@@ -6,7 +6,7 @@ import { Booking, DayItem, FlightLeg, Trip } from './trips';
 // and the waits between), and the landing put on the right day of the schedule.
 
 export const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-export const length = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`;
+export const length = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`);
 export const airlineCode = (no?: string) => (no || '').toUpperCase().replace(/\s+/g, '').match(/^([A-Z0-9]{2})\d/)?.[1] || '';
 /** The airline's logo: the one Google gave with the flight, else Google's by its two-letter code */
 export const logoOf = (l: { logo?: string; flightNo?: string; number?: string }) =>
