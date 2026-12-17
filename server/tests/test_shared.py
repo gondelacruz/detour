@@ -213,3 +213,51 @@ class SharedApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def trip_doc():
+    return {"app": "trip", "id": "t_spain1", "title": "Spain with friends", "people": [{"id": "p1", "name": "Ana", "user": 1}],
+            "destination": {"name": "Spain", "kind": "country", "country": "Spain"}, "dates": {"start": "2027-04-01", "end": "2027-04-06", "flexible": False},
+            "plan": {"option": "A", "label": "", "stops": [{"name": "Madrid", "nights": 3}, {"name": "Seville", "nights": 2}]},
+            "board": {"theme": "paper", "blocks": [{"id": "b1", "type": "note", "size": "full", "items": ["a", "b"]}]},
+            "schedule": {"days": [{"id": "d1", "stop": "Madrid", "title": "Prado", "items": [{"id": "i1", "when": "Morning", "kind": "museum", "name": "Prado"}]}],
+                         "pool": {}, "stay": [], "tips": [], "ai": [], "made": ""},
+            "bookings": [], "expenses": [], "rank": 3, "pinned": "2027", "createdAt": "2026-12-01", "updatedAt": "2026-12-01T10:00:00Z"}
+
+
+class SharedTripsOfTheApp(SharedApiTests):
+    """Trips of the app at / are shared whole: people, bookings, money, places, to dos and the days."""
+
+    def test_a_whole_trip_is_shared_and_merged(self):
+        ana, omar = self.person("Ana"), self.person("Omar")
+        res = ana.post("/api/shared", json={"doc": trip_doc()})
+        self.assertEqual(res.status_code, 201, res.text)
+        s = res.json()
+        preview = TestClient(self.app).get(f"/api/shared/invite/{s['invite']}").json()
+        self.assertEqual(preview["stops"], ["Madrid", "Seville"])
+        self.assertEqual(preview["app"], "trip")
+        joined = omar.post(f"/api/shared/invite/{s['invite']}").json()
+        doc = joined["doc"]
+        self.assertNotIn("rank", doc)                     # one person's own order is not shared
+        self.assertNotIn("pinned", doc)
+        self.assertEqual(doc["board"]["blocks"][0]["items"], ["a", "b"])
+        mine, theirs = copy.deepcopy(doc), copy.deepcopy(doc)
+        mine["bookings"].append({"id": "bk1", "kind": "stay", "title": "Hotel Madrid"})
+        mine["schedule"]["days"][0]["items"].append({"id": "i2", "when": "Afternoon", "kind": "walk", "name": "Retiro"})
+        theirs["people"].append({"id": "p2", "name": "Omar", "user": 2})
+        theirs["expenses"].append({"id": "e1", "what": "Taxi", "amount": 20, "paidBy": "p2", "split": ["p1", "p2"], "date": "2027-04-01", "category": "Transport"})
+        first = ana.put(f"/api/shared/{s['id']}", json={"doc": mine, "base_version": joined["version"]}).json()
+        second = omar.put(f"/api/shared/{s['id']}", json={"doc": theirs, "base_version": joined["version"]}).json()
+        self.assertTrue(second["merged"])
+        got = second["doc"]
+        self.assertEqual([b["id"] for b in got["bookings"]], ["bk1"])
+        self.assertEqual([e["id"] for e in got["expenses"]], ["e1"])
+        self.assertEqual([p["name"] for p in got["people"]], ["Ana", "Omar"])
+        self.assertEqual([i["name"] for i in got["schedule"]["days"][0]["items"]], ["Prado", "Retiro"])
+        self.assertGreater(second["version"], first["version"])
+        log = ana.get(f"/api/shared/{s['id']}").json()["activity"]
+        self.assertTrue(any("added" in a["text"] for a in log))
+
+    def test_not_a_trip(self):
+        ana = self.person("Ana")
+        self.assertEqual(ana.post("/api/shared", json={"doc": {"app": "trip", "id": "x y", "title": "T", "people": []}}).status_code, 400)

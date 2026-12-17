@@ -59,7 +59,7 @@ export default function AccountScreen() {
 
 // ---------- signing in ----------
 
-function SignIn() {
+export function SignIn() {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');

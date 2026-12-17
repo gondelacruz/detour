@@ -40,3 +40,4 @@ export const IconCards = ({ size = 20 }: { size?: number }) => <svg width={size}
 export const IconBookmark = ({ size = 20, on = false }: { size?: number; on?: boolean }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P} fill={on ? 'currentColor' : 'none'}><path d="M6.5 4h11v16.5L12 16.5l-5.5 4z" /></svg>;
 export const IconPinTop = () => <svg width="18" height="18" viewBox="0 0 24 24" {...P}><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z" /><path d="M12 14v6" /></svg>;
 export const IconTrash = () => <svg width="18" height="18" viewBox="0 0 24 24" {...P}><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" /></svg>;
+export const IconShare = ({ size = 18 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" {...P}><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M17 8v6M14 11h6" /></svg>;

@@ -1,3 +1,4 @@
+import { sortItems } from './schedule';
 import { Day, StopPlan } from './trips';
 
 /* Helpers for changes the AI makes to a trip (trip/TripAi.tsx). */
@@ -14,3 +15,27 @@ export function stopsFromDays(before: StopPlan[], days: Day[]): StopPlan[] {
   return stops;
 }
 
+
+const MINOR = new Set(['food', 'free', 'travel', 'note', 'flight', 'relax']);
+const shortName = (n: string) => n.split(/\s[(–-]\s?|,\s|\s\(/)[0].trim();
+
+/** A day's title from what is in it: its main sights ("Prado and Retiro"), the place when the day moved there ("Toledo: Cathedral"),
+    or a free day. */
+export function titleFor(d: Day, moved = false): string {
+  const main = sortItems(d.items).filter((it) => !MINOR.has(it.kind)).map((it) => shortName(it.name)).filter(Boolean);
+  const two = main.length > 1 && `${main[0]} and ${main[1]}`.length <= 42 ? `${main[0]} and ${main[1]}` : main[0];
+  if (!d.items.length) return `Free day in ${d.stop}`;
+  if (!two) return moved ? d.stop : `${d.stop} at your pace`;
+  return moved ? `${d.stop}: ${two}` : two;
+}
+
+/** After the AI changed the days: every day whose plans or place changed gets a title that fits, unless the AI gave it one itself. */
+export function retitle(before: Day[], after: Day[]): Day[] {
+  const key = (d?: Day) => (d ? `${d.stop}|${d.items.map((it) => `${it.id}:${it.name}`).sort().join(',')}` : '');
+  return after.map((d, i) => {
+    const was = before[i];
+    if (was && key(was) === key(d)) return d;
+    if (was && was.title !== d.title) return d;          // renamed in this turn
+    return { ...d, title: titleFor(d, !!was && was.stop !== d.stop) };
+  });
+}

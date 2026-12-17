@@ -3,7 +3,7 @@ import { useAccount } from './account';
 import { cityInfo, countryInfo, Fare, faresFrom, flyInto, FlyInto, visaFor, VisaCheck } from './api';
 import { countries } from './countries';
 import { daysBetween, MONTHS, MONTHS_SHORT } from './dates';
-import { Idea, Person, Trip } from './trips';
+import { Idea, Person, sameCity, Trip } from './trips';
 
 // What the group weighs a place in the running by: flights from each home, the weather in their month, roughly what it costs each,
 // and whether anyone needs a visa. Every answer is kept for the session, so moving between the tabs asks the server once.
@@ -44,9 +44,9 @@ function once<T>(key: string, get: () => Promise<T>): Promise<T> {
 const codeOf = (country: string) => countries().find((c) => c.name.toLowerCase() === country.toLowerCase())?.code;
 const weatherWord = (high: number, rain: number) => `${high >= 26 ? 'hot' : high >= 19 ? 'warm' : high >= 12 ? 'mild' : 'cold'}${rain > 110 ? ', rainy' : rain < 30 ? ', dry' : ''}`;
 
-/** Where each person flies from: their home city, or for you, the one on your account. */
+/** Where each person flies from: their home city, or for you, the one on your account. Someone marked as living there is left out. */
 export function originsOf(t: Trip, homeCity?: string): { person: Person; origin: string }[] {
-  return t.people.map((p) => ({ person: p, origin: p.from || (p.me ? homeCity || '' : '') })).filter((x) => x.origin);
+  return t.people.filter((p) => !p.local).map((p) => ({ person: p, origin: p.from || (p.me ? homeCity || '' : '') })).filter((x) => x.origin);
 }
 
 async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
@@ -75,7 +75,9 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
     }
   }
   const depart = t.dates?.start;
-  const fares: PersonFare[] = await Promise.all(originsOf(t, homeCity).map(async ({ person, origin }) => {
+  // Someone who lives in the city flown into has no flight to pay for
+  const flyers = originsOf(t, homeCity).filter((o) => !sameCity(o.origin, city) && !(idea.kind === 'city' && sameCity(o.origin, idea.place)));
+  const fares: PersonFare[] = await Promise.all(flyers.map(async ({ person, origin }) => {
     const all = await once(`fares:${origin}:${nights}:${depart || ''}`, () => faresFrom(origin, nights, depart)).catch(() => null);
     const options = cities.map((c) => all?.fares[c]).filter(Boolean) as Fare[];
     // To the airport flown into when there is a fare for it; else the cheapest of the country's cities

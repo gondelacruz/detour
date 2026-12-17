@@ -10,7 +10,7 @@ import { length, logoOf, lookUp, withFlightsOnDays } from '../lib/flights';
 import { longDate } from '../lib/dates';
 import { euro } from '../lib/money';
 import { stopRanges } from '../lib/schedule';
-import { Booking, BookingKind, FlightLeg, Person, uid, updateTrip } from '../lib/trips';
+import { Booking, BookingKind, FlightLeg, flyersOf, livesThere, Person, uid, updateTrip } from '../lib/trips';
 import { TripContext } from './TripLayout';
 
 const KINDS: { id: BookingKind; label: string }[] = [
@@ -32,7 +32,8 @@ export default function Bookings() {
   const ranges = stopRanges(trip);
   const first = ranges[0]?.name, last = ranges[ranges.length - 1]?.name;
   const save = (b: Booking) => { updateTrip(trip.id, (t) => ({ ...t, bookings: (t.bookings || []).some((x) => x.id === b.id) ? t.bookings!.map((x) => (x.id === b.id ? b : x)) : [...(t.bookings || []), b] })); setForm(null); };
-  const remove = (id: string) => { updateTrip(trip.id, (t) => ({ ...t, bookings: (t.bookings || []).filter((x) => x.id !== id) })); setForm(null); };
+  // A flight taken away also takes its landing and flight home off the schedule
+  const remove = (id: string) => { updateTrip(trip.id, (t) => { const gone = (t.bookings || []).find((x) => x.id === id); const next = { ...t, bookings: (t.bookings || []).filter((x) => x.id !== id) }; return gone?.kind === 'flight' ? withFlightsOnDays(next, { ...gone, legs: [] }) : next; }); setForm(null); };
   const fail = (msg: string) => toast(msg);
 
   if (!trip.destination) return <div className="empty-board"><b className="serif" style={{ fontSize: 18 }}>Pick a destination first</b><p className="small muted" style={{ marginTop: 4 }}>Then flights and stays show here. <Link to={`/trip/${trip.id}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Back to the trip</Link></p></div>;
@@ -40,7 +41,8 @@ export default function Bookings() {
   const legs = ranges.slice(1).map((r, i) => ({ from: ranges[i].name, to: r.name, date: r.checkin }));
   const isLeg = (b: Booking) => b.kind !== 'stay' && b.kind !== 'other' && legs.some((l) => l.from === b.from && l.to === b.to);
   const flightsOf = (p: Person) => bookings.filter((b) => b.kind === 'flight' && !isLeg(b) && (b.who || []).includes(p.id));
-  const booked = trip.people.filter((p) => flightsOf(p).length).length;
+  const flyers = flyersOf(trip);
+  const booked = flyers.filter((p) => flightsOf(p).length).length;
   const stayAt = (stop: string) => bookings.filter((b) => b.kind === 'stay' && b.to === stop);
   const legBookings = (from: string, to: string) => bookings.filter((b) => isLeg(b) && b.from === from && b.to === to);
   const other = bookings.filter((b) => b.kind !== 'stay' && !isLeg(b) && !(b.kind === 'flight' && (b.who || []).length));
@@ -80,12 +82,13 @@ export default function Bookings() {
       </section>
 
       <section className="bk">
-        <div className="between"><h2 className="serif">Flights</h2><span className="small muted">{booked} of {trip.people.length} booked</span></div>
+        <div className="between"><h2 className="serif">Flights</h2><span className="small muted">{flyers.length ? `${booked} of ${flyers.length} booked` : 'Nobody flies'}</span></div>
         {trip.people.map((p, i) => (
           <FlightCard key={p.id} trip={trip} person={p} color={AVATARS[i % AVATARS.length]} to={first!} home={last!} flights={flightsOf(p)}
             onFind={() => (trip.dates ? setFinding(p) : openLater(async () => (await flightLink(p.from!, first!)).url, fail))}
             onBooked={(b) => setFlight(b || { kind: 'flight', who: [p.id], from: p.from, to: first, date: trip.dates?.start, back: { date: trip.dates?.end } })}
-            onHome={() => setPerson(p)} />
+            onHome={() => setPerson(p)}
+            onLocal={(local) => updateTrip(trip.id, (t) => ({ ...t, people: t.people.map((x) => (x.id === p.id ? { ...x, local } : x)) }))} />
         ))}
       </section>
 
@@ -130,9 +133,9 @@ export default function Bookings() {
         const mine = !trip.people.some((p) => p.me) || trip.people.some((p) => p.me && (b.who || []).includes(p.id));
         updateTrip(trip.id, (t) => {
           const next = { ...t, bookings: (t.bookings || []).some((x) => x.id === b.id) ? t.bookings!.map((x) => (x.id === b.id ? b : x)) : [...(t.bookings || []), b] };
-          return mine ? withFlightsOnDays(next, b) : next;
+          return withFlightsOnDays(next, b);
         });
-        if (mine && trip.schedule && (b.legs || []).some((l) => l.arr)) toast('Your landing is on the schedule');
+        if (trip.schedule && (b.legs || []).length) toast(mine ? 'Your flights are on the schedule' : 'Their flights are on the schedule');
         setFlight(null);
       }} onRemove={flight.id ? () => { remove(flight.id!); setFlight(null); } : undefined} onClose={() => setFlight(null)} />}
       {form && <BookingForm value={form} trip={trip} onSave={save} onRemove={form.id ? () => remove(form.id!) : undefined} onClose={() => setForm(null)} />}
@@ -192,11 +195,24 @@ function BookingForm({ value, trip, onSave, onRemove, onClose }: {
 }
 
 /** One person's flights, drawn like a boarding pass: home to the trip and back. Booked, the pass shows the flights and the code. */
-function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, onHome }: {
+function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, onHome, onLocal }: {
   trip: TripContext['trip']; person: Person; color: string; to: string; home: string; flights: Booking[];
-  onFind: () => void; onBooked: (b?: Booking) => void; onHome: () => void;
+  onFind: () => void; onBooked: (b?: Booking) => void; onHome: () => void; onLocal: (local: boolean) => void;
 }) {
   const name = person.me ? (person.name === 'You' ? 'You' : `${person.name} (you)`) : person.name;
+  if (livesThere(trip, person) && !flights.length) {
+    return (
+      <div className="fl-card local">
+        <div className="fl-who">
+          <span className="avatar" style={{ background: color, width: 32, height: 32, fontSize: 12.5 }}>{person.name[0]?.toUpperCase()}</span>
+          <b>{name}</b>
+          <span className="fl-status ok">No flights</span>
+        </div>
+        <p className="small muted fl-local">{person.me ? 'You live' : 'Lives'} {person.from ? `in ${person.from}` : 'there'}, so no flights to book.
+          <button className="link-btn" onClick={() => onLocal(false)}>{person.me ? 'I need' : 'Needs'} flights after all</button></p>
+      </div>
+    );
+  }
   const b = flights[0];
   const out = b?.date || trip.dates?.start, back = b?.back?.date || trip.dates?.end;
   return (
@@ -223,14 +239,20 @@ function FlightCard({ trip, person, color, to, home, flights, onFind, onBooked, 
               </span>
             </button>
           ) : (
-            <div className="fl-actions">
-              <button className="btn" onClick={onFind}><IconSearch size={16} />Find flights</button>
-              <button className="btn line" onClick={() => onBooked()}>I've booked</button>
-            </div>
+            <>
+              <div className="fl-actions">
+                <button className="btn" onClick={onFind}><IconSearch size={16} />Find flights</button>
+                <button className="btn line" onClick={() => onBooked()}>I've booked</button>
+              </div>
+              <button className="link-btn fl-lives" onClick={() => onLocal(true)}>{person.me ? 'I live' : `${person.name} lives`} there: no flights</button>
+            </>
           )}
         </>
       ) : (
-        <div className="fl-actions"><button className="btn line" onClick={onHome}>Add {person.me ? 'your' : 'their'} home city</button></div>
+        <div className="fl-actions">
+          <button className="btn line" onClick={onHome}>Add {person.me ? 'your' : 'their'} home city</button>
+          <button className="btn ghost" onClick={() => onLocal(true)}>{person.me ? 'I live' : 'Lives'} there</button>
+        </div>
       )}
     </div>
   );

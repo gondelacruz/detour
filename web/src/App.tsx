@@ -18,6 +18,10 @@ import Expenses from './trip/Expenses';
 import { IdeaDates, IdeaDestinations, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
 import TodoTab from './trip/Todo';
 import ShareIn from './screens/ShareIn';
+import JoinTrip from './screens/JoinTrip';
+import Notifications from './screens/Notifications';
+import { FirstNote, Guide } from './components/Guide';
+import { pullAll, startSharing } from './lib/sharing';
 import Places from './trip/Places';
 import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
@@ -27,9 +31,9 @@ import PlacePage from './screens/PlacePage';
 export default function App() {
   useEffect(() => {
     loadAccount();
-    syncTrips();
-    // Coming back to the app: the other device may have changed a trip
-    const onFocus = () => { if (document.visibilityState === 'visible') syncTrips(); };
+    syncTrips().then((r) => { if (r.signedIn) startSharing(); });
+    // Coming back to the app: the other device (or someone the trip is shared with) may have changed a trip
+    const onFocus = () => { if (document.visibilityState === 'visible') { syncTrips(); pullAll(); } };
     document.addEventListener('visibilitychange', onFocus);
     return () => document.removeEventListener('visibilitychange', onFocus);
   }, []);
@@ -53,6 +57,8 @@ export default function App() {
           </Route>
           <Route path="/board" element={<Shell><Board /></Shell>} />
           <Route path="/share" element={<Shell><ShareIn /></Shell>} />
+          <Route path="/join/:invite" element={<Shell><JoinTrip /></Shell>} />
+          <Route path="/notifications" element={<Shell><Notifications /></Shell>} />
           <Route path="/account/:section?" element={<Shell><AccountScreen /></Shell>} />
           <Route path="/liked/:id" element={<Shell><LikedTrip /></Shell>} />
           <Route path="/explore" element={<Shell><Explore /></Shell>} />
@@ -64,6 +70,8 @@ export default function App() {
           <Route path="/reset/:token" element={<Shell><ResetPassword /></Shell>} />
           <Route path="*" element={<Navigate to="/board" replace />} />
         </Routes>
+        <Guide />
+        <FirstNote />
         </AiBarProvider>
       </ToastProvider>
     </BrowserRouter>

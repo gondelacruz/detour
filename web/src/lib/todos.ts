@@ -1,6 +1,6 @@
 import { dateOfDay, sortItems } from './schedule';
 import { shortDate } from './dates';
-import { Trip } from './trips';
+import { flyersOf, Trip } from './trips';
 
 // The trip's to do list: what is left to organise. Most of it Detour sees for itself (no dates yet, no flight booked, a stay to
 // book in each place, visas when going abroad, tickets for what needs them, places taken from another itinerary that are not on a
@@ -32,8 +32,15 @@ export function todosOf(t: Trip, homeCountry?: string): TodoView[] {
   else add({ key: 'dates', kind: 'dates', text: 'Decide when to go', seen: true });
   if (t.peopleUnsure) add({ key: 'who', kind: 'who', text: "Decide who's going" });
   if (t.destination) {
+    // Only those who fly in: someone who lives there needs no flights
     const travel = bookings.filter((b) => ['flight', 'train', 'bus', 'boat'].includes(b.kind));
-    add({ key: 'flights', kind: 'flights', text: 'Book flights', sub: t.people.length > 1 ? `For all ${t.people.length} of you` : undefined, seen: travel.length > 0 });
+    const flyers = flyersOf(t);
+    const booked = (id: string) => travel.some((b) => !(b.who || []).length || (b.who || []).includes(id));
+    const names = flyers.map((p) => (p.me ? 'you' : p.name));
+    if (flyers.length) {
+      add({ key: 'flights', kind: 'flights', text: 'Book flights', seen: flyers.every((p) => booked(p.id)),
+        sub: t.people.length > 1 ? (flyers.length === t.people.length ? `For all ${t.people.length} of you` : `For ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}`) : undefined });
+    }
     const stops = t.plan?.stops.length ? [...new Set(t.plan.stops.map((s) => s.name))] : [t.destination.name];
     const stays = bookings.filter((b) => b.kind === 'stay');
     stops.forEach((stop) => {

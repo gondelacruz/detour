@@ -37,4 +37,12 @@ describe('the to do list', () => {
     t = tickTodo(t, todosOf(t).find((x) => x.kind === 'own')!);
     expect(t.todos![0].done).toBe(true);
   });
+  it('asks flights only of those who do not live there', () => {
+    const t = base({ people: [{ id: 'a', name: 'You', me: true, from: 'London' }, { id: 'b', name: 'Maya', from: 'Madrid, Spain' }] });
+    expect(todosOf(t).find((x) => x.kind === 'flights')!.sub).toBe('For you');
+    const both = base({ people: [{ id: 'a', name: 'You', me: true, from: 'Madrid' }, { id: 'b', name: 'Maya', from: 'Granada' }] });
+    expect(todosOf(both).some((x) => x.kind === 'flights')).toBe(false);
+    const booked = { ...t, bookings: [{ id: 'f', kind: 'flight' as const, title: 'BA', who: ['a'] }] };
+    expect(todosOf(booked).find((x) => x.kind === 'flights')!.done).toBe(true);
+  });
 });

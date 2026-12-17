@@ -32,7 +32,7 @@ export function withWays(w: When, ways: Way[]): When {
 export type Layer = 'none' | 'visa' | 'price';
 export type Ask = { text: string; countries: string[]; say: string };
 export type Mix = { kind: 'layover' | 'pair' | 'meet'; target: string; country?: string };
-export type Saved = { people: Person[]; me?: Pick<Person, 'from' | 'passports'>; where: Where; anywhere?: boolean; when: When; layer: Layer; ask?: Ask | null; view?: 'map' | 'list'; mix?: Mix | null };
+export type Saved = { people: Person[]; me?: Pick<Person, 'from' | 'passports'>; meOff?: boolean; where: Where; anywhere?: boolean; when: When; layer: Layer; ask?: Ask | null; view?: 'map' | 'list'; mix?: Mix | null };
 export type LongWeekend = { start: string; end: string; name: string };
 export type Timing = { depart?: string; nights?: number };
 
@@ -191,7 +191,10 @@ export function useRoamGroup() {
   const [s] = useRoam();
   const me: Person = { id: 'me', me: true, name: account.name && account.name !== 'You' ? account.name : 'You',
     from: s.me?.from ?? account.homeCity, passports: s.me?.passports ?? account.passports };
-  const people = [me, ...s.people];
+  // You can take yourself off the search (booking for someone else) as long as someone else is on it
+  const everyone = [me, ...s.people];
+  const meOff = !!s.meOff && s.people.length > 0;
+  const people = meOff ? s.people : everyone;
   const flying = people.filter((p) => p.from);
   const origins = new Set(flying.map((p) => (p.from || '').toLowerCase()));
   // Public holidays of the country you fly from (else your account's)
@@ -205,7 +208,7 @@ export function useRoamGroup() {
   const holidays = useLongWeekends(me.from ? homeCode : account.homeCountry);
   const timing = departOf(s.when, holidays);
   const group = people.map((p) => ({ from: p.from, passports: p.passports, name: p.me ? 'You' : p.name }));
-  return { me, people, flying, apart: origins.size >= 2, holidays, timing, month: monthOf(s.when, holidays), group };
+  return { me, people, everyone, meOff, flying, apart: origins.size >= 2, holidays, timing, month: monthOf(s.when, holidays), group };
 }
 
 // What the map knows about a country, kept for the visit

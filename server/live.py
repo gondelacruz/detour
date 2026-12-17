@@ -166,7 +166,9 @@ def parse(payload):
                     "typical_high": typical[1] if len(typical) > 1 else None,
                     "history": history}
     url = (payload.get("search_metadata") or {}).get("google_flights_url")
-    return {"options": unique[:MAX_OPTIONS], "insights": insights, "google_url": url if isinstance(url, str) else None}
+    # `more` keeps the rest (a flight looked up by its number can be far down the list, such as a pricier connection)
+    return {"options": unique[:MAX_OPTIONS], "more": unique[MAX_OPTIONS:], "insights": insights,
+            "google_url": url if isinstance(url, str) else None}
 
 
 # ---- the budget ----
@@ -193,16 +195,17 @@ def record_search(conn, today=None):
 
 # ---- the search ----
 
-def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None, return_hours=None):
+def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None, return_hours=None, airlines=None):
     """Live options for one route and dates, for one adult, in euros. `depart` and `ret` are dates.
     `return_hours` (from, to), whole hours 0-24, keeps only round trips whose flight back leaves in those hours.
+    `airlines` (two-letter codes, comma separated) keeps only flights of those airlines.
     Raises NotConfigured, OverBudget or Upstream. Returns the parsed answer plus checked_at, cached and spent."""
     if not configured() and fetcher is None:
         raise NotConfigured("Live prices are not set up on this server yet.")
     now = now or time.time()
     if return_hours is not None and (not ret or tuple(return_hours) == (0, 24)):
         return_hours = None
-    key = (origin_ids, dest_ids, depart.isoformat(), ret.isoformat() if ret else None, tuple(return_hours or ()))
+    key = (origin_ids, dest_ids, depart.isoformat(), ret.isoformat() if ret else None, tuple(return_hours or ()), airlines or "")
     ttl = 60 * float(os.environ.get("SERPAPI_CACHE_MINUTES", "15"))
     hit = _cache.get(key)
     if hit and now - hit[0] < ttl:
@@ -214,6 +217,8 @@ def search(conn, origin_ids, dest_ids, depart, ret=None, now=None, fetcher=None,
               "adults": 1, "deep_search": "true" if os.environ.get("SERPAPI_DEEP_SEARCH", "1") != "0" else "false"}
     if ret:
         params["return_date"] = ret.isoformat()
+    if airlines:
+        params["include_airlines"] = airlines
     if return_hours:
         # Google Flights takes the hours a flight may leave in as "from,to" (0-23); 24 means "until the end of the day"
         params["return_times"] = f"{int(return_hours[0])},{min(23, int(return_hours[1]))}"
