@@ -146,12 +146,12 @@ export default function Places() {
       )}
       {sections.map((sec) => (
         <section key={sec.id} className="pl-sec">
-          <h2 className="pl-sec-h"><span className="serif">{sec.label}</span><small>{sec.list.filter((p) => p.done).length ? `${sec.list.filter((p) => p.done).length} of ${sec.list.length} ticked` : sec.list.length}</small></h2>
+          <h2 className="pl-sec-h"><span className="serif">{sec.label}</span><small>{sec.list.length}</small></h2>
           <div className="pl-list">
             {sec.list.map((p) => {
               const day = onDay(p);
               return (
-                <div key={p.id} className={`card pl-card${p.done ? ' done' : ''}`}>
+                <div key={p.id} className="card plc">
                   <Picture name={p.name} country={p.stop || trip.destination?.name} alt="" className="pl-pic" />
                   <span className="pl-txt">
                     <b>{p.name}</b>
@@ -163,10 +163,9 @@ export default function Places() {
                       <span className="pill pl-via">{p.via || (p.source === 'guide' ? 'City guide' : 'Added by hand')}</span>
                     </span>
                     {day ? <span className="pl-on"><IconCheck size={12} />In the itinerary · Day {day.day}, {day.when.toLowerCase()}</span>
-                      : <button className="pl-add" onClick={() => setFinding(p)}><IconPlus size={12} />Add to itinerary</button>}
+                      : <button className="pl-add" onClick={() => setFinding(p)}><IconPlus size={11} />Add to itinerary</button>}
                   </span>
                   <span className="pl-side">
-                    <button className="pl-tick" role="checkbox" aria-checked={!!p.done} aria-label={`${p.name}: ${p.done ? 'ticked' : 'tick off'}`} onClick={() => change(p.id, (x) => ({ ...x, done: !x.done }))}>{p.done && <IconCheck size={14} />}</button>
                     <a className="icon-btn" href={p.link && p.source === 'link' && /google\.|goo\.gl/.test(p.link) ? p.link : mapsLink(p.name, p.area || p.stop || trip.destination?.name)} target="_blank" rel="noreferrer" aria-label={`${p.name} on the map`}><IconMap /></a>
                     <button className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => setPlaces(places.filter((x) => x.id !== p.id))}><IconClose /></button>
                   </span>

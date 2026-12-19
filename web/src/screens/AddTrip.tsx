@@ -70,7 +70,7 @@ export default function AddTrip() {
       dates, dateLimits: dates ? undefined : (limits.length || months.length || limitNote ? { limits, months, note: limitNote, daysOff: limits.includes('I can take some days off') ? daysOff : undefined } : undefined),
       createdAt: now, updatedAt: now,
     };
-    const t: Trip = { ...base, ...extra, board: { theme: 'paper', blocks: [] } } as Trip;
+    const t: Trip = { ...base, ...extra, board: { theme: 'paper', blocks: [], v: 2 } } as Trip;
     t.board.blocks = defaultBlocks(t);
     saveTrip(t);
     navigate(`/trip/${t.id}`, { replace: true });

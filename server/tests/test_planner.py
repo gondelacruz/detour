@@ -737,17 +737,17 @@ class EighthRound(WithDb):
         self.assertTrue(all(t["flight_eur"] for t in card["travellers"]))
 
     def test_hotels_are_googles_with_their_pictures(self):
-        summary, card = planner.run_tool(self.conn, "find_hotels", {"city": "Istanbul", "check_in": "2026-12-18", "check_out": "2026-12-21", "near": "Sultanahmet"},
-                                         self.people(ANA), said=["x"], today=date(2026, 11, 27))
+        summary, card = planner.run_tool(self.conn, "find_hotels", {"city": "Istanbul", "check_in": "2030-12-18", "check_out": "2030-12-21", "near": "Sultanahmet"},
+                                         self.people(ANA), said=["x"], today=date(2030, 11, 27))
         self.assertEqual(card["type"], "hotels")
         self.assertEqual([h["name"] for h in card["items"]], ["Hotel Amira"])                 # the one far from the city is left out
         self.assertEqual(card["items"][0]["images"], ["https://lh5.googleusercontent.com/a.jpg"])   # only Google's image servers
         self.assertEqual((card["nights"], card["adults"]), (3, 2))
         self.assertEqual(summary["hotels"][0]["per_night"], 82)
-        self.assertEqual(self.asked[0]["check_in_date"], "2026-12-18")
+        self.assertEqual(self.asked[0]["check_in_date"], "2030-12-18")
         self.assertIn("near Sultanahmet", self.asked[0]["q"])
         with self.assertRaises(ValueError):
-            planner.run_tool(self.conn, "find_hotels", {"city": "Istanbul", "check_in": "2026-11-01", "check_out": "2026-11-03"}, [], today=date(2026, 11, 27))
+            planner.run_tool(self.conn, "find_hotels", {"city": "Istanbul", "check_in": "2030-11-01", "check_out": "2030-11-03"}, [], today=date(2030, 11, 27))
 
     def test_restaurants_come_with_googles_picture(self):
         _, card = planner.run_tool(self.conn, "find_restaurants", {"city": "Istanbul", "what": "dinner", "near": "Galata"}, [], said=["x"])

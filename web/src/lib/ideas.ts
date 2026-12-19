@@ -22,7 +22,7 @@ export function ideaFromExplore(t: ExploreTrip, me: Person): Trip {
     // The months it is at its best, as the months in mind until dates are picked
     dateLimits: t.best.length ? { limits: ['Only in certain months'], months: t.best.slice(0, 4).map((m) => MONTHS_SHORT[m - 1]), note: '' } : undefined,
     explore: { id: t.id, summary: t.summary, picture: t.picture, themes: t.themes, best: t.best, day_each: t.day_each, total_each: t.total_each },
-    board: { theme: 'paper', blocks: [] },
+    board: { theme: 'paper', blocks: [], v: 2 },
     createdAt: now,
     updatedAt: now,
   };

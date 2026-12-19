@@ -26,7 +26,8 @@ export interface Destination {
 
 export interface StopPlan { name: string; nights: number; lat?: number; lon?: number }
 
-export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days' | 'places';
+export type BlockType = 'hero' | 'countdown' | 'route' | 'highlights' | 'note' | 'photos' | 'budget' | 'people' | 'days' | 'places'
+  | 'postcard' | 'daystrip' | 'weather' | 'eat' | 'stay' | 'facts' | 'packing';
 export type BlockSize = 'half' | 'full' | 'hero';
 /** One block of the vision board. Its style is one of a few looks its type offers (see VisionBoard.tsx); none = the first. */
 export interface Block { id: string; type: BlockType; size: BlockSize; style?: string; bg?: 'card' | 'none'; text?: string; items?: string[] }
@@ -93,7 +94,8 @@ export interface Trip {
   /** Per person per day in euros, from the server's cost data */
   costs?: { stay: number; food: number; transport: number };
   highlights?: string[];
-  board: { theme: Theme; blocks: Block[]; layout?: BoardLayout };
+  /** todoHidden: the open to dos when the to do card was closed on the trip's home; it comes back when a new one appears */
+  board: { theme: Theme; blocks: Block[]; layout?: BoardLayout; todoHidden?: string[]; v?: number };
   /** The pictures the group picked for the top of the trip, in order: web addresses, or `local:<id>` for a photo of their own
       kept on the device it was added from (lib/cover.ts) */
   cover?: string[];
@@ -102,6 +104,8 @@ export interface Trip {
   /** What Detour filled in by itself once, so it is not done again after the group clears it */
   auto?: { schedule?: boolean; places?: boolean };
   places?: SavedPlace[];
+  /** The packing list's ticked things (the vision board's packing card) */
+  packed?: string[];
   schedule?: Schedule;
   bookings?: Booking[];
   expenses?: Expense[];
@@ -143,14 +147,38 @@ export function defaultBlocks(t: Pick<Trip, 'destination' | 'dates' | 'plan' | '
   // With a place, the board opens on the journey: the trip drawn on a map
   if (t.destination) blocks.push(b('days', 'full', { style: 'map' }));
   if (t.dates) blocks.push(b('countdown', 'full', { style: 'big' }));
+  if (t.destination) blocks.push(b('postcard', 'full', { style: 'postcard' }));
   blocks.push(b('note', 'full', { style: 'quote', text: '' }));
+  blocks.push(b('daystrip', 'full', { style: 'strip' }));
   blocks.push(b('highlights', 'full', { style: 'numbered', items: (t.highlights || []).slice(0, 3) }));
+  if (t.destination) blocks.push(b('weather', 'half', { style: 'big' }), b('facts', 'half', { style: 'tiles' }));
   if (t.destination) blocks.push(b('places', 'full', { style: 'rail' }));
+  blocks.push(b('eat', 'full', { style: 'tiles' }));
   if (t.destination) blocks.push(b('photos', 'full', { style: 'collage' }));
+  blocks.push(b('stay', 'full', { style: 'card' }));
   if (!t.destination && t.plan && t.plan.stops.length > 1) blocks.push(b('route', 'full'));
   blocks.push(b('budget', 'half', { style: 'ring' }));
   blocks.push(b('people', 'half', { style: 'avatars' }));
+  blocks.push(b('packing', 'full', { style: 'check' }));
   return blocks;
+}
+
+/** Boards made before the picture cards came (postcard, the days, weather, good to know, eating, staying, packing) get them once,
+    each where a new board has it. A card the group then removes stays removed. */
+export const BOARD_V = 2;
+export function withNewBlocks(t: Trip): Trip {
+  if ((t.board.v || 0) >= BOARD_V) return t;
+  const have = new Set(t.board.blocks.map((x) => x.type));
+  const fresh = defaultBlocks(t);
+  const out = [...t.board.blocks];
+  fresh.forEach((blk, i) => {
+    if (have.has(blk.type) || !['postcard', 'daystrip', 'weather', 'facts', 'eat', 'stay', 'packing'].includes(blk.type)) return;
+    // After the block that comes before it on a new board, else at the end
+    const prev = fresh.slice(0, i).reverse().find((x) => out.some((o) => o.type === x.type));
+    const at = prev ? out.findIndex((o) => o.type === prev.type) + 1 : out.length;
+    out.splice(at, 0, blk);
+  });
+  return { ...t, board: { ...t.board, blocks: out, v: BOARD_V } };
 }
 
 // ---- The store ----

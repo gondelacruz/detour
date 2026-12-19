@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Block, Trip, uid, updateTrip } from '../lib/trips';
+import { Block, BOARD_V, Trip, uid, updateTrip, withNewBlocks } from '../lib/trips';
 import { PickDates } from '../screens/AddTrip';
 import { IdeaBoard } from './IdeaTrip';
 import { TripContext } from './TripLayout';
@@ -13,6 +13,8 @@ export default function TripHome() {
   const { trip } = useOutletContext<TripContext>();
   const [pickingDates, setPickingDates] = useState(false);
   const layout = trip.board.layout || 'story';
+  // Older boards get the picture cards once
+  useEffect(() => { if (trip.destination && (trip.board.v || 0) < BOARD_V) updateTrip(trip.id, withNewBlocks); }, [trip.id, !!trip.destination]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!trip.destination) return <IdeaBoard />;
   return (
     <div className="tboard">
