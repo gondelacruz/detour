@@ -125,7 +125,7 @@ export default function Track() {
   return (
     <div className="screen scroll trk">
       <div className="screen-top">
-        <div><h1>Track</h1><p>Watch a fare and book at the right moment</p></div>
+        <div><h1>Track</h1><p className="one-line">Track prices, book at the right time</p></div>
         <MeButton />
       </div>
       <button className="roam-bar trk-pill" onClick={() => setOpen('where')} aria-label={`Search: ${dest || 'Where to?'}, ${datesText(dates)}, ${whoText}. Change`}>

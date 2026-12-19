@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropItem, fromDoc, journeyNodes, moveItem, slotOf, sortItems } from './schedule';
+import { dropItem, fromDoc, journeyNodes, moveItem, partOf, slotIn, slotOf, sortItems } from './schedule';
 import { DayItem, Trip } from './trips';
 
 const base: Trip = { id: 't', title: 'Portugal', people: [], board: { theme: 'paper', blocks: [] }, createdAt: '', updatedAt: '' };
@@ -37,5 +37,16 @@ describe('the schedule', () => {
     expect(moved.find((i) => i.id === 'q')?.when).toBe('Afternoon');
     expect(dropItem(day, 'q', 'Morning', 'm').map((i) => i.id)).toEqual(['b', 'q', 'm', 'l', 'p']);
     expect(sortItems(dropItem(day, 'q', 'Morning', 'm')).map((i) => i.id)).toEqual(['b', 'q', 'm', 'l', 'p']);
+  });
+});
+
+describe('parts of the day', () => {
+  it('puts meals with their part and places to eat at its meal', () => {
+    expect(partOf('Breakfast')).toBe('Morning');
+    expect(partOf('Lunch')).toBe('Afternoon');
+    expect(partOf('Dinner')).toBe('Night');
+    expect(slotIn('Afternoon', 'food')).toBe('Lunch');
+    expect(slotIn('Afternoon', 'museum')).toBe('Afternoon');
+    expect(slotIn('Night')).toBe('Night');
   });
 });

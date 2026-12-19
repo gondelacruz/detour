@@ -7,6 +7,7 @@ import { Picture } from '../components/Picture';
 import { Sheet } from '../components/Sheet';
 import { MapPin, TripMap } from '../components/TripMap';
 import { CityJourney, CountryJourney, FlightsJourney, SummaryJourney } from '../components/Journey';
+import { DayStrip, Eat, eatsOf, Facts, Packing, packingList, Postcard, staysOf, Stay, usePlaceInfo, Weather } from './BoardBlocks';
 import { daysBetween, longDate, MONTHS_SHORT, parse, todayIso } from '../lib/dates';
 import { NOT_A_SPOT, sortItems } from '../lib/schedule';
 import { Block, BlockSize, BlockType, BoardLayout, daysOf, Person, Trip, uid, updateTrip } from '../lib/trips';
@@ -21,6 +22,7 @@ export const AVATARS = ['#1c1c1a', '#e0864a', '#5b6fd6', '#8a6bbf', '#2f9e8f', '
 export const BLOCK_NAMES: Record<BlockType, string> = {
   hero: 'Cover', days: 'The journey', countdown: 'Countdown', note: 'Group quote', highlights: 'Top things to do', places: 'Places we want',
   photos: 'Photos', route: 'The route', budget: 'Budget', people: "Who's going",
+  postcard: 'Postcard', daystrip: 'Day by day', weather: 'The weather', eat: 'Where we eat', stay: 'Where we stay', facts: 'Good to know', packing: 'Packing list',
 };
 
 /** The looks each block offers. The first is the one it starts with. */
@@ -35,6 +37,13 @@ export const STYLES: Record<BlockType, { id: string; name: string }[]> = {
   route: [{ id: 'map', name: 'Map' }, { id: 'line', name: 'Line' }],
   budget: [{ id: 'ring', name: 'Ring' }, { id: 'bars', name: 'Bars' }],
   people: [{ id: 'avatars', name: 'Avatars' }, { id: 'list', name: 'List' }],
+  postcard: [{ id: 'postcard', name: 'Postcard' }, { id: 'polaroids', name: 'Polaroids' }],
+  daystrip: [{ id: 'strip', name: 'Film strip' }, { id: 'grid', name: 'Grid' }],
+  weather: [{ id: 'big', name: 'Then' }, { id: 'months', name: 'All year' }],
+  eat: [{ id: 'tiles', name: 'Picture tiles' }, { id: 'list', name: 'List' }],
+  stay: [{ id: 'card', name: 'Picture card' }],
+  facts: [{ id: 'tiles', name: 'Tiles' }, { id: 'list', name: 'List' }],
+  packing: [{ id: 'check', name: 'Checklist' }],
 };
 const SIZES: { id: BlockSize; name: string }[] = [{ id: 'half', name: 'Half' }, { id: 'full', name: 'Full width' }, { id: 'hero', name: 'Hero' }];
 // The journey's old day-by-day looks became the short summary
@@ -46,7 +55,8 @@ export function onCard(b: Block, layout: BoardLayout) {
   if (b.bg) return b.bg === 'card';
   if (layout === 'mood' || b.size === 'half') return true;
   const s = styleOf(b);
-  return !(b.type === 'countdown' || b.type === 'note' || b.type === 'photos' || b.type === 'days' || (b.type === 'places' && s === 'rail') || (b.type === 'highlights' && s === 'tiles') || (b.type === 'route' && s === 'map'));
+  return !(b.type === 'countdown' || b.type === 'note' || b.type === 'photos' || b.type === 'days' || b.type === 'postcard' || b.type === 'daystrip'
+    || b.type === 'stay' || (b.type === 'eat' && s === 'tiles') || (b.type === 'facts' && s === 'tiles') || (b.type === 'places' && s === 'rail') || (b.type === 'highlights' && s === 'tiles') || (b.type === 'route' && s === 'map'));
 }
 
 /** Whether a block has anything to show yet. Off the edit mode, one that has not is left off the board. */
@@ -66,14 +76,18 @@ function hasContent(b: Block, t: Trip) {
     case 'photos': case 'days': return !!t.destination;
     case 'route': return (t.plan?.stops.length || 0) > 1;
     case 'budget': return !!t.destination;
+    case 'postcard': case 'weather': case 'facts': return !!t.destination;
+    case 'daystrip': return !!t.schedule?.days.length;
+    case 'eat': return eatsOf(t).length > 0;
+    case 'stay': return staysOf(t).length > 0;
     default: return true;
   }
 }
 
 /** A new block of a type, in its first look and the size that suits it. */
 export function newBlock(type: BlockType): Block {
-  const half = type === 'budget' || type === 'people';
-  return { id: uid(), type, size: half ? 'half' : 'full', style: STYLES[type][0]?.id, items: type === 'highlights' ? [] : undefined, text: type === 'note' ? '' : undefined };
+  const half = type === 'budget' || type === 'people' || type === 'weather' || type === 'facts';
+  return { id: uid(), type, size: half ? 'half' : 'full', style: STYLES[type][0]?.id, items: type === 'highlights' || type === 'packing' ? [] : undefined, text: type === 'note' ? '' : undefined };
 }
 
 /** Names of things in a trip that make good pictures: the place, then what there is to do there. */
@@ -205,13 +219,15 @@ function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout:
   const style = styleOf(block);
   const card = onCard(block, layout);
   const half = block.size === 'half';
-  const big = block.type === 'countdown' || block.type === 'note';
+  const big = block.type === 'countdown' || block.type === 'note' || block.type === 'postcard';
   const ownHead = block.type === 'days' && !half && !!trip.destination;
   const cls = `vb-blk t-${block.type} s-${style}${card ? ' carded' : ''}`;
   const body = hasContent(block, trip) ? <BlockBody block={block} trip={trip} compact={half} /> : <p className="empty-block">{EMPTY[block.type]}</p>;
   const link = block.type === 'places' && trip.places?.length && !half ? <Link to={`/trip/${trip.id}/places`}>See all</Link>
+    : block.type === 'eat' && !half ? <Link to={`/trip/${trip.id}/places`}>Places</Link>
+    : block.type === 'stay' && !half ? <Link to={`/trip/${trip.id}/bookings`}>Bookings</Link>
     : block.type === 'days' && trip.destination && !half ? <Link to={`/trip/${trip.id}/schedule`}>The days</Link> : null;
-  if (block.size === 'hero' && big && trip.destination) {
+  if (block.size === 'hero' && big && block.type !== 'postcard' && trip.destination) {
     return (
       <section className={`${cls} vb-photo`} aria-label={BLOCK_NAMES[block.type]}>
         <Picture name={pictureNames(trip)[1] || trip.destination.name} country={trip.destination.country} className="vb-photo-pic" alt="" />
@@ -228,6 +244,8 @@ const EMPTY: Record<BlockType, string> = {
   hero: '', days: 'Shows the trip on a map.', countdown: 'Pick dates to start the countdown.', note: 'A line for the group: tap the pencil to write it.',
   highlights: 'What everyone most wants to do: tap the pencil to add them.', places: 'Places you save show here.', photos: 'Pictures of the place.',
   route: 'Shows when the trip has more than one stop.', budget: 'Shows what it costs each.', people: '',
+  postcard: 'A postcard from the place.', daystrip: 'Shows once the days are planned.', weather: 'The usual weather when you go.',
+  eat: 'Places to eat in your plan and places show here.', stay: 'Shows the places you stay once they are in Bookings.', facts: 'Money, language and plugs there.', packing: '',
 };
 
 function BlockBody({ block, trip, compact }: { block: Block; trip: Trip; compact: boolean }) {
@@ -243,6 +261,13 @@ function BlockBody({ block, trip, compact }: { block: Block; trip: Trip; compact
     case 'route': return <Route trip={trip} style={style} />;
     case 'budget': return <Budget trip={trip} style={style} compact={compact} />;
     case 'people': return <People trip={trip} style={style} />;
+    case 'postcard': return <Postcard trip={trip} style={style} names={pictureNames(trip)} />;
+    case 'daystrip': return <DayStrip trip={trip} style={style} />;
+    case 'weather': return <Weather trip={trip} style={style} compact={compact} />;
+    case 'eat': return <Eat trip={trip} style={style} />;
+    case 'stay': return <Stay trip={trip} />;
+    case 'facts': return <Facts trip={trip} style={style} />;
+    case 'packing': return <Packing trip={trip} block={block} />;
   }
 }
 
@@ -527,7 +552,8 @@ function BlockSheet({ trip, block, layout, onChange, onRemove, onClose }: {
   trip: Trip; block: Block; layout: BoardLayout; onChange: (p: Partial<Block>) => void; onRemove: () => void; onClose: () => void;
 }) {
   const [text, setText] = useState('');
-  const items = block.type === 'highlights' ? topThings(block, trip) : block.items || [];
+  const info = usePlaceInfo(trip);
+  const items = block.type === 'highlights' ? topThings(block, trip) : block.type === 'packing' ? packingList(block, trip, info) : block.items || [];
   const styles = STYLES[block.type];
   const at = Math.max(0, styles.findIndex((s) => s.id === styleOf(block)));
   const turn = (by: number) => onChange({ style: styles[(at + by + styles.length) % styles.length].id });
@@ -560,7 +586,7 @@ function BlockSheet({ trip, block, layout, onChange, onRemove, onClose }: {
         <label className="vbe-k" htmlFor={`note-${block.id}`}>The words</label>
         <textarea id={`note-${block.id}`} className="field" rows={3} style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 17 }} value={block.text || ''} placeholder="A dream for the trip…" onChange={(e) => onChange({ text: e.target.value })} />
       </>}
-      {block.type === 'highlights' && <>
+      {(block.type === 'highlights' || block.type === 'packing') && <>
         <span className="vbe-k">The list</span>
         <ul className="vbe-items">
           {items.map((it, i) => <li key={`${it}-${i}`}><span>{i + 1}. {it}</span><button aria-label={`Remove ${it}`} onClick={() => onChange({ items: items.filter((_, j) => j !== i) })}>×</button></li>)}

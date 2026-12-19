@@ -22,6 +22,16 @@ export function slotOf(it: Pick<DayItem, 'when' | 'kind'>): Slot {
   }
 }
 
+/** The day as the editor draws it: three parts, each holding its meal and the rest (breakfast with the morning, lunch with the
+    afternoon, dinner with the night). */
+export type DayPart = 'Morning' | 'Afternoon' | 'Night';
+export const DAY_PARTS: DayPart[] = ['Morning', 'Afternoon', 'Night'];
+const PART_SLOTS: Record<DayPart, [meal: Slot, rest: Slot]> = { Morning: ['Breakfast', 'Morning'], Afternoon: ['Lunch', 'Afternoon'], Night: ['Dinner', 'Night'] };
+export const slotsOf = (p: DayPart): Slot[] => PART_SLOTS[p];
+export const partOf = (s: Slot): DayPart => DAY_PARTS.find((p) => PART_SLOTS[p].includes(s))!;
+/** Where something put in a part of the day goes: a place to eat is that part's meal. */
+export const slotIn = (p: DayPart, kind?: string): Slot => PART_SLOTS[p][kind && MEALS.has(kind) ? 0 : 1];
+
 /** A day's items after one is dragged: `id` goes into `slot` before the item `before` (or at the slot's end). Every item takes its
     slot as its part of the day, so the order shown is the order kept; the moved one loses its set time. */
 export function dropItem(items: DayItem[], id: string, slot: Slot, before?: string): DayItem[] {

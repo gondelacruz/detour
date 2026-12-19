@@ -78,19 +78,24 @@ export default function TodoTab() {
   );
 }
 
-/** On the trip's home: how much is left, and the next few */
+/** On the trip's home: how much is left, and the next few. Gone when everything is done, and closable with its cross until
+    something new is to do. */
 export function TodoPeek({ trip }: { trip: Trip }) {
   const account = useAccount();
   const list = todosOf(trip, account.homeCountry);
   const open = list.filter((x) => !x.done);
-  if (!list.length) return null;
+  const hidden = new Set(trip.board.todoHidden || []);
+  if (!open.length || open.every((v) => hidden.has(v.key))) return null;
   return (
-    <Link to={`/trip/${trip.id}/todo`} className="card todo-peek">
-      <span className="between"><b className="serif">To do</b><span className="small muted">{list.length - open.length} of {list.length} done</span></span>
-      <span className="todo-bar"><i style={{ width: `${((list.length - open.length) / list.length) * 100}%` }} /></span>
-      {open.slice(0, 3).map((v) => <span key={v.key} className="todo-peek-line"><i />{v.text}</span>)}
-      {open.length > 3 && <span className="small muted">and {open.length - 3} more</span>}
-      {!open.length && <span className="small muted">Everything is sorted.</span>}
-    </Link>
+    <div className="card todo-peek">
+      <Link to={`/trip/${trip.id}/todo`} className="todo-peek-in">
+        <span className="between"><b className="serif">To do</b><span className="small muted">{list.length - open.length} of {list.length} done</span></span>
+        <span className="todo-bar"><i style={{ width: `${((list.length - open.length) / list.length) * 100}%` }} /></span>
+        {open.slice(0, 3).map((v) => <span key={v.key} className="todo-peek-line"><i />{v.text}</span>)}
+        {open.length > 3 && <span className="small muted">and {open.length - 3} more</span>}
+      </Link>
+      <button className="todo-peek-x" aria-label="Hide the to do list here" title="Hide (it stays in the To do tab)"
+        onClick={() => updateTrip(trip.id, (t) => ({ ...t, board: { ...t.board, todoHidden: open.map((v) => v.key) } }))}><IconClose size={13} /></button>
+    </div>
   );
 }
