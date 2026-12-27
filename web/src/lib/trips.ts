@@ -45,6 +45,8 @@ export interface AiTip { kind: string; title: string; text: string }
 export interface SavedPlace {
   id: string; name: string; stop?: string; area?: string; note?: string; kind?: string;
   source: 'guide' | 'link' | 'typed'; link?: string; via?: string; addedAt: string;
+  /** A shared link's own look: its picture (a video's cover), whether it is a video, who posted it and its caption */
+  post?: { image?: string; video?: boolean; author?: string; caption?: string; at: string };
   /** Ticked off: been there, or sorted */
   done?: boolean;
   /** Taken from another itinerary: still to fit into the days (a to do until it is on one) */

@@ -177,7 +177,7 @@ function Doors({ trip }: { trip: Trip }) {
   return (
     <section className="ov-doors">
       <Link to={`/trip/${trip.id}/board`} className="ov-door ov-vb">
-        <span className="ov-collage">{names.map((n, i) => <Picture key={`${n.name}-${i}`} name={n.name} country={n.city || trip.destination?.country} spot={!!n.city} alt="" />)}</span>
+        <span className="ov-collage">{names.map((n, i) => <Picture key={`${n.name}-${i}`} name={n.name} country={n.city || trip.destination?.country} place={!!n.city} alt="" />)}</span>
         <span className="ov-door-txt"><b className="serif">Vision board</b><small>{things.length ? `${things.length} saved${waiting ? ` · ${waiting} not on a day` : ''}` : 'Save things from Explore or a link'}</small></span>
       </Link>
       <Link to={`/trip/${trip.id}/foryou`} className="ov-door ov-fy">

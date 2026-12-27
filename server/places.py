@@ -14,6 +14,8 @@ Settings (environment variables, on top of SERPAPI_KEY from live.py):
   DETOUR_PLACES_MONTHLY_LIMIT   searches for restaurants and hotels in a calendar month (default 100).
   DETOUR_PLACES_FOOD_DAYS       days a restaurant answer is kept (default 21).
   DETOUR_PLACES_HOTEL_HOURS     hours a hotel answer is kept (default 48).
+  DETOUR_PLACE_PHOTOS_MONTHLY_LIMIT  of those, how many may look up the photo of one saved place (default 40); a photo is kept
+                                90 days.
 """
 import json
 import os
@@ -70,6 +72,8 @@ def budget(conn):
 # ---- the cache ----
 
 def _ttl(kind):
+    if kind == "photo":
+        return timedelta(days=90)
     if kind == "hotels":
         try:
             return timedelta(hours=float(os.environ.get("DETOUR_PLACES_HOTEL_HOURS", "48")))
@@ -324,3 +328,65 @@ def hotels(conn, city, centre, check_in, check_out, adults=2, query="", currency
     answer = _ask(conn, params, key, "hotels", lambda payload: parse_hotels(payload, centre, currency), allow, now, fetcher)
     return {**answer, "city": town, "query": query, "check_in": check_in.isoformat(), "check_out": check_out.isoformat(),
             "adults": adults, "currency": currency}
+
+
+# ---- the photo of one place (a restaurant, a bar, a shop someone saved) ----
+
+def photo_limit():
+    try:
+        return max(0, int(os.environ.get("DETOUR_PLACE_PHOTOS_MONTHLY_LIMIT", "40")))
+    except ValueError:
+        return 40
+
+
+def photos_this_month(conn, today=None):
+    month = (today or date.today()).strftime("%Y-%m")
+    row = conn.execute("SELECT COUNT(*) AS n FROM place_cache WHERE key LIKE 'photo|%' AND fetched_at LIKE ?", (month + "-%",)).fetchone()
+    return int(row["n"])
+
+
+# Words that say what a place is, not which one it is: a result must share another word with the name asked for
+COMMON = set("""the a an and of de del la el los las le les di da do dos das restaurant restaurante bar cafe café coffee bakery tapas
+tavern taberna bodega casa house hotel market mercado plaza square street calle shop store tour museum museo church park garden""".split())
+
+
+def _words(text):
+    return {w for w in re.findall(r"[a-z0-9à-ÿ]+", (text or "").lower()) if len(w) > 2}
+
+
+def parse_photo(payload, name, centre):
+    """The photo of the place named: Google's single answer for it, or the first result whose name shares a real word with it,
+    near the city. {photo, name, maps_url} with photo "" when nothing fits."""
+    want = _words(name) - COMMON or _words(name)
+    single = payload.get("place_results") if isinstance(payload, dict) else None
+    found = [single] if isinstance(single, dict) else (payload.get("local_results") if isinstance(payload, dict) else None) or []
+    for raw in found[:6] if isinstance(found, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        title = _text(raw.get("title"), 80)
+        point = _point(raw)
+        if not title or (want and not want & _words(title)) or (centre and point and km_between(centre, point) > NEAR_KM):
+            continue
+        url = clean_photo(raw.get("thumbnail"))
+        if not url:
+            continue
+        place_id = raw.get("place_id") if isinstance(raw.get("place_id"), str) else None
+        return {"photo": url, "name": title, "maps_url": maps_link(title, _text(raw.get("address"), 120), place_id, point)}
+    return {"photo": "", "name": "", "maps_url": ""}
+
+
+def photo(conn, name, city, centre=None, allow=None, now=None, fetcher=None):
+    """The Google Maps photo of a place someone saved (`name` in `city`, near `centre` when given). Kept 90 days, and at most
+    DETOUR_PLACE_PHOTOS_MONTHLY_LIMIT new ones a month. {photo, name, maps_url, fetched_at, source, cached}."""
+    now = now or datetime.now(timezone.utc)
+    name, city = _text(name, 100), _text(city, 80)
+    key = f"photo|{name.lower()}|{city.lower()}"
+    kept = _kept(conn, key, "photo", now)
+    if kept:
+        return kept
+    if photos_this_month(conn, now.date()) >= photo_limit():
+        raise OverBudget("Place photos are paused until next month to stay inside the search budget.")
+    params = {"engine": "google_maps", "type": "search", "q": f"{name}, {city}".strip(", "), "hl": "en"}
+    if centre:
+        params["ll"] = f"@{centre[0]:.5f},{centre[1]:.5f},13z"
+    return _ask(conn, params, key, "photo", lambda payload: parse_photo(payload, name, centre), allow, now, fetcher)

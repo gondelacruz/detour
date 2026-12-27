@@ -1,3 +1,5 @@
+import { placePhoto } from './api';
+import { categoryOf } from './placeKinds';
 // Pictures of a place from its Wikipedia page, looked up in the browser (as the current app does). Cached for the session.
 
 const cache = new Map<string, Promise<string | null>>();
@@ -302,4 +304,49 @@ export async function cityStandIn(name: string, city: string): Promise<string | 
   if (!list.length) return pictureOf(city);
   const n = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return list[n % list.length];
+}
+
+
+// ---- A saved place's own photo: a restaurant looks like that restaurant ----
+// Google Maps has a photo of nearly every restaurant, bar and shop (Wikipedia has almost none of them), and of most sights.
+// It costs one of the server's monthly searches the first time, so a place is asked for once and the answer kept a month here
+// (and 90 days on the server). When the server says no (not set up, or the month's photos are used), it is not asked again
+// until the page is opened again.
+let googleOff = false;
+export function googlePhotoOf(name: string, city: string): Promise<string | null> {
+  const key = `g|${name}|${city}`;
+  const kept = stored[key];
+  if (kept && Date.now() - kept.t < MONTH) return Promise.resolve(kept.u);
+  if (googleOff) return Promise.resolve(null);
+  if (!cache.has(key)) {
+    cache.set(key, (async () => {
+      try {
+        const at = await pointOf(city).catch(() => null);
+        const res = await placePhoto(name, city, at);
+        remember(key, res.photo || null);
+        return res.photo || null;
+      } catch (err) {
+        const status = (err as { status?: number }).status;
+        if (status === 503 || status === 429) googleOff = true;
+        cache.delete(key);
+        return null;
+      }
+    })());
+  }
+  return cache.get(key)!;
+}
+
+// Places whose photo is on Google Maps rather than Wikipedia
+const BUSINESS = new Set(['restaurant', 'cafe', 'bar', 'shopping', 'activity']);
+
+/** The picture of a saved place in a city: its Google Maps photo first for a restaurant, a bar or a shop, Wikipedia first for a
+    sight; the city's own picture only when neither has it */
+export async function placePictureOf(name: string, city: string, kind?: string): Promise<string | null> {
+  const business = BUSINESS.has(categoryOf(kind, name));
+  const tries = business ? [() => googlePhotoOf(name, city), () => spotPictureOf(name, city)] : [() => spotPictureOf(name, city), () => googlePhotoOf(name, city)];
+  for (const t of tries) {
+    const u = await t();
+    if (u) return u;
+  }
+  return cityStandIn(name, city);
 }

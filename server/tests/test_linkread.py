@@ -73,6 +73,19 @@ class LinkRead(unittest.TestCase):
         self.assertEqual(got["places"][0]["name"], "Café A Brasileira")
         self.assertFalse(got["by_ai"])
 
+    def test_the_posts_own_picture(self):
+        cover = "https://p16-sign.tiktokcdn.com/obj/cover.jpeg"
+        with mock.patch.object(linkread, "fetch", return_value=("https://www.tiktok.com/oembed", "application/json",
+                               json.dumps({"title": "go hungry", "author_name": "madridfood", "thumbnail_url": cover}))):
+            got = linkread.preview("https://www.tiktok.com/@madridfood/video/1")
+        self.assertEqual((got["image"], got["video"], got["author"]), (cover, True, "madridfood"))
+        page = '<html><head><meta property="og:image" content="/img/casa.jpg"><meta property="og:title" content="Casa Lucio"></head></html>'
+        with mock.patch.object(linkread, "fetch", return_value=("https://casalucio.es/", "text/html", page)):
+            got = linkread.preview("https://casalucio.es/")
+        self.assertEqual((got["image"], got["video"]), ("https://casalucio.es/img/casa.jpg", False))
+        with mock.patch.object(linkread, "fetch", return_value=("http://x.es/", "text/html", '<meta property="og:image" content="javascript:alert(1)">')):
+            self.assertEqual(linkread.preview("https://x.es/")["image"], "")
+
     def test_the_endpoint_says_what_is_wrong(self):
         client = TestClient(app_module.app)
         res = client.post("/api/link/places", json={"url": "ftp://nope/x"})

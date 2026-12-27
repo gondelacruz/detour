@@ -1,6 +1,7 @@
 import { AdviceRequest } from './api';
 import { daysOfTrip } from './applyPlan';
 import { sortItems } from './schedule';
+import { categoryOf, Category } from './placeKinds';
 import { AiPick, Day, DayItem, Schedule, SavedPlace, Trip, uid } from './trips';
 
 // The trip page's Vision board and For you tabs: what was liked on Explore that fits this trip, the AI's picks from it, and
@@ -96,6 +97,12 @@ export type ThingSource = 'explore' | 'shared';
 export interface Thing {
   key: string; name: string; city: string; kind: string; note: string;
   source: ThingSource; from: string; link?: string;
+  /** What kind of place it is, for the filters (restaurant, sight…) */
+  cat: Category;
+  /** A shared link's own look: its picture, whether it is a video, who posted it, its caption */
+  post?: SavedPlace['post'];
+  /** What a shared place was saved with ("TikTok · @madridfood") */
+  via?: string;
   /** Where it came from: a place of this trip, or a day of a liked trip */
   placeId?: string; ideaId?: string;
 }
@@ -116,12 +123,12 @@ export function boardThings(t: Trip, all: Trip[]): Thing[] {
   (t.places || []).forEach((p) => {
     const shared = p.source === 'link';
     if (!shared && !/on Explore/.test(p.via || '')) return;
-    push({ key: `p:${p.id}`, name: p.name, city: p.stop || p.area || '', kind: p.kind || 'sight', note: p.note || '', placeId: p.id,
+    push({ key: `p:${p.id}`, name: p.name, city: p.stop || p.area || '', kind: p.kind || 'sight', note: p.note || '', placeId: p.id, cat: categoryOf(p.kind, p.name), post: p.post, via: p.via,
       source: shared ? 'shared' : 'explore', from: shared ? sourceName(p.link || p.via) : (p.via || 'Explore').replace(/^From /, '').replace(/ on Explore$/, '').replace(/^[“"]|[”"]$/g, ''), link: p.link });
   });
   likedFor(all, t).forEach((idea) => {
     daysWithThings(idea).forEach((d) => d.items.filter((x) => !['travel', 'free', 'stay', 'flight', 'note'].includes(x.kind)).forEach((x) => {
-      push({ key: `i:${idea.id}:${low(x.name)}`, name: x.name, city: d.stop, kind: x.kind, note: x.note || d.title, source: 'explore', from: idea.title, ideaId: idea.id });
+      push({ key: `i:${idea.id}:${low(x.name)}`, name: x.name, city: d.stop, kind: x.kind, note: x.note || d.title, source: 'explore', from: idea.title, ideaId: idea.id, cat: categoryOf(x.kind, x.name) });
     }));
   });
   return out;
@@ -157,4 +164,48 @@ export function bestDay(t: Trip, x: Thing): number {
   const here = days.map((d, i) => ({ i, n: d.items.length, ok: !x.city || near(low(d.stop), low(x.city)) }));
   const pool = here.some((d) => d.ok) ? here.filter((d) => d.ok) : here;
   return pool.sort((a, b) => a.n - b.n || a.i - b.i)[0].i;
+}
+
+
+// ---- The board's filters: tags made from what is on it ----
+
+export type TagGroup = 'type' | 'where' | 'from' | 'plan';
+export interface Tag { group: TagGroup; id: string; label: string; n: number }
+const TYPE_OF: Record<Category, [string, string]> = {
+  restaurant: ['food', 'Food'], cafe: ['food', 'Food'], bar: ['night', 'Bars & nightlife'], sight: ['attraction', 'Attractions'],
+  museum: ['attraction', 'Attractions'], nature: ['nature', 'Nature'], shopping: ['shops', 'Shops & markets'], activity: ['todo', 'Things to do'], other: ['other', 'Other'],
+};
+const typeOf = (x: Thing) => TYPE_OF[x.cat];
+const fromOf = (x: Thing) => (x.source === 'explore' ? 'Explore' : x.from);
+
+/** Every tag the board's things carry, each with how many have it (only groups with a choice to make) */
+export function boardTags(t: Trip, things: Thing[]): Tag[] {
+  const count = (group: TagGroup, pairs: [string, string][]) => {
+    const m = new Map<string, Tag>();
+    pairs.forEach(([id, label]) => { const g = m.get(id); if (g) g.n += 1; else m.set(id, { group, id, label, n: 1 }); });
+    const list = [...m.values()];
+    return list.length > 1 ? list : [];
+  };
+  return [
+    ...count('type', things.map(typeOf)),
+    ...count('where', things.map((x) => [low(x.city) || '-', x.city || 'No city'] as [string, string])),
+    ...count('from', things.map((x) => [low(fromOf(x)), fromOf(x)] as [string, string])),
+    ...count('plan', things.map((x) => (dayOfThing(t, x) >= 0 ? ['on', 'On a day'] : ['waiting', 'Not on a day yet']) as [string, string])),
+  ];
+}
+
+/** The things with every group of chosen tags (any tag within a group) */
+export function filterThings(t: Trip, things: Thing[], chosen: Tag[]): Thing[] {
+  const by = (g: TagGroup) => chosen.filter((c) => c.group === g).map((c) => c.id);
+  const test: Record<TagGroup, (x: Thing) => string> = {
+    type: (x) => typeOf(x)[0], where: (x) => low(x.city) || '-', from: (x) => low(fromOf(x)),
+    plan: (x) => (dayOfThing(t, x) >= 0 ? 'on' : 'waiting'),
+  };
+  return things.filter((x) => (Object.keys(test) as TagGroup[]).every((g) => { const ids = by(g); return !ids.length || ids.includes(test[g](x)); }));
+}
+
+/** Off whichever day it is on (to put it on another) */
+export function thingOffDays(t: Trip, x: Thing): Trip {
+  if (!t.schedule) return t;
+  return { ...t, schedule: { ...t.schedule, days: t.schedule.days.map((d) => ({ ...d, items: d.items.filter((i) => low(i.name) !== low(x.name)) })) } };
 }

@@ -215,8 +215,16 @@ export const tripIdeas = (body: {
 export interface LinkPlaces {
   source: 'tiktok' | 'instagram' | 'youtube' | 'pinterest' | 'maps' | 'web'; title: string; text: string; author: string; url: string;
   places: { name: string; area: string; note: string; kind?: string }[]; by_ai: boolean;
+  /** The post's own picture (a video's cover, a page's preview picture), "" when it has none */
+  image?: string; video?: boolean;
 }
 export const linkPlaces = (url: string, cities: string[]) => apiPost<LinkPlaces>('link/places', { url, cities }, 40000);
+export interface LinkPreview { source: LinkPlaces['source']; title: string; author: string; image: string; video: boolean; url: string }
+/** How a saved link looks on its card; `fresh` reads it again (the kept picture stopped loading) */
+export const linkPreview = (url: string, fresh = false) => apiPost<LinkPreview>('link/preview', { url, fresh }, 20000);
+/** The photo on a place's Google Maps listing ("" when none fits) */
+export const placePhoto = (name: string, city: string, at?: { lat: number; lon: number } | null) =>
+  apiGet<{ photo: string; name: string; maps_url: string }>('find/photo', { name, city, ...(at ? { lat: String(at.lat), lon: String(at.lon) } : {}) }, 25000);
 
 // ---- The day-by-day plan (server/itinerary.py, the same planner as the current app) ----
 export interface ItineraryDoc {
