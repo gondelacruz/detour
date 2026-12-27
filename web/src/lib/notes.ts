@@ -41,7 +41,7 @@ export function tripNotes(trips: Trip[], homeCountry?: string, today = todayIso(
       if (d >= 0 && d <= 45 && left.length) {
         out.push({ key: `soon:${t.id}:${left.map((x) => x.key).join(',')}`, kind: d <= 14 ? 'warn' : 'info', title: `${t.title} is ${inDays(d)}`,
           text: left.length === 1 ? `Still to do: ${left[0].text.toLowerCase()}.` : `${left.length} things still to do: ${left.slice(0, 2).map((x) => x.text.toLowerCase()).join(', ')}…`,
-          meta: 'To do', to: `/trip/${t.id}/todo` });
+          meta: 'For you', to: `/trip/${t.id}/foryou` });
       }
     }
     // What the others changed on a trip planned together (the newest few, not your own)

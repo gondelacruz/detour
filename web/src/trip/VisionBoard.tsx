@@ -401,7 +401,7 @@ function Route({ trip, style }: { trip: Trip; style: string }) {
 }
 
 /** A trip made without the server's cost figures (or before they came): fetched once for its place and kept on the trip. */
-function useCostsFor(trip: Trip): 'loading' | 'none' | 'ok' {
+export function useCostsFor(trip: Trip): 'loading' | 'none' | 'ok' {
   const [state, setState] = useState<'loading' | 'none' | 'ok'>(trip.costs ? 'ok' : 'loading');
   const dest = trip.destination;
   useEffect(() => {

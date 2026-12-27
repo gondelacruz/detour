@@ -16,7 +16,8 @@ import LikedTrip from './screens/LikedTrip';
 import Bookings from './trip/Bookings';
 import Expenses from './trip/Expenses';
 import { IdeaDates, IdeaDestinations, IdeaTrackers, IdeaWho } from './trip/IdeaTrip';
-import TodoTab from './trip/Todo';
+import ForYou from './trip/ForYou';
+import BoardTab from './trip/BoardTab';
 import ShareIn from './screens/ShareIn';
 import JoinTrip from './screens/JoinTrip';
 import Notifications from './screens/Notifications';
@@ -46,7 +47,9 @@ export default function App() {
           <Route path="/trip/:id" element={<Shell><TripLayout /></Shell>}>
             <Route index element={<TripHome />} />
             <Route path="places" element={<Places />} />
-            <Route path="todo" element={<TodoTab />} />
+            <Route path="todo" element={<ForYou />} />
+            <Route path="foryou" element={<ForYou />} />
+            <Route path="board" element={<BoardTab />} />
             <Route path="schedule" element={<Schedule />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="expenses" element={<Expenses />} />

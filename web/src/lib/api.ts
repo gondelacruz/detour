@@ -133,6 +133,16 @@ export interface ReadBooking {
 }
 export const readBookings = (text: string, files: { type: string; data: string }[], trip: { destination?: string; start?: string; end?: string }) =>
   apiPost<{ bookings: ReadBooking[] }>('bookings/read', { text, files, trip }, 100000);
+/** The trip as the AI reads it, for its picks and its advice (server/tripadvice.py) */
+export interface AdviceRequest {
+  title: string; destination: string; country: string; start: string; end: string; people: number; home: string;
+  stops: { name: string; nights: number }[]; days: { title: string; items: string[] }[]; places: string[]; booked: string[];
+  liked: { title: string; lines: string[] }[];
+}
+export const tripPicks = (body: AdviceRequest) =>
+  apiPost<{ line: string; picks: import('./trips').AiPick[] }>('trip/picks', body, 60000);
+export const tripAdvice = (body: AdviceRequest) =>
+  apiPost<{ tips: import('./trips').AiTip[]; picks: import('./trips').AiPick[] }>('trip/advice', body, 60000);
 export const flightLookup = (origin: string, destination: string, date: string, numbers: string[]) =>
   apiGet<{ found: boolean; minutes?: number; segments?: LiveSegment[]; details?: string[] }>('flights/lookup', { origin, destination, date, numbers: numbers.join(',') }, 30000);
 export const liveFlights = (origin: string, destination: string, depart: string, ret?: string) =>
