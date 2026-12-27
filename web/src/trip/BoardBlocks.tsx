@@ -90,7 +90,7 @@ export function DayStrip({ trip, style }: { trip: Trip; style: string }) {
         const date = trip.dates ? addDays(trip.dates.start, i) : undefined;
         return (
           <Link key={d.id} to={`/trip/${trip.id}/schedule`} className="ds-day">
-            <Picture name={spot?.name || d.stop} country={d.stop || trip.destination?.country} alt="" />
+            <Picture name={spot?.name || d.stop} country={d.stop || trip.destination?.country} spot={!!spot && !!d.stop} alt="" />
             <span className="ds-num">{String(i + 1).padStart(2, '0')}</span>
             <span className="ds-txt">{date && <small>{parse(date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</small>}<b>{d.title}</b></span>
           </Link>

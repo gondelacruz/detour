@@ -80,7 +80,7 @@ export function adviceRequest(t: Trip, liked: Trip[], home?: string): AdviceRequ
     title: t.title, destination: t.destination?.name || t.title, country: t.destination?.country || '',
     start: t.dates?.start || '', end: t.dates?.end || '', people: Math.max(1, t.people.length), home: home || '',
     stops: (t.plan?.stops || []).map((s) => ({ name: s.name, nights: s.nights })),
-    days: (t.schedule?.days || []).slice(0, 30).map((d) => ({ title: d.title.slice(0, 120), items: sortItems(d.items).map((x) => x.name.slice(0, 120)).slice(0, 20) })),
+    days: daysOfTrip(t).slice(0, 30).map((d) => ({ title: d.title.slice(0, 120), stop: (d.stop || '').slice(0, 80), items: sortItems(d.items).map((x) => x.name.slice(0, 120)).slice(0, 20) })),
     places: (t.places || []).map((p) => p.name.slice(0, 120)).slice(0, 80),
     booked: (t.bookings || []).map((b) => `${b.kind}: ${b.title}`.slice(0, 120)).slice(0, 30),
     liked: [
@@ -88,4 +88,73 @@ export function adviceRequest(t: Trip, liked: Trip[], home?: string): AdviceRequ
       ...(fromExplore(t).length ? [{ title: 'Saved to this trip from Explore', lines: fromExplore(t).slice(0, 12).map((p) => `${p.area || p.stop || ''}: ${p.name}`.slice(0, 300)) }] : []),
     ].slice(0, 15),
   };
+}
+
+// ---- The Vision board: everything saved for this trip from Explore or shared into the app, to put on the days ----
+
+export type ThingSource = 'explore' | 'shared';
+export interface Thing {
+  key: string; name: string; city: string; kind: string; note: string;
+  source: ThingSource; from: string; link?: string;
+  /** Where it came from: a place of this trip, or a day of a liked trip */
+  placeId?: string; ideaId?: string;
+}
+
+const hostOf = (link?: string) => { try { return link ? new URL(link).hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
+const SOCIAL: [RegExp, string][] = [[/tiktok/, 'TikTok'], [/instagram/, 'Instagram'], [/youtube|youtu\.be/, 'YouTube'], [/pinterest|pin\.it/, 'Pinterest'],
+  [/google\.[a-z.]+\/maps|maps\.app\.goo|goo\.gl/, 'Google Maps'], [/reddit/, 'Reddit'], [/tripadvisor/, 'Tripadvisor']];
+/** Where a shared thing came from: TikTok, Instagram, a site's name (from its link, or the note it was saved with) */
+export const sourceName = (link?: string) => SOCIAL.find(([re]) => re.test((link || '').toLowerCase()))?.[1] || hostOf(link) || 'a link';
+
+/** What the Vision board shows: places shared into the app, places saved from Explore, and the things to do in the ideas liked
+    on Explore that go where this trip goes. One card per thing; the hidden ones left out. */
+export function boardThings(t: Trip, all: Trip[]): Thing[] {
+  const out: Thing[] = [];
+  const seen = new Set<string>();
+  const hidden = new Set(t.visionHidden || []);
+  const push = (x: Thing) => { const k = low(x.name); if (!k || seen.has(k) || hidden.has(x.key)) return; seen.add(k); out.push(x); };
+  (t.places || []).forEach((p) => {
+    const shared = p.source === 'link';
+    if (!shared && !/on Explore/.test(p.via || '')) return;
+    push({ key: `p:${p.id}`, name: p.name, city: p.stop || p.area || '', kind: p.kind || 'sight', note: p.note || '', placeId: p.id,
+      source: shared ? 'shared' : 'explore', from: shared ? sourceName(p.link || p.via) : (p.via || 'Explore').replace(/^From /, '').replace(/ on Explore$/, '').replace(/^[“"]|[”"]$/g, ''), link: p.link });
+  });
+  likedFor(all, t).forEach((idea) => {
+    daysWithThings(idea).forEach((d) => d.items.filter((x) => !['travel', 'free', 'stay', 'flight', 'note'].includes(x.kind)).forEach((x) => {
+      push({ key: `i:${idea.id}:${low(x.name)}`, name: x.name, city: d.stop, kind: x.kind, note: x.note || d.title, source: 'explore', from: idea.title, ideaId: idea.id });
+    }));
+  });
+  return out;
+}
+
+/** The day (index) a thing is on already, or -1 */
+export const dayOfThing = (t: Trip, x: Thing) => (t.schedule?.days || []).findIndex((d) => d.items.some((i) => low(i.name) === low(x.name)));
+
+/** Whether a thing is in one of the trip's stops */
+export const onRoute = (t: Trip, x: Thing) => !x.city || (t.plan?.stops || []).some((s) => near(low(s.name), low(x.city))) || near(low(t.destination?.name), low(x.city));
+
+const MEAL: Record<string, DayItem['when']> = { Breakfast: 'Breakfast', Morning: 'Morning', Lunch: 'Lunch', Afternoon: 'Afternoon', Dinner: 'Dinner', Night: 'Night' };
+/** The part of the day a kind of thing goes in when nobody said */
+export const whenFor = (kind: string): DayItem['when'] => (kind === 'food' ? 'Lunch' : kind === 'night' ? 'Night' : kind === 'view' ? 'Afternoon' : kind === 'market' || kind === 'museum' ? 'Morning' : 'Afternoon');
+
+/** A thing on day `index` (at `when`, or the usual time for its kind); a place it came from is then no longer waiting for a day */
+export function thingToDay(t: Trip, x: Thing, index: number, when?: string): Trip {
+  const days = daysOfTrip(t).map((d, i) => {
+    if (i !== index || d.items.some((it) => low(it.name) === low(x.name))) return d;
+    return { ...d, items: [...d.items, { id: uid(), when: (when && MEAL[when]) || whenFor(x.kind), kind: x.kind === 'night' ? 'sight' : x.kind, name: x.name, area: x.city || undefined, note: x.note || undefined, placeId: x.placeId }] };
+  });
+  const next = withDays(t, days);
+  return x.placeId ? { ...next, places: (next.places || []).map((p) => (p.id === x.placeId ? { ...p, toSchedule: false } : p)) } : next;
+}
+
+/** Off the board (the place itself stays in Places) */
+export const hideThing = (t: Trip, x: Thing): Trip => ({ ...t, visionHidden: [...new Set([...(t.visionHidden || []), x.key])] });
+
+/** Without the AI: the day in its own city with the least on it */
+export function bestDay(t: Trip, x: Thing): number {
+  const days = daysOfTrip(t);
+  if (!days.length) return -1;
+  const here = days.map((d, i) => ({ i, n: d.items.length, ok: !x.city || near(low(d.stop), low(x.city)) }));
+  const pool = here.some((d) => d.ok) ? here.filter((d) => d.ok) : here;
+  return pool.sort((a, b) => a.n - b.n || a.i - b.i)[0].i;
 }

@@ -153,10 +153,6 @@ export default function Roam() {
     (saved.ask?.countries || []).forEach((c) => { out[c] = SUGGEST; });
     return out;
   }, [world, saved.layer, saved.ask]);
-  const range = useMemo(() => {
-    const p = Object.values(world?.countries || {}).map((c) => c.price).filter((x): x is number => x != null);
-    return p.length ? [Math.min(...p), Math.max(...p)] : null;
-  }, [world]);
 
   // Where everyone flies from, as dots with their initial
   const homes = useWhereIs(people.map((p) => p.from || '').filter(Boolean));
@@ -299,7 +295,7 @@ export default function Roam() {
           ) : blank && !done ? (
             <div className="roam-hint">Tap a country, or search above</div>
           ) : null}
-          <Legend layer={saved.layer} range={range} world={world} ask={saved.ask} onClearAsk={() => set({ ask: null })} />
+          <Legend ask={saved.ask} onClearAsk={() => set({ ask: null })} />
           <Layers layer={saved.layer} onPick={(layer) => set({ layer })} />
         </div>
       )}
@@ -416,19 +412,10 @@ function Layers({ layer, onPick }: { layer: Layer; onPick: (l: Layer) => void })
   );
 }
 
-function Legend({ layer, range, world, ask, onClearAsk }: { layer: Layer; range: number[] | null; world: RoamWorld | null; ask?: Ask | null; onClearAsk: () => void }) {
-  const chip = ask ? <span className="roam-suggest"><i style={{ background: SUGGEST }} />Suggested<button aria-label="Clear the suggestions" onClick={onClearAsk}><IconClose size={11} /></button></span> : null;
-  if (layer === 'none') return chip ? <div className="roam-legend">{chip}</div> : null;
-  if (layer === 'visa') {
-    if (world && !world.with_passports) return <div className="roam-legend">{chip}<span>Add a passport in the search bar to see visas</span></div>;
-    return <div className="roam-legend">{chip}{(Object.keys(VISA_COLOURS) as (keyof typeof VISA_COLOURS)[]).map((g) => <span key={g}><i style={{ background: VISA_COLOURS[g] }} />{VISA_TEXT[g]}</span>)}</div>;
-  }
-  if (world && !world.priced) return <div className="roam-legend">{chip}<span>Add where you fly from to see prices</span></div>;
-  return (
-    <div className="roam-legend">
-      {chip}<span>{range ? euros(range[0]) : '…'}</span><i className="roam-scale" /><span>{range ? euros(range[1]) : ''}</span><small>flights, each</small>
-    </div>
-  );
+/** No legend over the map (it sat behind the sheets): only the chip that clears the AI's suggested countries */
+function Legend({ ask, onClearAsk }: { ask?: Ask | null; onClearAsk: () => void }) {
+  if (!ask) return null;
+  return <div className="roam-legend"><span className="roam-suggest"><i style={{ background: SUGGEST }} />Suggested<button aria-label="Clear the suggestions" onClick={onClearAsk}><IconClose size={11} /></button></span></div>;
 }
 
 /** Where: one box. As it is typed it finds countries and cities; anything else (a region, "somewhere warm in March") goes to the

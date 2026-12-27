@@ -64,3 +64,29 @@ class Endpoint(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Arrange(unittest.TestCase):
+    REQ = {"destination": "Spain", "stops": [{"name": "Madrid", "nights": 2}, {"name": "Granada", "nights": 2}],
+           "days": [{"title": "Museums", "stop": "Madrid", "items": ["Prado Museum"]}, {"title": "Alhambra", "stop": "Granada", "items": []}],
+           "things": [{"name": "Casa Morales", "place": "Seville", "kind": "food"}, {"name": "Mirador de San Nicolás", "place": "Granada", "kind": "view"}]}
+
+    def test_only_real_days_and_things_once(self):
+        answer = json.dumps({"placed": [{"n": 2, "day": 2, "when": "night", "why": "sunset over the Alhambra"}, {"n": 2, "day": 1, "when": "Morning"},
+                                        {"n": 9, "day": 1}, {"n": 1, "day": 7}, {"n": "x"}]})
+        seen = {}
+        out = tripadvice.arrange(self.REQ, call=lambda msgs, **kw: seen.update(text=msgs[0]["content"]) or answer)
+        self.assertEqual(out["placed"], [{"n": 2, "day": 2, "when": "Night", "why": "sunset over the Alhambra"}])
+        self.assertIn("Day 2 in Granada", seen["text"])
+        self.assertIn("2. Mirador de San Nicolás (view), in Granada", seen["text"])
+
+    def test_nothing_placed_is_no_advice(self):
+        with self.assertRaises(tripadvice.NoAdvice):
+            tripadvice.arrange(self.REQ, call=lambda *a, **kw: '{"placed": []}')
+        with self.assertRaises(ValueError):
+            tripadvice.arrange({**self.REQ, "things": []}, call=lambda *a, **kw: "{}")
+
+    def test_picks_keep_the_wikipedia_page(self):
+        answer = json.dumps({"line": "x", "picks": [{"name": "Cava Baja tapas crawl", "place": "Madrid", "kind": "food", "part": "Night", "why": "y", "wiki": "Calle de la Cava Baja"}]})
+        out = tripadvice.picks({**self.REQ, "liked": [{"title": "Tapas", "lines": ["Casa Morales"]}]}, call=lambda *a, **kw: answer)
+        self.assertEqual(out["picks"][0]["wiki"], "Calle de la Cava Baja")

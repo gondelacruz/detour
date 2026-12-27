@@ -147,7 +147,7 @@ export function DayEditor({ trip, day, date, days, setItems, onOpen, pool, saved
                   style={drag?.id === it.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
                   <span className="de-grip" aria-label={`Drag ${it.name}`} role="button" onPointerDown={(e) => start(e, it)}><IconGrip /></span>
                   <button className="de-open" onClick={() => onOpen(it)}>
-                    {!NOT_A_SPOT.has(it.kind) && <Picture name={it.name} country={day.stop} alt="" style={{ width: 40, height: 40, borderRadius: 11, flex: 'none' }} />}
+                    {!NOT_A_SPOT.has(it.kind) && <Picture name={it.name} country={day.stop} spot={!!day.stop} alt="" style={{ width: 40, height: 40, borderRadius: 11, flex: 'none' }} />}
                     <span>
                       <b>{it.name}</b>
                       <small>{[it.time, MEAL.has(slotOf(it)) ? slotOf(it) : KIND_LABEL[it.kind], it.area].filter(Boolean).join(' · ')}</small>
@@ -204,11 +204,11 @@ function AddSheet({ part, stop, pool, saved, onClose, onAI, onAdd }: {
       </form>
       {saved.length > 0 && <span className="k" style={{ display: 'block', marginTop: 16 }}>Your places</span>}
       <div className="pick-list">
-        {saved.map((p) => <button key={p.id} onClick={() => onAdd(when, { kind: p.kind || 'sight', name: p.name, area: p.area, note: p.note, placeId: p.id })}><Picture name={p.name} country={stop} alt="" style={{ width: 46, height: 46, borderRadius: 12, flex: 'none' }} /><span><b>{p.name}</b><span className="small muted">{p.via || p.area || 'Saved'}</span></span><IconPlus /></button>)}
+        {saved.map((p) => <button key={p.id} onClick={() => onAdd(when, { kind: p.kind || 'sight', name: p.name, area: p.area, note: p.note, placeId: p.id })}><Picture name={p.name} country={stop} spot={!!stop} alt="" style={{ width: 46, height: 46, borderRadius: 12, flex: 'none' }} /><span><b>{p.name}</b><span className="small muted">{p.via || p.area || 'Saved'}</span></span><IconPlus /></button>)}
       </div>
       {guide.length > 0 && <span className="k" style={{ display: 'block', marginTop: 16 }}>From the {stop} guide</span>}
       <div className="pick-list">
-        {guide.map((p) => <button key={p.name} onClick={() => onAdd(when, { kind: p.kind || 'sight', name: p.name, area: p.area, hours: p.hours, note: p.note })}><Picture name={p.name} country={stop} alt="" style={{ width: 46, height: 46, borderRadius: 12, flex: 'none' }} /><span><b>{p.name}</b><span className="small muted">{[p.area, p.note].filter(Boolean).join(' · ')}</span></span><IconPlus /></button>)}
+        {guide.map((p) => <button key={p.name} onClick={() => onAdd(when, { kind: p.kind || 'sight', name: p.name, area: p.area, hours: p.hours, note: p.note })}><Picture name={p.name} country={stop} spot={!!stop} alt="" style={{ width: 46, height: 46, borderRadius: 12, flex: 'none' }} /><span><b>{p.name}</b><span className="small muted">{[p.area, p.note].filter(Boolean).join(' · ')}</span></span><IconPlus /></button>)}
       </div>
     </Sheet>
   );

@@ -111,7 +111,7 @@ export default function Places() {
           <div className="pick-list">
             {found.places.map((p, i) => (
               <button key={p.name} aria-pressed={picked.has(i)} onClick={() => { const n = new Set(picked); if (n.has(i)) n.delete(i); else n.add(i); setPicked(n); }}>
-                <Picture name={p.name} country={stop || trip.destination?.name} alt="" style={{ width: 52, height: 52, borderRadius: 12, flex: 'none' }} />
+                <Picture name={p.name} country={stop || trip.destination?.name} spot={!!stop} alt="" style={{ width: 52, height: 52, borderRadius: 12, flex: 'none' }} />
                 <span><b>{p.name}</b><span className="small muted">{[p.area, p.note].filter(Boolean).join(' · ') || ' '}</span></span>
                 <span className={`tick${picked.has(i) ? ' on' : ''}`} aria-hidden="true">{picked.has(i) ? '✓' : ''}</span>
               </button>
@@ -152,7 +152,7 @@ export default function Places() {
               const day = onDay(p);
               return (
                 <div key={p.id} className="card plc">
-                  <Picture name={p.name} country={p.stop || trip.destination?.name} alt="" className="pl-pic" />
+                  <Picture name={p.name} country={p.stop || trip.destination?.name} spot={!!p.stop} alt="" className="pl-pic" />
                   <span className="pl-txt">
                     <b>{p.name}</b>
                     {(p.area || p.note) && <span className="small muted">{[city === 'All' && cities.length > 1 ? p.stop : '', p.area !== p.stop ? p.area : '', p.note].filter(Boolean).join(' · ')}</span>}
@@ -184,7 +184,7 @@ export default function Places() {
           <div className="guide-grid">
             {suggestions.map((g) => (
               <button key={g.name} className="card guide-card" onClick={() => setPlaces([{ id: uid(), name: g.name, area: g.area, note: g.note, kind: g.kind, stop: g.stop, source: 'guide', addedAt: new Date().toISOString() }, ...places])}>
-                <Picture name={g.name} country={g.stop} alt="" style={{ height: 96 }} />
+                <Picture name={g.name} country={g.stop} spot={!!g.stop} alt="" style={{ height: 96 }} />
                 <span style={{ display: 'block', padding: '8px 10px 10px' }}><b style={{ display: 'block', fontSize: 13.5 }}>{g.name}</b><span className="small muted">{g.stop}</span></span>
                 <span className="guide-add" aria-hidden="true"><IconPlus size={14} /></span>
               </button>

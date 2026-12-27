@@ -36,12 +36,13 @@ def airport_ids(code):
     return METRO_AIRPORTS.get(code, code)
 
 
-def search_link(origin_code, dest_code, departs_on=None):
-    """A link to the live Aviasales search for one passenger, or None without a date (the link needs one).
+def search_link(origin_code, dest_code, departs_on=None, returns_on=None, adults=1):
+    """A link to the live Aviasales search (a round trip when there is a way back), or None without a date (the link needs one).
     Set AVIASALES_MARKER to your Travelpayouts partner id to earn commission on bookings."""
     if not departs_on or len(departs_on) < 10:
         return None
     ddmm = departs_on[8:10] + departs_on[5:7]
-    link = f"https://www.aviasales.com/search/{origin_code}{ddmm}{dest_code}1"
+    back = returns_on[8:10] + returns_on[5:7] if returns_on and len(returns_on) >= 10 else ""
+    link = f"https://www.aviasales.com/search/{origin_code}{ddmm}{dest_code}{back}{max(1, min(9, int(adults or 1)))}"
     marker = os.environ.get("AVIASALES_MARKER")
     return f"{link}?marker={marker}" if marker else link

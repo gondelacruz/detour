@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AiPick, Trip } from './trips';
-import { hasPick, likedFor, pickToDay, pickToPlaces } from './vision';
+import { daysOfTrip } from './applyPlan';
+import { bestDay, boardThings, dayOfThing, hasPick, hideThing, likedFor, pickToDay, pickToPlaces, thingToDay } from './vision';
 
 const base = (id: string, extra: Partial<Trip>): Trip => ({ id, title: id, createdAt: '', updatedAt: '', board: { theme: 'paper', blocks: [] }, people: [{ id: 'me', name: 'You', me: true }], ...extra });
 const trip = base('sp', {
@@ -24,5 +25,42 @@ describe('the vision board', () => {
     expect(onDay.schedule!.days[0].items.map((x) => x.name)).toContain('Cava Baja tapas');
     expect(hasPick(onDay, pick)).toBe('day');
     expect(hasPick(pickToPlaces(trip, pick), pick)).toBe('places');
+  });
+});
+
+describe('the Vision board', () => {
+  const mk = (over: Partial<Trip>): Trip => ({ id: 'x', title: 'T', people: [], createdAt: '2030-01-01', updatedAt: '2030-01-01', ...over } as Trip);
+  const trip = mk({ id: 't', destination: { name: 'Spain', kind: 'country', country: 'Spain' } as Trip['destination'], dates: { start: '2030-04-10', end: '2030-04-13', flexible: false },
+    plan: { stops: [{ name: 'Madrid', nights: 2 }, { name: 'Granada', nights: 1 }] } as Trip['plan'],
+    places: [
+      { id: 'a', name: 'Templo de Debod', stop: 'Madrid', kind: 'view', source: 'link', link: 'https://www.tiktok.com/@x/video/1', addedAt: '' },
+      { id: 'b', name: 'Mercado de San Miguel', stop: 'Madrid', kind: 'market', source: 'link', via: 'TikTok · @madridfood', addedAt: '' },
+      { id: 'c', name: 'Calle de la Cava Baja', stop: 'Madrid', kind: 'food', source: 'typed', via: 'From “Madrid by night” on Explore', addedAt: '' },
+      { id: 'd', name: 'Prado Museum', stop: 'Madrid', kind: 'museum', source: 'guide', addedAt: '' },
+    ] });
+  const idea = mk({ id: 'i', title: 'Andalusia', explore: {} as Trip['explore'], destination: { name: 'Spain', kind: 'country', country: 'Spain' } as Trip['destination'],
+    schedule: { days: [{ id: 'd1', stop: 'Granada', title: 'Alhambra day', items: [{ id: 'x1', when: 'Morning', kind: 'sight', name: 'Alhambra' }, { id: 'x2', when: 'Morning', kind: 'travel', name: 'Train' }] }] } as unknown as Trip['schedule'] });
+
+  it('holds what was shared and what came from Explore, not places typed in', () => {
+    const things = boardThings(trip, [trip, idea]);
+    expect(things.map((x) => x.name)).toEqual(['Templo de Debod', 'Mercado de San Miguel', 'Calle de la Cava Baja', 'Alhambra']);
+    expect(things.map((x) => x.from)).toEqual(['TikTok', 'TikTok', 'Madrid by night', 'Andalusia']);
+    expect(boardThings(hideThing(trip, things[0]), [idea]).map((x) => x.name)).not.toContain('Templo de Debod');
+  });
+
+  it('puts a thing on a day at its time, once', () => {
+    const [debod] = boardThings(trip, []);
+    let t = thingToDay(trip, debod, 1, 'Night');
+    t = thingToDay(t, debod, 1);
+    const day = t.schedule!.days[1];
+    expect(day.items.filter((x) => x.name === 'Templo de Debod').map((x) => x.when)).toEqual(['Night']);
+    expect(dayOfThing(t, debod)).toBe(1);
+  });
+
+  it('without the AI, picks the emptiest day in its own city', () => {
+    const things = boardThings(trip, [idea]);
+    const alhambra = things.find((x) => x.name === 'Alhambra')!;
+    const days = daysOfTrip(trip);
+    expect(days[bestDay(trip, alhambra)].stop).toBe('Granada');
   });
 });
