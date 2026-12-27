@@ -23,6 +23,11 @@ function goTo(t: Trip, v: TodoView): { to: string; label: string } | null {
 /** The trip's to do list: what is left to organise, ticked off as it is done. */
 export default function TodoTab() {
   const { trip } = useOutletContext<TripContext>();
+  return <TodoList trip={trip} />;
+}
+
+/** The list itself (also on the For you tab) */
+export function TodoList({ trip }: { trip: Trip }) {
   const account = useAccount();
   const toast = useToast();
   const list = todosOf(trip, account.homeCountry);
@@ -88,7 +93,7 @@ export function TodoPeek({ trip }: { trip: Trip }) {
   if (!open.length || open.every((v) => hidden.has(v.key))) return null;
   return (
     <div className="card todo-peek">
-      <Link to={`/trip/${trip.id}/todo`} className="todo-peek-in">
+      <Link to={`/trip/${trip.id}/foryou`} className="todo-peek-in">
         <span className="between"><b className="serif">To do</b><span className="small muted">{list.length - open.length} of {list.length} done</span></span>
         <span className="todo-bar"><i style={{ width: `${((list.length - open.length) / list.length) * 100}%` }} /></span>
         {open.slice(0, 3).map((v) => <span key={v.key} className="todo-peek-line"><i />{v.text}</span>)}

@@ -102,7 +102,7 @@ export function DayStrip({ trip, style }: { trip: Trip; style: string }) {
 
 // ---- The weather then ----
 
-function Sky({ m, size = 54 }: { m: ClimateMonth; size?: number }) {
+export function Sky({ m, size = 54 }: { m: ClimateMonth; size?: number }) {
   const wet = m.rain_mm >= 90, some = m.rain_mm >= 45;
   const sun = <g><circle cx="24" cy="22" r="9" fill="#f2b33d" />{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <rect key={a} x="23" y="5" width="2" height="5" rx="1" fill="#f2b33d" transform={`rotate(${a} 24 22)`} />)}</g>;
   const cloud = <path d="M18 40h22a8 8 0 0 0 0-16 11 11 0 0 0-21 3 7 7 0 0 0-1 13z" fill={wet ? '#9aa6b5' : '#d9dee5'} />;
@@ -114,7 +114,7 @@ function Sky({ m, size = 54 }: { m: ClimateMonth; size?: number }) {
   );
 }
 
-const feel = (m: ClimateMonth) => (m.high >= 30 ? 'Hot' : m.high >= 23 ? 'Warm' : m.high >= 16 ? 'Mild' : m.high >= 8 ? 'Cool' : 'Cold') + (m.rain_mm >= 90 ? ' and wet' : m.rain_mm >= 45 ? ', some rain' : ' and dry');
+export const feel = (m: ClimateMonth) => (m.high >= 30 ? 'Hot' : m.high >= 23 ? 'Warm' : m.high >= 16 ? 'Mild' : m.high >= 8 ? 'Cool' : 'Cold') + (m.rain_mm >= 90 ? ' and wet' : m.rain_mm >= 45 ? ', some rain' : ' and dry');
 
 /** What the weather is usually like when the group goes (averages, never a forecast), or the whole year with their month marked. */
 export function Weather({ trip, style, compact }: { trip: Trip; style: string; compact: boolean }) {

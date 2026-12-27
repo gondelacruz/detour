@@ -1,0 +1,91 @@
+import { AdviceRequest } from './api';
+import { daysOfTrip } from './applyPlan';
+import { sortItems } from './schedule';
+import { AiPick, Day, DayItem, Schedule, SavedPlace, Trip, uid } from './trips';
+
+// The trip page's Vision board and For you tabs: what was liked on Explore that fits this trip, the AI's picks from it, and
+// putting any of them on a day or in the trip's places.
+
+const low = (s?: string) => (s || '').toLowerCase().trim();
+const namesOf = (t: Trip) => [t.destination?.name, t.destination?.country, ...(t.plan?.stops || []).map((s) => s.name)].map(low).filter(Boolean);
+const near = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a.includes(b) || b.includes(a)));
+
+/** Trips liked on Explore (ideas) that go where this trip goes: the same country, or one of its stops */
+export function likedFor(all: Trip[], t: Trip): Trip[] {
+  const mine = namesOf(t);
+  if (!mine.length) return [];
+  return all.filter((x) => x.id !== t.id && x.explore && namesOf(x).some((n) => mine.some((m) => near(n, m))))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** The trip's places that came from Explore (a day or a trip held down and added to this trip) */
+export const fromExplore = (t: Trip): SavedPlace[] => (t.places || []).filter((p) => /on Explore/.test(p.via || ''));
+
+/** The days of a liked trip that hold something to do */
+export const daysWithThings = (x: Trip): Day[] => (x.schedule?.days || []).filter((d) => d.items.some((i) => !['travel', 'free', 'stay', 'flight'].includes(i.kind)));
+
+/** What the picks were written from: when it changes (something new liked), the picks can be written again */
+export const basisOf = (liked: Trip[], t: Trip) => [...liked.map((x) => x.id), ...fromExplore(t).map((p) => p.id)].sort().join(',');
+
+const emptySchedule = (): Schedule => ({ days: [], pool: {}, stay: [], tips: [], ai: [], made: new Date().toISOString() });
+const withDays = (t: Trip, days: Day[]): Trip => ({ ...t, schedule: { ...(t.schedule || emptySchedule()), days } });
+
+const WHEN: Record<string, DayItem['when']> = { Morning: 'Morning', Afternoon: 'Afternoon', Night: 'Night' };
+
+/** A pick on day `index` of the trip (a meal at its mealtime) */
+export function pickToDay(t: Trip, p: AiPick, index: number): Trip {
+  const days = daysOfTrip(t).map((d, i) => {
+    if (i !== index || d.items.some((x) => low(x.name) === low(p.name))) return d;
+    const part = p.part || (p.kind === 'night' ? 'Night' : 'Afternoon');
+    const when: DayItem['when'] = p.kind === 'food' ? (part === 'Morning' ? 'Breakfast' : part === 'Night' ? 'Dinner' : 'Lunch') : WHEN[part];
+    return { ...d, items: [...d.items, { id: uid(), when, kind: p.kind === 'night' ? 'sight' : p.kind, name: p.name, area: p.place, note: p.why || undefined }] };
+  });
+  return withDays(t, days);
+}
+
+/** A pick kept in the trip's places, to fit into a day later */
+export function pickToPlaces(t: Trip, p: AiPick, via = 'Picked by the AI'): Trip {
+  if ((t.places || []).some((x) => low(x.name) === low(p.name))) return t;
+  const stop = t.plan?.stops.find((s) => low(s.name) === low(p.place))?.name;
+  const place: SavedPlace = { id: uid(), name: p.name, stop, area: p.place, kind: p.kind === 'night' ? 'sight' : p.kind, note: p.why || undefined, source: 'typed', via, toSchedule: true, addedAt: new Date().toISOString() };
+  return { ...t, places: [...(t.places || []), place] };
+}
+
+/** A whole day of a liked trip added to day `index` of this one */
+export function dayToDay(t: Trip, from: Day, index: number): Trip {
+  const days = daysOfTrip(t).map((d, i) => {
+    if (i !== index) return d;
+    const have = new Set(d.items.map((x) => low(x.name)));
+    const add = from.items.filter((x) => !have.has(low(x.name)) && !['travel', 'flight', 'stay'].includes(x.kind)).map((x) => ({ ...x, id: uid() }));
+    return { ...d, items: [...d.items, ...add] };
+  });
+  return withDays(t, days);
+}
+
+/** Everything a liked day does, kept in the trip's places */
+export function dayToPlaces(t: Trip, from: Day, title: string): Trip {
+  return from.items.filter((x) => !['travel', 'free', 'flight', 'stay'].includes(x.kind))
+    .reduce((acc, x) => pickToPlaces(acc, { name: x.name, place: from.stop, kind: x.kind, why: x.note || '' }, `From “${title}” on Explore`), t);
+}
+
+/** Whether a pick is already on a day or in the places */
+export function hasPick(t: Trip, p: AiPick): 'day' | 'places' | null {
+  if ((t.schedule?.days || []).some((d) => d.items.some((x) => low(x.name) === low(p.name)))) return 'day';
+  return (t.places || []).some((x) => low(x.name) === low(p.name)) ? 'places' : null;
+}
+
+/** The trip as the AI reads it (server/tripadvice.py) */
+export function adviceRequest(t: Trip, liked: Trip[], home?: string): AdviceRequest {
+  return {
+    title: t.title, destination: t.destination?.name || t.title, country: t.destination?.country || '',
+    start: t.dates?.start || '', end: t.dates?.end || '', people: Math.max(1, t.people.length), home: home || '',
+    stops: (t.plan?.stops || []).map((s) => ({ name: s.name, nights: s.nights })),
+    days: (t.schedule?.days || []).slice(0, 30).map((d) => ({ title: d.title.slice(0, 120), items: sortItems(d.items).map((x) => x.name.slice(0, 120)).slice(0, 20) })),
+    places: (t.places || []).map((p) => p.name.slice(0, 120)).slice(0, 80),
+    booked: (t.bookings || []).map((b) => `${b.kind}: ${b.title}`.slice(0, 120)).slice(0, 30),
+    liked: [
+      ...liked.slice(0, 12).map((x) => ({ title: x.title.slice(0, 120), lines: daysWithThings(x).slice(0, 12).map((d) => `${d.stop}: ${d.title} (${d.items.map((i) => i.name).join(', ')})`.slice(0, 300)) })),
+      ...(fromExplore(t).length ? [{ title: 'Saved to this trip from Explore', lines: fromExplore(t).slice(0, 12).map((p) => `${p.area || p.stop || ''}: ${p.name}`.slice(0, 300)) }] : []),
+    ].slice(0, 15),
+  };
+}

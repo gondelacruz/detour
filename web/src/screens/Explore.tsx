@@ -102,7 +102,7 @@ export default function Explore() {
     const t = setTimeout(() => setSay(''), 5000);
     return () => clearTimeout(t);
   }, [say, found, busy]);
-  // More trips: pulled past the end of the list (or the last card), and a fresh set pulled down on a card
+  // More trips: pulled past the end of the list (or the last card)
   const [more, setMore] = useState<ExploreTrip[]>([]);       // found while browsing, after the shelves
   const [ahead, setAhead] = useState<ExploreTrip[]>([]);     // a fresh set, shown before the rest
   const { isHidden } = useHidden();
@@ -127,12 +127,6 @@ export default function Explore() {
     if (!got) return;
     if (!got.length) { setSay('No more trips for that just now.'); return; }
     if (query) setFound((f) => [...(f || []), ...got]); else setMore((m) => [...m, ...got]);
-  };
-  const refresh = async () => {
-    const got = await fetchMore();
-    if (!got?.length) return;
-    if (query) setFound((f) => [...got, ...(f || [])]); else setAhead((a) => [...got, ...a]);
-    deck.current?.scrollTo({ left: 0, behavior: 'smooth' });
   };
   // Opening Explore: a fresh set written by the AI, besides the hand-written shelves (once a visit). First in line unless the cards
   // have already been swiped through
@@ -163,17 +157,11 @@ export default function Explore() {
   const canPull = shown.length > 0 && !busy && !asking;
   const bottom = usePullMore('end-y', loadMore, { enabled: canPull && view !== 'cards' });
   const side = usePullMore('end-x', loadMore, { enabled: canPull && view === 'cards' });
-  const top = usePullMore('start-y', refresh, { enabled: canPull && view === 'cards', atTop: (t) => (t.closest('.it-scroll')?.scrollTop ?? 0) <= 0 });
-  const deckHandlers = {
-    onTouchStart: (e: React.TouchEvent<HTMLElement>) => { side.handlers.onTouchStart(e); top.handlers.onTouchStart(e); },
-    onTouchMove: (e: React.TouchEvent<HTMLElement>) => { side.handlers.onTouchMove(e); top.handlers.onTouchMove(e); },
-    onTouchEnd: () => { side.handlers.onTouchEnd(); top.handlers.onTouchEnd(); },
-    onWheel: side.handlers.onWheel,
-  };
+  // Only past the last card asks for more: no pull-down on a card, so one ring, at the right
+  const deckHandlers = side.handlers;
   // Past the last card the deck gives a little (and springs back when let go), with the ring filling at its edge
   const deckOf = (list: ExploreTrip[]) => (
     <div className="ex-deck-wrap">
-      <div className={`ex-deck-top${top.pull || top.busy ? ' on' : ''}`}><PullRing pull={top.pull} busy={top.busy} /></div>
       <div className="it-deck ex-deck" ref={deck} {...deckHandlers}
         style={{ transform: side.pull && !side.busy ? `translateX(${-Math.round(side.pull * 56)}px)` : undefined, transition: side.pull && !side.busy ? 'none' : 'transform .28s ease' }}>
         {list.map((t) => <DeckCard key={t.id} trip={t} {...detail} />)}

@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { IconNext, IconSpark } from './Icons';
 import type { ExploreTrip } from '../lib/api';
 import { addToDay, addToPlaces, applyAll, daysIn, daysOfTrip, PlanEntry, replaceDay } from '../lib/applyPlan';
-import { rangeText } from '../lib/dates';
+import { rangeText, todayIso } from '../lib/dates';
+import { coverNames, pickedOf } from '../lib/cover';
+import { Picture } from './Picture';
 import { dateOfDay } from '../lib/schedule';
 import { parse } from '../lib/dates';
 import { Trip, updateTrip, useTrip, useTrips } from '../lib/trips';
@@ -135,7 +137,7 @@ export function ItinerariesLink({ q, sub, forId }: { q: string; sub: string; for
 /** Held down on a trip or one of its days on Explore: add it to one of your trips (or ideas). A whole trip gives its days as the
     itinerary or its places for later; a day can replace a day, go into one, or go to the places. */
 export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; entry?: PlanEntry; onClose: () => void }) {
-  const trips = useTrips().filter((t) => t.destination).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const trips = byMatch(useTrips().filter((t) => t.destination), from, entry);
   const { isLiked, like } = useLiked();
   const toast = useToast();
   const go = useNavigate();
@@ -165,16 +167,38 @@ export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; en
           <b>Save as a new idea</b><span>Its own trip, on the Board under Ideas</span>
         </button>
       )}
-      <div className="use-days">
+      <div className="pick-trips" role="list">
         {trips.map((t) => (
-          <button key={t.id} disabled={!!busy} onClick={() => add(t)}>
-            <small>{busy === t.id ? 'Adding…' : t.dates ? rangeText(t.dates.start, t.dates.end) : t.explore ? 'Idea' : 'Plan'}</small>
-            <b>{t.title}</b>
-            <span>{t.destination!.name}{t.destination!.kind === 'city' ? `, ${t.destination!.country}` : ''}</span>
+          <button key={t.id} role="listitem" className="pick-trip" disabled={!!busy} onClick={() => add(t)}>
+            <Picture src={pickedOf(t)[0]} name={coverNames(t)[0]} country={t.destination?.country} alt="" style={{ position: 'absolute', inset: 0 }} />
+            {(busy === t.id || matches(t, from, entry)) && <span className="pick-match">{busy === t.id ? 'Adding…' : 'Same place'}</span>}
+            <span className="pick-txt">
+              <b>{t.title}</b>
+              <small>{t.dates ? rangeText(t.dates.start, t.dates.end) : t.explore ? 'Idea' : 'Plan'}</small>
+            </span>
           </button>
         ))}
       </div>
       {!trips.length && <p className="small muted">No trips yet. {entry ? 'Like the trip first to save it as an idea.' : ''}</p>}
     </Sheet>
   );
+}
+
+const low = (s?: string) => (s || '').toLowerCase();
+/** Whether a trip of yours goes where the Explore trip (or the day) does: the same city or country */
+function matches(t: Trip, from: ExploreTrip, entry?: PlanEntry): boolean {
+  const mine = [t.destination?.name, t.destination?.country, ...(t.plan?.stops || []).map((s) => s.name)].map(low).filter(Boolean);
+  const theirs = entry ? [entry.place, from.country] : [from.country, ...from.stops.map((s) => s.name)];
+  return theirs.map(low).filter(Boolean).some((x) => mine.some((m) => m === x || m.includes(x) || x.includes(m)));
+}
+/** Your trips, the ones going to the same place first (the city before the country), then the next to come, then the rest */
+function byMatch(trips: Trip[], from: ExploreTrip, entry?: PlanEntry): Trip[] {
+  const city = low(entry?.place || from.stops[0]?.name);
+  const score = (t: Trip) => {
+    const names = [t.destination?.name, ...(t.plan?.stops || []).map((s) => s.name)].map(low);
+    if (city && names.some((n) => n === city)) return 0;
+    if (matches(t, from, entry)) return 1;
+    return t.dates && t.dates.end >= todayIso() ? 2 : 3;
+  };
+  return [...trips].sort((a, b) => score(a) - score(b) || (a.dates?.start || '9').localeCompare(b.dates?.start || '9') || b.updatedAt.localeCompare(a.updatedAt));
 }

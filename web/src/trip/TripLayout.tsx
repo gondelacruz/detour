@@ -14,16 +14,16 @@ import { deleteTrip, Trip, useTrip } from '../lib/trips';
 import { IDEA_TABS, ideaLine } from './IdeaTrip';
 import { hasMap, heroDeck, HeroLayer, HeroMode, useHeight, usePull, useSwipe } from './TripHero';
 import { CoverPicker } from '../components/CoverPicker';
-import { IconPencil } from '../components/Icons';
+import { IconPencil, IconSpark } from '../components/Icons';
 import { coverNames, pickedOf } from '../lib/cover';
 
 /** An idea liked on Explore, until it has dates: its days and places, the dates in mind, the flights to follow, the money */
 export const LIKED_TABS = [
-  { to: '', label: 'Overview' }, { to: 'todo', label: 'To do' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
+  { to: '', label: 'Overview' }, { to: 'board', label: 'Vision board' }, { to: 'foryou', label: 'For you', ai: true }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
   { to: 'dates', label: 'Dates' }, { to: 'trackers', label: 'Flights' }, { to: 'expenses', label: 'Expenses' },
 ];
 export const TRIP_TABS = [
-  { to: '', label: 'Overview' }, { to: 'todo', label: 'To do' }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
+  { to: '', label: 'Overview' }, { to: 'board', label: 'Vision board' }, { to: 'foryou', label: 'For you', ai: true }, { to: 'schedule', label: 'Schedule' }, { to: 'places', label: 'Places' },
   { to: 'bookings', label: 'Bookings' }, { to: 'expenses', label: 'Expenses' },
 ];
 
@@ -158,7 +158,7 @@ export default function TripLayout() {
           </div>
           {stops.length > 1 && <p className="trip-route">{stops.map((s) => `${s.name} · ${s.nights} ${s.nights === 1 ? 'night' : 'nights'}`).join('  →  ')}</p>}
           <nav className="chips trip-chips" aria-label="Trip" ref={chips}>
-            {(trip.explore && !trip.dates ? LIKED_TABS : trip.destination ? TRIP_TABS : IDEA_TABS).map((t) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => (isActive ? 'active' : '')}>{t.label}</NavLink>)}
+            {(trip.explore && !trip.dates ? LIKED_TABS : trip.destination ? TRIP_TABS : IDEA_TABS).map((t: { to: string; label: string; ai?: boolean }) => <NavLink key={t.label} to={t.to ? `/trip/${trip.id}/${t.to}` : `/trip/${trip.id}`} end className={({ isActive }) => `${isActive ? 'active' : ''}${t.ai ? ' ai-tab' : ''}`}>{t.ai && <IconSpark size={14} />}{t.label}</NavLink>)}
           </nav>
           <div className="trip-body">
             {planning && <p className="planning"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Planning your days and places from Detour's guides…</p>}

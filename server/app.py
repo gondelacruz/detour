@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, bookingread, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime
+from . import ai_content, airports, bookingread, tripadvice, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -1096,6 +1096,74 @@ def day_fill(body: DayFillRequest, request: Request, conn=Depends(get_conn)):
     try:
         return {"items": dayfill.fill(body.model_dump())}
     except dayfill.NoFill as err:
+        raise HTTPException(503, str(err))
+
+
+class AdviceStop(BaseModel):
+    name: Annotated[str, StringConstraints(max_length=80)]
+    nights: int = Field(default=0, ge=0, le=90)
+
+
+class AdviceDay(BaseModel):
+    title: Annotated[str, StringConstraints(max_length=120)] = ""
+    items: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=20)
+
+
+class AdviceLiked(BaseModel):
+    title: Annotated[str, StringConstraints(max_length=120)]
+    lines: List[Annotated[str, StringConstraints(max_length=300)]] = Field(default_factory=list, max_length=12)
+
+
+class AdviceRequest(BaseModel):
+    title: Annotated[str, StringConstraints(max_length=120)] = ""
+    destination: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    country: Annotated[str, StringConstraints(max_length=60)] = ""
+    start: Annotated[str, StringConstraints(max_length=10)] = ""
+    end: Annotated[str, StringConstraints(max_length=10)] = ""
+    people: int = Field(default=1, ge=1, le=30)
+    home: Annotated[str, StringConstraints(max_length=80)] = ""
+    stops: List[AdviceStop] = Field(default_factory=list, max_length=12)
+    days: List[AdviceDay] = Field(default_factory=list, max_length=30)
+    places: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=80)
+    booked: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=30)
+    liked: List[AdviceLiked] = Field(default_factory=list, max_length=15)
+
+
+_advice_hits = {}
+ADVICE_PER_HOUR = int(os.environ.get("DETOUR_TRIP_ADVICE_PER_HOUR", "30"))
+
+
+def _advice_allowed(request, conn):
+    if not (ai_content.configured() and _within_limit(_advice_hits, request, ADVICE_PER_HOUR)
+            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+        raise HTTPException(503, "This needs Detour's AI, which is not available right now. Try again later.")
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+
+
+@app.post("/api/trip/picks")
+def trip_picks(body: AdviceRequest, request: Request, conn=Depends(get_conn)):
+    """The trip page's Vision board: from what was liked on Explore, the things that fit this trip best.
+    {line, picks: [{name, place, kind, part, why}]}"""
+    if not (body.liked or body.places):
+        raise HTTPException(400, "Like a few things on Explore first.")
+    _advice_allowed(request, conn)
+    try:
+        return tripadvice.picks(body.model_dump())
+    except tripadvice.NoAdvice as err:
+        raise HTTPException(503, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
+@app.post("/api/trip/advice")
+def trip_advice(body: AdviceRequest, request: Request, conn=Depends(get_conn)):
+    """The trip page's For you tab: tips for that place at that time, and things the trip does not have yet.
+    {tips: [{kind, title, text}], picks: [{name, place, kind, why}]}"""
+    _advice_allowed(request, conn)
+    try:
+        return tripadvice.advice(body.model_dump())
+    except tripadvice.NoAdvice as err:
         raise HTTPException(503, str(err))
 
 

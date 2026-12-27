@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { ApiError, ExploreTrip, explorePlan, faresFrom } from '../lib/api';
 import { AddToTripSheet, UseDayButton, UseWhole } from './UseOnTrip';
 import { useLongPress } from '../lib/longPress';
+
+/** How long a trip or a day is held before it goes to one of your trips: longer than a menu, so scrolling past never opens it */
+const HOLD_MS = 750;
 import { useAccount } from '../lib/account';
 import { applyAll } from '../lib/applyPlan';
 import { ideaFromExplore } from '../lib/ideas';
@@ -224,7 +227,7 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
 /** One line of a trip's days; held down, it goes into one of your trips */
 function PlanLine({ trip, entry }: { trip: ExploreTrip; entry: ExploreTrip['plan'][number] }) {
   const [adding, setAdding] = useState(false);
-  const press = useLongPress(() => setAdding(true));
+  const press = useLongPress(() => setAdding(true), HOLD_MS);
   return (
     <li {...press.handlers}>
       <span className="ex-days">{entry.days.includes('–') || entry.days.includes('-') ? 'Days' : 'Day'} {entry.days}</span>
@@ -237,7 +240,7 @@ function PlanLine({ trip, entry }: { trip: ExploreTrip; entry: ExploreTrip['plan
 /** Held down, a trip goes into one of yours (or becomes an idea) */
 function useAddTo(trip: ExploreTrip) {
   const [adding, setAdding] = useState(false);
-  const press = useLongPress(() => setAdding(true));
+  const press = useLongPress(() => setAdding(true), HOLD_MS);
   return { handlers: press.handlers, sheet: adding ? <AddToTripSheet from={trip} onClose={() => setAdding(false)} /> : null };
 }
 
