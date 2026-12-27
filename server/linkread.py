@@ -184,8 +184,32 @@ def _image(value, base=""):
     return value if value.startswith("https://") and len(value) <= 800 and not re.search(r"[\s<>\"']", value) else ""
 
 
+_YT_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})")
+_TT_ID = re.compile(r"/video/(\d{8,25})")
+_IG_ID = re.compile(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(p|reel|reels|tv)/([A-Za-z0-9_-]{5,40})")
+
+
+def embed_of(url, video_id=""):
+    """Where the post plays inside another page: a TikTok, YouTube or Instagram embed address, "" for anything else. Built from
+    the post's id only, so it can only ever point at those three players."""
+    url = url or ""
+    m = _TT_ID.search(url)
+    tid = m.group(1) if m else (video_id if re.fullmatch(r"\d{8,25}", video_id or "") else "")
+    if tid and ("tiktok.com" in url or video_id):
+        return f"https://www.tiktok.com/player/v1/{tid}"
+    m = _YT_ID.search(url)
+    if m and ("youtube.com" in url or "youtu.be" in url):
+        return f"https://www.youtube-nocookie.com/embed/{m.group(1)}"
+    m = _IG_ID.search(url)
+    if m:
+        kind = "p" if m.group(1) == "p" else "reel" if m.group(1) in ("reel", "reels") else "tv"
+        return f"https://www.instagram.com/{kind}/{m.group(2)}/embed/"
+    return ""
+
+
 def read(url):
-    """What the link says: {source, title, text, author, url, maps_name, image, video}. `image` is the post's own picture (a
+    """What the link says: {source, title, text, author, url, maps_name, image, video, embed}. `embed` is where it plays inside the
+    app (a TikTok, YouTube or Instagram player), "" when it does not. `image` is the post's own picture (a
     video's cover, or the picture a page gives for link previews), "" when it has none. LinkError when it cannot be read."""
     url = check_url(url)
     host = urlparse(url).hostname or ""
@@ -198,7 +222,7 @@ def read(url):
             url = final
         if not name:
             raise LinkError("That Google Maps link has no place in it. Open the place itself and share that.")
-        return {"source": "maps", "title": name, "text": "", "author": "", "url": url, "maps_name": name, "image": "", "video": False}
+        return {"source": "maps", "title": name, "text": "", "author": "", "url": url, "maps_name": name, "image": "", "video": False, "embed": ""}
     if source in ("tiktok", "youtube"):
         api = ("https://www.tiktok.com/oembed?" if source == "tiktok" else "https://www.youtube.com/oembed?") \
             + urlencode({"url": url, "format": "json"})
@@ -207,17 +231,26 @@ def read(url):
                                allow_host=lambda h: h.endswith("tiktok.com") or h.endswith("youtube.com"))
             data = json.loads(body)
             return {"source": source, "title": _plain(data.get("title"), 600), "text": "", "author": _plain(data.get("author_name"), 80),
-                    "url": url, "maps_name": None, "image": _image(data.get("thumbnail_url")), "video": True}
+                    "url": url, "maps_name": None, "image": _image(data.get("thumbnail_url")), "video": True,
+                    "embed": embed_of(url, str(data.get("embed_product_id") or ""))}
         except (LinkError, ValueError):
             pass       # read the page itself instead
-    final, kind, page = fetch(url)
+    try:
+        final, kind, page = fetch(url)
+    except LinkError:
+        # Instagram shows a sign-in page to apps: the post still plays in its own embed
+        if embed_of(url):
+            return {"source": source, "title": "", "text": "", "author": "", "url": url, "maps_name": None, "image": "", "video": True,
+                    "embed": embed_of(url)}
+        raise
     if "html" not in kind.lower():
         raise LinkError("That link is not a web page Detour can read.")
     title = _meta(page, "og:title", "twitter:title") or _plain((re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S) or [None, ""])[1], 200)
     text = _meta(page, "og:description", "description", "twitter:description")
     video = bool(re.search(r"video", _meta(page, "og:type", "og:video:type"), re.I))
     return {"source": source, "title": _plain(title, 300), "text": _plain(text, 900), "author": _meta(page, "og:site_name")[:80],
-            "url": final, "maps_name": None, "image": _image(_meta(page, "og:image:secure_url", "og:image", "twitter:image"), final), "video": video}
+            "url": final, "maps_name": None, "image": _image(_meta(page, "og:image:secure_url", "og:image", "twitter:image"), final),
+            "video": video or bool(embed_of(final) or embed_of(url)), "embed": embed_of(final) or embed_of(url)}
 
 
 def places_in(said, cities, call=None):
@@ -247,18 +280,18 @@ def _guess(said):
     return [{"name": title[:80], "area": "", "note": said["text"][:140]}] if title else []
 
 
-SAID = ("source", "title", "text", "author", "url", "image", "video")
+SAID = ("source", "title", "text", "author", "url", "image", "video", "embed")
 
 
 def preview(url, reader=None):
-    """What a saved link looks like, for its card: {source, title, author, image, video, url}. No model, no places."""
+    """What a saved link looks like, for its card: {source, title, author, image, video, embed, url}. No model, no places."""
     said = (reader or read)(url)
-    return {k: said.get(k, "" if k != "video" else False) for k in ("source", "title", "author", "image", "video", "url")}
+    return {k: said.get(k, "" if k != "video" else False) for k in ("source", "title", "author", "image", "video", "embed", "url")}
 
 
 def reply(url, cities, use_ai=True, call=None, reader=None):
     said = (reader or read)(url)
-    said = {"image": "", "video": False, **said}
+    said = {"image": "", "video": False, "embed": "", **said}
     if said["maps_name"]:
         return {**{k: said[k] for k in SAID},
                 "places": [{"name": said["maps_name"], "area": "", "note": ""}], "by_ai": False}

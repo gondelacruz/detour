@@ -86,6 +86,21 @@ class LinkRead(unittest.TestCase):
         with mock.patch.object(linkread, "fetch", return_value=("http://x.es/", "text/html", '<meta property="og:image" content="javascript:alert(1)">')):
             self.assertEqual(linkread.preview("https://x.es/")["image"], "")
 
+    def test_where_the_post_plays(self):
+        self.assertEqual(linkread.embed_of("https://www.tiktok.com/@madridfood/video/7301234567890123456?lang=en"),
+                         "https://www.tiktok.com/player/v1/7301234567890123456")
+        self.assertEqual(linkread.embed_of("https://vm.tiktok.com/ZMabc/", "7301234567890123456"), "https://www.tiktok.com/player/v1/7301234567890123456")
+        self.assertEqual(linkread.embed_of("https://youtu.be/dQw4w9WgXcQ?t=3"), "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+        self.assertEqual(linkread.embed_of("https://www.youtube.com/shorts/dQw4w9WgXcQ"), "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+        self.assertEqual(linkread.embed_of("https://www.instagram.com/reel/C9xYz_12AbC/?igsh=1"), "https://www.instagram.com/reel/C9xYz_12AbC/embed/")
+        self.assertEqual(linkread.embed_of("https://www.instagram.com/madrid.eats/p/C9xYz_12AbC/"), "https://www.instagram.com/p/C9xYz_12AbC/embed/")
+        self.assertEqual(linkread.embed_of("https://casalucio.es/video/12345678"), "")
+        self.assertEqual(linkread.embed_of("https://vm.tiktok.com/x/", "1; drop"), "")
+        # Instagram's sign-in wall: still a post that plays
+        with mock.patch.object(linkread, "fetch", side_effect=linkread.LinkError("blocked")):
+            got = linkread.preview("https://www.instagram.com/reel/C9xYz_12AbC/")
+        self.assertEqual((got["embed"], got["video"]), ("https://www.instagram.com/reel/C9xYz_12AbC/embed/", True))
+
     def test_the_endpoint_says_what_is_wrong(self):
         client = TestClient(app_module.app)
         res = client.post("/api/link/places", json={"url": "ftp://nope/x"})

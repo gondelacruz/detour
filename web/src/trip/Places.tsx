@@ -70,7 +70,7 @@ export default function Places() {
     const known = new Set(places.map((p) => p.name.toLowerCase()));
     const fresh = found.places.filter((p, i) => picked.has(i) && !known.has(p.name.toLowerCase()))
       .map((p): SavedPlace => ({ id: uid(), name: p.name, area: p.area || undefined, note: p.note || undefined, kind: p.kind && p.kind !== 'other' ? p.kind : undefined, stop: stop || undefined, source: 'link', link: found.url, via, addedAt: now,
-        post: { image: found.image || undefined, video: found.video || undefined, author: found.author || undefined, caption: found.title || undefined, at: now } }));
+        post: { image: found.image || undefined, video: found.video || undefined, author: found.author || undefined, caption: found.title || undefined, embed: found.embed || undefined, at: now } }));
     setPlaces([...fresh, ...places]);
     toast(fresh.length ? `${fresh.length} place${fresh.length > 1 ? 's' : ''} added` : 'Those are already in your places');
     setFound(null); setUrl('');

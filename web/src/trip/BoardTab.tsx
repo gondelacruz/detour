@@ -11,8 +11,10 @@ import { longDate } from '../lib/dates';
 import { CATEGORIES } from '../lib/placeKinds';
 import { dateOfDay } from '../lib/schedule';
 import { Trip, updateTrip, useTrips } from '../lib/trips';
-import { adviceRequest, bestDay, boardTags, boardThings, dayOfThing, filterThings, hideThing, onRoute, Tag, TagGroup, Thing, thingOffDays, thingToDay } from '../lib/vision';
+import { adviceRequest, bestDay, boardTags, boardThings, dayOfThing, filterThings, hideThing, onRoute, Tag, Thing, thingOffDays, thingToDay } from '../lib/vision';
+import { embedOf } from '../lib/embed';
 import { DaySheet } from './Picks';
+import { ThingPage } from './ThingPage';
 import { TripContext } from './TripLayout';
 
 // The trip's Vision board: everything saved for it, from links shared into the app (a TikTok, a reel, a pin, a page) and from
@@ -21,7 +23,6 @@ import { TripContext } from './TripLayout';
 // puts it on a day: picked by hand, or when the AI suggests.
 
 const CAT_ONE = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.one])) as Record<string, string>;
-const GROUPS: [TagGroup, string][] = [['type', 'What'], ['where', 'Where'], ['from', 'From'], ['plan', 'Plan']];
 const WHEN_WORD: Record<string, string> = { Breakfast: 'breakfast', Morning: 'morning', Lunch: 'lunch', Afternoon: 'afternoon', Dinner: 'dinner', Night: 'night' };
 type Suggestion = { day: number; when: string; why: string; ai: boolean } | 'asking' | null;
 
@@ -91,19 +92,10 @@ export default function BoardTab() {
       {filtering && (
         <Sheet title="Filter" onClose={() => setFiltering(false)}>
           <div className="vb3-groups">
-            {GROUPS.map(([g, title]) => {
-              const list = tags.filter((t) => t.group === g);
-              if (!list.length) return null;
-              return (
-                <section key={g}>
-                  <h3>{title}</h3>
-                  <div className="vb3-tags">{list.map((t) => {
-                    const on = live.some((c) => c.group === t.group && c.id === t.id);
-                    return <button key={t.id} className={`vb3-tag${on ? ' on' : ''}`} aria-pressed={on} onClick={() => toggle(t)}>{t.label}<small>{t.n}</small></button>;
-                  })}</div>
-                </section>
-              );
-            })}
+            <div className="vb3-tags">{tags.map((t) => {
+              const on = live.some((c) => c.group === t.group && c.id === t.id);
+              return <button key={t.group + t.id} className={`vb3-tag${on ? ' on' : ''}`} aria-pressed={on} onClick={() => toggle(t)}>{t.label}<small>{t.n}</small></button>;
+            })}</div>
             <div className="vb3-sheet-foot">
               {live.length > 0 && <button className="link-btn" onClick={() => setChosen([])}>Clear</button>}
               <button className="btn" onClick={() => setFiltering(false)}>Show {shown.length}</button>
@@ -115,7 +107,7 @@ export default function BoardTab() {
         onPut={(i, when) => { put(adding, i, when); setAddKey(''); }} />}
       {dayFor && <DaySheet trip={trip} title={`${dayFor.name}: which day?`} place={dayFor.city} onClose={() => setDayFor(null)}
         onPick={(i) => { put(dayFor, i); setDayFor(null); }} />}
-      {open && <ThingSheet trip={trip} x={open} onClose={() => setOpenKey('')} onPlus={() => { setOpenKey(''); plus(open); }}
+      {open && <ThingPage trip={trip} x={open} onClose={() => setOpenKey('')} onPlus={() => plus(open)}
         onHide={() => { updateTrip(trip.id, (t) => hideThing(t, open)); setOpenKey(''); toast(`${open.name} is off the board`); }} />}
     </div>
   );
@@ -134,7 +126,7 @@ function usePosts(trip: Trip) {
         tried.current.add(p.id);
         try {
           const got = await linkPreview(p.link!);
-          updateTrip(trip.id, (t) => ({ ...t, places: (t.places || []).map((q) => (q.id === p.id ? { ...q, post: { image: got.image || undefined, video: got.video || undefined, author: got.author || undefined, caption: got.title || undefined, at: new Date().toISOString() } } : q)) }));
+          updateTrip(trip.id, (t) => ({ ...t, places: (t.places || []).map((q) => (q.id === p.id ? { ...q, post: { image: got.image || undefined, video: got.video || undefined, author: got.author || undefined, caption: got.title || undefined, embed: got.embed || undefined, at: new Date().toISOString() } } : q)) }));
         } catch { /* stays as a place picture */ }
       }
     })();
@@ -172,17 +164,7 @@ function Corner({ trip, x, onPlus }: { trip: Trip; x: Thing; onPlus: () => void 
 function PostCard({ trip, x, tall, onOpen, onPlus }: { trip: Trip; x: Thing; tall: boolean; onOpen: () => void; onPlus: () => void }) {
   const cover = x.post?.image;
   const caption = x.post?.caption;
-  // An Instagram post without a cover (Instagram keeps its pictures from other apps): its caption is the card
-  if (!cover && x.source === 'shared' && caption && /instagram/i.test(x.from)) {
-    return (
-      <article className={`vb3-card words${dayOfThing(trip, x) >= 0 ? ' placed' : ''}`} onClick={onOpen}>
-        <Who x={x} /><Corner trip={trip} x={x} onPlus={onPlus} />
-        <p className="vb3-quote">“{caption.replace(/^.*?on Instagram:\s*/i, '').replace(/^["“]|["”]$/g, '').slice(0, 140)}”</p>
-        <span className="vb3-txt"><b>{x.name}</b><small>{[x.city, CAT_ONE[x.cat]].filter(Boolean).join(' · ')}</small></span>
-      </article>
-    );
-  }
-  const video = !!x.post?.video;
+  const video = !!x.post?.video || (x.source === 'shared' && !!embedOf(x.link, x.post?.embed));
   return (
     <article className={`vb3-card${video || tall ? ' tall' : ''}${dayOfThing(trip, x) >= 0 ? ' placed' : ''}`} onClick={onOpen}>
       <Picture src={cover} name={x.name} country={x.city || trip.destination?.country} place={!!x.city} kind={x.kind} alt="" onBroken={() => refreshPost(trip, x)} />
@@ -230,26 +212,6 @@ function AddSheet({ trip, x, onClose, onPickDay, onPut }: { trip: Trip; x: Thing
           )}
         </div>
         <button className="vb3-manual" onClick={onPickDay}><IconPlus size={16} /><span><b>{on >= 0 ? 'Move it to another day' : 'Pick a day myself'}</b><small>{days.length} days · {[...new Set(days.map((d) => d.stop).filter(Boolean))].join(', ')}</small></span></button>
-      </div>
-    </Sheet>
-  );
-}
-
-function ThingSheet({ trip, x, onClose, onHide, onPlus }: { trip: Trip; x: Thing; onClose: () => void; onHide: () => void; onPlus: () => void }) {
-  const i = dayOfThing(trip, x);
-  return (
-    <Sheet title={x.name} onClose={onClose}>
-      <div className="vb3-detail">
-        <div className="vb3-detail-pic"><Picture src={x.post?.image} name={x.name} country={x.city || trip.destination?.country} place={!!x.city} kind={x.kind} alt="" /></div>
-        <p className="small muted">{[x.city, CAT_ONE[x.cat], i >= 0 ? `on day ${i + 1}` : ''].filter(Boolean).join(' · ')}</p>
-        {x.post?.caption && <p className="vb3-detail-quote">“{x.post.caption.slice(0, 300)}”</p>}
-        {x.note && x.note !== x.post?.caption && <p>{x.note}</p>}
-        <p className="small">
-          {x.source === 'shared' ? <>Shared from {x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">{x.from}{x.post?.author ? `, ${x.post.author}` : ''}</a> : x.from}</>
-            : x.ideaId ? <>From <Link to={`/trip/${x.ideaId}`}>“{x.from}”</Link> on Explore</> : <>From “{x.from}” on Explore</>}
-        </p>
-        <button className="btn" onClick={onPlus}><IconPlus size={14} />{i >= 0 ? 'Move to another day' : 'Add to a day'}</button>
-        <button className="link-btn vb3-hide" onClick={onHide}>Take it off the board</button>
       </div>
     </Sheet>
   );

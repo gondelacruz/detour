@@ -211,15 +211,20 @@ export const tripIdeas = (body: {
   origins?: string[]; people?: number; ideas_now?: boolean;
 }) => apiPost<IdeasAnswer>('trip-ideas', body, 45000);
 
+// ---- Explore's search for places, not trips (server/explorespots.py) ----
+export interface ExploreSpot { name: string; kind: string; area: string; why: string; rating?: number | null; reviews?: number | null; price?: string; photo?: string; maps_url?: string; lat?: number | null; lon?: number | null }
+export interface ExploreSpots { places: true; title: string; city: string; country: string; food: boolean; spots: ExploreSpot[]; from_maps: boolean }
+export const exploreSpots = (text: string) => apiPost<ExploreSpots | { places: false }>('explore/spots', { text }, 40000);
+
 // ---- A pasted link's places (server/linkread.py) ----
 export interface LinkPlaces {
   source: 'tiktok' | 'instagram' | 'youtube' | 'pinterest' | 'maps' | 'web'; title: string; text: string; author: string; url: string;
   places: { name: string; area: string; note: string; kind?: string }[]; by_ai: boolean;
   /** The post's own picture (a video's cover, a page's preview picture), "" when it has none */
-  image?: string; video?: boolean;
+  image?: string; video?: boolean; embed?: string;
 }
 export const linkPlaces = (url: string, cities: string[]) => apiPost<LinkPlaces>('link/places', { url, cities }, 40000);
-export interface LinkPreview { source: LinkPlaces['source']; title: string; author: string; image: string; video: boolean; url: string }
+export interface LinkPreview { source: LinkPlaces['source']; title: string; author: string; image: string; video: boolean; embed?: string; url: string }
 /** How a saved link looks on its card; `fresh` reads it again (the kept picture stopped loading) */
 export const linkPreview = (url: string, fresh = false) => apiPost<LinkPreview>('link/preview', { url, fresh }, 20000);
 /** The photo on a place's Google Maps listing ("" when none fits) */
