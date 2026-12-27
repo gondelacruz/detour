@@ -53,8 +53,8 @@ export function PickCard({ trip, pick, via, big = false }: { trip: Trip; pick: A
           {has === 'day' ? <span className="pk-done"><IconCheck size={12} />On a day</span> : (
             <button className="pk-btn on" onClick={() => setChoosing(true)}><IconPlus size={12} />Add to a day</button>
           )}
-          {has ? (has === 'places' && <span className="pk-done"><IconCheck size={12} />In places</span>) : (
-            <button className="pk-btn" onClick={() => { updateTrip(trip.id, (t) => pickToPlaces(t, pick, via)); toast(`${pick.name} is in your places`); }}><IconBookmark size={12} />Places</button>
+          {has ? (has === 'places' && <span className="pk-done"><IconCheck size={12} />On the board</span>) : (
+            <button className="pk-btn" onClick={() => { updateTrip(trip.id, (t) => pickToPlaces(t, pick, via)); toast(`${pick.name} is on the Vision board`); }}><IconBookmark size={12} />Save</button>
           )}
         </div>
       </div>

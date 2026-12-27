@@ -118,7 +118,7 @@ function useEverywhere() {
     open: { does: 'Opens a screen of the app: board (the trips), explore (trip ideas), roam (a map of where to go and prices), track (flight price tracking), account, ai (the full-screen planner).', args: '{to}',
       run: (a) => { const to = str(a.to).toLowerCase(); if (!['board', 'explore', 'roam', 'track', 'account', 'ai'].includes(to)) return `There is no ${to} screen.`; navigate(`/${to}`); } },
     open_trip: { does: 'Opens one of the person\'s trips, on one of its tabs (vision, schedule, places, bookings, expenses).', args: '{id, tab?}',
-      run: (a) => { const t = trips.find((x) => x.id === a.id); if (!t) return 'I could not find that trip.'; const tab = str(a.tab); navigate(`/trip/${t.id}${['schedule', 'places', 'bookings', 'expenses'].includes(tab) ? `/${tab}` : ''}`); } },
+      run: (a) => { const t = trips.find((x) => x.id === a.id); if (!t) return 'I could not find that trip.'; const tab = str(a.tab); navigate(`/trip/${t.id}${['schedule', 'board', 'bookings', 'expenses'].includes(tab) ? `/${tab}` : ''}`); } },
     open_place: { does: 'Opens the page of a city or a country: what it is like, flights there, prices, an itinerary.', args: '{name, kind: "city" or "country", country?}',
       run: (a) => { const name = str(a.name, 80); if (!name) return; navigate(a.kind === 'country' ? `/roam/country/${encodeURIComponent(name)}` : `/roam/city/${encodeURIComponent(name)}${str(a.country) ? `?country=${encodeURIComponent(str(a.country))}` : ''}`); } },
     plan_new_trip: { does: 'Starts planning a whole new trip with the full-screen planner, with the person\'s request.', args: '{request}',

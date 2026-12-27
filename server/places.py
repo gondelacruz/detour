@@ -356,7 +356,7 @@ def _words(text):
 
 def parse_photo(payload, name, centre):
     """The photo of the place named: Google's single answer for it, or the first result whose name shares a real word with it,
-    near the city. {photo, name, maps_url} with photo "" when nothing fits."""
+    near the city. {photo, name, maps_url, lat, lon} with photo "" when nothing fits (lat and lon are None when Google gave no point)."""
     want = _words(name) - COMMON or _words(name)
     single = payload.get("place_results") if isinstance(payload, dict) else None
     found = [single] if isinstance(single, dict) else (payload.get("local_results") if isinstance(payload, dict) else None) or []
@@ -371,8 +371,9 @@ def parse_photo(payload, name, centre):
         if not url:
             continue
         place_id = raw.get("place_id") if isinstance(raw.get("place_id"), str) else None
-        return {"photo": url, "name": title, "maps_url": maps_link(title, _text(raw.get("address"), 120), place_id, point)}
-    return {"photo": "", "name": "", "maps_url": ""}
+        return {"photo": url, "name": title, "maps_url": maps_link(title, _text(raw.get("address"), 120), place_id, point),
+                "lat": point[0] if point else None, "lon": point[1] if point else None}
+    return {"photo": "", "name": "", "maps_url": "", "lat": None, "lon": None}
 
 
 def photo(conn, name, city, centre=None, allow=None, now=None, fetcher=None):

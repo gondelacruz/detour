@@ -223,8 +223,8 @@ function BlockFrame({ block, trip, layout }: { block: Block; trip: Trip; layout:
   const ownHead = block.type === 'days' && !half && !!trip.destination;
   const cls = `vb-blk t-${block.type} s-${style}${card ? ' carded' : ''}`;
   const body = hasContent(block, trip) ? <BlockBody block={block} trip={trip} compact={half} /> : <p className="empty-block">{EMPTY[block.type]}</p>;
-  const link = block.type === 'places' && trip.places?.length && !half ? <Link to={`/trip/${trip.id}/places`}>See all</Link>
-    : block.type === 'eat' && !half ? <Link to={`/trip/${trip.id}/places`}>Places</Link>
+  const link = block.type === 'places' && trip.places?.length && !half ? <Link to={`/trip/${trip.id}/board`}>See all</Link>
+    : block.type === 'eat' && !half ? <Link to={`/trip/${trip.id}/board`}>Places</Link>
     : block.type === 'stay' && !half ? <Link to={`/trip/${trip.id}/bookings`}>Bookings</Link>
     : block.type === 'days' && trip.destination && !half ? <Link to={`/trip/${trip.id}/schedule`}>The days</Link> : null;
   if (block.size === 'hero' && big && block.type !== 'postcard' && trip.destination) {
@@ -352,7 +352,7 @@ function Highlights({ trip, block, style }: { trip: Trip; block: Block; style: s
 function Places({ trip, style }: { trip: Trip; style: string }) {
   const places = trip.places || [];
   if (!places.length) {
-    return <p className="empty-block">{trip.destination ? <>Places you save show here. <Link to={`/trip/${trip.id}/places`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Find some</Link></> : 'Places you save show here.'}</p>;
+    return <p className="empty-block">{trip.destination ? <>Places you save show here. <Link to={`/trip/${trip.id}/board`} style={{ color: 'var(--accent)', fontWeight: 600 }}>Find some</Link></> : 'Places you save show here.'}</p>;
   }
   const country = trip.destination?.country;
   if (style === 'list') {

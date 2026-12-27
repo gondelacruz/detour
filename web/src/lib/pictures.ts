@@ -324,6 +324,8 @@ export function googlePhotoOf(name: string, city: string): Promise<string | null
         const at = await pointOf(city).catch(() => null);
         const res = await placePhoto(name, city, at);
         remember(key, res.photo || null);
+        // Where the listing is, for the place's map
+        remember(`gpt|${name}|${city}`, res.lat != null && res.lon != null ? `${res.lat},${res.lon}` : null);
         return res.photo || null;
       } catch (err) {
         const status = (err as { status?: number }).status;
@@ -349,4 +351,30 @@ export async function placePictureOf(name: string, city: string, kind?: string):
     if (u) return u;
   }
   return cityStandIn(name, city);
+}
+
+const kmBetween = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r;
+  return Math.sqrt(x * x + y * y) * 6371;
+};
+/** Where a saved place really is, for its map: its Google Maps listing (asked once, with its photo), else its Wikipedia page's
+    point. Only a point within 30 km of its city counts; null when there is none, so no map shows a wrong place. */
+export async function placePointOf(name: string, city: string, kind?: string): Promise<{ lat: number; lon: number } | null> {
+  const centre = await pointOf(city).catch(() => null);
+  const ok = (p: { lat: number; lon: number } | null | undefined) => !!p && (!centre || kmBetween(centre, p) <= 30);
+  const fromGoogle = () => {
+    const kept = stored[`gpt|${name}|${city}`]?.u;
+    if (!kept) return null;
+    const [lat, lon] = kept.split(',').map(Number);
+    return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  };
+  let p = fromGoogle();
+  if (ok(p)) return p;
+  if (!BUSINESS.has(categoryOf(kind, name))) {
+    const w = await wikiAbout(name, city).catch(() => null);
+    if (w?.lat != null && w.lon != null && ok({ lat: w.lat, lon: w.lon })) return { lat: w.lat, lon: w.lon };
+  }
+  await googlePhotoOf(name, city);
+  p = fromGoogle();
+  return ok(p) ? p : null;
 }

@@ -261,7 +261,7 @@ export default function Explore() {
             <span>{busy || spotsBusy ? 'Looking for' : spots ? 'Results for' : 'Trips for'} <b>“{query}”</b></span>
             <button onClick={clear}>Clear</button>
           </div>
-          {spots && <SpotResults found={spots} />}
+          {spots && <SpotResults found={spots} view={view} />}
           {spots && foundKept && foundKept.length > 0 && <h2 className="ex-h ex-trips-h">Trips</h2>}
           {foundKept && foundKept.length > 0 ? (
             view === 'cards' ? deckOf(foundKept)
@@ -281,17 +281,11 @@ export default function Explore() {
         : <div className="ex-rows">{browsing.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>}
       {view !== 'cards' && canPull && <div className="ex-more-end"><PullRing pull={bottom.pull} busy={bottom.busy} /></div>}
 
-      {(busy || say || asking) && (
+      {!busy && (say || asking) && (
         <div className={`ex-ai${asking ? ' ask' : ''}`} role="status" aria-live="polite">
-          {busy ? (
-            <p className="ex-ai-busy"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{asking ? 'Thinking…' : 'Finding trips…'}</p>
-          ) : (
-            <>
-              <p>{asking || say}</p>
-              {asking && choices.length > 0 && <div className="ex-ai-choices">{choices.map((c) => <button key={c} onClick={() => submit(c)}>{c}</button>)}</div>}
-              <button className="ex-ai-x" aria-label="Close" onClick={() => { if (asking) clear(); else setSay(''); }}><IconClose /></button>
-            </>
-          )}
+          <p>{asking || say}</p>
+          {asking && choices.length > 0 && <div className="ex-ai-choices">{choices.map((c) => <button key={c} onClick={() => submit(c)}>{c}</button>)}</div>}
+          <button className="ex-ai-x" aria-label="Close" onClick={() => { if (asking) clear(); else setSay(''); }}><IconClose /></button>
         </div>
       )}
 

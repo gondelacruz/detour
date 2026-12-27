@@ -15,7 +15,7 @@ export default function ShareIn() {
   const today = todayIso();
   const open = trips.filter((t) => !t.dates || t.dates.end >= today)
     .sort((a, b) => (a.dates?.start || '9999').localeCompare(b.dates?.start || '9999') || b.updatedAt.localeCompare(a.updatedAt));
-  const go = (t: Trip) => navigate(`/trip/${t.id}/places?link=${encodeURIComponent(link)}`, { replace: true });
+  const go = (t: Trip) => navigate(`/trip/${t.id}/board?link=${encodeURIComponent(link)}`, { replace: true });
   let host = '';
   try { host = new URL(link).hostname.replace(/^www\./, ''); } catch { /* no link */ }
   return (

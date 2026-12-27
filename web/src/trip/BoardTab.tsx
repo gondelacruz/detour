@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { Picture } from '../components/Picture';
-import { IconCheck, IconClose, IconFilter, IconPlus, IconSpark } from '../components/Icons';
+import { IconCheck, IconClose, IconExpand, IconFilter, IconPlus, IconSpark, IconTrash } from '../components/Icons';
+import { useLongPress } from '../lib/longPress';
+import { AddToBoard } from './AddToBoard';
+import { GroupCard, GroupPage } from './BoardGroup';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { useAccount } from '../lib/account';
@@ -11,7 +14,7 @@ import { longDate } from '../lib/dates';
 import { CATEGORIES } from '../lib/placeKinds';
 import { dateOfDay } from '../lib/schedule';
 import { Trip, updateTrip, useTrips } from '../lib/trips';
-import { adviceRequest, bestDay, boardTags, boardThings, dayOfThing, filterThings, hideThing, onRoute, Tag, Thing, thingOffDays, thingToDay } from '../lib/vision';
+import { adviceRequest, bestDay, boardTags, boardThings, dayOfThing, filterThings, boardItems, onRoute, removeThings, Tag, Thing, thingOffDays, thingToDay } from '../lib/vision';
 import { embedOf } from '../lib/embed';
 import { DaySheet } from './Picks';
 import { ThingPage } from './ThingPage';
@@ -33,17 +36,26 @@ export default function BoardTab() {
   const [chosen, setChosen] = useState<Tag[]>([]);
   const [filtering, setFiltering] = useState(false);
   const [openKey, setOpenKey] = useState('');
+  const [groupKey, setGroupKey] = useState('');
   const [addKey, setAddKey] = useState('');
+  const [menuKey, setMenuKey] = useState('');
   const [dayFor, setDayFor] = useState<Thing | null>(null);
-  const [fitting, setFitting] = useState(false);
+  // A link shared into Detour from another app (screens/ShareIn.tsx), or the + at the top
+  const [params, setParams] = useSearchParams();
+  const [adding, setAdding] = useState<string | null>(() => params.get('link'));
+  useEffect(() => { if (params.get('link')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const things = boardThings(trip, all);
   const tags = boardTags(trip, things);
   const live = chosen.filter((c) => tags.some((t) => t.group === c.group && t.id === c.id));
   const shown = filterThings(trip, things, live);
+  const items = boardItems(shown);
+  const groups = boardItems(things).flatMap((it) => ('group' in it ? [it.group] : []));
   const open = things.find((x) => x.key === openKey) || null;
-  const adding = things.find((x) => x.key === addKey) || null;
+  const group = groups.find((g) => g.key === groupKey) || null;
+  const placing = things.find((x) => x.key === addKey) || null;
+  const menuThing = things.find((x) => x.key === menuKey);
+  const menuGroup = groups.find((g) => g.key === menuKey);
   const days = daysOfTrip(trip);
-  const waiting = things.filter((x) => dayOfThing(trip, x) < 0);
   const where = trip.destination?.name || trip.title;
   usePosts(trip);
 
@@ -53,40 +65,33 @@ export default function BoardTab() {
     toast(`${x.name} is on day ${i + 1}${when ? `, ${WHEN_WORD[when] || when.toLowerCase()}` : ''}`);
   };
   const plus = (x: Thing) => (days.length ? setAddKey(x.key) : toast('Pick the trip\'s dates first, so it has days'));
-
-  async function fitAll() {
-    setFitting(true);
-    try {
-      const res = await tripArrange({ ...adviceRequest(trip, []), things: waiting.slice(0, 30).map(arrangeThing) });
-      updateTrip(trip.id, (t) => res.placed.reduce((acc, p) => thingToDay(acc, waiting[p.n - 1], p.day - 1, p.when), t));
-      toast(`${res.placed.length} of ${waiting.length} on your days${res.placed.length < waiting.length ? ' (the rest are not on your route)' : ''}`);
-    } catch {
-      updateTrip(trip.id, (t) => waiting.reduce((acc, x) => { const i = bestDay(acc, x); return i < 0 ? acc : thingToDay(acc, x, i); }, t));
-      toast('The AI is busy: they went on the days in their city with the most room');
-    } finally { setFitting(false); }
-  }
+  const remove = (xs: Thing[], what: string) => {
+    updateTrip(trip.id, (t) => removeThings(t, xs));
+    setMenuKey(''); setOpenKey(''); setGroupKey('');
+    toast(`${what} is off the board`);
+  };
 
   return (
     <div className="vb3">
-      {things.length > 0 && (
-        <div className="vb3-bar">
+      <div className="vb3-bar">
+        {things.length > 0 && (
           <button className={`vb3-filter${live.length ? ' on' : ''}`} onClick={() => setFiltering(true)}>
             <IconFilter size={15} />Filter{live.length > 0 && <small>{live.length}</small>}
           </button>
-          <div className="vb3-chosen">
-            {live.length ? live.map((t) => <button key={t.group + t.id} className="vb3-tag on" onClick={() => toggle(t)}>{t.label}<IconClose size={11} /></button>)
-              : <span className="vb3-count">{things.length} saved · {things.length - waiting.length} on your days</span>}
-          </div>
-          {waiting.length > 1 && days.length > 0 && (
-            <button className="vb3-fit" disabled={fitting} onClick={fitAll} aria-label={`Let the AI fit all ${waiting.length} into your days`}><IconSpark size={13} />{fitting ? 'Fitting…' : `Fit ${waiting.length}`}</button>
-          )}
+        )}
+        <div className="vb3-chosen">
+          {live.length ? live.map((t) => <button key={t.group + t.id} className="vb3-tag on" onClick={() => toggle(t)}>{t.label}<IconClose size={11} /></button>)
+            : things.length > 0 && <span className="vb3-count">{things.length} saved · {things.filter((x) => dayOfThing(trip, x) >= 0).length} on your days</span>}
         </div>
-      )}
+        <button className="vb3-plus" aria-label="Add to the board" onClick={() => setAdding('')}><IconPlus size={18} /></button>
+      </div>
 
-      {!things.length ? <Empty trip={trip} where={where} /> : !shown.length ? (
+      {!things.length ? <Empty trip={trip} where={where} onAdd={() => setAdding('')} /> : !items.length ? (
         <p className="small muted vb3-none">Nothing has all of those tags. <button className="link-btn" onClick={() => setChosen([])}>Clear the filter</button></p>
       ) : (
-        <div className="vb3-grid">{shown.map((x, i) => <PostCard key={x.key} trip={trip} x={x} tall={i % 4 === 0 || i % 4 === 3} onOpen={() => setOpenKey(x.key)} onPlus={() => plus(x)} />)}</div>
+        <div className="vb3-grid">{items.map((it, i) => ('group' in it
+          ? <GroupCard key={it.group.key} trip={trip} g={it.group} onOpen={() => setGroupKey(it.group.key)} onMenu={() => setMenuKey(it.group.key)} />
+          : <PostCard key={it.thing.key} trip={trip} x={it.thing} tall={i % 4 === 0 || i % 4 === 3} onOpen={() => setOpenKey(it.thing.key)} onPlus={() => plus(it.thing)} onMenu={() => setMenuKey(it.thing.key)} />))}</div>
       )}
 
       {filtering && (
@@ -103,17 +108,47 @@ export default function BoardTab() {
           </div>
         </Sheet>
       )}
-      {adding && <AddSheet trip={trip} x={adding} onClose={() => setAddKey('')} onPickDay={() => { setDayFor(adding); setAddKey(''); }}
-        onPut={(i, when) => { put(adding, i, when); setAddKey(''); }} />}
+      {group && <GroupPage trip={trip} g={group} onClose={() => setGroupKey('')} onOpen={(x) => setOpenKey(x.key)} onPlus={plus} onMenu={() => setMenuKey(group.key)} />}
+      {open && <ThingPage trip={trip} x={open} onClose={() => setOpenKey('')} onPlus={() => plus(open)} onHide={() => remove([open], open.name)} />}
+      {placing && <AddSheet trip={trip} x={placing} onClose={() => setAddKey('')} onPickDay={() => { setDayFor(placing); setAddKey(''); }}
+        onPut={(i, when) => { put(placing, i, when); setAddKey(''); }} />}
       {dayFor && <DaySheet trip={trip} title={`${dayFor.name}: which day?`} place={dayFor.city} onClose={() => setDayFor(null)}
         onPick={(i) => { put(dayFor, i); setDayFor(null); }} />}
-      {open && <ThingPage trip={trip} x={open} onClose={() => setOpenKey('')} onPlus={() => plus(open)}
-        onHide={() => { updateTrip(trip.id, (t) => hideThing(t, open)); setOpenKey(''); toast(`${open.name} is off the board`); }} />}
+      {(menuThing || menuGroup) && <ThingMenu title={menuThing ? menuThing.name : menuGroup!.title} many={menuGroup?.things.length}
+        onClose={() => setMenuKey('')}
+        onOpen={() => { setMenuKey(''); if (menuThing) setOpenKey(menuThing.key); else setGroupKey(menuGroup!.key); }}
+        onPlus={menuThing ? () => { setMenuKey(''); plus(menuThing); } : undefined}
+        onDelete={() => (menuThing ? remove([menuThing], menuThing.name) : remove(menuGroup!.things, menuGroup!.title))} />}
+      {adding !== null && <AddToBoard trip={trip} shared={adding || undefined} onClose={() => setAdding(null)} />}
     </div>
   );
 }
 
-const arrangeThing = (x: Thing) => ({ name: x.name.slice(0, 120), place: x.city.slice(0, 80), kind: x.kind.slice(0, 20), note: x.note.slice(0, 300) });
+/** Held down on a card: open it, put it on a day, or take it off the board (asked once more first) */
+function ThingMenu({ title, many, onClose, onOpen, onPlus, onDelete }: { title: string; many?: number; onClose: () => void; onOpen: () => void; onPlus?: () => void; onDelete: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <Sheet title={sure ? `Delete ${title}?` : title} onClose={onClose}>
+      {!sure ? (
+        <div className="board-menu">
+          <button onClick={onOpen}><IconExpand />Open</button>
+          {onPlus && <button onClick={onPlus}><IconPlus />Add to a day</button>}
+          <button className="danger" onClick={() => setSure(true)}><IconTrash />Delete</button>
+        </div>
+      ) : (
+        <>
+          <p className="muted" style={{ marginBottom: 16 }}>{many ? `All ${many} places in it come off the board.` : 'It comes off the board.'} Anything already on your days stays there.</p>
+          <div className="ex-actions two">
+            <button className="btn big" onClick={onClose}>Keep it</button>
+            <button className="btn big danger" onClick={onDelete}>Delete</button>
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+export const arrangeThing = (x: Thing) => ({ name: x.name.slice(0, 120), place: x.city.slice(0, 80), kind: x.kind.slice(0, 20), note: x.note.slice(0, 300) });
 
 /** Shared links saved before their look was kept: read each once for its cover, its author and its caption */
 function usePosts(trip: Trip) {
@@ -147,26 +182,27 @@ const SOURCE_MARK: Record<string, { mark: string; cls: string }> = {
   TikTok: { mark: '♪', cls: 'tiktok' }, Instagram: { mark: '◎', cls: 'instagram' }, YouTube: { mark: '▶', cls: 'youtube' },
   Pinterest: { mark: 'P', cls: 'pinterest' }, 'Google Maps': { mark: '⌖', cls: 'maps' },
 };
-function Who({ x }: { x: Thing }) {
-  const s = x.source === 'explore' ? { mark: 'D', cls: 'explore' } : SOURCE_MARK[x.from] || { mark: '↗', cls: 'web' };
+export function Who({ x }: { x: Thing }) {
+  const s = x.source === 'explore' ? { mark: 'D', cls: 'explore' } : x.source === 'saved' ? { mark: '★', cls: 'saved' } : SOURCE_MARK[x.from] || { mark: '↗', cls: 'web' };
   // Who posted it: kept from the link, or in what it was saved with ("TikTok · @madridfood")
   const author = x.post?.author || (x.via?.split(' · ')[1] || '').trim();
-  const name = x.source === 'explore' ? x.from : author ? (x.from === 'TikTok' || x.from === 'Instagram' ? `@${author.replace(/^@/, '')}` : author) : x.from;
+  const name = x.source !== 'shared' ? x.from : author ? (x.from === 'TikTok' || x.from === 'Instagram' ? `@${author.replace(/^@/, '')}` : author) : x.from;
   return <span className="vb3-who"><i className={`vb3-mark-${s.cls}`}>{s.mark}</i><span>{name}</span></span>;
 }
 
-function Corner({ trip, x, onPlus }: { trip: Trip; x: Thing; onPlus: () => void }) {
+export function Corner({ trip, x, onPlus }: { trip: Trip; x: Thing; onPlus: () => void }) {
   const i = dayOfThing(trip, x);
   if (i >= 0) return <button className="vb3-corner on" aria-label={`${x.name} is on day ${i + 1}: move it`} onClick={(e) => { e.stopPropagation(); onPlus(); }}><IconCheck size={12} />Day {i + 1}</button>;
   return <button className="vb3-corner" aria-label={`Add ${x.name} to a day`} onClick={(e) => { e.stopPropagation(); onPlus(); }}><IconPlus size={18} /></button>;
 }
 
-function PostCard({ trip, x, tall, onOpen, onPlus }: { trip: Trip; x: Thing; tall: boolean; onOpen: () => void; onPlus: () => void }) {
+function PostCard({ trip, x, tall, onOpen, onPlus, onMenu }: { trip: Trip; x: Thing; tall: boolean; onOpen: () => void; onPlus: () => void; onMenu: () => void }) {
+  const press = useLongPress(onMenu);
   const cover = x.post?.image;
   const caption = x.post?.caption;
   const video = !!x.post?.video || (x.source === 'shared' && !!embedOf(x.link, x.post?.embed));
   return (
-    <article className={`vb3-card${video || tall ? ' tall' : ''}${dayOfThing(trip, x) >= 0 ? ' placed' : ''}`} onClick={onOpen}>
+    <article className={`vb3-card${video || tall ? ' tall' : ''}${dayOfThing(trip, x) >= 0 ? ' placed' : ''}`} onClick={onOpen} {...press.handlers}>
       <Picture src={cover} name={x.name} country={x.city || trip.destination?.country} place={!!x.city} kind={x.kind} alt="" onBroken={() => refreshPost(trip, x)} />
       <Who x={x} /><Corner trip={trip} x={x} onPlus={onPlus} />
       {video && <span className="vb3-play" aria-hidden="true" />}
@@ -217,12 +253,15 @@ function AddSheet({ trip, x, onClose, onPickDay, onPut }: { trip: Trip; x: Thing
   );
 }
 
-function Empty({ trip, where }: { trip: Trip; where: string }) {
+function Empty({ trip, where, onAdd }: { trip: Trip; where: string; onAdd: () => void }) {
   return (
     <div className="vb3-empty">
       <b className="serif">Save things for {where}</b>
       <p>Share a TikTok, a reel, a pin or a place on Maps to Detour, or like trips on Explore: they land here, ready to put on your days.</p>
-      <Link className="btn" to={`/explore?q=${encodeURIComponent(`Trips in ${where}`)}&for=${trip.id}`}>Explore {where}</Link>
+      <div className="vb3-empty-acts">
+        <button className="btn" onClick={onAdd}><IconPlus size={14} />Add a link or a place</button>
+        <Link className="btn line" to={`/explore?q=${encodeURIComponent(`Trips in ${where}`)}&for=${trip.id}`}>Explore {where}</Link>
+      </div>
     </div>
   );
 }
