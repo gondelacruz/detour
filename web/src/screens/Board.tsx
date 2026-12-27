@@ -14,7 +14,6 @@ import { useHolidays } from '../lib/holidays';
 import { byInterest, isIdea, setInterest } from '../lib/ideas';
 import { OrderSheet } from '../components/OrderSheet';
 import { useLongPress } from '../lib/longPress';
-import { OnNow } from '../trip/Today';
 import { deleteTrip, daysOf, Trip, updateTrip, useTrips } from '../lib/trips';
 import { useScreenAi } from '../components/AiBar';
 import { isoDay, snapshotTrips, str } from '../lib/screenAi';
@@ -95,7 +94,6 @@ export default function Board() {
         </div>
         <MeButton />
       </div>
-      {trips.filter((t) => t.dates).map((t) => <OnNow key={t.id} trip={t} />)}
       <div className="search-row">
         <div className="search" role="search">
           <IconSearch size={18} />

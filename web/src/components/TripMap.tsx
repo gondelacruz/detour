@@ -24,7 +24,19 @@ export interface MapArc { from: { lat: number; lon: number }; to: { lat: number;
 export type Gestures = 'full' | 'cooperative' | 'none';
 
 let lib: Promise<typeof import('maplibre-gl')> | null = null;
-const loadLib = () => (lib ||= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]).then(([m]) => ((m as unknown as { default?: typeof import('maplibre-gl') }).default || m)));
+const loadLib = () => (lib ||= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')])
+  .then(([m]) => ((m as unknown as { default?: typeof import('maplibre-gl') }).default || m))
+  .catch((e) => { lib = null; throw e; }));   // asked again next time, not stuck on one bad load
+
+/** The page is older than the site (a new version went out since it opened): its map code is gone, so load the new one, once */
+function staleReload(e: unknown) {
+  const text = String((e as Error)?.message || e);
+  if (!/dynamically imported module|Importing a module script failed|Unable to preload/i.test(text) || !navigator.onLine) return false;
+  try { if (sessionStorage.getItem('detour.mapReload')) return false; sessionStorage.setItem('detour.mapReload', '1'); } catch { return false; }
+  location.reload();
+  return true;
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const ACCENT = { light: '#b8532f', dark: '#f0b49a' };
 
@@ -90,6 +102,7 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
   const map = useRef<MlMap | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Each pin is a marker of the map's own, so it moves in the same frame as the map; React draws into its element
   const ml = useRef<typeof import('maplibre-gl') | null>(null);
   const markers = useRef(new Map<string, Marker>());
@@ -103,7 +116,12 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
     let m: MlMap | null = null;
     setReady(false); fitted.current = false;
     (async () => {
-      const [lib, style] = await Promise.all([loadLib(), mapStyle(look)]);
+      // The map code and its style can fail to load on a weak connection: try again twice before the still map
+      let got: [typeof import('maplibre-gl'), Awaited<ReturnType<typeof mapStyle>>] | null = null;
+      for (let i = 0; i < 3 && !got; i++) {
+        try { got = await Promise.all([loadLib(), mapStyle(look)]); } catch (e) { if (i === 2 || !live) throw e; await wait(700 * (i + 1)); }
+      }
+      const [lib, style] = got!;
       if (!live || !canvas.current) return;
       ml.current = lib;
       m = new lib.Map({
@@ -113,6 +131,10 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
       });
       m.touchZoomRotate?.disableRotation();
       m.on('error', () => { /* a tile that did not load: the rest of the map still works */ });
+      // iPhones take the map's drawing away when memory runs low (a grey map that does not move): start it again
+      let lost: ReturnType<typeof setTimeout> | undefined;
+      m.on('webglcontextlost', () => { lost = setTimeout(() => live && setAttempt((n) => n + 1), 1200); });
+      m.on('webglcontextrestored', () => clearTimeout(lost));
       m.on('click', (e) => {
         if ((e.originalEvent.target as HTMLElement)?.closest?.('.tmap-pin')) return;
         setSel('');
@@ -152,9 +174,22 @@ export function TripMap({ center, pins, height = 340, maxZoom = 14, line = true,
         setReady(true);
       });
       map.current = m;
-    })().catch(() => live && setFailed(true));
+    })().catch((e) => {
+      if (!live) return;
+      console.warn('[map] the moving map could not start, showing the still one:', e);
+      if (!staleReload(e)) setFailed(true);
+    });
     return () => { live = false; markers.current.forEach((x) => x.remove()); markers.current.clear(); setEls({}); m?.remove(); map.current = null; };
-  }, [look, gestures]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [look, gestures, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Showing the still map: try the moving one again when the connection comes back or the app is opened again
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => { if (document.visibilityState === 'visible' && navigator.onLine) { setFailed(false); setAttempt((n) => n + 1); } };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again); };
+  }, [failed]);
 
   // Keep the canvas the size of its box
   useLayoutEffect(() => {
