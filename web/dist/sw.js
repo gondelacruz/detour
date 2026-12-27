@@ -1,8 +1,7 @@
 /* Detour's offline worker: keeps the app itself on the phone so a trip opens with no signal (the trips are already kept in the
    phone's own storage). The page is asked for fresh each time and the kept copy is used only when there is no answer, so a new
-   version shows as soon as there is signal. Built files have their hash in the name and never change, so they are kept as they
-   are. Nothing from /api/ is kept: prices, flights and the AI are always asked for afresh. */
-const KEEP = 'detour-app-1';
+   version shows as soon as there is signal. Built files are asked for afresh too and kept for when there is none. Nothing from /api/ is kept: prices, flights and the AI are always asked for afresh. */
+const KEEP = 'detour-app-2';
 const MAX_FILES = 80;
 
 self.addEventListener('install', (event) => {
@@ -41,13 +40,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // The app's code: from the network whenever there is one (the browser's own cache makes that quick), the kept copy only
+  // offline, so the worker never stands between the page and a file it needs
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith((async () => {
-      const kept = await caches.match(req);
-      if (kept) return kept;
-      const fresh = await fetch(req);
-      if (fresh.ok) { const c = await caches.open(KEEP); await c.put(req, fresh.clone()); trim(c); }
-      return fresh;
+      try {
+        const fresh = await fetch(req);
+        if (fresh.ok) { const c = await caches.open(KEEP); await c.put(req, fresh.clone()); trim(c); }
+        return fresh;
+      } catch (e) {
+        const kept = await caches.match(req);
+        if (kept) return kept;
+        throw e;
+      }
     })());
     return;
   }
