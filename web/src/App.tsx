@@ -23,6 +23,7 @@ import JoinTrip from './screens/JoinTrip';
 import Notifications from './screens/Notifications';
 import { FirstNote, Guide } from './components/Guide';
 import { pullAll, startSharing } from './lib/sharing';
+import { useReminderSync } from './lib/reminders';
 import Places from './trip/Places';
 import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
@@ -30,6 +31,7 @@ import TripLayout from './trip/TripLayout';
 import PlacePage from './screens/PlacePage';
 
 export default function App() {
+  useReminderSync();
   useEffect(() => {
     loadAccount();
     syncTrips().then((r) => { if (r.signedIn) startSharing(); });

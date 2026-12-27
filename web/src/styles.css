@@ -2693,3 +2693,45 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .fy-note { text-align: center; margin: -10px 0 0; }
 /* Rows that bleed to the screen edge snap their first card in line with the page, not against the edge */
 .ov-route, .ov-days, .pk-row, .lk-days, .pick-trips { scroll-padding: 0 20px; }
+
+/* For you: reminders coming up */
+.rem-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; position: relative; }
+.rem-list li { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: center; }
+.rem-when { font: 700 11.5px var(--sans); color: var(--muted); text-align: right; }
+.rem-list li.due .rem-when { color: var(--accent); }
+.rem-card { display: flex; gap: 10px; align-items: flex-start; min-width: 0; padding: 11px 12px; border-radius: 16px; background: #fff; box-shadow: var(--shadow); color: var(--ink); text-decoration: none; }
+.rem-list li.due .rem-card { box-shadow: inset 3px 0 0 var(--accent), var(--shadow); }
+.rem-ico { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: #f4f2ec; font-size: 15px; }
+.rem-txt { min-width: 0; display: grid; gap: 2px; }
+.rem-txt b { font-size: 13.5px; }
+.rem-txt small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.rem-mail { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 16px; border: 1px solid #e6e3da; color: var(--ink); text-decoration: none; cursor: pointer; }
+.rem-mail > span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.rem-mail b { font-size: 13.5px; }
+.rem-mail small { font-size: 12px; color: var(--muted); }
+.rem-mail input[role=switch] { appearance: none; -webkit-appearance: none; flex: none; width: 42px; height: 25px; border-radius: 999px; background: #d9d6cd; position: relative; cursor: pointer; transition: background .15s; margin: 0; }
+.rem-mail input[role=switch]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .15s; }
+.rem-mail input[role=switch]:checked { background: var(--accent); }
+.rem-mail input[role=switch]:checked::after { transform: translateX(17px); }
+
+/* The trip page on a laptop: picture rows become grids that fill the width, tiles sit in one row */
+@media (min-width: 900px) {
+  .ov-glance { grid-template-columns: 2fr 1fr 1fr; }
+  .ov-count { grid-column: auto; }
+  .ov-parts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ov-route { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); overflow: visible; margin: 0; padding: 0; }
+  .ov-stop { width: auto; height: 250px; }
+  .ov-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); overflow: visible; margin: 0; padding: 0; }
+  .ov-day { width: auto; height: 190px; }
+  .ov-doors { grid-template-columns: 1.4fr 1fr; }
+  .ov-collage { grid-template-rows: 96px 96px; }
+  .pk-grid { columns: 3; }
+  .pk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 300px)); overflow: visible; margin: 0; padding: 0; }
+  .pk-row .pk { width: auto; }
+  .lk-days { margin: 0; padding: 2px 0 8px; }
+  .vbt-saved { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fy-tips { grid-template-columns: 1fr 1fr; }
+  .rem-list li { grid-template-columns: 96px 1fr; }
+  .pick-trips { margin: 0; padding: 2px 0 8px; }
+}
+@media (min-width: 1280px) { .pk-grid { columns: 4; } }

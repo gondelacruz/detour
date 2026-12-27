@@ -283,3 +283,11 @@ CREATE TABLE IF NOT EXISTS trip_files (
 );
 CREATE INDEX IF NOT EXISTS trip_files_shared ON trip_files (shared_id);
 CREATE INDEX IF NOT EXISTS trip_files_owner ON trip_files (owner_id, trip_key);
+
+-- Trip reminders already emailed (the list itself is the "reminders" item of user_data, worked out by the app)
+CREATE TABLE IF NOT EXISTS reminders_sent (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);

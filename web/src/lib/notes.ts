@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { apiGet } from './api';
 import { useAccount } from './account';
 import { daysBetween, todayIso } from './dates';
+import { dayLabel, dueReminders, remindersOf } from './reminders';
 import { todosOf } from './todos';
 import { Trip, useTrips } from './trips';
 import { guideState, useGuideState } from '../components/Guide';
@@ -31,7 +32,7 @@ const euros = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`;
 const inDays = (d: number) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
 /** The notes for the trips kept here */
-export function tripNotes(trips: Trip[], homeCountry?: string, today = todayIso()): Note[] {
+export function tripNotes(trips: Trip[], homeCountry?: string, today = todayIso(), now = new Date()): Note[] {
   const out: Note[] = [];
   trips.filter((t) => !t.deleted).forEach((t) => {
     // Coming up, with things left to organise
@@ -44,6 +45,10 @@ export function tripNotes(trips: Trip[], homeCountry?: string, today = todayIso(
           meta: 'For you', to: `/trip/${t.id}/foryou` });
       }
     }
+    // Reminders that are due: check in, pack, book ahead (one note each, until the day they are about)
+    dueReminders(remindersOf(t, homeCountry, now), now).filter((r) => r.kind !== 'todo').forEach((r) => {   // left to do: the note above
+      out.push({ key: `rem:${r.key}`, kind: r.kind === 'book' || r.kind === 'todo' ? 'warn' : 'info', title: r.kind === 'checkin' || r.kind === 'book' ? r.title : `${dayLabel(r, now)}: ${r.short}`, text: r.text, meta: t.title, to: r.to, at: r.at });
+    });
     // What the others changed on a trip planned together (the newest few, not your own)
     const mine = t.shared?.members?.find((m) => m.you)?.name;
     (t.shared?.activity || []).filter((a) => a.who !== mine).slice(0, 3).forEach((a) => {

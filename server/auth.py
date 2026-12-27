@@ -11,12 +11,12 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import itinerary
+from . import itinerary, reminders
 
 SESSION_DAYS = 30
 MAX_VALUE_BYTES = 1_500_000        # one saved item, e.g. the account with a profile picture
 MAX_KEYS_PER_USER = 20
-DATA_KEYS = {"account", "saved", "booked", "tracked", "currency", "units", "itineraries", "trips"}   # what the site may keep per person ("trips": the v2 app)
+DATA_KEYS = {"account", "saved", "booked", "tracked", "currency", "units", "itineraries", "trips", "reminders"}   # what the site may keep per person ("trips": the v2 app)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 FAILURE_LIMIT, FAILURE_WINDOW = 5, 15 * 60   # failed log-ins per email and address, per 15 minutes
@@ -169,7 +169,7 @@ def set_password(conn, user_id, password, keep_token=None):
 def delete_user(conn, user_id):
     for table in ("watch_prices", "watch_history"):
         conn.execute(f"DELETE FROM {table} WHERE watch_id IN (SELECT id FROM flight_watches WHERE user_id = ?)", (user_id,))
-    for table in ("sessions", "user_data", "tracked_routes", "flight_watches", "password_resets"):
+    for table in ("sessions", "user_data", "tracked_routes", "flight_watches", "password_resets", "reminders_sent"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     conn.commit()
@@ -186,6 +186,8 @@ def put_data(conn, user_id, key, value):
         raise ValueError("Unknown key")
     if key == "itineraries":
         value = itinerary.clean_store(value)     # text a person or a model wrote: cleaned and bounded before it is kept
+    if key == "reminders":
+        value = reminders.clean(value)
     text = json.dumps(value, separators=(",", ":"))
     if len(text.encode()) > MAX_VALUE_BYTES:
         raise ValueError("That is too big to save")
