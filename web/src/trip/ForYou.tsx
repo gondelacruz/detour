@@ -1,7 +1,10 @@
-import { useOutletContext } from 'react-router-dom';
-import { IconSpark } from '../components/Icons';
+import { useSyncExternalStore } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
+import { IconBell, IconSpark } from '../components/Icons';
+import { useAccount } from '../lib/account';
+import { changeMail, dayLabel, mailOn, ReminderKind, remindersOf, subscribeMail } from '../lib/reminders';
 import { MONTHS } from '../lib/dates';
-import { AiTip, useTrips } from '../lib/trips';
+import { AiTip, Trip, useTrips } from '../lib/trips';
 import { basisOf, likedFor } from '../lib/vision';
 import { PickCard } from './Picks';
 import { TodoList } from './Todo';
@@ -49,6 +52,8 @@ export default function ForYou() {
         </section>
       )}
 
+      <ComingUp trip={trip} />
+
       <section className="fy-sec">
         <TodoList trip={trip} />
       </section>
@@ -73,5 +78,44 @@ export default function ForYou() {
       {ai.stored && <button className="vbt-again" disabled={ai.asking} onClick={ai.ask}><IconSpark size={13} />Ask the AI again</button>}
       {ai.stored && <p className="small muted fy-note">Written by the AI from your trip. Check opening times and prices before you go.</p>}
     </div>
+  );
+}
+
+const REM_ICON: Record<ReminderKind, string> = { checkin: '✈︎', leave: '🚆', stay: '🛏', car: '🚗', tickets: '🎟', pack: '🧳', book: '📌', todo: '✓' };
+
+/** What is coming up and when: check-ins, tickets, packing, booking ahead. Signed in, each is emailed at its time. */
+function ComingUp({ trip }: { trip: Trip }) {
+  const account = useAccount();
+  const email = useSyncExternalStore(subscribeMail, mailOn);
+  const list = remindersOf(trip, account.homeCountry);
+  if (!list.length) return null;
+  const now = new Date().toISOString();
+  return (
+    <section className="fy-sec">
+      <h2 className="vbt-h serif">Coming up<small>Reminders</small></h2>
+      <ol className="rem-list">
+        {list.map((r) => {
+          const due = r.at <= now;
+          return (
+            <li key={r.key} className={due ? 'due' : ''}>
+              <span className="rem-when">{dayLabel(r)}</span>
+              <Link to={r.to} className="rem-card">
+                <span className="rem-ico" aria-hidden="true">{REM_ICON[r.kind]}</span>
+                <span className="rem-txt"><b>{r.short}</b><small>{r.text}</small></span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+      {account.signedIn ? (
+        <label className="rem-mail">
+          <IconBell />
+          <span><b>Email me these</b><small>Each one on the day, to {account.email || 'your email'}</small></span>
+          <input type="checkbox" role="switch" checked={email} onChange={(e) => changeMail(e.target.checked)} />
+        </label>
+      ) : (
+        <Link to="/account" className="rem-mail"><IconBell /><span><b>Get these by email</b><small>Sign in and each one comes on the day</small></span></Link>
+      )}
+    </section>
   );
 }
