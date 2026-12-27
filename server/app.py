@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime
+from . import ai_content, airports, bookingread, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -1097,6 +1097,50 @@ def day_fill(body: DayFillRequest, request: Request, conn=Depends(get_conn)):
         return {"items": dayfill.fill(body.model_dump())}
     except dayfill.NoFill as err:
         raise HTTPException(503, str(err))
+
+
+class BookingFile(BaseModel):
+    type: Literal["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"]
+    data: Annotated[str, StringConstraints(min_length=10, max_length=7_000_000)]      # base64: a file of about 5 MB
+
+
+class BookingTrip(BaseModel):
+    destination: Annotated[str, StringConstraints(max_length=80)] = ""
+    start: Annotated[str, StringConstraints(max_length=10)] = ""
+    end: Annotated[str, StringConstraints(max_length=10)] = ""
+
+
+class BookingReadRequest(BaseModel):
+    text: Annotated[str, StringConstraints(max_length=30000)] = ""
+    files: List[BookingFile] = Field(default_factory=list, max_length=4)
+    trip: BookingTrip = Field(default_factory=BookingTrip)
+
+
+_booking_read_hits = {}
+BOOKING_READS_PER_HOUR = int(os.environ.get("DETOUR_BOOKING_READS_PER_HOUR", "30"))
+
+
+@app.post("/api/bookings/read")
+def bookings_read(body: BookingReadRequest, request: Request, conn=Depends(get_conn)):
+    """The bookings in a confirmation the traveller pasted or attached (email text, a PDF, a screenshot), for the trip's Bookings
+    tab to show before anything is kept: {bookings: [{kind, title, from, to, date, time, until, code, price, currency, who, address,
+    legs: [{dir, date, flightNo, from, to, dep, arr}], note}]}. Nothing is stored here."""
+    if sum(len(f.data) for f in body.files) > 14_000_000:
+        raise HTTPException(413, "Those files are too big together. Add one at a time.")
+    if not (body.text.strip() or body.files):
+        raise HTTPException(400, "Paste the confirmation or add a file.")
+    if not (ai_content.configured() and _within_limit(_booking_read_hits, request, BOOKING_READS_PER_HOUR)
+            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+        raise HTTPException(503, "Reading bookings needs Detour's AI, which is not available right now. Add it by hand for now.")
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+    try:
+        found = bookingread.read(body.text, [f.model_dump() for f in body.files], body.trip.model_dump())
+    except bookingread.NoRead as err:
+        raise HTTPException(503, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    return {"bookings": found}
 
 
 class ScreenAction(BaseModel):

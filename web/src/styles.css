@@ -2458,3 +2458,66 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .pk-list .on i { background: #2f6b47; border-color: #2f6b47; }
 .vb.mood .ds-strip { margin: 0; padding: 0 0 4px; }
 @media (min-width: 1024px) { .postcard { height: 300px; } .pc-name { font-size: 120px; } .pc-name.long { font-size: 76px; } .pc-polas { height: 270px; } .pola .pic { height: 180px; } .pola { width: 30%; } .pola.p1 { left: 35%; } .ds-strip { margin: 0; padding: 2px 0 8px; } }
+
+/* ---- Bookings: read a confirmation (components/ImportBookings.tsx) ---- */
+.imp { padding: 14px 16px; margin-bottom: 18px; display: grid; gap: 12px; }
+.imp-head { display: flex; gap: 12px; align-items: flex-start; }
+.imp-ico { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-dark); }
+.imp-txt { display: grid; gap: 2px; min-width: 0; }
+.imp-txt b { font: 500 18px var(--serif); }
+.imp-txt small { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.imp-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.imp-btns .btn { padding: 9px 14px; font-size: 13px; }
+.imp-area { width: 100%; box-sizing: border-box; resize: vertical; font-size: 13.5px; line-height: 1.45; }
+.imp-files { display: flex; gap: 6px; flex-wrap: wrap; }
+.imp-file { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border-radius: 999px; background: #f1efe8; font: 600 12px var(--sans); max-width: 100%; }
+.imp-file button { border: 0; background: #fff; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.imp-err { color: var(--red); margin: 0; }
+.imp-k { color: var(--accent); }
+.imp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.imp-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 16px; border: 1.5px solid var(--line); background: #fff; text-align: left; color: var(--ink); cursor: pointer; }
+.imp-row.on { border-color: var(--ink); }
+.imp-row .ico { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: #f1efe8; }
+.imp-row-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.imp-row-txt b { font-size: 14px; }
+.imp-row-txt small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.imp-row .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #c9c6bc; display: grid; place-items: center; color: #fff; }
+.imp-row.on .tick { background: var(--ink); border-color: var(--ink); }
+
+/* ---- The trip on the day (trip/Today.tsx) ---- */
+.today { background: var(--ink); color: #fff; border-radius: 24px; padding: 16px; margin-bottom: 16px; display: grid; gap: 14px; }
+.today .k { color: #e9b39c; }
+.today-top { display: grid; gap: 2px; }
+.today-top b { font-size: 24px; font-weight: 500; line-height: 1.15; }
+.today-off { color: #cfcac0; font-size: 12px; margin-top: 4px; }
+.today-next { background: #fff; color: var(--ink); border-radius: 18px; padding: 14px; display: grid; gap: 4px; }
+.today-when { font: 700 11.5px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.today-next > b { font: 500 21px var(--serif); line-height: 1.2; }
+.today-next > small { color: var(--muted); font-size: 12.5px; }
+.today-acts { display: flex; gap: 8px; margin-top: 8px; }
+.today-acts .btn { padding: 9px 14px; font-size: 13px; gap: 6px; text-decoration: none; }
+.today-calm { margin: 0; color: #e7e3da; }
+.today-block { display: grid; gap: 8px; }
+.today-ticket, .today-bed { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 16px; background: rgba(255,255,255,.08); color: #fff; text-decoration: none; }
+.today-ticket .ico, .today-bed .ico { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(255,255,255,.12); }
+.today-ticket-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.today-ticket-txt b { font-size: 14px; }
+.today-ticket-txt small { font-size: 12px; color: #cfcac0; overflow-wrap: anywhere; }
+.today-code { flex: none; font: 700 14px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; background: #fff; color: var(--ink); padding: 6px 9px; border-radius: 9px; }
+.today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.today-list li { display: flex; align-items: center; gap: 10px; padding: 7px 2px; }
+.today-list li.done .today-item b { text-decoration: line-through; color: #9d988e; }
+.today-tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #8d887f; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.today-list li.done .today-tick { background: #fff; border-color: #fff; }
+.today-item { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.today-item b { font-size: 14px; font-weight: 600; }
+.today-item small { font-size: 12px; color: #cfcac0; }
+.today-go { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.1); }
+.today-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.today-foot .muted { color: #cfcac0; }
+.today-foot .link-btn { color: #e9b39c; text-decoration: none; margin-left: auto; }
+.on-now { display: flex; align-items: center; gap: 12px; margin: 6px 20px 14px; padding: 12px 14px; text-decoration: none; color: var(--ink); }
+.on-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2f9e6f; box-shadow: 0 0 0 4px rgba(47,158,111,.18); }
+.on-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.on-txt small { font-size: 12px; color: var(--muted); }
+.on-txt b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

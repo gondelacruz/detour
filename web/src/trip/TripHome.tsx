@@ -7,6 +7,7 @@ import { IdeaBoard } from './IdeaTrip';
 import { TripContext } from './TripLayout';
 import { EditableBoard } from './VisionBoard';
 import { TodoPeek } from './Todo';
+import { Today } from './Today';
 
 /** The trip's home: its vision board, and what it still lacks. */
 export default function TripHome() {
@@ -18,6 +19,7 @@ export default function TripHome() {
   if (!trip.destination) return <IdeaBoard />;
   return (
     <div className="tboard">
+      <Today trip={trip} />
       <Missing trip={trip} onPickDates={() => setPickingDates(true)} />
       <TodoPeek trip={trip} />
       <EditableBoard trip={trip} blocks={trip.board.blocks} layout={layout}

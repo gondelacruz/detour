@@ -61,6 +61,8 @@ export type BookingKind = 'flight' | 'train' | 'bus' | 'boat' | 'car' | 'stay' |
 export interface Booking {
   id: string; kind: BookingKind; title: string; from?: string; to?: string; date?: string; time?: string; until?: string;
   code?: string; link?: string; price?: number; who?: string[]; note?: string;
+  /** Where it is (a hotel's street address, a car's pick-up desk): for directions on the day */
+  address?: string;
   /** A flight: its number, and the way back when the booking is a return */
   flightNo?: string; back?: { date?: string; time?: string; flightNo?: string };
   /** A flight booking's flights one by one, connections included: the way there ('out') and the way home ('back') */
@@ -106,6 +108,8 @@ export interface Trip {
   places?: SavedPlace[];
   /** The packing list's ticked things (the vision board's packing card) */
   packed?: string[];
+  /** The schedule items the group has done, ticked off on the day (trip/Today.tsx) */
+  doneItems?: string[];
   schedule?: Schedule;
   bookings?: Booking[];
   expenses?: Expense[];
