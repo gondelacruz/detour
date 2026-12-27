@@ -4,7 +4,6 @@ import { Picture } from '../components/Picture';
 import { IconCheck, IconPlus, IconSpark } from '../components/Icons';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
-import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { useAccount } from '../lib/account';
 import { tripArrange } from '../lib/api';
 import { daysOfTrip } from '../lib/applyPlan';
@@ -28,8 +27,7 @@ export default function BoardTab() {
   const all = useTrips();
   const toast = useToast();
   const account = useAccount();
-  const [view, setView] = useState<View>(savedView);
-  const [picking, setPicking] = useState(false);
+  const [view] = useState<View>(savedView);
   const [filter, setFilter] = useState<Filter>('all');
   const [openKey, setOpenKey] = useState('');
   const [dayFor, setDayFor] = useState<Thing | null>(null);
@@ -41,7 +39,6 @@ export default function BoardTab() {
   const waiting = things.filter((x) => !placed(x));
   const shown = things.filter((x) => filter === 'all' || (filter === 'waiting' ? !placed(x) : x.source === filter));
   const where = trip.destination?.name || trip.title;
-  const chooseView = (v: View) => { setView(v); setPicking(false); localStorage.setItem(VIEW_KEY, v); };
   const noDays = () => toast('Pick the trip\'s dates first, so it has days');
   const pickDay = (x: Thing) => (days.length ? setDayFor(x) : noDays());
 
@@ -62,18 +59,12 @@ export default function BoardTab() {
     } finally { setAsking(''); }
   }
 
-  const options: ViewOption<View>[] = [
-    { id: 'gallery', title: 'Gallery', line: 'Pictures two by two', demo: <span className="ex-demo-row"><Picture name="Alhambra" alt="" /><Picture name="Park Güell" alt="" /></span> },
-    { id: 'cards', title: 'Cards', line: 'One big card at a time, like your trips', demo: <span className="ex-demo-card"><Picture name="Mercado de San Miguel" alt="" /></span> },
-    { id: 'list', title: 'List', line: 'Picture on the left, what it is on the right', demo: <>{['Prado Museum', 'Retiro Park', 'Plaza Mayor, Madrid'].map((n) => <span key={n} className="ex-demo-line"><Picture name={n} alt="" /><i /></span>)}</> },
-  ];
   const props = { trip, placed, asking, onOpen: (x: Thing) => setOpenKey(x.key), onDay: pickDay, onAi: (x: Thing) => withAi([x]) };
 
   return (
     <div className={`vb2 vb2-as-${view}`}>
       <div className="vb2-head">
         <div>
-          <h2 className="serif">Vision board<ViewButton view={view} onClick={() => setPicking(true)} /></h2>
           <p className="small muted">{things.length ? `${things.length} saved · ${things.length - waiting.length} on your days` : `What you save for ${where} lands here`}</p>
         </div>
         {waiting.length > 1 && (
@@ -102,7 +93,6 @@ export default function BoardTab() {
         onHide={() => { updateTrip(trip.id, (t) => hideThing(t, open)); setOpenKey(''); toast(`${open.name} is off the board`); }} />}
       {dayFor && <DaySheet trip={trip} title={`${dayFor.name}: which day?`} place={dayFor.city} onClose={() => setDayFor(null)}
         onPick={(i) => { updateTrip(trip.id, (t) => thingToDay(t, dayFor, i)); toast(`${dayFor.name} is on day ${i + 1}`); setDayFor(null); }} />}
-      {picking && <ViewPicker title="How should the board look?" view={view} options={options} onPick={chooseView} onClose={() => setPicking(false)} />}
     </div>
   );
 }
