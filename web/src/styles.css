@@ -2741,7 +2741,7 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 
 /* ======== Vision board tab (trip/BoardTab.tsx): saved things in a gallery, a list or big cards ======== */
 .vb2 { display: grid; gap: 14px; }
-.vb2-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.vb2-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
 .vb2-head h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 26px; font-weight: 500; line-height: 1.1; }
 .vb2-head p { margin: 3px 0 0; }
 .vb2-ai { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 9px 14px; color: #fff; font: 600 12.5px var(--sans); cursor: pointer;

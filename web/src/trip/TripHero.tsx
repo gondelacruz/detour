@@ -129,11 +129,19 @@ export function useHeight<T extends HTMLElement>() {
 /** Pulling the page down from its top: the sheet follows the finger and shows more of the layer behind it, and stays wherever it
     is let go; a quick flick goes all the way (down to `max`, or back up). Nothing else changes while the finger moves: the map
     is framed again once the page has settled (`shift`). */
+/** Whether a touch starts on something that scrolls sideways (the tabs, a row of cards): that is no pull on the sheet */
+export function inSideScroller(t: EventTarget | null, stop: HTMLElement | null): boolean {
+  for (let el = t as HTMLElement | null; el && el !== stop; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+  }
+  return false;
+}
+
 export function usePull(sheet: React.RefObject<HTMLElement>, max: number) {
   const [open, setOpenState] = useState(false);
   const pos = useRef(0);
   const [shift, setShift] = useState(0);
-  const drag = useRef<{ y: number; from: number; moved: number; lastY: number; lastT: number; v: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; from: number; moved: number; lastY: number; lastT: number; v: number; down: boolean | null } | null>(null);
   const place = (y: number, animate: boolean) => {
     const el = sheet.current;
     if (!el) return;
@@ -155,13 +163,18 @@ export function usePull(sheet: React.RefObject<HTMLElement>, max: number) {
     handlers: {
       onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
         const y = e.touches[0].clientY;
-        drag.current = open || e.currentTarget.scrollTop <= 0 ? { y, from: pos.current, moved: pos.current, lastY: y, lastT: performance.now(), v: 0 } : null;
+        if (inSideScroller(e.target, e.currentTarget)) { drag.current = null; return; }
+        drag.current = open || e.currentTarget.scrollTop <= 0 ? { x: e.touches[0].clientX, y, from: pos.current, moved: pos.current, lastY: y, lastT: performance.now(), v: 0, down: null } : null;
       },
       onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
         const d = drag.current;
         if (!d) return;
         const y = e.touches[0].clientY;
         const dy = y - d.y;
+        // A sideways move is someone swiping something, not pulling the sheet
+        if (d.down === null && Math.abs(dy) + Math.abs(e.touches[0].clientX - d.x) > 8) d.down = Math.abs(dy) > Math.abs(e.touches[0].clientX - d.x);
+        if (d.down === false) { drag.current = null; place(d.from, true); return; }
+        if (d.down === null) return;
         if (!open && (dy < 0 || e.currentTarget.scrollTop > 0)) { drag.current = null; place(0, true); return; }
         const now = performance.now();
         if (now > d.lastT) { d.v = 0.6 * ((y - d.lastY) / (now - d.lastT)) + 0.4 * d.v; d.lastY = y; d.lastT = now; }
