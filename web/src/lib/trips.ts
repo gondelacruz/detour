@@ -47,6 +47,8 @@ export interface SavedPlace {
   source: 'guide' | 'link' | 'typed'; link?: string; via?: string; addedAt: string;
   /** A shared link's own look: its picture (a video's cover), whether it is a video, who posted it and its caption */
   post?: { image?: string; video?: boolean; author?: string; caption?: string; embed?: string; at: string };
+  /** Where it is, when known (a Google Maps listing found on Explore) */
+  lat?: number; lon?: number;
   /** Ticked off: been there, or sorted */
   done?: boolean;
   /** Taken from another itinerary: still to fit into the days (a to do until it is on one) */

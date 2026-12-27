@@ -367,7 +367,7 @@ class PlacePhotos(Base):
     def test_googles_own_answer_for_the_place(self):
         fake = Fake({"place_results": {"title": "Casa Lucio", "thumbnail": PHOTO, "address": "Cava Baja 35", "gps_coordinates": {"latitude": 40.412, "longitude": -3.709}}})
         got = self.get(fake)
-        self.assertEqual(got["photo"], PHOTO)
+        self.assertEqual((got["photo"], got["lat"], got["lon"]), (PHOTO, 40.412, -3.709))
         self.assertIn("google.com/maps", got["maps_url"])
         self.assertEqual(fake.calls[0]["q"], "Casa Lucio, Madrid")
         self.assertEqual(fake.calls[0]["ll"], "@40.41680,-3.70380,13z")

@@ -93,7 +93,8 @@ export function adviceRequest(t: Trip, liked: Trip[], home?: string): AdviceRequ
 
 // ---- The Vision board: everything saved for this trip from Explore or shared into the app, to put on the days ----
 
-export type ThingSource = 'explore' | 'shared';
+/** Shared from another app, saved from Explore, or saved here (typed in, the city guide, the AI's picks) */
+export type ThingSource = 'explore' | 'shared' | 'saved';
 export interface Thing {
   key: string; name: string; city: string; kind: string; note: string;
   source: ThingSource; from: string; link?: string;
@@ -103,6 +104,7 @@ export interface Thing {
   post?: SavedPlace['post'];
   /** What a shared place was saved with ("TikTok · @madridfood") */
   via?: string;
+  lat?: number; lon?: number;
   /** Where it came from: a place of this trip, or a day of a liked trip */
   placeId?: string; ideaId?: string;
 }
@@ -122,9 +124,11 @@ export function boardThings(t: Trip, all: Trip[]): Thing[] {
   const push = (x: Thing) => { const k = low(x.name); if (!k || seen.has(k) || hidden.has(x.key)) return; seen.add(k); out.push(x); };
   (t.places || []).forEach((p) => {
     const shared = p.source === 'link';
-    if (!shared && !/on Explore/.test(p.via || '')) return;
-    push({ key: `p:${p.id}`, name: p.name, city: p.stop || p.area || '', kind: p.kind || 'sight', note: p.note || '', placeId: p.id, cat: categoryOf(p.kind, p.name), post: p.post, via: p.via,
-      source: shared ? 'shared' : 'explore', from: shared ? sourceName(p.link || p.via) : (p.via || 'Explore').replace(/^From /, '').replace(/ on Explore$/, '').replace(/^[“"]|[”"]$/g, ''), link: p.link });
+    const explore = !shared && /on Explore/.test(p.via || '');
+    const from = shared ? sourceName(p.link || p.via) : explore ? (p.via || 'Explore').replace(/^From /, '').replace(/ on Explore$/, '').replace(/^[“"]|[”"]$/g, '')
+      : p.source === 'guide' ? 'City guide' : p.via && p.via.length < 40 ? p.via : 'Added by you';
+    push({ key: `p:${p.id}`, name: p.name, city: p.stop || p.area || '', kind: p.kind || 'sight', note: p.note || '', placeId: p.id, cat: categoryOf(p.kind, p.name), post: p.post, via: p.via, lat: p.lat, lon: p.lon,
+      source: shared ? 'shared' : explore ? 'explore' : 'saved', from, link: p.link });
   });
   likedFor(all, t).forEach((idea) => {
     daysWithThings(idea).forEach((d) => d.items.filter((x) => !['travel', 'free', 'stay', 'flight', 'note'].includes(x.kind)).forEach((x) => {
@@ -176,7 +180,7 @@ const TYPE_OF: Record<Category, [string, string]> = {
   museum: ['attraction', 'Attractions'], nature: ['nature', 'Nature'], shopping: ['shops', 'Shops & markets'], activity: ['todo', 'Things to do'], other: ['other', 'Other'],
 };
 const typeOf = (x: Thing) => TYPE_OF[x.cat];
-const fromOf = (x: Thing) => (x.source === 'explore' ? 'Explore' : x.from);
+const fromOf = (x: Thing) => (x.source === 'explore' ? 'Explore' : x.source === 'saved' ? 'Added here' : x.from);
 
 /** Every tag the board's things carry, each with how many have it (only groups with a choice to make) */
 export function boardTags(t: Trip, things: Thing[]): Tag[] {
@@ -208,4 +212,35 @@ export function filterThings(t: Trip, things: Thing[], chosen: Tag[]): Thing[] {
 export function thingOffDays(t: Trip, x: Thing): Trip {
   if (!t.schedule) return t;
   return { ...t, schedule: { ...t.schedule, days: t.schedule.days.map((d) => ({ ...d, items: d.items.filter((i) => low(i.name) !== low(x.name)) })) } };
+}
+
+/** Several things that came together (an Explore trip or day, a liked idea, one search): one card with their title */
+export interface Group { key: string; title: string; things: Thing[]; ideaId?: string }
+export type BoardItem = { thing: Thing } | { group: Group };
+
+/** The board's cards: things saved on their own, and those that came together from one place on Explore as one card each, where
+    the first of them was */
+export function boardItems(things: Thing[]): BoardItem[] {
+  const groupOf = (x: Thing) => (x.source !== 'explore' ? '' : x.ideaId ? `i:${x.ideaId}` : `v:${low(x.from)}`);
+  const sizes = new Map<string, number>();
+  things.forEach((x) => { const g = groupOf(x); if (g) sizes.set(g, (sizes.get(g) || 0) + 1); });
+  const out: BoardItem[] = [];
+  const made = new Map<string, Group>();
+  things.forEach((x) => {
+    const g = groupOf(x);
+    if (!g || (sizes.get(g) || 0) < 2) { out.push({ thing: x }); return; }
+    const had = made.get(g);
+    if (had) { had.things.push(x); return; }
+    const group: Group = { key: `g:${g}`, title: x.from, things: [x], ideaId: x.ideaId };
+    made.set(g, group);
+    out.push({ group });
+  });
+  return out;
+}
+
+/** Off the board for good: a saved place is deleted from the trip; a thing from a liked idea is hidden */
+export function removeThings(t: Trip, xs: Thing[]): Trip {
+  const ids = new Set(xs.map((x) => x.placeId).filter(Boolean));
+  const keys = xs.filter((x) => !x.placeId).map((x) => x.key);
+  return { ...t, places: (t.places || []).filter((p) => !ids.has(p.id)), visionHidden: keys.length ? [...new Set([...(t.visionHidden || []), ...keys])] : t.visionHidden };
 }

@@ -19,4 +19,4 @@ export function embedOf(link?: string, given?: string): string {
 }
 
 /** How the player is shaped: a phone-shaped video, a wide one, or Instagram's card (which carries its own header) */
-export const embedShape = (src: string) => (/youtube/.test(src) ? 'wide' : /instagram/.test(src) ? 'insta' : 'tall');
+export const embedShape = (src: string) => (/youtube/.test(src) ? 'wide' : /instagram\.com\/p\//.test(src) ? 'insta-post' : /instagram/.test(src) ? 'insta' : 'tall');

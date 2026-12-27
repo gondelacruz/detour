@@ -229,7 +229,7 @@ export interface LinkPreview { source: LinkPlaces['source']; title: string; auth
 export const linkPreview = (url: string, fresh = false) => apiPost<LinkPreview>('link/preview', { url, fresh }, 20000);
 /** The photo on a place's Google Maps listing ("" when none fits) */
 export const placePhoto = (name: string, city: string, at?: { lat: number; lon: number } | null) =>
-  apiGet<{ photo: string; name: string; maps_url: string }>('find/photo', { name, city, ...(at ? { lat: String(at.lat), lon: String(at.lon) } : {}) }, 25000);
+  apiGet<{ photo: string; name: string; maps_url: string; lat?: number | null; lon?: number | null }>('find/photo', { name, city, ...(at ? { lat: String(at.lat), lon: String(at.lon) } : {}) }, 25000);
 
 // ---- The day-by-day plan (server/itinerary.py, the same planner as the current app) ----
 export interface ItineraryDoc {

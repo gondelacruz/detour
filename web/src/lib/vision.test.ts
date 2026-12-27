@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AiPick, Trip } from './trips';
 import { daysOfTrip } from './applyPlan';
-import { bestDay, boardTags, boardThings, dayOfThing, filterThings, hasPick, hideThing, likedFor, pickToDay, pickToPlaces, thingOffDays, thingToDay } from './vision';
+import { bestDay, boardItems, boardTags, boardThings, dayOfThing, filterThings, hasPick, hideThing, likedFor, pickToDay, pickToPlaces, removeThings, thingOffDays, thingToDay } from './vision';
 
 const base = (id: string, extra: Partial<Trip>): Trip => ({ id, title: id, createdAt: '', updatedAt: '', board: { theme: 'paper', blocks: [] }, people: [{ id: 'me', name: 'You', me: true }], ...extra });
 const trip = base('sp', {
@@ -41,10 +41,10 @@ describe('the Vision board', () => {
   const idea = mk({ id: 'i', title: 'Andalusia', explore: {} as Trip['explore'], destination: { name: 'Spain', kind: 'country', country: 'Spain' } as Trip['destination'],
     schedule: { days: [{ id: 'd1', stop: 'Granada', title: 'Alhambra day', items: [{ id: 'x1', when: 'Morning', kind: 'sight', name: 'Alhambra' }, { id: 'x2', when: 'Morning', kind: 'travel', name: 'Train' }] }] } as unknown as Trip['schedule'] });
 
-  it('holds what was shared and what came from Explore, not places typed in', () => {
+  it('holds every place of the trip (shared, from Explore, typed in) and what liked ideas do there', () => {
     const things = boardThings(trip, [trip, idea]);
-    expect(things.map((x) => x.name)).toEqual(['Templo de Debod', 'Mercado de San Miguel', 'Calle de la Cava Baja', 'Alhambra']);
-    expect(things.map((x) => x.from)).toEqual(['TikTok', 'TikTok', 'Madrid by night', 'Andalusia']);
+    expect(things.map((x) => x.name)).toEqual(['Templo de Debod', 'Mercado de San Miguel', 'Calle de la Cava Baja', 'Prado Museum', 'Alhambra']);
+    expect(things.map((x) => x.from)).toEqual(['TikTok', 'TikTok', 'Madrid by night', 'City guide', 'Andalusia']);
     expect(boardThings(hideThing(trip, things[0]), [idea]).map((x) => x.name)).not.toContain('Templo de Debod');
   });
 
@@ -68,12 +68,12 @@ describe('the Vision board', () => {
     const things = boardThings(trip, [trip, idea]);
     const tags = boardTags(trip, things);
     const label = (g: string) => tags.filter((t) => t.group === g).map((t) => `${t.label} ${t.n}`);
-    expect(label('type')).toEqual(['Attractions 2', 'Shops & markets 1', 'Food 1']);
-    expect(label('where')).toEqual(['Madrid 3', 'Granada 1']);
-    expect(label('from')).toEqual(['TikTok 2', 'Explore 2']);
+    expect(label('type')).toEqual(['Attractions 3', 'Shops & markets 1', 'Food 1']);
+    expect(label('where')).toEqual(['Madrid 4', 'Granada 1']);
+    expect(label('from')).toEqual(['TikTok 2', 'Explore 2', 'Added here 1']);
     const food = tags.find((t) => t.label === 'Food')!, granada = tags.find((t) => t.label === 'Granada')!, attractions = tags.find((t) => t.label === 'Attractions')!;
     expect(filterThings(trip, things, [food]).map((x) => x.name)).toEqual(['Calle de la Cava Baja']);
-    expect(filterThings(trip, things, [food, attractions]).map((x) => x.name)).toEqual(['Templo de Debod', 'Calle de la Cava Baja', 'Alhambra']);
+    expect(filterThings(trip, things, [food, attractions]).map((x) => x.name)).toEqual(['Templo de Debod', 'Calle de la Cava Baja', 'Prado Museum', 'Alhambra']);
     expect(filterThings(trip, things, [attractions, granada]).map((x) => x.name)).toEqual(['Alhambra']);
   });
 
@@ -82,5 +82,16 @@ describe('the Vision board', () => {
     const t = thingToDay(thingOffDays(thingToDay(trip, debod, 0), debod), debod, 2);
     expect(dayOfThing(t, debod)).toBe(2);
     expect(t.schedule!.days.flatMap((d) => d.items).filter((x) => x.name === 'Templo de Debod')).toHaveLength(1);
+  });
+
+  it('shows what came together from Explore as one card, and takes things off', () => {
+    const more = { ...trip, places: [...trip.places!, { id: 'e', name: 'Casa Lucio', stop: 'Madrid', kind: 'food', source: 'typed' as const, via: 'From “Madrid by night” on Explore', addedAt: '' }] };
+    const items = boardItems(boardThings(more, [idea]));
+    const groups = items.flatMap((i) => ('group' in i ? [i.group] : []));
+    expect(groups.map((g) => [g.title, g.things.map((x) => x.name)])).toEqual([['Madrid by night', ['Calle de la Cava Baja', 'Casa Lucio']]]);
+    expect(items.filter((i) => 'thing' in i)).toHaveLength(4);
+    const left = removeThings(more, groups[0].things.concat(boardThings(more, [idea]).filter((x) => x.name === 'Alhambra')));
+    expect(left.places!.map((p) => p.name)).toEqual(['Templo de Debod', 'Mercado de San Miguel', 'Prado Museum']);
+    expect(boardThings(left, [idea]).map((x) => x.name)).not.toContain('Alhambra');
   });
 });

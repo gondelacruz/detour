@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, ExploreTrip, explorePlan, faresFrom } from '../lib/api';
+import { ExploreDayPage } from './ExploreDay';
 import { AddToTripSheet, UseDayButton, UseWhole } from './UseOnTrip';
 import { useLongPress } from '../lib/longPress';
 
@@ -12,7 +13,7 @@ import { ideaFromExplore } from '../lib/ideas';
 import { deleteTrip, Person, saveTrip, updateTrip, useTrips } from '../lib/trips';
 import { MONTHS } from '../lib/dates';
 import { Flag } from './Flag';
-import { IconClose, IconDown, IconHeart } from './Icons';
+import { IconClose, IconDown, IconHeart, IconNext } from './Icons';
 import { useToast } from './Toast';
 import { Picture } from './Picture';
 import { Sheet } from './Sheet';
@@ -103,10 +104,7 @@ export function DayPlan({ trip, home }: { trip: ExploreTrip; home?: string }) {
     return (
       <ol className="ex-plan">
         {days.map((p, i) => (
-          <li key={i}>
-            <span className="ex-days">{p.days.includes('–') || p.days.includes('-') ? 'Days' : 'Day'} {p.days}</span>
-            <div><b>{p.place}</b><p>{p.text}</p></div>
-          </li>
+          <PlanLine key={i} trip={trip} entry={p} />
         ))}
       </ol>
     );
@@ -227,12 +225,17 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
 /** One line of a trip's days; held down, it goes into one of your trips */
 function PlanLine({ trip, entry }: { trip: ExploreTrip; entry: ExploreTrip['plan'][number] }) {
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(false);
   const press = useLongPress(() => setAdding(true), HOLD_MS);
   return (
-    <li {...press.handlers}>
+    <li {...press.handlers} className="ex-plan-open" role="button" tabIndex={0} aria-label={`See day ${entry.days} in ${entry.place}`}
+      onClick={(e) => { if (press.fired.current || (e.target as HTMLElement).closest('button')) return; setOpen(true); }}
+      onKeyDown={(e) => e.key === 'Enter' && setOpen(true)}>
       <span className="ex-days">{entry.days.includes('–') || entry.days.includes('-') ? 'Days' : 'Day'} {entry.days}</span>
       <div><b>{entry.place}</b><p>{entry.text}</p><UseDayButton trip={trip} entry={entry} /></div>
+      <span className="ex-plan-go" aria-hidden="true"><IconNext /></span>
       {adding && <AddToTripSheet from={trip} entry={entry} onClose={() => setAdding(false)} />}
+      {open && <ExploreDayPage trip={trip} entry={entry} onClose={() => setOpen(false)} />}
     </li>
   );
 }

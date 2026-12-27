@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AiBarProvider } from './components/AiBar';
 import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toast';
@@ -24,7 +24,6 @@ import Notifications from './screens/Notifications';
 import { FirstNote, Guide } from './components/Guide';
 import { pullAll, startSharing } from './lib/sharing';
 import { useReminderSync } from './lib/reminders';
-import Places from './trip/Places';
 import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
 import TripLayout from './trip/TripLayout';
@@ -48,7 +47,7 @@ export default function App() {
           <Route path="/add" element={<Shell><AddTrip /></Shell>} />
           <Route path="/trip/:id" element={<Shell><TripLayout /></Shell>}>
             <Route index element={<TripHome />} />
-            <Route path="places" element={<Places />} />
+            <Route path="places" element={<PlacesMoved />} />
             <Route path="todo" element={<ForYou />} />
             <Route path="foryou" element={<ForYou />} />
             <Route path="board" element={<BoardTab />} />
@@ -81,4 +80,10 @@ export default function App() {
       </ToastProvider>
     </BrowserRouter>
   );
+}
+
+/** Places is on the Vision board now: an old link (or a shared one, ?link=) goes there */
+function PlacesMoved() {
+  const { search } = useLocation();
+  return <Navigate to={`../board${search}`} relative="path" replace />;
 }

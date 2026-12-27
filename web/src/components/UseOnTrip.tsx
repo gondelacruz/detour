@@ -134,15 +134,14 @@ export function ItinerariesLink({ q, sub, forId }: { q: string; sub: string; for
   );
 }
 
-/** Held down on a trip or one of its days on Explore: add it to one of your trips (or ideas). A whole trip gives its days as the
-    itinerary or its places for later; a day can replace a day, go into one, or go to the places. */
+/** Held down on a trip or one of its days on Explore: add its places to one of your trips' Vision boards (or save it as an idea),
+    staying on Explore. */
 export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; entry?: PlanEntry; onClose: () => void }) {
   const trips = byMatch(useTrips().filter((t) => t.destination), from, entry);
   const { isLiked, like } = useLiked();
   const toast = useToast();
-  const go = useNavigate();
   const [busy, setBusy] = useState('');
-  // Straight to the trip's places: from there each one goes on a day
+  // Onto the trip's Vision board, as one card with the trip's (or the day's) title; Explore stays open
   const add = async (target: Trip) => {
     setBusy(target.id);
     try {
@@ -151,9 +150,8 @@ export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; en
       let after = before;
       updateTrip(target.id, (t) => { const x = plan.reduce((y, e) => addToPlaces(y, e, from.title), t); after = (x.places || []).length; return x; });
       const n = after - before;
-      toast(n ? `${n} place${n > 1 ? 's' : ''} added to ${target.title}` : `Those are already in ${target.title}`);
+      toast(n ? `${n} place${n > 1 ? 's' : ''} on ${target.title}'s Vision board` : `Those are on ${target.title}'s board already`);
       onClose();
-      go(`/trip/${target.id}/places`);
     } catch {
       toast('Couldn’t get its places just now. Try again in a moment.');
       setBusy('');
@@ -161,9 +159,9 @@ export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; en
   };
   return (
     <Sheet title={entry ? 'Add these places to a trip' : 'Add its places to a trip'} onClose={onClose}>
-      <p className="small muted" style={{ marginBottom: 12 }}>{entry ? `${entry.place}: ${entry.text}` : `Everything “${from.title}” does goes to the trip’s Places. Put them on days from there.`}</p>
+      <p className="small muted" style={{ marginBottom: 12 }}>{entry ? `${entry.place}: ${entry.text}` : `Everything “${from.title}” does goes on the trip’s Vision board, as one card. Put them on days from there.`}</p>
       {!entry && !isLiked(from) && (
-        <button className="use-new" onClick={() => { const idea = like(from); toast('Saved as an idea'); onClose(); go(`/trip/${idea.id}`); }}>
+        <button className="use-new" onClick={() => { like(from); toast('Saved as an idea on your Board'); onClose(); }}>
           <b>Save as a new idea</b><span>Its own trip, on the Board under Ideas</span>
         </button>
       )}
