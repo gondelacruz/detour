@@ -176,8 +176,17 @@ def source_of(host):
     return "web"
 
 
+def _image(value, base=""):
+    """A picture address the page or the video gave (its cover), as an https address, or ""."""
+    value = html.unescape(str(value or "")).strip()
+    if value and base:
+        value = urljoin(base, value)
+    return value if value.startswith("https://") and len(value) <= 800 and not re.search(r"[\s<>\"']", value) else ""
+
+
 def read(url):
-    """What the link says: {source, title, text, author, url, maps_name}. LinkError when it cannot be read."""
+    """What the link says: {source, title, text, author, url, maps_name, image, video}. `image` is the post's own picture (a
+    video's cover, or the picture a page gives for link previews), "" when it has none. LinkError when it cannot be read."""
     url = check_url(url)
     host = urlparse(url).hostname or ""
     source = source_of(host)
@@ -189,7 +198,7 @@ def read(url):
             url = final
         if not name:
             raise LinkError("That Google Maps link has no place in it. Open the place itself and share that.")
-        return {"source": "maps", "title": name, "text": "", "author": "", "url": url, "maps_name": name}
+        return {"source": "maps", "title": name, "text": "", "author": "", "url": url, "maps_name": name, "image": "", "video": False}
     if source in ("tiktok", "youtube"):
         api = ("https://www.tiktok.com/oembed?" if source == "tiktok" else "https://www.youtube.com/oembed?") \
             + urlencode({"url": url, "format": "json"})
@@ -198,7 +207,7 @@ def read(url):
                                allow_host=lambda h: h.endswith("tiktok.com") or h.endswith("youtube.com"))
             data = json.loads(body)
             return {"source": source, "title": _plain(data.get("title"), 600), "text": "", "author": _plain(data.get("author_name"), 80),
-                    "url": url, "maps_name": None}
+                    "url": url, "maps_name": None, "image": _image(data.get("thumbnail_url")), "video": True}
         except (LinkError, ValueError):
             pass       # read the page itself instead
     final, kind, page = fetch(url)
@@ -206,8 +215,9 @@ def read(url):
         raise LinkError("That link is not a web page Detour can read.")
     title = _meta(page, "og:title", "twitter:title") or _plain((re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S) or [None, ""])[1], 200)
     text = _meta(page, "og:description", "description", "twitter:description")
+    video = bool(re.search(r"video", _meta(page, "og:type", "og:video:type"), re.I))
     return {"source": source, "title": _plain(title, 300), "text": _plain(text, 900), "author": _meta(page, "og:site_name")[:80],
-            "url": final, "maps_name": None}
+            "url": final, "maps_name": None, "image": _image(_meta(page, "og:image:secure_url", "og:image", "twitter:image"), final), "video": video}
 
 
 def places_in(said, cities, call=None):
@@ -237,16 +247,26 @@ def _guess(said):
     return [{"name": title[:80], "area": "", "note": said["text"][:140]}] if title else []
 
 
+SAID = ("source", "title", "text", "author", "url", "image", "video")
+
+
+def preview(url, reader=None):
+    """What a saved link looks like, for its card: {source, title, author, image, video, url}. No model, no places."""
+    said = (reader or read)(url)
+    return {k: said.get(k, "" if k != "video" else False) for k in ("source", "title", "author", "image", "video", "url")}
+
+
 def reply(url, cities, use_ai=True, call=None, reader=None):
     said = (reader or read)(url)
+    said = {"image": "", "video": False, **said}
     if said["maps_name"]:
-        return {**{k: said[k] for k in ("source", "title", "text", "author", "url")},
+        return {**{k: said[k] for k in SAID},
                 "places": [{"name": said["maps_name"], "area": "", "note": ""}], "by_ai": False}
     if use_ai:
         try:
             places = places_in(said, cities, call)
-            return {**{k: said[k] for k in ("source", "title", "text", "author", "url")}, "places": places, "by_ai": True}
+            return {**{k: said[k] for k in SAID}, "places": places, "by_ai": True}
         except (ai_content.AiError, ai_content.NotConfigured, ValueError, TypeError, AttributeError):
             pass
-    return {**{k: said[k] for k in ("source", "title", "text", "author", "url")}, "places": _guess(said), "by_ai": False}
+    return {**{k: said[k] for k in SAID}, "places": _guess(said), "by_ai": False}
 

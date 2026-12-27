@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AiPick, Trip } from './trips';
 import { daysOfTrip } from './applyPlan';
-import { bestDay, boardThings, dayOfThing, hasPick, hideThing, likedFor, pickToDay, pickToPlaces, thingToDay } from './vision';
+import { bestDay, boardTags, boardThings, dayOfThing, filterThings, hasPick, hideThing, likedFor, pickToDay, pickToPlaces, thingOffDays, thingToDay } from './vision';
 
 const base = (id: string, extra: Partial<Trip>): Trip => ({ id, title: id, createdAt: '', updatedAt: '', board: { theme: 'paper', blocks: [] }, people: [{ id: 'me', name: 'You', me: true }], ...extra });
 const trip = base('sp', {
@@ -62,5 +62,25 @@ describe('the Vision board', () => {
     const alhambra = things.find((x) => x.name === 'Alhambra')!;
     const days = daysOfTrip(trip);
     expect(days[bestDay(trip, alhambra)].stop).toBe('Granada');
+  });
+
+  it('tags what is on the board, and filters by them', () => {
+    const things = boardThings(trip, [trip, idea]);
+    const tags = boardTags(trip, things);
+    const label = (g: string) => tags.filter((t) => t.group === g).map((t) => `${t.label} ${t.n}`);
+    expect(label('type')).toEqual(['Attractions 2', 'Shops & markets 1', 'Food 1']);
+    expect(label('where')).toEqual(['Madrid 3', 'Granada 1']);
+    expect(label('from')).toEqual(['TikTok 2', 'Explore 2']);
+    const food = tags.find((t) => t.label === 'Food')!, granada = tags.find((t) => t.label === 'Granada')!, attractions = tags.find((t) => t.label === 'Attractions')!;
+    expect(filterThings(trip, things, [food]).map((x) => x.name)).toEqual(['Calle de la Cava Baja']);
+    expect(filterThings(trip, things, [food, attractions]).map((x) => x.name)).toEqual(['Templo de Debod', 'Calle de la Cava Baja', 'Alhambra']);
+    expect(filterThings(trip, things, [attractions, granada]).map((x) => x.name)).toEqual(['Alhambra']);
+  });
+
+  it('moves a thing from one day to another', () => {
+    const [debod] = boardThings(trip, []);
+    const t = thingToDay(thingOffDays(thingToDay(trip, debod, 0), debod), debod, 2);
+    expect(dayOfThing(t, debod)).toBe(2);
+    expect(t.schedule!.days.flatMap((d) => d.items).filter((x) => x.name === 'Templo de Debod')).toHaveLength(1);
   });
 });

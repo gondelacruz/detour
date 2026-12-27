@@ -356,5 +356,39 @@ def answer_row(lat, lon):
     return [{"lat": str(lat), "lon": str(lon)}]
 
 
+PHOTO = "https://lh5.googleusercontent.com/p/AF1QipOabc=w408-h306-k-no"
+MADRID = (40.4168, -3.7038)
+
+
+class PlacePhotos(Base):
+    def get(self, fake, name="Casa Lucio", city="Madrid", now=NOW, **kw):
+        return places.photo(self.conn, name, city, MADRID, now=now, fetcher=fake, **kw)
+
+    def test_googles_own_answer_for_the_place(self):
+        fake = Fake({"place_results": {"title": "Casa Lucio", "thumbnail": PHOTO, "address": "Cava Baja 35", "gps_coordinates": {"latitude": 40.412, "longitude": -3.709}}})
+        got = self.get(fake)
+        self.assertEqual(got["photo"], PHOTO)
+        self.assertIn("google.com/maps", got["maps_url"])
+        self.assertEqual(fake.calls[0]["q"], "Casa Lucio, Madrid")
+        self.assertEqual(fake.calls[0]["ll"], "@40.41680,-3.70380,13z")
+
+    def test_only_a_place_of_that_name_near_the_city(self):
+        far = {"title": "Casa Lucio", "thumbnail": PHOTO, "gps_coordinates": {"latitude": 41.38, "longitude": 2.17}}           # Barcelona
+        other = {"title": "Restaurante Botín", "thumbnail": PHOTO, "gps_coordinates": {"latitude": 40.414, "longitude": -3.708}}  # no shared name
+        not_google = {"title": "Casa Lucio", "thumbnail": "https://example.com/x.jpg"}
+        self.assertEqual(self.get(Fake({"local_results": [far, other, not_google]}))["photo"], "")
+        near = {"title": "Casa Lucio Restaurante", "thumbnail": PHOTO, "gps_coordinates": {"latitude": 40.412, "longitude": -3.709}}
+        self.assertEqual(self.get(Fake({"local_results": [other, near]}), name="Casa Lucio taberna")["photo"], PHOTO)
+
+    def test_kept_and_capped(self):
+        fake = Fake({"place_results": {"title": "Casa Lucio", "thumbnail": PHOTO}})
+        self.get(fake)
+        self.get(fake, now=NOW + timedelta(days=60))
+        self.assertEqual(len(fake.calls), 1)
+        with mock.patch.dict(os.environ, {"DETOUR_PLACE_PHOTOS_MONTHLY_LIMIT": "1"}):
+            with self.assertRaises(live.OverBudget):
+                self.get(fake, name="Sobrino de Botín")
+
+
 if __name__ == "__main__":
     unittest.main()

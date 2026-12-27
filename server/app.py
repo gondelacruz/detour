@@ -8,7 +8,7 @@ import re
 import threading
 from pathlib import Path
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, List, Literal, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
@@ -1355,6 +1355,58 @@ def link_places(body: LinkPlacesRequest, request: Request, conn=Depends(get_conn
         return linkread.reply(body.url, body.cities, use_ai=use_ai)
     except linkread.LinkError as err:
         raise HTTPException(400, err.message)
+
+
+class LinkPreviewRequest(BaseModel):
+    url: Annotated[str, StringConstraints(min_length=4, max_length=600)]
+    fresh: bool = False          # the kept picture no longer loads (a TikTok cover's address expires): read the link again
+
+
+_preview_hits = {}
+PREVIEW_PER_HOUR = int(os.environ.get("DETOUR_LINK_PREVIEWS_PER_HOUR", "80"))
+
+
+@app.post("/api/link/preview")
+def link_preview(body: LinkPreviewRequest, request: Request, conn=Depends(get_conn)):
+    """How a saved link looks on its card (the Vision board): {source, title, author, image, video, url}, the post's own picture
+    when it has one. No model. Kept 30 days. Errors: 400 with what is wrong with the link, 429 for too many."""
+    key = "link|" + body.url.strip()[:560]
+    now = datetime.now(timezone.utc)
+    row = None if body.fresh else conn.execute("SELECT payload, fetched_at FROM place_cache WHERE key = ?", (key,)).fetchone()
+    if row:
+        try:
+            if now - datetime.fromisoformat(row["fetched_at"]) < timedelta(days=30):
+                return json.loads(row["payload"])
+        except ValueError:
+            pass
+    if not _within_limit(_preview_hits, request, PREVIEW_PER_HOUR):
+        raise HTTPException(429, "That is a lot of links. Try again in a little while.")
+    try:
+        answer = linkread.preview(body.url)
+    except linkread.LinkError as err:
+        raise HTTPException(400, err.message)
+    finder._keep(conn, key, answer, now)
+    return answer
+
+
+_photo_hits = {}
+PHOTOS_PER_HOUR = int(os.environ.get("DETOUR_PLACE_PHOTOS_PER_HOUR", "60"))
+
+
+@app.get("/api/find/photo")
+def find_photo(request: Request, name: str = Query(min_length=2, max_length=100), city: str = Query(default="", max_length=80),
+               lat: Optional[float] = Query(default=None, ge=-90, le=90), lon: Optional[float] = Query(default=None, ge=-180, le=180),
+               conn=Depends(get_conn)):
+    """The photo of one saved place from its Google Maps listing (through SerpApi): {photo, name, maps_url, cached}, photo ""
+    when Google has none that fits. Kept 90 days; new ones are capped each month (see places.py)."""
+    centre = (lat, lon) if lat is not None and lon is not None else None
+    try:
+        return finder.photo(conn, name, city, centre, allow=lambda: _within_limit(_photo_hits, request, PHOTOS_PER_HOUR))
+    except finder.Refused as err:
+        raise HTTPException(429, {"code": "rate", "message": err.message})
+    except live.LiveError as err:
+        status = 503 if err.code == "not_configured" else 429 if err.code == "budget" else 502
+        raise HTTPException(status, {"code": err.code, "message": err.message})
 
 
 @app.get("/api/dashboard/catalogue")
