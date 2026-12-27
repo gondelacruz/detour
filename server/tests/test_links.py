@@ -126,3 +126,10 @@ class LinkApi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrackerLinks(unittest.TestCase):
+    def test_tracker_fare_link_is_a_round_trip_for_everyone(self):
+        from server.codes import search_link
+        self.assertEqual(search_link("LON", "MAD", "2030-04-10", "2030-04-14", 2), "https://www.aviasales.com/search/LON1004MAD14042")
+        self.assertEqual(search_link("LON", "MAD", "2030-04-10"), "https://www.aviasales.com/search/LON1004MAD1")

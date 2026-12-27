@@ -200,3 +200,106 @@ export function wikiAbout(name: string, city?: string): Promise<WikiAbout | null
   }
   return aboutCache.get(key)!;
 }
+
+// ---- Things in a place (a market, a viewpoint, a tapas bar): a picture only of that thing, or of where it is ----
+// The bare name finds pages about something else with the same name (a "Bodega Castañeda" elsewhere, a film), so a page only
+// counts when Wikipedia puts it near the city, and its title shares a real word with the name ("tapas crawl" is no word of a
+// place). With nothing that passes, the city's own pictures stand in, one per name, rather than a wrong one.
+
+type Summary = { title: string; img: string | null; lat?: number; lon?: number; extract: string };
+const sumCache = new Map<string, Promise<Summary | null>>();
+function summaryOf(title: string): Promise<Summary | null> {
+  if (!sumCache.has(title)) {
+    sumCache.set(title, (async () => {
+      const q = new URLSearchParams({ action: 'query', titles: title, redirects: '1', prop: 'pageimages|coordinates|pageprops|extracts', piprop: 'thumbnail',
+        pithumbsize: '960', ppprop: 'disambiguation', exintro: '1', explaintext: '1', exchars: '400', format: 'json', origin: '*' });
+      const res = await wiki(`https://en.wikipedia.org/w/api.php?${q}`);
+      if (!res) { sumCache.delete(title); throw new Unreachable(); }
+      if (!res.ok) return null;
+      try {
+        const data = await res.json();
+        const p = Object.values(data.query?.pages || {})[0] as { title: string; thumbnail?: { source: string }; coordinates?: { lat: number; lon: number }[]; pageprops?: object; extract?: string } | undefined;
+        if (!p || 'missing' in p || p.pageprops) return null;
+        const src = p.thumbnail?.source;
+        return { title: p.title, img: src && !NOT_A_PHOTO.test(src) ? tidy(src) : null, lat: p.coordinates?.[0]?.lat, lon: p.coordinates?.[0]?.lon, extract: String(p.extract || '') };
+      } catch { return null; }
+    })());
+  }
+  return sumCache.get(title)!;
+}
+
+const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+const NEAR_KM = 45;
+
+/** Where a city is, from its Wikipedia page */
+async function pointOf(city: string): Promise<{ lat: number; lon: number } | null> {
+  const s = await summaryOf(city);
+  return s && s.lat != null && s.lon != null ? { lat: s.lat, lon: s.lon } : null;
+}
+
+// Words that say what is done rather than which place it is
+const GENERIC = new Set(('the and with for from tour walk walking visit day trip crawl tapas food dinner lunch breakfast drinks drink sunset sunrise '
+  + 'night evening morning afternoon early late opening market markets view views viewpoint mirador street streets old town city centre center '
+  + 'local best free tickets ticket rowing boat ride cruise class cooking show flamenco bar bars restaurant cafe coffee museum park garden gardens '
+  + 'beach square plaza church cathedral palace castle tower bridge river lake hill quarter district neighbourhood neighborhood area').split(' '));
+const own = (s: string) => words(s).filter((w) => !GENERIC.has(w));
+
+/** The picture of a thing in a city, or null when nothing near the city fits. `title` is the page the AI named, when it did. */
+export function spotPictureOf(name: string, city: string, title?: string): Promise<string | null> {
+  const key = `spot|${name}|${city}|${title || ''}`;
+  const kept = stored[key];
+  if (kept && Date.now() - kept.t < MONTH) return Promise.resolve(kept.u);
+  if (!cache.has(key)) {
+    cache.set(key, (async () => {
+      try {
+        const at = await pointOf(city);
+        // Near the city by where Wikipedia puts it; a page with no place on the map counts when it says it is in the city
+        const said = (text?: string) => !!text && text.toLowerCase().includes(city.toLowerCase());
+        const near = (c: { lat?: number; lon?: number } | undefined, text?: string) => (at && c?.lat != null && c.lon != null ? km(at, { lat: c.lat, lon: c.lon }) <= NEAR_KM : said(text));
+        const close = (s: Summary | null) => !!s?.img && near(s, s.extract);
+        // The page named, then the name as a title (only when it is about somewhere near)
+        for (const t of [title, name].filter(Boolean) as string[]) {
+          const s = await summaryOf(t);
+          if (close(s)) { remember(key, s!.img); return s!.img; }
+        }
+        // A search for it in the city: only pages near the city that share a real word with the name
+        const need = own(name);
+        if (need.length) {
+          const q = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: `${name} ${city}`, gsrlimit: '10', prop: 'pageimages|coordinates|extracts',
+            piprop: 'thumbnail', pithumbsize: '960', colimit: 'max', exintro: '1', explaintext: '1', exchars: '300', exlimit: 'max', format: 'json', origin: '*' });
+          const res = await wiki(`https://en.wikipedia.org/w/api.php?${q}`);
+          if (!res) throw new Unreachable();
+          const data = await res.json().catch(() => ({}));
+          const pages = Object.values(data.query?.pages || {}) as { index: number; title: string; thumbnail?: { source: string }; coordinates?: { lat: number; lon: number }[]; extract?: string }[];
+          const hit = pages.sort((a, b) => a.index - b.index).find((p) => {
+            if (!p.thumbnail?.source || NOT_A_PHOTO.test(p.thumbnail.source)) return false;
+            if (!near(p.coordinates?.[0], p.extract)) return false;
+            const t = words(p.title);
+            return need.some((w) => t.includes(w));
+          });
+          const u = hit?.thumbnail?.source ? tidy(hit.thumbnail.source) : null;
+          remember(key, u);
+          return u;
+        }
+        remember(key, null);
+        return null;
+      } catch {
+        cache.delete(key);
+        return null;
+      }
+    })());
+  }
+  return cache.get(key)!;
+}
+
+/** One of a city's own pictures, a different one for each name */
+export async function cityStandIn(name: string, city: string): Promise<string | null> {
+  const list = await picturesOf(city, 10);
+  if (!list.length) return pictureOf(city);
+  const n = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return list[n % list.length];
+}

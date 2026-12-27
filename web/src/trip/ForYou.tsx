@@ -98,10 +98,9 @@ function ComingUp({ trip }: { trip: Trip }) {
           const due = r.at <= now;
           return (
             <li key={r.key} className={due ? 'due' : ''}>
-              <span className="rem-when">{dayLabel(r)}</span>
               <Link to={r.to} className="rem-card">
                 <span className="rem-ico" aria-hidden="true">{REM_ICON[r.kind]}</span>
-                <span className="rem-txt"><b>{r.short}</b><small>{r.text}</small></span>
+                <span className="rem-txt"><span className="rem-when">{dayLabel(r)}{due ? ' · now' : ''}</span><b>{r.short}</b><small>{r.text}</small></span>
               </Link>
             </li>
           );

@@ -21,21 +21,34 @@ MAX_TIPS = 6
 PICKS_SYSTEM = """You help plan one trip, for a trip planner for students. You get the trip (where, when, the stops, what the days
 already hold) and what the traveller liked on Explore and saved. Reply with ONE JSON object and nothing else:
 {"line": "one short sentence: the feel of this trip, from what they liked",
- "picks": [{"name": "...", "place": "the stop it is in", "kind": "sight", "part": "Morning", "why": "..."}]}
+ "picks": [{"name": "...", "place": "the stop it is in", "kind": "sight", "part": "Morning", "why": "...", "wiki": "..."}]}
 - 4 to 8 picks: real, named places or things to do, taken from what they liked first, then close to it in spirit.
 - Only in the trip's stops. Nothing the days or the saved places already have.
 - "kind": one of sight, museum, walk, view, market, food, trip, relax, night. "part": Morning, Afternoon or Night.
-- "why": one short sentence linking it to what they liked. No prices, no opening times."""
+- "why": one short sentence linking it to what they liked. No prices, no opening times.
+- "wiki": the exact title of the English Wikipedia article about that place, or the landmark or street it happens at (for a
+  tapas crawl on Cava Baja, "Calle de la Cava Baja"; for sunset at the Alhambra, "Alhambra"). Empty when there is none."""
 
 ADVICE_SYSTEM = """You give practical advice for one trip, for a trip planner for students. You get the trip (where, when, the
 stops, what is booked, what the days hold). Reply with ONE JSON object and nothing else:
 {"tips": [{"kind": "money", "title": "...", "text": "..."}],
- "picks": [{"name": "...", "place": "the stop it is in", "kind": "food", "why": "..."}]}
+ "picks": [{"name": "...", "place": "the stop it is in", "kind": "food", "why": "...", "wiki": "..."}]}
 - 4 to 6 tips, specific to this place at that time of year: kind is one of money, transport, culture, food, weather, booking,
   safety, packing. "title" is a few words; "text" one or two short sentences a student can act on. Say what to book ahead if
   something on the days needs it. Never give prices, opening hours, phone numbers or visa rules.
 - 3 to 5 picks the trip does not have yet: real, named places, good value, near the stops.
-- "kind" for picks: one of sight, museum, walk, view, market, food, trip, relax, night."""
+- "kind" for picks: one of sight, museum, walk, view, market, food, trip, relax, night.
+- "wiki" for picks: the exact title of the English Wikipedia article about that place or the landmark it is at; empty when none."""
+
+ARRANGE_SYSTEM = """You fit things a traveller saved into the days of their trip. You get the days (each in one stop, with what it
+already holds) and the things, numbered. Reply with ONE JSON object and nothing else:
+{"placed": [{"n": 1, "day": 2, "when": "Morning", "why": "..."}]}
+- Every thing goes on a day in the stop it is in (a thing in no stop of the trip: leave it out). "day" is the day's number.
+- Spread them out: a day with a lot already gets fewer; things near each other go on the same day.
+- "when": one of Breakfast, Morning, Lunch, Afternoon, Dinner, Night. Food at a meal time, nights out at Night, views at the end
+  of the afternoon.
+- "why": a few words ("near the Prado, same morning"). No prices, no opening times."""
+WHENS = ("Breakfast", "Morning", "Lunch", "Afternoon", "Dinner", "Night")
 
 
 class NoAdvice(Exception):
@@ -49,7 +62,7 @@ def _plain(value, limit):
 def _about(req):
     """The trip in a few lines, for the model."""
     stops = ", ".join(f"{_plain(s.get('name'), 60)} ({int(s.get('nights') or 0)} nights)" for s in (req.get("stops") or [])[:10]) or "not set"
-    days = "; ".join(f"Day {i + 1} {_plain(d.get('title'), 60)}: " + ", ".join(_plain(x, 60) for x in (d.get("items") or [])[:8])
+    days = "; ".join(f"Day {i + 1}" + (f" in {_plain(d.get('stop'), 60)}" if d.get("stop") else "") + f" {_plain(d.get('title'), 60)}: " + ", ".join(_plain(x, 60) for x in (d.get("items") or [])[:8])
                      for i, d in enumerate((req.get("days") or [])[:21])) or "nothing planned yet"
     lines = [
         f"Trip: {_plain(req.get('title'), 80)} to {_plain(req.get('destination'), 80)}"
@@ -98,6 +111,9 @@ def _picks(raw, req, limit, with_part):
         # The place, written as the trip writes its stops
         place = next((s for s in stops if s.lower() == place.lower() or s.lower() in place.lower() or place.lower() in s.lower()), place or (stops[0] if stops else ""))
         pick = {"name": name, "place": place, "kind": kind if kind in KINDS else "sight", "why": _plain(x.get("why"), 160)}
+        wiki = _plain(x.get("wiki"), 100)
+        if wiki:
+            pick["wiki"] = wiki
         if with_part:
             part = _plain(x.get("part"), 10).capitalize()
             pick["part"] = part if part in PARTS else ("Night" if pick["kind"] == "night" else "Afternoon")
@@ -137,3 +153,33 @@ def advice(req, call=None):
     if not tips and not out:
         raise NoAdvice("Couldn't get tips for this trip just now. Try again in a moment.")
     return {"tips": tips, "picks": out}
+
+
+def arrange(req, call=None):
+    """{placed: [{n, day, when, why}]}: which day (1-based) and part of the day each saved thing goes on. Each day named is a real
+    day of the trip, each thing at most once. NoAdvice when the model cannot answer."""
+    things = (req.get("things") or [])[:30]
+    days = req.get("days") or []
+    if not things or not days:
+        raise ValueError("Nothing to fit, or no days to fit it into.")
+    content = "\n".join(_about(req) + ["The things to fit in:"] + [
+        f"{i + 1}. {_plain(x.get('name'), 80)}" + (f" ({_plain(x.get('kind'), 12)})" if x.get("kind") else "")
+        + (f", in {_plain(x.get('place'), 60)}" if x.get("place") else "") + (f": {_plain(x.get('note'), 120)}" if x.get("note") else "")
+        for i, x in enumerate(things)])
+    data = _ask(ARRANGE_SYSTEM, content, call, max_tokens=2500)
+    out, seen = [], set()
+    for x in data.get("placed") or [] if isinstance(data.get("placed"), list) else []:
+        if not isinstance(x, dict):
+            continue
+        try:
+            n, day = int(x.get("n")), int(x.get("day"))
+        except (TypeError, ValueError):
+            continue
+        if not (1 <= n <= len(things)) or not (1 <= day <= len(days)) or n in seen:
+            continue
+        when = _plain(x.get("when"), 12).capitalize()
+        seen.add(n)
+        out.append({"n": n, "day": day, "when": when if when in WHENS else "Afternoon", "why": _plain(x.get("why"), 80)})
+    if not out:
+        raise NoAdvice("Couldn't fit those in just now. Try again, or pick the days yourself.")
+    return {"placed": out}

@@ -151,7 +151,7 @@ function DayView({ day, onOpen, onEdit }: { day: Day; onOpen: (it: DayItem) => v
           <h3>{g.slot}</h3>
           {g.items.map((it) => (
             <button key={it.id} className="dv-item" onClick={() => onOpen(it)}>
-              {!NOT_A_SPOT.has(it.kind) ? <Picture name={it.name} country={day.stop} alt="" className="dv-pic" /> : <span className="dv-pic dv-ico">{it.kind === 'flight' ? '✈︎' : it.kind === 'stay' ? <IconBed /> : <IconClock />}</span>}
+              {!NOT_A_SPOT.has(it.kind) ? <Picture name={it.name} country={day.stop} spot={!!day.stop} alt="" className="dv-pic" /> : <span className="dv-pic dv-ico">{it.kind === 'flight' ? '✈︎' : it.kind === 'stay' ? <IconBed /> : <IconClock />}</span>}
               <span className="dv-what">
                 <b>{it.name}</b>
                 <small>{[it.time, it.area].filter(Boolean).join(' · ') || ' '}</small>
@@ -235,7 +235,7 @@ function ItemSheet({ trip, item, days, stop, onClose, onSave, onMove, onRemove }
   const current = days.findIndex((d) => d.items.some((i) => i.id === item.id));
   return (
     <Sheet title={item.name} onClose={onClose}>
-      {!NOT_A_SPOT.has(item.kind) && <Picture name={item.name} country={stop} style={{ height: 170, borderRadius: 18, marginBottom: 12 }} />}
+      {!NOT_A_SPOT.has(item.kind) && <Picture name={item.name} country={stop} spot={!!stop} style={{ height: 170, borderRadius: 18, marginBottom: 12 }} />}
       {item.area && <p className="small muted" style={{ marginBottom: 10 }}>{item.area}</p>}
       <a className="btn line" style={{ marginBottom: 14 }} href={mapsLink(item.name, item.area || stop)} target="_blank" rel="noreferrer"><IconMap />Open in Google Maps</a>
       <span className="k">When</span>

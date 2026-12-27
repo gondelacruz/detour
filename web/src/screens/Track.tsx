@@ -7,7 +7,7 @@ import { Sheet } from '../components/Sheet';
 import { useAccount } from '../lib/account';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, ApiError, flyInto, FlyInto } from '../lib/api';
 import { FlyIntoPick } from '../components/FlyIntoPick';
-import { rangeText, shortDate } from '../lib/dates';
+import { daysBetween, longDate, rangeText, shortDate } from '../lib/dates';
 import { PickDates } from './AddTrip';
 import { useScreenAi } from '../components/AiBar';
 import { isoDay, str } from '../lib/screenAi';
@@ -38,6 +38,14 @@ const ANY_HOURS = 25;
 const SPANS: [string, number][] = [['1D', 1], ['1W', 7], ['1M', 30], ['History', -1]];
 const VERDICT = { buy: 'Book now', wait: 'Wait', watch: 'Watching' };
 const euros = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`;
+const nightsBetween = (a: string, b: string) => daysBetween(a, b);
+/** A fares link as a round trip for everyone on that leg (links kept before the server made them so are one way, for one) */
+export function roundTrip(link: string, ret: string | null | undefined, count = 1): string {
+  if (!ret) return link;
+  const m = link.match(/^(.*\/search\/[A-Z]{3}\d{4}[A-Z]{3})(\d{4})?(\d)(\?.*)?$/);
+  if (!m) return link;
+  return `${m[1]}${ret.slice(8, 10)}${ret.slice(5, 7)}${Math.max(1, Math.min(9, count))}${m[4] || ''}`;
+}
 const allDays = () => [true, true, true, true, true, true, true];
 // Times of day to leave or come back at, by the flight's local time (the server's TIMES)
 const TIMES: [string, string][] = [['Morning', '5–12'], ['Afternoon', '12–18'], ['Evening', '18–24'], ['Night', '0–5']];
@@ -423,6 +431,13 @@ function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: 
             : <button className="trk-goal-btn" aria-label="Change the price to book at" onClick={() => setGoal(w.target_eur != null ? String(Math.round(w.target_eur)) : '')}>{w.target_eur != null ? euros(w.target_eur) : 'Set'}</button>}
           <small>{w.target_eur != null ? (hit ? 'reached' : w.now ? `${euros(w.now.total_eur - w.target_eur)} to go` : 'everyone') : 'empty: the AI decides'}</small></div>
       </div>
+      {w.now && (
+        <div className="trk-best">
+          <span className="trk-best-k">Cheapest dates</span>
+          <b>{longDate(w.now.depart)}{w.now.return ? ` → ${longDate(w.now.return)}` : ''}</b>
+          <small>{w.now.return ? `Round trip, ${nightsBetween(w.now.depart, w.now.return)} nights` : 'One way'} · {euros(w.now.total_eur)}{w.people > 1 ? ` for all ${w.people}` : ''}</small>
+        </div>
+      )}
       <div className="seg trk-spans" role="group" aria-label="Time span">{SPANS.map(([l, d]) => <button key={l} aria-pressed={span === d} onClick={() => setSpan(d)}>{l}</button>)}</div>
       <Chart w={w} days={span} />
       <button className="trk-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More details'}{more ? <IconUp /> : <IconDown />}</button>
@@ -445,8 +460,12 @@ function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: 
               {w.now.legs.map((l, i) => <p key={i}>{l.count > 1 ? `${l.count} × ` : ''}{l.from}: {euros(l.out_eur)} out{l.back_eur != null ? ` · ${euros(l.back_eur)} back` : ''}</p>)}
             </div>
           )}
-          {w.now?.legs[0]?.link && <a className="btn" href={w.now.legs[0].link} target="_blank" rel="noopener noreferrer">See the fares</a>}
-          <p className="small muted">{w.now?.source === 'stored-fares' ? 'Prices stored by Detour' : 'Cheapest real fares'}, one way per leg, before bag fees. Checked {ago(w.checked_at) || 'soon'}; every {every} hours.</p>
+          {w.now && w.now.legs.filter((l) => l.link).map((l, i, all) => (
+            <a key={i} className="btn" href={roundTrip(l.link!, w.now!.return, l.count)} target="_blank" rel="noopener noreferrer">
+              See the {w.now!.return ? 'round-trip ' : ''}fares{all.length > 1 ? ` from ${l.from}` : ''}
+            </a>
+          ))}
+          <p className="small muted">{w.now?.source === 'stored-fares' ? 'Prices stored by Detour' : 'Cheapest real fares'}, there and back added up, before bag fees. Checked {ago(w.checked_at) || 'soon'}; every {every} hours.</p>
         </div>
       )}
     </article>

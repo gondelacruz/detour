@@ -40,7 +40,7 @@ export type Theme = 'paper' | 'night' | 'blossom';
 
 /** A place the group wants to go to: from the city guide, a pasted link (TikTok, Maps...) or typed in. */
 /** A thing the AI picked for the trip: a real place, the stop it is in, and why */
-export interface AiPick { name: string; place: string; kind: string; why: string; part?: 'Morning' | 'Afternoon' | 'Night' }
+export interface AiPick { name: string; place: string; kind: string; why: string; /** The English Wikipedia page about it, for its picture */ wiki?: string; part?: 'Morning' | 'Afternoon' | 'Night' }
 export interface AiTip { kind: string; title: string; text: string }
 export interface SavedPlace {
   id: string; name: string; stop?: string; area?: string; note?: string; kind?: string;
@@ -114,6 +114,8 @@ export interface Trip {
   /** The schedule items the group has done, ticked off on the day (trip/Today.tsx) */
   doneItems?: string[];
   /** What the AI wrote for this trip, kept with it (trip/BoardTab.tsx and trip/ForYou.tsx). `basis` says what it was written from */
+  /** Things taken off the trip's Vision board */
+  visionHidden?: string[];
   ai?: {
     picks?: { at: string; basis: string; line: string; picks: AiPick[] };
     advice?: { at: string; basis: string; tips: AiTip[]; picks: AiPick[] };

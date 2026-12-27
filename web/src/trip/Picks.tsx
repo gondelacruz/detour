@@ -42,7 +42,7 @@ export function PickCard({ trip, pick, via, big = false }: { trip: Trip; pick: A
   return (
     <article className={`pk${big ? ' big' : ''}`}>
       <div className="pk-pic">
-        <Picture name={pick.name} country={pick.place || trip.destination?.country} alt="" />
+        <Picture name={pick.name} country={pick.place || trip.destination?.country} spot={!!pick.place} wiki={pick.wiki} alt="" />
         <span className="pk-badge"><IconSpark size={11} />{pick.part ? PART_LABEL[pick.part] : pick.place}</span>
       </div>
       <div className="pk-body">

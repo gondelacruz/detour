@@ -117,7 +117,7 @@ export function Activity({ trip, dayIndex, item, onClose, onOpen, onEdit }: {
             <h2>Close by</h2>
             {brief.nearby.map((n) => (
               <div key={n.name} className="act-near">
-                <Picture name={n.name} country={city} alt="" className="act-near-pic" />
+                <Picture name={n.name} country={city} spot={!!city} alt="" className="act-near-pic" />
                 <span><b>{n.name}</b><small>{n.why}</small></span>
                 {inTrip.has(n.name.toLowerCase()) ? <small className="muted">In the trip</small>
                   : <button aria-label={`Add ${n.name} to day ${dayIndex + 1}`} onClick={() => addNear(n.name, n.why)}><IconPlus /></button>}

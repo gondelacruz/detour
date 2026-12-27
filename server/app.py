@@ -1106,6 +1106,7 @@ class AdviceStop(BaseModel):
 
 class AdviceDay(BaseModel):
     title: Annotated[str, StringConstraints(max_length=120)] = ""
+    stop: Annotated[str, StringConstraints(max_length=80)] = ""
     items: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=20)
 
 
@@ -1127,6 +1128,17 @@ class AdviceRequest(BaseModel):
     places: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=80)
     booked: List[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=30)
     liked: List[AdviceLiked] = Field(default_factory=list, max_length=15)
+
+
+class ArrangeThing(BaseModel):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=120)]
+    place: Annotated[str, StringConstraints(max_length=80)] = ""
+    kind: Annotated[str, StringConstraints(max_length=20)] = ""
+    note: Annotated[str, StringConstraints(max_length=300)] = ""
+
+
+class ArrangeRequest(AdviceRequest):
+    things: List[ArrangeThing] = Field(min_length=1, max_length=30)
 
 
 _advice_hits = {}
@@ -1165,6 +1177,20 @@ def trip_advice(body: AdviceRequest, request: Request, conn=Depends(get_conn)):
         return tripadvice.advice(body.model_dump())
     except tripadvice.NoAdvice as err:
         raise HTTPException(503, str(err))
+
+
+@app.post("/api/trip/arrange")
+def trip_arrange(body: ArrangeRequest, request: Request, conn=Depends(get_conn)):
+    """The Vision board's "Let the AI fit them in": the day and part of the day for each saved thing. {placed: [{n, day, when, why}]}"""
+    if not body.days:
+        raise HTTPException(400, "Pick the trip's dates first, so it has days.")
+    _advice_allowed(request, conn)
+    try:
+        return tripadvice.arrange(body.model_dump())
+    except tripadvice.NoAdvice as err:
+        raise HTTPException(503, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
 
 
 class BookingFile(BaseModel):

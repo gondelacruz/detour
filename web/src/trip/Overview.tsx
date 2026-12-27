@@ -7,7 +7,7 @@ import { euro } from '../lib/money';
 import { readiness } from '../lib/readiness';
 import { NOT_A_SPOT, sortItems, stopRanges } from '../lib/schedule';
 import { daysOf, Trip, useTrips } from '../lib/trips';
-import { fromExplore, likedFor } from '../lib/vision';
+import { boardThings, dayOfThing } from '../lib/vision';
 import { feel, Sky, usePlaceInfo } from './BoardBlocks';
 import { AVATARS, useCostsFor } from './VisionBoard';
 
@@ -150,7 +150,7 @@ function Days({ trip }: { trip: Trip }) {
           const iso = date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : '';
           return (
             <Link key={d.id} to={`/trip/${trip.id}/schedule`} className={`ov-day${iso === today ? ' now' : ''}`}>
-              <Picture name={spot?.name || d.stop} country={d.stop || trip.destination?.country} alt="" />
+              <Picture name={spot?.name || d.stop} country={d.stop || trip.destination?.country} spot={!!spot && !!d.stop} alt="" />
               <span className="ov-day-n">{iso === today ? 'Today' : `Day ${i + 1}`}</span>
               <span className="ov-day-txt">
                 {date && <small>{date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</small>}
@@ -168,17 +168,17 @@ function Days({ trip }: { trip: Trip }) {
 // ---- Into the Vision board and For you ----
 
 function Doors({ trip }: { trip: Trip }) {
-  const liked = likedFor(useTrips(), trip);
-  const picks = trip.ai?.picks?.picks || [];
-  const names = [...picks.map((p) => p.name), ...fromExplore(trip).map((p) => p.name), ...liked.map((x) => x.title), ...(trip.highlights || []), trip.destination?.name || trip.title].filter(Boolean).slice(0, 4) as string[];
-  while (names.length < 4) names.push(names[names.length % Math.max(1, names.length)] || trip.title);
+  const things = boardThings(trip, useTrips());
+  const names = things.slice(0, 4).map((x) => ({ name: x.name, city: x.city }));
+  while (names.length < 4) names.push({ name: [...(trip.highlights || []), trip.destination?.name || trip.title][names.length % Math.max(1, (trip.highlights || []).length + 1)] || trip.title, city: '' });
+  const waiting = things.filter((x) => dayOfThing(trip, x) < 0).length;
   const tips = trip.ai?.advice?.tips || [];
   const recs = trip.ai?.advice?.picks || [];
   return (
     <section className="ov-doors">
       <Link to={`/trip/${trip.id}/board`} className="ov-door ov-vb">
-        <span className="ov-collage">{names.map((n, i) => <Picture key={`${n}-${i}`} name={n} country={trip.destination?.country} alt="" />)}</span>
-        <span className="ov-door-txt"><b className="serif">Vision board</b><small>{liked.length ? `${liked.length} liked on Explore` : picks.length ? `${picks.length} picks for you` : 'Your trip in pictures'}</small></span>
+        <span className="ov-collage">{names.map((n, i) => <Picture key={`${n.name}-${i}`} name={n.name} country={n.city || trip.destination?.country} spot={!!n.city} alt="" />)}</span>
+        <span className="ov-door-txt"><b className="serif">Vision board</b><small>{things.length ? `${things.length} saved${waiting ? ` · ${waiting} not on a day` : ''}` : 'Save things from Explore or a link'}</small></span>
       </Link>
       <Link to={`/trip/${trip.id}/foryou`} className="ov-door ov-fy">
         <span className="ai-ico" aria-hidden="true"><IconSpark size={16} /></span>

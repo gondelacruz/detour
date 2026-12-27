@@ -358,7 +358,7 @@ def price(conn, spec, offers_for, today=None):
     total, depart, ret = best
     legs = [{"from": g["from"], "count": g["count"], "names": g["names"], "out_eur": round(g["out"][depart]),
              "back_eur": round(g["back"][ret]) if ret else None,
-             "link": search_link(g["code"], d_code, depart)} for g in plan]
+             "link": search_link(g["code"], d_code, depart, ret, g["count"])} for g in plan]
     return {"total_eur": round(total), "depart": depart, "return": ret, "legs": legs}
 
 
