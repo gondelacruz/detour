@@ -125,6 +125,14 @@ export const cheapestDates = (origin: string, destination: string, nights: numbe
 export interface LiveSegment { from: string; from_name?: string; to: string; to_name?: string; depart: number; arrive: number; number: string; airline: string; logo?: string; length: number; layover: number }
 export interface LiveOption { price: number; carrier: string; stops: number; minutes: number; depart: number; arrive: number; hubs: string[]; google_url?: string | null; segments?: LiveSegment[]; details?: string[]; co2_kg?: number | null }
 /** A booked flight looked up by its number(s) on its date and route */
+/** A booking as read from a confirmation (server/bookingread.py): every field may be missing */
+export interface ReadBooking {
+  kind: string; title: string; from?: string; to?: string; date?: string; time?: string; until?: string; code?: string;
+  price?: number; currency?: string; who?: string[]; address?: string; note?: string;
+  legs?: { dir: 'out' | 'back'; date?: string; flightNo?: string; from?: string; to?: string; dep?: string; arr?: string }[];
+}
+export const readBookings = (text: string, files: { type: string; data: string }[], trip: { destination?: string; start?: string; end?: string }) =>
+  apiPost<{ bookings: ReadBooking[] }>('bookings/read', { text, files, trip }, 100000);
 export const flightLookup = (origin: string, destination: string, date: string, numbers: string[]) =>
   apiGet<{ found: boolean; minutes?: number; segments?: LiveSegment[]; details?: string[] }>('flights/lookup', { origin, destination, date, numbers: numbers.join(',') }, 30000);
 export const liveFlights = (origin: string, destination: string, depart: string, ret?: string) =>

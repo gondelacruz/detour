@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { IconBed, IconBus, IconCheck, IconClose, IconPlane, IconPlus, IconSearch, IconTicket, IconTrain } from '../components/Icons';
 import { PersonForm } from '../components/PersonForm';
 import { FlightOptions } from '../components/FlightOptions';
+import { ImportBookings } from '../components/ImportBookings';
 import { openLater, Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { flightLink, stayLink } from '../lib/api';
@@ -50,6 +51,7 @@ export default function Bookings() {
 
   return (
     <>
+      <ImportBookings trip={trip} />
       <section className="bk">
         <h2 className="serif">Where you sleep</h2>
         {ranges.map((r) => {

@@ -130,11 +130,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(manifest.json()["scope"], "/")
         for icon in manifest.json()["icons"]:
             self.assertEqual(self.client.get(icon["src"]).status_code, 200, icon["src"])
-        # The first app's service worker is replaced by one that takes itself off
+        # The offline worker: asked for fresh each time, clears what older workers kept, and never keeps the API
         worker = self.client.get("/sw.js")
         self.assertEqual(worker.status_code, 200)
         self.assertEqual(worker.headers["cache-control"], "no-cache")
-        self.assertIn("unregister", worker.text)
+        self.assertIn("caches.delete", worker.text)
+        self.assertIn("'/api/'", worker.text)
         self.assertEqual(self.client.get("/icons/apple-touch-icon.png").status_code, 200)
 
 
