@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, bookingread, tripadvice, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime
+from . import ai_content, airports, bookingread, tripadvice, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime, explorespots
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -966,6 +966,34 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
         return exploretrips.reply(conn, raw, use_ai=False)
     except exploretrips.NoTrips as err:
         raise HTTPException(503, str(err))
+
+
+class ExploreSpotsRequest(BaseModel):
+    text: Annotated[str, StringConstraints(min_length=2, max_length=200)]
+
+
+_spot_hits = {}
+EXPLORE_SPOTS_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_SPOTS_PER_HOUR", "60"))
+
+
+@app.post("/api/explore/spots")
+def explore_spots(body: ExploreSpotsRequest, request: Request, conn=Depends(get_conn)):
+    """Places for an Explore search that asks for them ("tapas in Madrid", "Sagrada Familia"): {places: false} for a search
+    for trips, else {places: true, title, city, country, food, spots, from_maps}. Food comes from Google Maps when it can
+    (see explorespots.py). 503 when the AI is not set up, 429 for too many."""
+    remembered = explorespots.kept(conn, body.text)
+    if remembered is not None:
+        return remembered
+    if not ai_content.configured():
+        raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
+    if not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "rate", "message": "Try again in a little while."})
+    ai_content._count(conn, 1, "chat")
+    conn.commit()
+    try:
+        return explorespots.answer(conn, body.text, allow=lambda: _within_limit(_find_hits, request, FIND_PER_HOUR))
+    except explorespots.NoSpots as err:
+        raise HTTPException(502, {"code": "upstream", "message": str(err)})
 
 
 class RoamPerson(BaseModel):

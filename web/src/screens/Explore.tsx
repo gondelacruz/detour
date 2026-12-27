@@ -9,7 +9,8 @@ import { ViewButton, ViewOption, ViewPicker } from '../components/ViewPicker';
 import { useAccount } from '../lib/account';
 import { Link, useSearchParams } from 'react-router-dom';
 import { setItinerariesFor, useItinerariesFor } from '../components/UseOnTrip';
-import { ApiError, ExploreTrip, exploreSearch, exploreShelves } from '../lib/api';
+import { ApiError, ExploreTrip, exploreSearch, exploreShelves, ExploreSpots, exploreSpots } from '../lib/api';
+import { SpotResults } from '../components/ExploreSpots';
 import { MONTHS } from '../lib/dates';
 import { PullRing, usePullMore } from '../lib/pullMore';
 import { useTrips } from '../lib/trips';
@@ -76,6 +77,8 @@ export default function Explore() {
   const [choices, setChoices] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<ExploreTrip[] | null>(null);
+  const [spots, setSpots] = useState<ExploreSpots | null>(null);    // places, when the search asks for them ("tapas in Madrid")
+  const [spotsBusy, setSpotsBusy] = useState(false);
   const [say, setSay] = useState('');
   const [open, setOpen] = useState<ExploreTrip | null>(null);
   const [shelves, setShelves] = useState<Record<string, ExploreTrip[] | null>>(() => shelvesKept || {});
@@ -94,6 +97,7 @@ export default function Explore() {
     setParams({}, { replace: true });
     setQuery(q.replace(/^Trips (in|around) /, '')); setFound(null); setTalk([]);
     search(q, []);
+    if (!/^Trips (in|around) /.test(q)) findSpots(q);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const asking = talk.length > 0 && talk[talk.length - 1].role === 'assistant' ? talk[talk.length - 1].text : '';
   // The line introducing the trips goes after a few seconds, so it doesn't sit over them; questions and problems stay
@@ -198,8 +202,14 @@ export default function Explore() {
     if (asking) { search(query, [...talk, { role: 'user', text: t }]); return; }
     setQuery(t); setFound(null); setTalk([]);
     search(t, []);
+    findSpots(t);
   };
-  const clear = () => { setQuery(''); setTalk([]); setFound(null); setSay(''); setChoices([]); };
+  // Places for a search that asks for them, alongside the trips; nothing shows for a search for trips
+  function findSpots(q: string) {
+    setSpots(null); setSpotsBusy(true);
+    exploreSpots(q).then((got) => setSpots(got.places ? got : null)).catch(() => setSpots(null)).finally(() => setSpotsBusy(false));
+  }
+  const clear = () => { setQuery(''); setTalk([]); setFound(null); setSay(''); setChoices([]); setSpots(null); };
   const detail = { home, flightFor };
   const searching = !!query;
 
@@ -248,9 +258,11 @@ export default function Explore() {
       {searching ? (
         <>
           <div className="ex-query">
-            <span>{busy ? 'Looking for' : 'Trips for'} <b>“{query}”</b></span>
+            <span>{busy || spotsBusy ? 'Looking for' : spots ? 'Results for' : 'Trips for'} <b>“{query}”</b></span>
             <button onClick={clear}>Clear</button>
           </div>
+          {spots && <SpotResults found={spots} />}
+          {spots && foundKept && foundKept.length > 0 && <h2 className="ex-h ex-trips-h">Trips</h2>}
           {foundKept && foundKept.length > 0 ? (
             view === 'cards' ? deckOf(foundKept)
               : view === 'list' ? <div className="ex-rows">{foundKept.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>

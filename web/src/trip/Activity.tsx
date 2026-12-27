@@ -20,7 +20,8 @@ import { tripSpec } from './TripAi';
 const KIND: Record<string, string> = { walk: 'Walk', sight: 'Sight', view: 'Viewpoint', market: 'Market', museum: 'Museum', food: 'Food & drink', trip: 'Day trip', travel: 'Getting there', free: 'Free time', stay: 'Hotel', relax: 'Slow time', note: 'Note', flight: 'Flight' };
 const BRIEF_KEY = 'detour.v2.brief.';
 
-function useBrief(it: DayItem, city: string, country?: string) {
+/** The AI's page about a place (what it is, what not to miss, tips, cost), kept on this device */
+export function useBrief(it: Pick<DayItem, 'name' | 'kind' | 'area' | 'note'>, city: string, country?: string) {
   const key = `${BRIEF_KEY}${it.name}|${city}`.toLowerCase();
   const [brief, setBrief] = useState<ActivityBrief | null>(() => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } });
   const [problem, setProblem] = useState('');
