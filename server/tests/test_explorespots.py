@@ -85,6 +85,19 @@ class ExploreSpots(unittest.TestCase):
         with mock.patch.object(geo, "fetch_city", side_effect=AssertionError("asked")):
             self.assertEqual(geo.city(self.conn, "Sevilla")["lat"], 37.39)
 
+    def test_a_town_no_one_can_place_is_given_to_google_maps_by_name(self):
+        with mock.patch.object(geo, "fetch_city", lambda name: []), mock.patch.object(finder, "restaurants", return_value=self.CORUNA) as maps:
+            got = explorespots.answer(self.conn, "tapas in betanzos", call=lambda *a, **k: '{"places": false}')
+        self.assertEqual(maps.call_args.args[1:4], ("Betanzos", None, "tapas"))
+        self.assertEqual(got["title"], "Tapas in Betanzos")
+
+    def test_google_maps_finds_the_town_itself_with_no_centre(self):
+        asked = []
+        fetch = lambda params: asked.append(params) or {"local_results": []}
+        with mock.patch.object(finder.live, "configured", return_value=True):
+            finder.restaurants(self.conn, "Betanzos", None, "tapas", fetcher=fetch)
+        self.assertEqual((asked[0]["q"], "ll" in asked[0]), ("tapas in Betanzos", False))
+
 
 if __name__ == "__main__":
     unittest.main()

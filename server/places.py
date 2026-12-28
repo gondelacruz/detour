@@ -187,7 +187,7 @@ def parse_restaurants(payload, centre):
         address = _text(raw.get("address"), 120)
         if not name or raw.get("permanently_closed") is True or (name.lower(), address.lower()) in seen:
             continue
-        if point and km_between(centre, point) > NEAR_KM:
+        if centre and point and km_between(centre, point) > NEAR_KM:
             continue
         seen.add((name.lower(), address.lower()))
         kind = raw.get("type")
@@ -205,10 +205,108 @@ def parse_restaurants(payload, centre):
             "photo": clean_photo(raw.get("thumbnail")),      # Google's own thumbnail, in the same answer
             "lat": point[0] if point else None, "lon": point[1] if point else None,
             "maps_url": maps_link(name, address, place_id, point),
+            "place_id": place_id if place_id and re.fullmatch(r"[A-Za-z0-9_-]{10,200}", place_id) else "",
         })
         if len(out) >= MAX_RESULTS:
             break
     return {"results": out}
+
+
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def _link(value):
+    return value if isinstance(value, str) and re.fullmatch(r"https?://[^\s\"'<>]{4,400}", value) else ""
+
+
+def _hours(raw):
+    """Opening hours as [[day, "12–4 PM, 8–11:30 PM"]], Monday first, from operating_hours {day: text} or hours [{day: text}]."""
+    got = {}
+    table = raw.get("operating_hours")
+    if isinstance(table, dict):
+        got.update(table)
+    for row in raw.get("hours") if isinstance(raw.get("hours"), list) else []:
+        if isinstance(row, dict):
+            got.update(row)
+    out = []
+    for day in DAYS:
+        text = got.get(day) or got.get(day.title())
+        if isinstance(text, str) and text.strip():
+            out.append([day.title(), _text(text.replace("\u202f", " "), 60)])
+    return out
+
+
+def _reviews(raw):
+    """A few of the reviews on the listing: [{name, rating, text, when}], the longest-written first."""
+    box = raw.get("user_reviews") if isinstance(raw.get("user_reviews"), dict) else {}
+    rows = box.get("most_relevant") if isinstance(box.get("most_relevant"), list) else []
+    if not rows and isinstance(raw.get("reviews_list"), list):
+        rows = raw["reviews_list"]
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        text = _text(r.get("description") or r.get("snippet") or r.get("text"), 600)
+        if len(text) < 20:
+            continue
+        user = r.get("user") if isinstance(r.get("user"), dict) else {}
+        rating = _number(r.get("rating"))
+        out.append({"name": _text(r.get("username") or user.get("name"), 40), "rating": int(rating) if rating and 1 <= rating <= 5 else None,
+                    "text": text, "when": _text(r.get("date"), 30)})
+    said = [_text(x.get("snippet"), 200) for x in box.get("summary") or [] if isinstance(x, dict) and _text(x.get("snippet"), 200)]
+    return sorted(out, key=lambda r: -len(r["text"]))[:6], said[:4]
+
+
+def _tags(raw):
+    """What the listing says it is good for ("Great cocktails", "Outdoor seating", "Reservations required"), at most 12."""
+    out = []
+    for group in raw.get("extensions") if isinstance(raw.get("extensions"), list) else []:
+        for values in group.values() if isinstance(group, dict) else []:
+            for v in values if isinstance(values, list) else []:
+                v = _text(v, 40)
+                if v and v not in out:
+                    out.append(v)
+    return out[:12]
+
+
+def parse_place(payload, centre=None):
+    """One Google Maps listing, in full: {found, name, address, phone, website, menu, hours, rating, reviews, price, tags,
+    review_list, said, place_id}. A search that gave a list takes its first entry near the centre."""
+    raw = payload.get("place_results") if isinstance(payload, dict) else None
+    if not isinstance(raw, dict):
+        rows = payload.get("local_results") if isinstance(payload, dict) and isinstance(payload.get("local_results"), list) else []
+        rows = [r for r in rows if isinstance(r, dict) and not (centre and _point(r) and km_between(centre, _point(r)) > NEAR_KM)]
+        raw = rows[0] if rows else None
+    if not isinstance(raw, dict) or not _text(raw.get("title"), 80):
+        return {"found": False}
+    rating, count = _number(raw.get("rating")), _number(raw.get("reviews"))
+    menu = raw.get("menu")
+    review_list, said = _reviews(raw)
+    place_id = raw.get("place_id") if isinstance(raw.get("place_id"), str) else ""
+    return {
+        "found": True, "name": _text(raw.get("title"), 80), "address": _text(raw.get("address"), 140), "phone": _text(raw.get("phone"), 30),
+        "website": _link(raw.get("website")), "menu": _link(menu.get("link") if isinstance(menu, dict) else menu),
+        "hours": _hours(raw), "rating": round(rating, 1) if rating is not None and 0 < rating <= 5 else None,
+        "reviews": int(count) if count is not None and count >= 0 else None, "price": _text(raw.get("price"), 20),
+        "category": _text(raw.get("type") if isinstance(raw.get("type"), str) else "", 40), "tags": _tags(raw),
+        "review_list": review_list, "said": said, "place_id": place_id if re.fullmatch(r"[A-Za-z0-9_-]{10,200}", place_id or "") else "",
+    }
+
+
+def place(conn, name, city, centre=None, place_id="", allow=None, now=None, fetcher=None):
+    """Google Maps' listing for one place: by its place id when there is one, else by its name and city. Kept like restaurants.
+    Raises NotConfigured, OverBudget, Upstream or Refused."""
+    now = now or datetime.now(timezone.utc)
+    place_id = place_id if isinstance(place_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{10,200}", place_id) else ""
+    if place_id:
+        params, key = {"engine": "google_maps", "place_id": place_id, "hl": "en"}, f"place|{place_id}"
+    else:
+        wanted = f"{_text(name, 80)} {_text(city, 80)}".strip()
+        params = {"engine": "google_maps", "type": "search", "q": wanted, "hl": "en"}
+        if centre:
+            params["ll"] = f"@{centre[0]:.5f},{centre[1]:.5f},14z"
+        key = f"place|{wanted.lower()}"
+    return _ask(conn, params, key, "food", lambda payload: parse_place(payload, centre), allow, now, fetcher)
 
 
 def _images(raw):
@@ -305,8 +403,14 @@ def restaurants(conn, city, centre, query="", allow=None, now=None, fetcher=None
     now = now or datetime.now(timezone.utc)
     query = _text(query, 80)
     wanted = query if query and FOOD_WORDS.search(query) else f"{query} restaurant".strip() if query else "restaurants"
-    params = {"engine": "google_maps", "type": "search", "q": wanted, "ll": f"@{centre[0]:.5f},{centre[1]:.5f},14z", "hl": "en"}
-    key = f"food|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}"
+    if centre:
+        params = {"engine": "google_maps", "type": "search", "q": wanted, "ll": f"@{centre[0]:.5f},{centre[1]:.5f},14z", "hl": "en"}
+        key = f"food|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}"
+    else:
+        # no centre known: Google finds the town from its name ("restaurants in Betanzos")
+        wanted = f"{wanted} in {_text(city, 80)}"
+        params = {"engine": "google_maps", "type": "search", "q": wanted, "hl": "en"}
+        key = f"food|{wanted.lower()}"
     answer = _ask(conn, params, key, "food", lambda payload: parse_restaurants(payload, centre), allow, now, fetcher)
     return {**answer, "city": _text(city, 80), "query": query}
 
