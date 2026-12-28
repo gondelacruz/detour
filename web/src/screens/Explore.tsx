@@ -261,9 +261,11 @@ export default function Explore() {
             <span>{busy || spotsBusy ? 'Looking for' : spots ? 'Results for' : 'Trips for'} <b>“{query}”</b></span>
             <button onClick={clear}>Clear</button>
           </div>
+          {/* A search for places ("coffee in Lisbon") shows only the places found, not trips as well */}
           {spots && <SpotResults found={spots} view={view} />}
-          {spots && foundKept && foundKept.length > 0 && <h2 className="ex-h ex-trips-h">Trips</h2>}
-          {foundKept && foundKept.length > 0 ? (
+          {spots ? null : spotsBusy ? (
+            <div className="ex-loading" role="status"><span className="spinner" aria-hidden="true" />Looking…</div>
+          ) : foundKept && foundKept.length > 0 ? (
             view === 'cards' ? deckOf(foundKept)
               : view === 'list' ? <div className="ex-rows">{foundKept.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>
                 : <div className="ex-grid">{foundKept.map((t) => <TripCard key={t.id} trip={t} onOpen={setOpen} flight={flightFor(t)} />)}</div>

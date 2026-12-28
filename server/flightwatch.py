@@ -22,6 +22,8 @@ from .codes import place_code, search_link
 
 MAX_WATCHES = 8              # per account: every watch costs a few requests at every check
 MAX_PASSENGERS = 9
+MAX_ALSO = 3          # other cities a passenger can fly from (Dubai, and also Abu Dhabi or Sharjah)
+NEAR_AIRPORT_KM = 170
 MAX_HOURS = 30               # the longest flight time a filter can ask for; past it is "any"
 CHECK_HOURS = 6              # how often the job runs (see the workflow); the cheap-fare cache changes a few times a day
 WINDOW_DAYS = 120            # the longest window of dates a dynamic watch may have
@@ -95,7 +97,7 @@ def _can_pair(start, end, shortest, longest, out_days, back_days):
 
 def clean_spec(conn, raw, today=None):
     """The watch as Detour keeps it, or ValueError saying what is missing. raw is
-    {passengers: [{name, from}], destination, dates: {mode: set, depart, return} or
+    {passengers: [{name, from, also?: [other cities they could fly from]}], destination, dates: {mode: set, depart, return} or
     {mode: dynamic, from, to, min_nights, max_nights, out_days[7], back_days[7], out_times[4], back_times[4], one_way}, target_eur}.
     max_nights is the longest stay (None: up to the end of the window); the times are morning, afternoon, evening and night."""
     today = today or date.today()
@@ -129,7 +131,19 @@ def clean_spec(conn, raw, today=None):
             raise ValueError(f"There are no flights to track from {origin['name']}: pick a city.")
         if place_code(origin) == place_code(dest):
             raise ValueError(f"{who} already lives in {dest['name']}.")
-        passengers.append({"name": name, "from": origin["name"]})
+        also, codes = [], {place_code(origin)}
+        for extra in (p.get("also") if isinstance(p.get("also"), list) else [])[:MAX_ALSO]:
+            other = _place(conn, extra)
+            if not other:
+                raise ValueError(f"Detour does not know {extra} yet.")
+            code = place_code(other)
+            if not code:
+                raise ValueError(f"There are no flights to track from {other['name']}: pick a city.")
+            if code in codes or code == place_code(dest):
+                continue
+            codes.add(code)
+            also.append(other["name"])
+        passengers.append({"name": name, "from": origin["name"], **({"also": also} if also else {})})
 
     d = raw.get("dates") if isinstance(raw.get("dates"), dict) else {}
     if d.get("mode") == "dynamic":
@@ -199,12 +213,48 @@ def clean_filters(raw):
     return {"direct": bool(raw.get("direct")), "max_hours": hours}
 
 
+def origins_of(p):
+    """The cities a passenger can fly from: their own first, then the others they would also use."""
+    return (p["from"], *(p.get("also") or []))
+
+
 def groups(spec):
-    """[(origin name, how many fly from there, names)], in the order the passengers were given."""
+    """[(origins, how many fly from there, names)], in the order the passengers were given; origins is the tuple of cities they
+    can fly from, their own first (one city for most)."""
     out = {}
     for p in spec["passengers"]:
-        out.setdefault(p["from"], []).append(p["name"])
-    return [(origin, len(names), [n for n in names if n]) for origin, names in out.items()]
+        out.setdefault(origins_of(p), []).append(p["name"])
+    return [(origins, len(names), [n for n in names if n]) for origins, names in out.items()]
+
+
+def _either(names):
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+def airports_near(conn, name, limit=4):
+    """Other cities with an airport within NEAR_AIRPORT_KM of a city, nearest first: [{name, km}]. Dubai gives Sharjah, Ras Al
+    Khaimah and Abu Dhabi, to fly from whichever is cheapest."""
+    from .ground import km
+    home = _place(conn, name)
+    if not home or home["lat"] is None:
+        return []
+    own = place_code(home)
+    box = NEAR_AIRPORT_KM / 100
+    rows = conn.execute(
+        "SELECT * FROM places WHERE kind = 'city' AND iata IS NOT NULL AND iata != '' AND (intl = 1 OR is_destination = 1) "
+        "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?", (home["lat"] - box, home["lat"] + box, home["lon"] - box * 1.4, home["lon"] + box * 1.4)).fetchall()
+    out, seen = [], {own}
+    for r in rows:
+        code = place_code(r)
+        far = km(home, r)
+        if not code or code in seen or far > NEAR_AIRPORT_KM:
+            continue
+        seen.add(code)
+        size = 0 if r["is_destination"] else {"L": 1, "M": 2}.get(r["airport_type"] or "", 3)
+        out.append({"name": r["name"].split(",")[0], "km": int(round(far)), "_size": size})
+    # the big airports first (more flights, better fares), shown nearest first
+    out = sorted(sorted(out, key=lambda x: (x["_size"], x["km"]))[:limit], key=lambda x: x["km"])
+    return [{"name": x["name"], "km": x["km"]} for x in out]
 
 
 def _short(iso):
@@ -247,9 +297,9 @@ def date_text(dates):
 def describe(spec):
     """One plain sentence: what is being watched."""
     parts = []
-    for origin, count, names in groups(spec):
+    for origins, count, names in groups(spec):
         who = ", ".join(names) if names and len(names) == count else f"{count} passenger{'s' if count != 1 else ''}"
-        parts.append(f"{who} from {origin}")
+        parts.append(f"{who} from {_either(origins)}")
     people = "; ".join(parts)
     f = spec.get("filters") or {}
     extra = "".join([", direct flights only" if f.get("direct") else "",
@@ -313,17 +363,32 @@ def price(conn, spec, offers_for, today=None):
     plan = []
     filters = spec.get("filters") or {}
     direct = bool(filters.get("direct"))
-    for origin, count, names in groups(spec):
-        o_code = place_code(_place(conn, origin))
-        outs, backs = [], []
-        for m in _months(out_a, out_b):
-            outs += offers_for(o_code, d_code, m, direct)
-        if back_a:
-            for m in _months(back_a, back_b):
-                backs += offers_for(d_code, o_code, m, direct)
-        plan.append({"from": origin, "count": count, "names": names, "code": o_code,
-                     "out": _cheapest_by_day(outs, out_a, out_b, filters, dates.get("out_times")),
-                     "back": _cheapest_by_day(backs, back_a, back_b, filters, dates.get("back_times")) if back_a else {}})
+    for origins, count, names in groups(spec):
+        # each city they can fly from, priced on its own: out and back from the same airport, so one search books it
+        ways = []
+        for origin in origins:
+            o_code = place_code(_place(conn, origin))
+            outs, backs = [], []
+            for m in _months(out_a, out_b):
+                outs += offers_for(o_code, d_code, m, direct)
+            if back_a:
+                for m in _months(back_a, back_b):
+                    backs += offers_for(d_code, o_code, m, direct)
+            ways.append({"from": origin, "code": o_code,
+                         "out": _cheapest_by_day(outs, out_a, out_b, filters, dates.get("out_times")),
+                         "back": _cheapest_by_day(backs, back_a, back_b, filters, dates.get("back_times")) if back_a else {}})
+        plan.append({"count": count, "names": names, "ways": ways, "home": origins[0]})
+
+    def cheapest(g, out_key, back_key):
+        """The way this group flies on these dates for least, or None when no city of theirs has fares for both"""
+        best_way = None
+        for w in g["ways"]:
+            if out_key not in w["out"] or (back_key and back_key not in w["back"]):
+                continue
+            cost = w["out"][out_key] + (w["back"][back_key] if back_key else 0)
+            if best_way is None or cost < best_way[0]:
+                best_way = (cost, w)
+        return best_way
 
     best = None
     span = (out_b - out_a).days
@@ -332,12 +397,13 @@ def price(conn, spec, offers_for, today=None):
         key = depart.isoformat()
         if dates["mode"] == "dynamic" and not dates["out_days"][depart.weekday()]:
             continue
-        if any(key not in g["out"] for g in plan):
+        if any(all(key not in w["out"] for w in g["ways"]) for g in plan):
             continue
-        out_cost = sum(g["count"] * g["out"][key] for g in plan)
         if not back_a:
-            if best is None or out_cost < best[0]:
-                best = (out_cost, key, None)
+            picked = [cheapest(g, key, None) for g in plan]
+            cost = sum(g["count"] * c[0] for g, c in zip(plan, picked))
+            if best is None or cost < best[0]:
+                best = (cost, key, None, [c[1] for c in picked])
             continue
         if dates["mode"] == "set":
             backs = [back_a]
@@ -348,17 +414,20 @@ def price(conn, spec, offers_for, today=None):
             rk = r.isoformat()
             if dates["mode"] == "dynamic" and not dates["back_days"][r.weekday()]:
                 continue
-            if any(rk not in g["back"] for g in plan):
+            picked = [cheapest(g, key, rk) for g in plan]
+            if any(c is None for c in picked):
                 continue
-            cost = out_cost + sum(g["count"] * g["back"][rk] for g in plan)
+            cost = sum(g["count"] * c[0] for g, c in zip(plan, picked))
             if best is None or cost < best[0]:
-                best = (cost, key, rk)
+                best = (cost, key, rk, [c[1] for c in picked])
     if not best:
         return None
-    total, depart, ret = best
-    legs = [{"from": g["from"], "count": g["count"], "names": g["names"], "out_eur": round(g["out"][depart]),
-             "back_eur": round(g["back"][ret]) if ret else None,
-             "link": search_link(g["code"], d_code, depart, ret, g["count"])} for g in plan]
+    total, depart, ret, ways = best
+    legs = [{"from": w["from"], "count": g["count"], "names": g["names"], "out_eur": round(w["out"][depart]),
+             "back_eur": round(w["back"][ret]) if ret else None,
+             "link": search_link(w["code"], d_code, depart, ret, g["count"]),
+             **({"home": g["home"], "options": [x["from"] for x in g["ways"]]} if len(g["ways"]) > 1 else {})}
+            for g, w in zip(plan, ways)]
     return {"total_eur": round(total), "depart": depart, "return": ret, "legs": legs}
 
 
@@ -474,13 +543,17 @@ def route_history(conn, spec, today=None):
     since = (today - timedelta(days=HISTORY_DAYS)).isoformat()
     d_ids = _ids_for(conn, place_code(_place(conn, spec["destination"])))
     per_group = []
-    for origin, count, _ in groups(spec):
-        o_ids = _ids_for(conn, place_code(_place(conn, origin)))
-        out = _weekly(conn, o_ids, d_ids, _months(out_a, out_b), since)
-        if back_a:
-            back = _weekly(conn, d_ids, o_ids, _months(back_a, back_b), since)
-            out = {w: out[w] + back[w] for w in out if w in back}
-        per_group.append((count, out))
+    for origins, count, _ in groups(spec):
+        week = {}
+        for origin in origins:      # week by week, the cheapest of the cities they can fly from
+            o_ids = _ids_for(conn, place_code(_place(conn, origin)))
+            out = _weekly(conn, o_ids, d_ids, _months(out_a, out_b), since)
+            if back_a:
+                back = _weekly(conn, d_ids, o_ids, _months(back_a, back_b), since)
+                out = {w: out[w] + back[w] for w in out if w in back}
+            for w, eur in out.items():
+                week[w] = min(week.get(w, eur), eur)
+        per_group.append((count, week))
     return _together(per_group)
 
 
@@ -495,10 +568,11 @@ def google_history(conn, spec, depart, ret, search=None, today=None):
         search = live.search
     d_code = place_code(_place(conn, spec["destination"]))
     per_group = []
-    for origin, count, _ in groups(spec):
-        o_code = place_code(_place(conn, origin))
+    for origins, count, _ in groups(spec):
+        # one search from all their airports at once (Google takes several, comma separated)
+        o_ids = ",".join(dict.fromkeys(i for o in origins for i in airport_ids(place_code(_place(conn, o))).split(",")))
         try:
-            got = search(conn, airport_ids(o_code), airport_ids(d_code), date.fromisoformat(depart),
+            got = search(conn, o_ids, airport_ids(d_code), date.fromisoformat(depart),
                          date.fromisoformat(ret) if ret else None)
         except live.LiveError:
             return []
@@ -915,11 +989,11 @@ def check_all(conn, offers_for, source, log=print, today=None, now=None, use_ai=
 
 DRAFT_SYSTEM = """You change a flight watch that a person is setting up in a travel app, from what they type. You get the watch as JSON and \
 their words. Return the whole watch, changed, as JSON only:
-{"passengers": [{"name": "", "from": "City"}], "destination": "City", "dates": {"mode": "set", "depart": "YYYY-MM-DD", "return": "YYYY-MM-DD or null"} \
+{"passengers": [{"name": "", "from": "City", "also": ["other cities they would fly from, optional"]}], "destination": "City", "dates": {"mode": "set", "depart": "YYYY-MM-DD", "return": "YYYY-MM-DD or null"} \
 or {"mode": "dynamic", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "min_nights": 3, "max_nights": 5 or null, "out_days": [7 booleans, Monday first], \
 "back_days": [7 booleans], "out_times": [4 booleans: morning, afternoon, evening, night], "back_times": [4 booleans], "one_way": false}, "target_eur": number or null, "filters": {"direct": false, "max_hours": null or whole hours}, \
 "say": "one short sentence on what you changed"}
-Rules: keep everything they did not ask to change. Cities, not airports. A flexible request ("any weekend in March", "sometime in \
+Rules: keep everything they did not ask to change. Cities, not airports ("also from Sharjah" adds Sharjah to also). A flexible request ("any weekend in March", "sometime in \
 January for a week") is dynamic dates: "for a week" is min_nights 6 and max_nights 8, "a long weekend" leaves Thursday or Friday \
 and comes back Sunday or Monday, "after work" leaves in the evening. "Let the AI decide" or "find the cheapest" sets target_eur to null. "Non-stop" or "direct" sets filters.direct; "no flights longer than 8 hours" sets filters.max_hours. A price they give is for the whole \
 group unless they say per person (then multiply by the passengers). Dates are in the future: today is {today}."""
@@ -942,7 +1016,8 @@ def edit_draft(draft, text, call=None, today=None):
     say = re.sub(r"\s+", " ", str(data.pop("say", "") or "")).strip()[:200] or "Changed."
     out = dict(draft)
     if isinstance(data.get("passengers"), list):
-        out["passengers"] = [{"name": str((p or {}).get("name") or "")[:40], "from": str((p or {}).get("from") or "")[:80]}
+        out["passengers"] = [{"name": str((p or {}).get("name") or "")[:40], "from": str((p or {}).get("from") or "")[:80],
+                              **({"also": [str(x)[:80] for x in p["also"][:MAX_ALSO]]} if isinstance((p or {}).get("also"), list) and p["also"] else {})}
                              for p in data["passengers"][:MAX_PASSENGERS] if isinstance(p, dict)]
     if isinstance(data.get("destination"), str):
         out["destination"] = data["destination"][:80]

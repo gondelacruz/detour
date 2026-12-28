@@ -132,6 +132,45 @@ class Price(Base):
         self.assertEqual((got["depart"], got["return"], got["total_eur"]), (iso(33), iso(36), 140))
 
 
+class SeveralOrigins(Base):
+    """Someone in the UAE can fly from Dubai, Sharjah or Abu Dhabi: the watch prices each and keeps the cheapest."""
+    def uae(self, **dates):
+        return flightwatch.clean_spec(self.conn, spec(passengers=[{"name": "Natalie", "from": "Dubai", "also": ["Sharjah", "Abu Dhabi", "Dubai"]}],
+                                                      **dates), TODAY)
+
+    def test_kept_and_described(self):
+        s = self.uae()
+        self.assertEqual(s["passengers"], [{"name": "Natalie", "from": "Dubai", "also": ["Sharjah", "Abu Dhabi"]}])
+        self.assertIn("Natalie from Dubai, Sharjah or Abu Dhabi", flightwatch.describe(s))
+        plain = flightwatch.clean_spec(self.conn, spec(), TODAY)
+        self.assertNotIn("also", plain["passengers"][0])
+        with self.assertRaises(ValueError):
+            flightwatch.clean_spec(self.conn, spec(passengers=[{"name": "", "from": "Dubai", "also": ["Nowhereville"]}]), TODAY)
+
+    def test_the_cheapest_city_out_and_back_from_the_same_airport(self):
+        s = self.uae()
+        got = flightwatch.price(self.conn, s, fares({("DXB", "AMM"): {40: 150}, ("AMM", "DXB"): {47: 140},
+                                                    ("SHJ", "AMM"): {40: 90}, ("AMM", "SHJ"): {47: 95},
+                                                    ("AUH", "AMM"): {40: 60}}), TODAY)   # Abu Dhabi has no way back
+        self.assertEqual(got["total_eur"], 185)
+        leg = got["legs"][0]
+        self.assertEqual((leg["from"], leg["home"], leg["options"]), ("Sharjah", "Dubai", ["Dubai", "Sharjah", "Abu Dhabi"]))
+        self.assertIn("SHJ", leg["link"])
+
+    def test_flexible_dates_can_pick_another_city_on_other_days(self):
+        s = self.uae(dates={"mode": "dynamic", "from": iso(30), "to": iso(40), "min_nights": 3, "max_nights": 3,
+                            "out_days": [True] * 7, "back_days": [True] * 7})
+        got = flightwatch.price(self.conn, s, fares({("DXB", "AMM"): {31: 80}, ("AMM", "DXB"): {34: 80},
+                                                    ("AUH", "AMM"): {35: 50}, ("AMM", "AUH"): {38: 60}}), TODAY)
+        self.assertEqual((got["total_eur"], got["depart"], got["legs"][0]["from"]), (110, iso(35), "Abu Dhabi"))
+
+    def test_airports_near(self):
+        near = [x["name"] for x in flightwatch.airports_near(self.conn, "Dubai")]
+        self.assertIn("Sharjah", near)
+        self.assertIn("Abu Dhabi", near)
+        self.assertNotIn("Dubai", near)
+
+
 class Watches(Base):
     table = {("DXB", "AMM"): {40: 150}, ("AMM", "DXB"): {47: 140}, ("LON", "AMM"): {40: 200}, ("AMM", "LON"): {47: 210}}
 
