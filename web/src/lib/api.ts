@@ -212,9 +212,20 @@ export const tripIdeas = (body: {
 }) => apiPost<IdeasAnswer>('trip-ideas', body, 45000);
 
 // ---- Explore's search for places, not trips (server/explorespots.py) ----
-export interface ExploreSpot { name: string; kind: string; area: string; why: string; rating?: number | null; reviews?: number | null; price?: string; photo?: string; maps_url?: string; lat?: number | null; lon?: number | null }
+export interface ExploreSpot { name: string; kind: string; area: string; why: string; rating?: number | null; reviews?: number | null; price?: string; photo?: string; maps_url?: string; lat?: number | null; lon?: number | null; place_id?: string }
 export interface ExploreSpots { places: true; title: string; city: string; country: string; food: boolean; spots: ExploreSpot[]; from_maps: boolean }
 export const exploreSpots = (text: string) => apiPost<ExploreSpots | { places: false }>('explore/spots', { text }, 40000);
+/** More about one place found (server/spotdetail.py): its Google Maps listing, and what the AI made of its reviews */
+export interface SpotInfo {
+  name: string;
+  google: { name: string; address: string; phone: string; website: string; menu: string; hours: [string, string][]; rating: number | null; reviews: number | null;
+    price: string; category: string; tags: string[]; review_list: { name: string; rating: number | null; text: string; when: string }[]; said: string[]; place_id: string } | null;
+  summary: string; loved: string[]; watch: string[]; picks: { name: string; why: string }[]; menu: { name: string; price: string; note: string }[];
+  tips: string[]; best_time: string; known: boolean; from_reviews: boolean; written: boolean;
+}
+export const exploreSpot = (spot: ExploreSpot, city: string, country: string) => apiPost<SpotInfo>('explore/spot', {
+  name: spot.name, city, country, kind: spot.kind, area: spot.area, place_id: spot.place_id || '', lat: spot.lat ?? null, lon: spot.lon ?? null,
+}, 45000);
 
 // ---- A pasted link's places (server/linkread.py) ----
 export interface LinkPlaces {

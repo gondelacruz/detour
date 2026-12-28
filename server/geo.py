@@ -186,14 +186,18 @@ class _Turn:
         return False
 
 
+def heading(name):
+    """A typed town as a heading: "a coruña" is A Coruña, "san sebastián" San Sebastián (de, del, la... kept small inside a name)."""
+    words = " ".join(str(name or "").split())[:80]
+    return " ".join(w if i and w.lower() in ("de", "del", "la", "le", "di", "da", "do", "of", "upon") else w[:1].upper() + w[1:]
+                    for i, w in enumerate(words.split()))
+
+
 def city(conn, name, fetcher=None, sleeper=time.sleep, clock=time.monotonic, now=None):
     """Where a town or city is, anywhere: {found, lat, lon, name, cached}. Detour's own places first (accents and a leading article
     such as A or La ignored), else OpenStreetMap once (A Coruña, a town Detour does not keep), remembered like lookup's answers."""
     from .airports import fold
-    words = " ".join(str(name or "").split())[:80]
-    # as a heading: "a coruña" is A Coruña, "san sebastián" San Sebastián (de, del, la... kept small inside a name)
-    words = " ".join(w if i and w.lower() in ("de", "del", "la", "le", "di", "da", "do", "of", "upon") else w[:1].upper() + w[1:]
-                     for i, w in enumerate(words.split()))
+    words = heading(name)
     if len(words) < 2:
         return {"found": False, "cached": True}
     plain = fold(words)

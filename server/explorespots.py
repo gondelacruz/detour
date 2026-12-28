@@ -85,10 +85,10 @@ def from_maps_only(conn, text, allow=None):
     try:
         where = geo.city(conn, place)
     except geo.GeoError:
-        return None
-    if not where.get("found"):
-        return None
-    said = {"city": where["name"], "centre": (where["lat"], where["lon"]), "maps_query": want, "title": want, "spots": []}
+        where = {"found": False}
+    # no coordinates for the town: Google Maps is asked by its name instead, and finds it itself
+    name = where["name"] if where.get("found") else geo.heading(place)
+    said = {"city": name, "centre": (where["lat"], where["lon"]) if where.get("found") else None, "maps_query": want, "title": want, "spots": []}
     try:
         spots = _from_maps(conn, said, allow)
     except (live.LiveError, finder.Refused):
@@ -96,7 +96,7 @@ def from_maps_only(conn, text, allow=None):
     if not spots:
         return None
     title = want[:1].upper() + want[1:]
-    return {"places": True, "title": f"{title} in {where['name']}", "city": where["name"], "country": "", "food": True,
+    return {"places": True, "title": f"{title} in {name}", "city": name, "country": "", "food": True,
             "spots": spots, "from_maps": True}
 
 
@@ -133,7 +133,7 @@ def _from_maps(conn, said, allow):
             "bar" if re.search(r"\bbar\b|pub|wine|cocktail", r.get("category") or "", re.I) else "restaurant"
         out.append({"name": r["name"], "kind": kind, "area": r.get("address") or "", "why": why.get(r["name"].lower()) or r.get("snippet") or r.get("category") or "",
                     "rating": r.get("rating"), "reviews": r.get("reviews"), "price": r.get("price") or "", "photo": r.get("photo") or "",
-                    "maps_url": r.get("maps_url") or "", "lat": r.get("lat"), "lon": r.get("lon")})
+                    "maps_url": r.get("maps_url") or "", "lat": r.get("lat"), "lon": r.get("lon"), "place_id": r.get("place_id") or ""})
     return out
 
 
@@ -181,7 +181,7 @@ def answer(conn, text, allow=None, call=None, now=None):
             out = said
     else:
         spots, from_maps = said["spots"], False
-        if said["food"] and said["centre"]:
+        if said["food"]:          # with no centre, Google finds the town by name
             try:
                 found = _from_maps(conn, said, allow)
                 if found:

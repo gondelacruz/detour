@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
-from . import ai_content, airports, bookingread, tripadvice, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime, explorespots
+from . import ai_content, airports, bookingread, tripadvice, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime, explorespots, spotdetail
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
 from .seed import seed
@@ -1006,6 +1006,38 @@ def explore_spots(body: ExploreSpotsRequest, request: Request, conn=Depends(get_
         return explorespots.answer(conn, body.text, allow=maps)
     except explorespots.NoSpots as err:
         raise HTTPException(502, {"code": "upstream", "message": str(err)})
+
+
+class ExploreSpotRequest(BaseModel):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    city: Annotated[str, StringConstraints(max_length=80)] = ""
+    country: Annotated[str, StringConstraints(max_length=60)] = ""
+    kind: Annotated[str, StringConstraints(max_length=20)] = ""
+    area: Annotated[str, StringConstraints(max_length=120)] = ""
+    place_id: Annotated[str, StringConstraints(max_length=200)] = ""
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lon: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
+@app.post("/api/explore/spot")
+def explore_spot(body: ExploreSpotRequest, request: Request, conn=Depends(get_conn)):
+    """More about one place Explore found, for the part of its card under the picture: {name, google (its Google Maps listing:
+    hours, phone, website, menu link, reviews) or null, summary, loved, watch, picks, menu, tips, best_time, known, from_reviews}.
+    See spotdetail.py. 503 when the AI is not set up and Google has nothing, 429 for too many."""
+    remembered = spotdetail.kept(conn, body.name, body.city)
+    if remembered is not None:
+        return remembered
+    maps = lambda: _within_limit(_find_hits, request, FIND_PER_HOUR)
+    spot = body.model_dump()
+    if not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        raise HTTPException(429, {"code": "rate", "message": "Try again in a little while."})
+    if ai_content.configured():
+        ai_content._count(conn, 1, "chat")
+        conn.commit()
+    try:
+        return spotdetail.detail(conn, spot, allow=maps)
+    except spotdetail.NoDetail as err:
+        raise HTTPException(503 if "set up" in str(err) else 502, {"code": "upstream", "message": str(err)})
 
 
 class RoamPerson(BaseModel):
