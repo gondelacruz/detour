@@ -2926,3 +2926,12 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .xd-use { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 22px 0 8px; }
 .xd .act-hero .pic { position: absolute; inset: 0; }
 .act.xd { z-index: 40; }
+
+/* Track: other cities a passenger would fly from too (screens/Track.tsx) */
+.trk-also { display: grid; gap: 6px; margin-top: 8px; }
+.trk-also > small { font-size: 12px; color: var(--muted); }
+.trk-also-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.trk-also-add { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px dashed #cfccc2; background: none; color: var(--ink); font: 600 13px var(--sans); cursor: pointer; }
+.trk-also-add i { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); }
+.trk-also-add.other { color: var(--muted); }
+.trk-from-best { display: block; font-size: 11.5px; color: #2f6b44; }

@@ -403,6 +403,12 @@ def watch(body: WatchRequest, background: BackgroundTasks, user=Depends(current_
     return {"id": watch_id}
 
 
+@app.get("/api/watches/near")
+def watch_airports_near(city: str = Query(min_length=1, max_length=80), conn=Depends(get_conn)):
+    """Other cities with an airport close to a city, to fly from as well (Dubai: Sharjah, Ras Al Khaimah, Abu Dhabi)."""
+    return {"near": flightwatch.airports_near(conn, city)}
+
+
 @app.post("/api/watches/check")
 def check_watch(body: WatchRequest, conn=Depends(get_conn)):
     """Is this watch complete? {ok, problem, summary}: the review pop-up shows it before the person says OK."""

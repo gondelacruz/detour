@@ -18,7 +18,17 @@ import { isoDay, str } from '../lib/screenAi';
 // the price now, the best seen and the price to book at, a price line like a stock's, and below it the call (book now, wait or
 // keep watching) with its reasons, the cheapest dates and where the prices come from. The server checks every few hours.
 
-type Who = { name: string; from: string };
+type Who = { name: string; from: string; also?: string[] };
+
+/** Other cities someone would fly from as well (Dubai: Sharjah, Abu Dhabi), remembered by home city for the next watch */
+const ALSO_KEY = 'detour.v2.track.also';
+const MAX_ALSO = 3;
+const keptAlso = (city?: string): string[] => { try { return (JSON.parse(localStorage.getItem(ALSO_KEY) || '{}')[city || ''] || []).slice(0, MAX_ALSO); } catch { return []; } };
+const keepAlso = (city: string, also: string[]) => {
+  try { const all = JSON.parse(localStorage.getItem(ALSO_KEY) || '{}'); all[city] = also; localStorage.setItem(ALSO_KEY, JSON.stringify(all)); } catch { /* fine */ }
+};
+const origins = (p: Who) => [p.from, ...(p.also || [])].filter(Boolean);
+const either = (xs: string[]) => (xs.length < 2 ? xs[0] || '' : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
 type Dates = { mode: 'set'; depart: string | null; return: string | null }
   | { mode: 'dynamic'; from: string | null; to: string | null; min_nights: number; max_nights?: number | null; out_days: boolean[]; back_days: boolean[];
       out_times?: boolean[]; back_times?: boolean[]; one_way: boolean };
@@ -26,7 +36,7 @@ interface Spec { passengers: Who[]; destination: string; dates: Dates; target_eu
 interface Watch {
   id: number; spec: Spec; summary: string; target_eur: number | null; checked_at: string | null; people: number;
   points: { at: string; total_eur: number }[];
-  now: { total_eur: number; per_person_eur: number; depart: string; return: string | null; legs: { from: string; count: number; out_eur: number; back_eur: number | null; link?: string }[]; source: string } | null;
+  now: { total_eur: number; per_person_eur: number; depart: string; return: string | null; legs: { from: string; count: number; out_eur: number; back_eur: number | null; link?: string; home?: string; options?: string[] }[]; source: string } | null;
   change_day_eur: number | null; notified_at: string | null;
   advice: { verdict: 'buy' | 'wait' | 'watch'; headline: string; why: string; factors?: { text: string; url?: string; site?: string }[]; by: string; at: string } | null;
   history: { source: string | null; points: { day: string; total_eur: number }[] } | null;
@@ -84,7 +94,7 @@ export default function Track() {
   useEffect(() => { if (account.signedIn) load(); }, [account.signedIn, load]);
 
   const [people, setPeople] = useState<Who[] | null>(null);
-  const who = people || [{ name: account.signedIn && account.name !== 'You' ? account.name : '', from: account.homeCity || '' }];
+  const who = people || [{ name: account.signedIn && account.name !== 'You' ? account.name : '', from: account.homeCity || '', also: keptAlso(account.homeCity) }];
   const [dest, setDest] = useState('');
   // A country: the airport to fly into is picked for these passengers (and can be changed)
   const [land, setLand] = useState<{ country: string; fly: FlyInto | null; failed?: string } | null>(null);
@@ -92,7 +102,7 @@ export default function Track() {
     if (kind === 'city') { setDest(name); setLand(null); setOpen('when'); return; }
     setLand({ country: name, fly: null }); setDest('');
     const month = dates.mode === 'set' ? dates.depart?.slice(0, 7) : dates.from?.slice(0, 7);
-    flyInto(name, who.map((p) => p.from).filter(Boolean), month || undefined)
+    flyInto(name, who.flatMap(origins), month || undefined)
       .then((f) => { setLand({ country: name, fly: f }); setDest(f.city); })
       .catch((e) => setLand({ country: name, fly: null, failed: e instanceof ApiError ? e.message : 'No airport could be picked just now.' }));
   };
@@ -103,7 +113,7 @@ export default function Track() {
   const [review, setReview] = useState<Spec | null>(null);
   const spec: Spec = { passengers: who, destination: dest, dates, target_eur: null, filters: { direct, max_hours: hours >= ANY_HOURS ? null : hours } };
   const filterCount = (direct ? 1 : 0) + (hours < ANY_HOURS ? 1 : 0);
-  const whoText = who.length === 1 ? `${who[0].name || 'You'}${who[0].from ? ` from ${who[0].from}` : ', where from?'}` : `${who.length} passengers`;
+  const whoText = who.length === 1 ? `${who[0].name || 'You'}${who[0].from ? ` from ${who[0].from}${who[0].also?.length ? ` +${who[0].also.length}` : ''}` : ', where from?'}` : `${who.length} passengers`;
 
   useScreenAi({
     screen: 'track', about: 'Track: flight prices the person watches (checked every few hours, with a call on when to book), and a bar to set up a new watch: where to, when, who flies from where, filters; then Review and track.',
@@ -124,7 +134,9 @@ export default function Track() {
           setDates({ mode: 'dynamic', from: f, to: t, min_nights: lo, max_nights: typeof a.max_nights === 'number' ? Math.max(lo, Math.round(a.max_nights)) : null,
             out_days: days(a.leave_days), back_days: days(a.back_days), out_times: times(a.leave_times), back_times: times(a.back_times), one_way: a.one_way === true });
         } },
-      set_watch_from: { does: 'Sets where the person flies from for the new watch.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) setPeople([{ ...who[0], from: c }, ...who.slice(1)]); } },
+      set_watch_from: { does: 'Sets where the person flies from for the new watch.', args: '{city}', run: (a) => { const c = str(a.city, 60); if (c) setPeople([{ ...who[0], from: c, also: keptAlso(c) }, ...who.slice(1)]); } },
+      set_watch_also_from: { does: 'Sets other cities the person would also fly from (the cheapest is used), e.g. Sharjah and Abu Dhabi for someone in Dubai.', args: '{cities: [city, ...]}',
+        run: (a) => { const cs = (Array.isArray(a.cities) ? a.cities : []).map((c) => str(c, 60)).filter(Boolean).slice(0, MAX_ALSO); setPeople([{ ...who[0], also: cs }, ...who.slice(1)]); } },
       set_watch_filters: { does: 'Direct flights only, and a longest flight time.', args: '{direct?: true or false, max_hours?: number}', run: (a) => { if (typeof a.direct === 'boolean') setDirect(a.direct); if (typeof a.max_hours === 'number') setHours(Math.max(1, Math.min(ANY_HOURS, a.max_hours))); } },
       review_watch: { does: 'Opens the review of the new watch, to confirm it.', args: '{}', run: () => { if (!dest) return 'Pick where to first.'; setReview({ ...spec }); } },
     },
@@ -225,8 +237,9 @@ function WhoBody({ people, onChange }: { people: Who[]; onChange: (p: Who[]) => 
                 <input className="field" placeholder={`Passenger ${i + 1}`} value={p.name} onChange={(e) => setList(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
                 {list.length > 1 && <button className="back" aria-label="Remove" onClick={() => setList(list.filter((_, j) => j !== i))}><IconClose /></button>}
               </div>
-              {p.from ? <span className="acc-chip big">From {p.from}<button type="button" aria-label="Change" onClick={() => setList(list.map((x, j) => (j === i ? { ...x, from: '' } : x)))}><IconClose size={12} /></button></span>
-                : <PlaceSearch id={`trk-from-${i}`} label="Flies from" placeholder="Flies from: city" kind="city" onPick={(h) => setList(list.map((x, j) => (j === i ? { ...x, from: h.name } : x)))} />}
+              {p.from ? <span className="acc-chip big">From {p.from}<button type="button" aria-label="Change" onClick={() => setList(list.map((x, j) => (j === i ? { ...x, from: '', also: [] } : x)))}><IconClose size={12} /></button></span>
+                : <PlaceSearch id={`trk-from-${i}`} label="Flies from" placeholder="Flies from: city" kind="city" onPick={(h) => setList(list.map((x, j) => (j === i ? { ...x, from: h.name, also: keptAlso(h.name) } : x)))} />}
+              {p.from && <AlsoFrom id={`trk-also-${i}`} home={p.from} also={p.also || []} onChange={(also) => { keepAlso(p.from, also); setList(list.map((x, j) => (j === i ? { ...x, also } : x))); }} />}
             </div>
           </div>
         ))}
@@ -234,6 +247,31 @@ function WhoBody({ people, onChange }: { people: Who[]; onChange: (p: Who[]) => 
       {saved.length > 0 && <div className="roam-opts">{saved.map((f) => <button key={f.name} onClick={() => setList([...list, { name: f.name, from: f.from || '' }])}><IconPlus />{f.name}</button>)}</div>}
       <button className="roam-add" style={{ marginTop: 12 }} onClick={() => setList([...list, { name: '', from: '' }])}><IconPlus />Add passenger</button>
     </>
+  );
+}
+
+/** Other cities to fly from as well, the cheapest taken: the airports near home suggested, any other searched for */
+function AlsoFrom({ id, home, also, onChange }: { id: string; home: string; also: string[]; onChange: (also: string[]) => void }) {
+  const [near, setNear] = useState<{ name: string; km: number }[]>([]);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    let live = true;
+    apiGet<{ near: { name: string; km: number }[] }>('watches/near', { city: home }).then((r) => live && setNear(r.near)).catch(() => live && setNear([]));
+    return () => { live = false; };
+  }, [home]);
+  const add = (c: string) => { if (c && c !== home && !also.includes(c) && also.length < MAX_ALSO) onChange([...also, c]); setTyping(false); };
+  const offer = near.filter((n) => !also.includes(n.name));
+  const full = also.length >= MAX_ALSO;
+  return (
+    <div className="trk-also">
+      <small>{also.length ? 'Also flies from (the cheapest is used)' : 'Could also fly from'}</small>
+      <div className="trk-also-chips">
+        {also.map((c) => <span key={c} className="acc-chip">{c}<button type="button" aria-label={`Not from ${c}`} onClick={() => onChange(also.filter((x) => x !== c))}><IconClose size={12} /></button></span>)}
+        {!full && offer.map((n) => <button key={n.name} type="button" className="trk-also-add" onClick={() => add(n.name)}><IconPlus size={12} />{n.name}<i>{n.km} km</i></button>)}
+        {!full && !typing && <button type="button" className="trk-also-add other" onClick={() => setTyping(true)}><IconPlus size={12} />{offer.length ? 'Other' : 'Another city'}</button>}
+      </div>
+      {typing && !full && <PlaceSearch id={id} label="Also flies from" placeholder="Also from: city" kind="city" onPick={(h) => add(h.name)} />}
+    </div>
   );
 }
 
@@ -361,7 +399,7 @@ function Review({ draft, signedIn, every, onClose, onAdded }: { draft: Spec; sig
     <Sheet title="Track these flights?" onClose={onClose}>
       <p className="trk-said">{check ? check.summary || '' : 'Checking…'}</p>
       <dl className="trk-review">
-        <dt>Who</dt><dd>{draft.passengers.map((p, i) => <span key={i} className={p.from ? '' : 'missing'}><b>{p.name || `Passenger ${i + 1}`}</b> {p.from ? `from ${p.from}` : 'where from?'}</span>)}</dd>
+        <dt>Who</dt><dd>{draft.passengers.map((p, i) => <span key={i} className={p.from ? '' : 'missing'}><b>{p.name || `Passenger ${i + 1}`}</b> {p.from ? `from ${either(origins(p))}` : 'where from?'}</span>)}</dd>
         <dt>To</dt><dd>{draft.destination || 'where to?'}</dd>
         <dt>Dates</dt><dd>{datesText(draft.dates)}</dd>
         <dt>Filters</dt><dd>{!draft.filters.direct && !draft.filters.max_hours ? 'None' : [draft.filters.direct ? 'Direct flights only' : '', draft.filters.max_hours ? `Up to ${draft.filters.max_hours} h a flight` : ''].filter(Boolean).join(' · ')}</dd>
@@ -395,7 +433,7 @@ function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: 
     try { await apiPut(`watches/${w.id}`, { spec: { ...w.spec, dates } }); setRedate(false); onChange(); }
     catch (e) { setRedateErr(e instanceof ApiError ? e.message : 'Those dates could not be watched.'); }
   };
-  const froms = [...new Set(w.spec.passengers.map((p) => p.from))];
+  const froms = [...new Set(w.spec.passengers.map((p) => (p.also?.length ? `${p.from} +${p.also.length}` : p.from)))];
   const names = w.spec.passengers.map((p) => p.name).filter(Boolean);
   const seen = w.points.map((p) => p.total_eur);
   const best = seen.length ? Math.min(...seen) : null;
@@ -457,7 +495,11 @@ function WatchCard({ w, every, onChange }: { w: Watch; every: number; onChange: 
             <div className="trk-legs">
               <b>Cheapest dates: {shortDate(w.now.depart)}{w.now.return ? ` – ${shortDate(w.now.return)}` : ' · one way'}</b>
               {w.people > 1 && <p>{euros(w.now.per_person_eur)} each</p>}
-              {w.now.legs.map((l, i) => <p key={i}>{l.count > 1 ? `${l.count} × ` : ''}{l.from}: {euros(l.out_eur)} out{l.back_eur != null ? ` · ${euros(l.back_eur)} back` : ''}</p>)}
+              {w.now.legs.map((l, i) => (
+                <p key={i}>{l.count > 1 ? `${l.count} × ` : ''}{l.from}: {euros(l.out_eur)} out{l.back_eur != null ? ` · ${euros(l.back_eur)} back` : ''}
+                  {l.options && l.options.length > 1 && <small className="trk-from-best">{l.from === l.home ? `Cheapest of ${either(l.options)}` : `Cheaper than ${either(l.options.filter((o) => o !== l.from))}`}</small>}
+                </p>
+              ))}
             </div>
           )}
           {w.now && w.now.legs.filter((l) => l.link).map((l, i, all) => (
