@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest import mock
 
-from server import db, explorespots, live
+from server import ai_content, db, explorespots, geo, live
 from server import places as finder
 
 
@@ -48,6 +48,42 @@ class ExploreSpots(unittest.TestCase):
                                                                                spots=[{"name": "Sagrada Família", "kind": "sight", "why": "Gaudí's basilica"}]))
         asked.assert_not_called()
         self.assertEqual((got["city"], got["spots"][0]["kind"]), ("Barcelona", "sight"))
+
+    CORUNA = {"results": [{"name": "Pablo Gallego", "category": "Seafood restaurant", "address": "Praza de María Pita 11", "rating": 4.6,
+                           "reviews": 2100, "price": "€€€", "photo": "", "maps_url": "", "lat": 43.37, "lon": -8.40}]}
+
+    def test_the_words_of_a_food_search(self):
+        self.assertEqual(explorespots.food_search("restaurants in a Coruña"), ("restaurants", "a Coruña"))
+        self.assertEqual(explorespots.food_search("best coffee shops Lisbon"), ("coffee shops", "Lisbon"))
+        self.assertEqual(explorespots.food_search("where to eat in Porto"), ("restaurants", "Porto"))
+        self.assertIsNone(explorespots.food_search("safari in Africa"))
+        self.assertIsNone(explorespots.food_search("coffee"))
+
+    def test_a_food_search_the_model_says_no_to_still_gets_google_maps(self):
+        asked_osm = []
+        osm = lambda name: asked_osm.append(name) or [{"lat": "43.3623", "lon": "-8.4115"}]
+        with mock.patch.object(geo, "fetch_city", osm), mock.patch.object(finder, "restaurants", return_value=self.CORUNA) as maps:
+            got = explorespots.answer(self.conn, "restaurants in a Coruña", call=lambda *a, **k: '{"places": false}')
+        self.assertEqual(asked_osm, ["A Coruña"])
+        self.assertEqual(maps.call_args.args[1:4], ("A Coruña", (43.3623, -8.4115), "restaurants"))
+        self.assertEqual((got["places"], got["title"], got["spots"][0]["name"], got["from_maps"]), (True, "Restaurants in A Coruña", "Pablo Gallego", True))
+
+    def test_a_failed_model_still_gets_google_maps_and_a_no_is_not_kept(self):
+        broken = mock.Mock(side_effect=ai_content.AiError("cut off"))
+        with mock.patch.object(geo, "fetch_city", lambda name: [{"lat": "43.36", "lon": "-8.41"}]), \
+                mock.patch.object(finder, "restaurants", return_value=self.CORUNA):
+            self.assertTrue(explorespots.answer(self.conn, "seafood a coruña", call=broken)["places"])
+        # Maps found nothing either: the model's no is given but not kept, so the next search asks again
+        with mock.patch.object(geo, "fetch_city", lambda name: [{"lat": "40.1", "lon": "-3.2"}]), \
+                mock.patch.object(finder, "restaurants", return_value={"results": []}):
+            got = explorespots.answer(self.conn, "tapas in Nowhere Town", call=lambda *a, **k: '{"places": false}')
+        self.assertEqual(got, {"places": False})
+        self.assertIsNone(explorespots.kept(self.conn, "tapas in Nowhere Town"))
+
+    def test_a_known_city_is_not_asked_of_openstreetmap(self):
+        self.conn.execute("INSERT INTO places (name, kind, country_code, lat, lon, norm) VALUES ('Sevilla', 'city', 'ES', 37.39, -5.99, 'sevilla')")
+        with mock.patch.object(geo, "fetch_city", side_effect=AssertionError("asked")):
+            self.assertEqual(geo.city(self.conn, "Sevilla")["lat"], 37.39)
 
 
 if __name__ == "__main__":

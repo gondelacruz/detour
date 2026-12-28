@@ -24,6 +24,8 @@ import { useTrips } from '../lib/trips';
 type View = 'grid' | 'cards' | 'list';
 type Talk = { role: 'assistant' | 'user'; text: string };
 const VIEW_KEY = 'detour.v2.explore.view';
+/** Words of a search for somewhere to eat or drink: if its places cannot be looked up, it says so rather than showing trips */
+const FOOD_WORDS = /\b(restaurants?|restaurantes?|caf[eé]s?|coffee|cafeter[ií]as?|bars?|pubs?|tapas|pintxos|brunch|breakfast|lunch|dinner|food|eat|comer|cenar|pizza|sushi|ramen|seafood|marisquer[ií]as?|bakery|bakeries|cocktails?|ice cream|vegan|vegetarian)\b/i;
 const SHELVES: { key: string; title: string }[] = [
   { key: 'best', title: `At their best in ${MONTHS[NEXT_MONTH - 1]}` }, { key: 'beach', title: 'Beaches and islands' },
   { key: 'city', title: 'City breaks' }, { key: 'nature', title: 'Mountains and nature' },
@@ -79,6 +81,7 @@ export default function Explore() {
   const [found, setFound] = useState<ExploreTrip[] | null>(null);
   const [spots, setSpots] = useState<ExploreSpots | null>(null);    // places, when the search asks for them ("tapas in Madrid")
   const [spotsBusy, setSpotsBusy] = useState(false);
+  const [spotsFailed, setSpotsFailed] = useState(false);   // a search for food whose places could not be looked up
   const [say, setSay] = useState('');
   const [open, setOpen] = useState<ExploreTrip | null>(null);
   const [shelves, setShelves] = useState<Record<string, ExploreTrip[] | null>>(() => shelvesKept || {});
@@ -206,10 +209,12 @@ export default function Explore() {
   };
   // Places for a search that asks for them, alongside the trips; nothing shows for a search for trips
   function findSpots(q: string) {
-    setSpots(null); setSpotsBusy(true);
-    exploreSpots(q).then((got) => setSpots(got.places ? got : null)).catch(() => setSpots(null)).finally(() => setSpotsBusy(false));
+    setSpots(null); setSpotsBusy(true); setSpotsFailed(false);
+    exploreSpots(q).then((got) => setSpots(got.places ? got : null))
+      .catch(() => { setSpots(null); setSpotsFailed(FOOD_WORDS.test(q)); })
+      .finally(() => setSpotsBusy(false));
   }
-  const clear = () => { setQuery(''); setTalk([]); setFound(null); setSay(''); setChoices([]); setSpots(null); };
+  const clear = () => { setQuery(''); setTalk([]); setFound(null); setSay(''); setChoices([]); setSpots(null); setSpotsFailed(false); };
   const detail = { home, flightFor };
   const searching = !!query;
 
@@ -258,13 +263,15 @@ export default function Explore() {
       {searching ? (
         <>
           <div className="ex-query">
-            <span>{busy || spotsBusy ? 'Looking for' : spots ? 'Results for' : 'Trips for'} <b>“{query}”</b></span>
+            <span>{busy || spotsBusy ? 'Looking for' : spots || spotsFailed ? 'Results for' : 'Trips for'} <b>“{query}”</b></span>
             <button onClick={clear}>Clear</button>
           </div>
           {/* A search for places ("coffee in Lisbon") shows only the places found, not trips as well */}
           {spots && <SpotResults found={spots} view={view} />}
           {spots ? null : spotsBusy ? (
             <div className="ex-loading" role="status"><span className="spinner" aria-hidden="true" />Looking…</div>
+          ) : spotsFailed ? (
+            <div className="ex-loading" role="status"><span>Couldn’t look up places for “{query}” just now.</span><button className="btn" onClick={() => findSpots(query)}>Try again</button></div>
           ) : foundKept && foundKept.length > 0 ? (
             view === 'cards' ? deckOf(foundKept)
               : view === 'list' ? <div className="ex-rows">{foundKept.map((t) => <TripRow key={t.id} trip={t} {...detail} />)}</div>

@@ -16,6 +16,7 @@ Settings (environment variables):
 """
 import json
 import math
+import re
 import os
 import ssl
 import threading
@@ -183,3 +184,61 @@ class _Turn:
             _state["last"] = self.clock()
         self._leave()
         return False
+
+
+def city(conn, name, fetcher=None, sleeper=time.sleep, clock=time.monotonic, now=None):
+    """Where a town or city is, anywhere: {found, lat, lon, name, cached}. Detour's own places first (accents and a leading article
+    such as A or La ignored), else OpenStreetMap once (A Coruña, a town Detour does not keep), remembered like lookup's answers."""
+    from .airports import fold
+    words = " ".join(str(name or "").split())[:80]
+    # as a heading: "a coruña" is A Coruña, "san sebastián" San Sebastián (de, del, la... kept small inside a name)
+    words = " ".join(w if i and w.lower() in ("de", "del", "la", "le", "di", "da", "do", "of", "upon") else w[:1].upper() + w[1:]
+                     for i, w in enumerate(words.split()))
+    if len(words) < 2:
+        return {"found": False, "cached": True}
+    plain = fold(words)
+    bare = re.sub(r"^(a|la|el|le|les|los|las|o|os|the|il|lo)\s+", "", plain)
+    for n in dict.fromkeys([plain, bare]):
+        row = conn.execute("SELECT name, lat, lon FROM places WHERE kind = 'city' AND norm = ? AND lat IS NOT NULL "
+                           "ORDER BY is_destination DESC, intl DESC LIMIT 1", (n,)).fetchone()
+        if row:
+            return {"found": True, "lat": row["lat"], "lon": row["lon"], "name": row["name"], "cached": True}
+    now = now or datetime.now(timezone.utc)
+    key = f"city|{plain}"
+    remembered = _cached(conn, key, now)
+    if remembered:
+        return {**remembered, "name": words} if remembered["found"] else remembered
+    with _Turn(sleeper, clock) as turn:
+        remembered = _cached(conn, key, now)
+        if remembered:
+            return {**remembered, "name": words} if remembered["found"] else remembered
+        turn.asked = True
+        rows = (fetcher or fetch_city)(words)
+    point = None
+    try:
+        hit = rows[0] if rows else None
+        point = (round(float(hit["lat"]), 5), round(float(hit["lon"]), 5)) if hit else None
+    except (KeyError, TypeError, ValueError):
+        point = None
+    conn.execute("INSERT INTO geo_cache (key, lat, lon, asked_at) VALUES (?, ?, ?, ?) "
+                 "ON CONFLICT (key) DO UPDATE SET lat = excluded.lat, lon = excluded.lon, asked_at = excluded.asked_at",
+                 (key, point[0] if point else None, point[1] if point else None, now.isoformat()))
+    conn.commit()
+    if not point:
+        return {"found": False, "cached": False}
+    return {"found": True, "lat": point[0], "lon": point[1], "name": words, "cached": False}
+
+
+def fetch_city(name, timeout=15):
+    """One request to Nominatim for a settlement by name, anywhere."""
+    params = {"format": "jsonv2", "limit": "1", "accept-language": "en", "q": name, "featureType": "settlement"}
+    url = f"{os.environ.get('DETOUR_GEO_URL') or PUBLIC_URL}?{urllib.parse.urlencode(params)}"
+    request = urllib.request.Request(url, headers={"User-Agent": user_agent(), "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=_ssl_context()) as response:
+            rows = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        raise GeoError(f"The map service answered {err.code}.")
+    except (urllib.error.URLError, OSError, ValueError):
+        raise GeoError("The map service could not be reached.")
+    return rows if isinstance(rows, list) else []
