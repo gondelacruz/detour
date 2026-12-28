@@ -990,14 +990,20 @@ def explore_spots(body: ExploreSpotsRequest, request: Request, conn=Depends(get_
     remembered = explorespots.kept(conn, body.text)
     if remembered is not None:
         return remembered
-    if not ai_content.configured():
-        raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
-    if not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+    maps = lambda: _within_limit(_find_hits, request, FIND_PER_HOUR)
+    if not ai_content.configured() or not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) \
+            or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        # without the AI, a search for food is still answered by Google Maps
+        found = explorespots.from_maps_only(conn, body.text, allow=maps)
+        if found:
+            return found
+        if not ai_content.configured():
+            raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
         raise HTTPException(429, {"code": "rate", "message": "Try again in a little while."})
     ai_content._count(conn, 1, "chat")
     conn.commit()
     try:
-        return explorespots.answer(conn, body.text, allow=lambda: _within_limit(_find_hits, request, FIND_PER_HOUR))
+        return explorespots.answer(conn, body.text, allow=maps)
     except explorespots.NoSpots as err:
         raise HTTPException(502, {"code": "upstream", "message": str(err)})
 

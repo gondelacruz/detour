@@ -10,11 +10,18 @@ import re
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 
-from . import ai_content, live
+from . import ai_content, geo, live
 from . import places as finder
 
 KINDS = {"restaurant", "cafe", "bar", "sight", "museum", "nature", "beach", "shopping", "activity", "neighbourhood"}
 KEEP_DAYS = 14
+CACHE = "spots2|"       # spots| answers could hold a "no places" for a food search, from before food searches fell back to Maps
+
+# Eating and drinking, in English and Spanish: a search with these and a city ("restaurants in A Coruña") is for places, and Google
+# Maps can answer it without the model (when the model fails, says no, or cannot be asked)
+FOOD = re.compile(r"\b(restaurants?|restaurantes?|caf[eé]s?|coffee(?: shops?)?|cafeter[ií]as?|bars?|pubs?|tapas|pintxos|brunch|breakfasts?|"
+                  r"lunch|dinners?|food|eat(?:ing)?|comer|cenar|pizzas?|pizzerias?|sushi|ramen|seafood|marisquer[ií]as?|bak(?:ery|eries)|"
+                  r"panader[ií]as?|wine bars?|cocktails?|ice cream|helader[ií]as?|steak ?houses?|asadors?|bistros?|street food|vegan|vegetarian)\b", re.I)
 
 SYSTEM = """You help the search bar of a travel app. Decide whether the search asks for particular places to go INSIDE a city or area (restaurants, cafés, bars, a dish to eat, markets, shops, museums, sights, viewpoints, beaches, things to do, or one named attraction) rather than for a trip or a destination. Reply with ONE JSON object and nothing else:
 {"places": true, "title": "...", "city": "...", "country": "...", "lat": 0.0, "lon": 0.0, "food": false, "maps_query": "...", "spots": [{"name": "...", "kind": "...", "area": "...", "why": "..."}]}
@@ -47,6 +54,50 @@ def _number(v, lo, hi):
 
 def _words(text):
     return re.sub(r"\s+", " ", (text or "").lower()).strip()[:200]
+
+
+def food_search(text):
+    """(what to eat or drink, the city) for a search like "restaurants in A Coruña", "best coffee Lisbon", "tapas en Sevilla";
+    None when the words are not about food or name no city."""
+    text = re.sub(r"\s+", " ", text or "").strip()[:200]
+    found = [m.group(0) for m in FOOD.finditer(text)]
+    if not found:
+        return None
+    m = re.search(r"\b(?:in|en|near|around|at|close to|cerca de)\s+(.+)$", text, re.I)
+    place = m.group(1) if m else FOOD.sub(" ", text)
+    place = re.sub(r"\b(best|good|great|cheap|top|where to|places to|places|some|the best|mejores?|buen[oa]s?|baratos?|de|del|for|to)\b", " ", place, flags=re.I)
+    place = re.sub(r"[^\w\s'’-]", " ", place)
+    place = re.sub(r"\s+", " ", place).strip()
+    if len(place) < 2:
+        return None
+    generic = {"eat", "eating", "comer", "cenar", "food", "lunch", "dinner", "dinners"}
+    want = " ".join(dict.fromkeys(w.lower() for w in found if w.lower() not in generic)) or "restaurants"
+    return want, place
+
+
+def from_maps_only(conn, text, allow=None):
+    """A food search answered by Google Maps alone, with no model: the city found by name, the listings near its centre. None when
+    the words are not a food search, the city is not found or Maps cannot be asked."""
+    asked = food_search(text)
+    if not asked:
+        return None
+    want, place = asked
+    try:
+        where = geo.city(conn, place)
+    except geo.GeoError:
+        return None
+    if not where.get("found"):
+        return None
+    said = {"city": where["name"], "centre": (where["lat"], where["lon"]), "maps_query": want, "title": want, "spots": []}
+    try:
+        spots = _from_maps(conn, said, allow)
+    except (live.LiveError, finder.Refused):
+        return None
+    if not spots:
+        return None
+    title = want[:1].upper() + want[1:]
+    return {"places": True, "title": f"{title} in {where['name']}", "city": where["name"], "country": "", "food": True,
+            "spots": spots, "from_maps": True}
 
 
 def clean(data):
@@ -89,7 +140,7 @@ def _from_maps(conn, said, allow):
 def kept(conn, text, now=None):
     """The answer already given for these words in the last 14 days, or None."""
     now = now or datetime.now(timezone.utc)
-    key = "spots|" + _words(text)
+    key = CACHE + _words(text)
     if key in _kept and now - _kept[key][0] < timedelta(days=KEEP_DAYS):
         return _kept[key][1]
     row = conn.execute("SELECT payload, fetched_at FROM place_cache WHERE key = ?", (key,)).fetchone()
@@ -106,22 +157,28 @@ def answer(conn, text, allow=None, call=None, now=None):
     """{places: False} when the search is for trips; else {places: True, title, city, country, food, spots: [{name, kind, area, why,
     rating?, reviews?, price?, photo?, maps_url?, lat?, lon?}], from_maps}. NoSpots when the model cannot be asked."""
     now = now or datetime.now(timezone.utc)
-    key = "spots|" + _words(text)
+    key = CACHE + _words(text)
     remembered = kept(conn, text, now)
     if remembered is not None:
         return remembered
-    kwargs = {"timeout": 30, "system": SYSTEM, "max_tokens": 1400, "model_name": ai_content.chat_model()}
+    kwargs = {"timeout": 30, "system": SYSTEM, "max_tokens": 3000, "model_name": ai_content.chat_model()}
     if call is None:
         kwargs["effort"] = "low"
     try:
         data = ai_content.extract_json((call or ai_content.anthropic_call)([{"role": "user", "content": f"The search: {text[:200]}"}], **kwargs))
-    except ai_content.NotConfigured:
-        raise NoSpots("The AI is not set up on this server yet.")
-    except (ai_content.AiError, ValueError, TypeError, AttributeError, json.JSONDecodeError):
-        raise NoSpots("Couldn't look for places just now.")
-    said = clean(data)
+    except (ai_content.AiError, ValueError, TypeError, AttributeError, json.JSONDecodeError) as err:
+        data = None
+        failed = "The AI is not set up on this server yet." if isinstance(err, ai_content.NotConfigured) else "Couldn't look for places just now."
+    said = clean(data) if data is not None else {"places": False}
     if not said["places"]:
-        out = said
+        # the model failed, or said this is not for places: a food search still gets Google Maps' listings
+        out = from_maps_only(conn, text, allow)
+        if out is None:
+            if data is None:
+                raise NoSpots(failed)
+            if food_search(text):
+                return said          # not kept: a food search that found nothing is asked again next time
+            out = said
     else:
         spots, from_maps = said["spots"], False
         if said["food"] and said["centre"]:
