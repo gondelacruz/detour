@@ -2971,3 +2971,12 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .exs-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .exs-acts .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
 .exs-acts .btn.big { flex: 1 1 100%; }
+
+/* Bookings: looked at until Edit is pressed (trip/Bookings.tsx) */
+.bk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 0; }
+.bk-edit { padding: 8px 16px; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.bk-edit.on { background: var(--accent, #b8532f); color: #fff; border-color: transparent; }
+.bk-change { font-size: 12.5px; font-weight: 600; color: var(--accent, #b8532f); }
+.bk-open { font-size: 13px; font-weight: 600; color: var(--accent, #b8532f); text-decoration: none; }
+.bk-none { margin: 2px 2px 0; }
+.bk-row:disabled, .fl-ticket:disabled { opacity: 1; cursor: default; color: inherit; }

@@ -35,6 +35,9 @@ DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 VERDICTS = ("buy", "wait", "watch")
 SOURCE_LIVE = "aviasales-cache"
 SOURCE_STORED = "stored-fares"
+SOURCE_GOOGLE = "google-flights"
+GOOGLE_EVERY_HOURS = 24       # a watch the cheap-fare cache has nothing for is looked up on Google Flights at most this often
+GOOGLE_DAYS = 3               # and on at most this many days each way (one search a day and city: the month's budget is shared)
 
 
 class LimitReached(Exception):
@@ -474,6 +477,110 @@ def live_offers(token, pause=0.1):
             time.sleep(pause)
         return seen[key]
     return offers
+
+
+def _spread(days, n):
+    """n days spread evenly over the list (all of them when there are few)."""
+    if len(days) <= n:
+        return days
+    return [days[round(i * (len(days) - 1) / (n - 1))] for i in range(n)] if n > 1 else days[:1]
+
+
+def google_days(spec, today=None):
+    """The days a Google Flights look-up searches: the set dates, or a few of the flexible ones (out, back)."""
+    today = today or date.today()
+    dates = spec["dates"]
+    out_a, out_b, back_a, back_b = _window(dates)
+    out_a = max(out_a, today)
+    if out_b < out_a:
+        return [], []
+    if dates["mode"] == "set":
+        return [out_a], [back_a] if back_a else []
+    allowed = [out_a + timedelta(days=i) for i in range((out_b - out_a).days + 1)]
+    outs = _spread([d for d in allowed if dates["out_days"][d.weekday()]], GOOGLE_DAYS)
+    backs = []
+    if back_a:
+        for d in outs:
+            top = dates.get("max_nights") or dates["min_nights"] + 3
+            for n in range(dates["min_nights"], top + 1):
+                r = d + timedelta(days=n)
+                if r > back_b:
+                    break
+                if dates["back_days"][r.weekday()]:
+                    backs.append(r)
+                    break
+    return outs, sorted(set(backs))
+
+
+def google_offers(conn, spec, today=None, search=None):
+    """Fares from Google Flights (live, through SerpApi) in the shape offers_for gives, for the days google_days picks: for a route
+    the cheap-fare cache knows nothing about (it only has fares someone searched lately)."""
+    from . import live
+    from .codes import airport_ids
+    outs, backs = google_days(spec, today)
+    d_code = place_code(_place(conn, spec["destination"]))
+    search = search or live.search
+    seen = {}
+
+    def offers(o_code, to_code, month, direct=False):
+        got = []
+        for day in (outs if to_code == d_code else backs):
+            if day.isoformat()[:7] != month:
+                continue
+            key = (o_code, to_code, day)
+            if key not in seen:
+                try:
+                    answer = search(conn, airport_ids(o_code), airport_ids(to_code), day, None)
+                except live.LiveError:
+                    answer = {}
+                seen[key] = [{"price": o["price"], "departs_on": day.isoformat(),
+                              "hour": o["depart"] // 60 if isinstance(o.get("depart"), int) else None,
+                              "transfers": o.get("stops"), "minutes": o.get("minutes")}
+                             for o in (answer or {}).get("options") or [] if isinstance(o.get("price"), (int, float))]
+            got += seen[key]
+        return got
+    return offers
+
+
+def google_ready(conn):
+    """Live search is set up here and the month's budget is not mostly spent (flights for people searching come first)."""
+    from . import live
+    return live.configured() and live.spent_this_month(conn) < live.monthly_limit() * 0.7
+
+
+def _google_tried(conn, watch_id, now):
+    row = conn.execute("SELECT fetched_at FROM place_cache WHERE key = ?", (f"watch-google|{watch_id}",)).fetchone()
+    try:
+        return bool(row) and datetime.fromisoformat(now) - datetime.fromisoformat(row["fetched_at"]) < timedelta(hours=GOOGLE_EVERY_HOURS)
+    except (TypeError, ValueError):
+        return False
+
+
+def _google_mark(conn, watch_id, now):
+    conn.execute("INSERT INTO place_cache (key, payload, fetched_at) VALUES (?, '{}', ?) "
+                 "ON CONFLICT (key) DO UPDATE SET fetched_at = excluded.fetched_at", (f"watch-google|{watch_id}", now))
+
+
+def check_with_backup(conn, watch, offers_for, source, today=None, now=None, use_ai=True, notify=True, call=None, search=None):
+    """check(), and when the cheap-fare cache had nothing, once a day the same watch on Google Flights."""
+    found = check(conn, watch, offers_for, source, today=today, now=now, use_ai=use_ai, notify=notify, call=call)
+    now = now or _now()
+    if found or not (search or google_ready(conn)) or _google_tried(conn, watch["id"], now):
+        return found
+    _google_mark(conn, watch["id"], now)
+    spec = json.loads(watch["spec"])
+    return check(conn, watch, google_offers(conn, spec, today, search), SOURCE_GOOGLE, today=today, now=now, use_ai=use_ai, notify=notify, call=call)
+
+
+def check_one(conn, watch_id, use_ai=True):
+    """A check of one watch now (just made, or seen with no price yet): the cheap-fare cache, then Google Flights."""
+    row = conn.execute("SELECT * FROM flight_watches WHERE id = ?", (watch_id,)).fetchone()
+    if not row or not _row_spec(row) or points(conn, watch_id):
+        return None
+    offers_for, source = default_offers(conn)
+    found = check_with_backup(conn, row, offers_for, source, use_ai=use_ai, notify=False)
+    conn.commit()
+    return found
 
 
 def default_offers(conn):
@@ -978,7 +1085,7 @@ def check_all(conn, offers_for, source, log=print, today=None, now=None, use_ai=
             continue
         counts["watches"] += 1
         save_history(conn, w["id"], "route", route_history(conn, spec, today))
-        found = check(conn, w, offers_for, source, today=today, now=now, use_ai=use_ai, call=call)
+        found = check_with_backup(conn, w, offers_for, source, today=today, now=now, use_ai=use_ai, call=call)
         counts["priced" if found else "no_price"] += 1
         conn.commit()
         log(f"watch {w['id']}: {found['total_eur'] if found else 'no fare'}")

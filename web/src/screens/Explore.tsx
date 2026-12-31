@@ -24,8 +24,8 @@ import { useTrips } from '../lib/trips';
 type View = 'grid' | 'cards' | 'list';
 type Talk = { role: 'assistant' | 'user'; text: string };
 const VIEW_KEY = 'detour.v2.explore.view';
-/** Words of a search for somewhere to eat or drink: if its places cannot be looked up, it says so rather than showing trips */
-const FOOD_WORDS = /\b(restaurants?|restaurantes?|caf[eé]s?|coffee|cafeter[ií]as?|bars?|pubs?|tapas|pintxos|brunch|breakfast|lunch|dinner|food|eat|comer|cenar|pizza|sushi|ramen|seafood|marisquer[ií]as?|bakery|bakeries|cocktails?|ice cream|vegan|vegetarian)\b/i;
+/** Words of a search for places in a town (to eat, drink or see): if its places cannot be looked up, it says so rather than showing trips */
+const FOOD_WORDS = /\b(restaurants?|restaurantes?|caf[eé]s?|coffee|cafeter[ií]as?|bars?|pubs?|tapas|pintxos|brunch|breakfast|lunch|dinner|food|eat|comer|cenar|pizza|sushi|ramen|seafood|marisquer[ií]as?|bakery|bakeries|cocktails?|ice cream|vegan|vegetarian|attractions?|things to do|what to do|what to see|places to visit|sights?|sightseeing|landmarks?|museums?|galleries|souks?|malls?|nightlife|theme parks?)\b/i;
 const SHELVES: { key: string; title: string }[] = [
   { key: 'best', title: `At their best in ${MONTHS[NEXT_MONTH - 1]}` }, { key: 'beach', title: 'Beaches and islands' },
   { key: 'city', title: 'City breaks' }, { key: 'nature', title: 'Mountains and nature' },

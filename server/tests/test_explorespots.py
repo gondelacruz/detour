@@ -98,6 +98,27 @@ class ExploreSpots(unittest.TestCase):
             finder.restaurants(self.conn, "Betanzos", None, "tapas", fetcher=fetch)
         self.assertEqual((asked[0]["q"], "ll" in asked[0]), ("tapas in Betanzos", False))
 
+    def test_attractions_get_google_maps_sights_and_trips_stay_trips(self):
+        self.assertEqual(explorespots.place_search("things to do in Dubai"), ("tourist attractions", "Dubai", False))
+        self.assertEqual(explorespots.place_search("museums in Paris"), ("museums", "Paris", False))
+        for trip in ("beach holiday in March", "cheap beach week", "weekend in Rome", "best beaches Algarve"):
+            self.assertIsNone(explorespots.place_search(trip), trip)
+        sights = {"results": [{"name": "Burj Khalifa", "category": "Tourist attraction", "address": "Downtown Dubai", "rating": 4.7, "reviews": 200000},
+                              {"name": "Museum of the Future", "category": "Museum", "address": "Sheikh Zayed Rd", "rating": 4.5, "reviews": 60000},
+                              {"name": "Dubai Mall", "category": "Shopping mall", "address": "Downtown Dubai"}]}
+        with mock.patch.object(geo, "fetch_city", lambda name: [{"lat": "25.2", "lon": "55.27"}]), \
+                mock.patch.object(finder, "restaurants", return_value=sights) as maps:
+            got = explorespots.answer(self.conn, "things to do in Dubai", call=mock.Mock(side_effect=ai_content.AiError("x")))
+        self.assertEqual((maps.call_args.args[3], maps.call_args.kwargs["food"]), ("tourist attractions", False))
+        self.assertEqual((got["title"], got["food"]), ("Things to do in Dubai", False))
+        self.assertEqual([s["kind"] for s in got["spots"]], ["activity", "museum", "shopping"])
+
+    def test_a_sights_search_on_google_is_not_made_a_restaurant_search(self):
+        asked = []
+        with mock.patch.object(finder.live, "configured", return_value=True):
+            finder.restaurants(self.conn, "Paris", (48.85, 2.35), "museums", fetcher=lambda p: asked.append(p) or {"local_results": []}, food=False)
+        self.assertEqual(asked[0]["q"], "museums")
+
 
 if __name__ == "__main__":
     unittest.main()
