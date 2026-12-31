@@ -56,6 +56,42 @@ def _words(text):
     return re.sub(r"\s+", " ", (text or "").lower()).strip()[:200]
 
 
+# Sights and things to do: a search with these and a city ("things to do in Dubai", "museums Paris") is for places too
+SIGHTS = re.compile(r"\b(attractions?|things to do|what to do|what to see|places to (?:visit|see|go)|sights?|sightseeing|landmarks?|"
+                    r"museums?|galler(?:y|ies)|parks?|gardens?|beach(?:es)?|viewpoints?|views?|markets?|souks?|malls?|shopping|"
+                    r"nightlife|clubs?|theme parks?|water parks?|activities|tours?|day trips?|hikes?|hiking|temples?|mosques?|"
+                    r"churches|cathedrals?|castles?|palaces?|monuments?|qu[eé] hacer|qu[eé] ver|atracciones|museos?|playas?)\b", re.I)
+# Words of a trip, not of places in a town ("a beach holiday in March", "cheap beach week"): those stay Explore's trips
+TRIP_WORDS = re.compile(r"\b(holidays?|vacations?|trips?|getaways?|escapes?|breaks?|weeks?|weekends?|days|nights|honeymoon|"
+                        r"january|february|march|april|may|june|july|august|september|october|november|december|"
+                        r"spring|summer|autumn|fall|winter|warm|sunny|cheap flights?|destinations?|countries|country)\b", re.I)
+GENERIC_SIGHTS = {"attractions", "attraction", "things to do", "what to do", "what to see", "places to visit", "places to see", "places to go",
+                  "sights", "sight", "sightseeing", "landmarks", "landmark", "activities", "qué hacer", "que hacer", "qué ver", "que ver", "atracciones"}
+
+
+def place_search(text):
+    """(what to look for on Google Maps, the city, food?) for a search for places in a city, by its words alone: "restaurants in
+    A Coruña", "best coffee Lisbon", "things to do in Dubai", "museums Paris". None when the words are not that or name no city."""
+    asked = food_search(text)
+    if asked:
+        return (*asked, True)
+    text = re.sub(r"\s+", " ", text or "").strip()[:200]
+    found = [m.group(0) for m in SIGHTS.finditer(text)]
+    if not found or TRIP_WORDS.search(text):
+        return None
+    m = re.search(r"\b(?:in|en|near|around|at|close to|cerca de)\s+(.+)$", text, re.I)
+    if not m and not any(w.lower() in GENERIC_SIGHTS for w in found):
+        return None          # "beaches Algarve" could be a trip; "beaches in the Algarve" and "things to do Dubai" are places
+    place = m.group(1) if m else SIGHTS.sub(" ", text)
+    place = re.sub(r"\b(best|good|great|cheap|free|top|fun|must see|some|the best|mejores?|de|del|for|to|the|in|en)\b", " ", place, flags=re.I)
+    place = re.sub(r"\s+", " ", re.sub(r"[^\w\s'’-]", " ", place)).strip()
+    if len(place) < 2:
+        return None
+    words = [w.lower() for w in found]
+    want = "tourist attractions" if all(w in GENERIC_SIGHTS for w in words) else " ".join(dict.fromkeys(w for w in words if w not in GENERIC_SIGHTS))
+    return want, place, False
+
+
 def food_search(text):
     """(what to eat or drink, the city) for a search like "restaurants in A Coruña", "best coffee Lisbon", "tapas en Sevilla";
     None when the words are not about food or name no city."""
@@ -76,27 +112,28 @@ def food_search(text):
 
 
 def from_maps_only(conn, text, allow=None):
-    """A food search answered by Google Maps alone, with no model: the city found by name, the listings near its centre. None when
-    the words are not a food search, the city is not found or Maps cannot be asked."""
-    asked = food_search(text)
+    """A search for places answered by Google Maps alone, with no model: the city found by name, the listings near its centre. None
+    when the words are not a search for places in a city or Maps cannot be asked."""
+    asked = place_search(text)
     if not asked:
         return None
-    want, place = asked
+    want, place, food = asked
     try:
         where = geo.city(conn, place)
     except geo.GeoError:
         where = {"found": False}
     # no coordinates for the town: Google Maps is asked by its name instead, and finds it itself
     name = where["name"] if where.get("found") else geo.heading(place)
-    said = {"city": name, "centre": (where["lat"], where["lon"]) if where.get("found") else None, "maps_query": want, "title": want, "spots": []}
+    said = {"city": name, "centre": (where["lat"], where["lon"]) if where.get("found") else None, "maps_query": want, "title": want, "spots": [],
+            "food": food}
     try:
         spots = _from_maps(conn, said, allow)
     except (live.LiveError, finder.Refused):
         return None
     if not spots:
         return None
-    title = want[:1].upper() + want[1:]
-    return {"places": True, "title": f"{title} in {name}", "city": name, "country": "", "food": True,
+    title = "Things to do" if want == "tourist attractions" else want[:1].upper() + want[1:]
+    return {"places": True, "title": f"{title} in {name}", "city": name, "country": "", "food": food,
             "spots": spots, "from_maps": True}
 
 
@@ -123,14 +160,25 @@ def clean(data):
             "maps_query": _plain(data.get("maps_query"), 60), "spots": spots[:10]}
 
 
+def _kind_of(category, food):
+    """Detour's kind for a Google Maps category ("Seafood restaurant" is a restaurant, "Art museum" a museum)."""
+    c = category.lower()
+    for kind, words in (("cafe", r"caf|coffee|bakery|brunch|tea house"), ("bar", r"\bbar\b|pub|wine|cocktail|night ?club|lounge"),
+                        ("restaurant", r"restaurant|diner|bistro|grill|eatery|steak|pizz|sushi|food"), ("museum", r"museum|galler|exhibit|aquarium"),
+                        ("beach", r"beach"), ("nature", r"park|garden|nature|reserve|desert|mountain|lake|zoo|trail|viewpoint|lookout"),
+                        ("shopping", r"mall|market|souk|shop|store|bazaar|outlet"), ("activity", r"tour|amusement|theme|water park|attraction|activity|ski|dive")):
+        if re.search(words, c):
+            return kind
+    return "restaurant" if food else "sight"
+
+
 def _from_maps(conn, said, allow):
     """Real listings for a food search: Google Maps through places.restaurants, each with what the model said about it if it named it."""
-    answer = finder.restaurants(conn, said["city"], said["centre"], said["maps_query"] or said["title"], allow=allow)
+    answer = finder.restaurants(conn, said["city"], said["centre"], said["maps_query"] or said["title"], allow=allow, food=said.get("food", True))
     why = {s["name"].lower(): s["why"] for s in said["spots"]}
     out = []
     for r in answer.get("results") or []:
-        kind = "cafe" if re.search(r"caf|coffee|bakery|brunch", r.get("category") or "", re.I) else \
-            "bar" if re.search(r"\bbar\b|pub|wine|cocktail", r.get("category") or "", re.I) else "restaurant"
+        kind = _kind_of(r.get("category") or "", said.get("food", True))
         out.append({"name": r["name"], "kind": kind, "area": r.get("address") or "", "why": why.get(r["name"].lower()) or r.get("snippet") or r.get("category") or "",
                     "rating": r.get("rating"), "reviews": r.get("reviews"), "price": r.get("price") or "", "photo": r.get("photo") or "",
                     "maps_url": r.get("maps_url") or "", "lat": r.get("lat"), "lon": r.get("lon"), "place_id": r.get("place_id") or ""})

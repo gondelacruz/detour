@@ -273,6 +273,53 @@ class Draft(unittest.TestCase):
         self.assertEqual(got["say"], "Now Rome.")
 
 
+class GoogleBackup(Base):
+    """A route the cheap-fare cache knows nothing about is looked up on Google Flights, once a day."""
+    NOW = "2027-01-10T00:00:00+00:00"
+
+    def google(self, prices, asked):
+        def search(conn, o_ids, d_ids, day, ret):
+            asked.append((o_ids.split(",")[0][:3], d_ids.split(",")[0][:3], day.isoformat()))
+            eur = prices.get((day - TODAY).days)
+            return {"options": [{"price": eur, "depart": 9 * 60 + 30, "stops": 1, "minutes": 420}] if eur else []}
+        return search
+
+    def test_the_days_searched(self):
+        set_dates = flightwatch.clean_spec(self.conn, spec(), TODAY)
+        self.assertEqual(flightwatch.google_days(set_dates, TODAY), ([TODAY + timedelta(days=40)], [TODAY + timedelta(days=47)]))
+        loose = flightwatch.clean_spec(self.conn, spec(dates={"mode": "dynamic", "from": iso(30), "to": iso(60), "min_nights": 5, "max_nights": 7}), TODAY)
+        outs, backs = flightwatch.google_days(loose, TODAY)
+        self.assertEqual(len(outs), flightwatch.GOOGLE_DAYS)
+        self.assertEqual((outs[0], outs[-1]), (TODAY + timedelta(days=30), TODAY + timedelta(days=60)))
+        self.assertTrue(all(5 <= (b - o).days for o, b in zip(outs, backs)))
+
+    def test_no_cache_fare_then_google_once_a_day(self):
+        one = [{"name": "Natalie", "from": "Dubai"}]
+        wid = flightwatch.add_watch(self.conn, self.user, spec(passengers=one), fares({}), "test", today=TODAY, now=self.NOW)
+        row = self.conn.execute("SELECT * FROM flight_watches WHERE id = ?", (wid,)).fetchone()
+        asked = []
+        found = flightwatch.check_with_backup(self.conn, row, fares({}), "test", today=TODAY, now=self.NOW, use_ai=False, notify=False,
+                                              search=self.google({40: 180, 47: 165}, asked))
+        self.assertEqual((found["total_eur"], found["depart"], found["return"]), (345, iso(40), iso(47)))
+        self.assertEqual([a[2] for a in asked], [iso(40), iso(47)])
+        last = self.conn.execute("SELECT source FROM watch_prices WHERE watch_id = ? ORDER BY at DESC", (wid,)).fetchone()
+        self.assertEqual(last["source"], flightwatch.SOURCE_GOOGLE)
+        # the next check the same day does not search Google again
+        again = []
+        flightwatch.check_with_backup(self.conn, row, fares({}), "test", today=TODAY, now="2027-01-10T06:00:00+00:00", use_ai=False, notify=False,
+                                      search=self.google({40: 180, 47: 165}, again))
+        self.assertEqual(again, [])
+
+    def test_a_cache_fare_needs_no_google(self):
+        one = [{"name": "Natalie", "from": "Dubai"}]
+        wid = flightwatch.add_watch(self.conn, self.user, spec(passengers=one), fares({}), "test", today=TODAY, now=self.NOW)
+        row = self.conn.execute("SELECT * FROM flight_watches WHERE id = ?", (wid,)).fetchone()
+        asked = []
+        found = flightwatch.check_with_backup(self.conn, row, fares({("DXB", "AMM"): {40: 150}, ("AMM", "DXB"): {47: 140}}), "test",
+                                              today=TODAY, now=self.NOW, use_ai=False, notify=False, search=self.google({}, asked))
+        self.assertEqual((found["total_eur"], asked), (290, []))
+
+
 if __name__ == "__main__":
     unittest.main()
 

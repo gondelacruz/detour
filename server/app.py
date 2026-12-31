@@ -373,21 +373,41 @@ class WatchDraftRequest(BaseModel):
 
 
 def _advise_later(watch_id):
-    """The AI's call on a new watch, read after the answer was sent (it reads the news, so it takes a while)."""
+    """A new watch's first price (the cheap-fare cache, else Google Flights) and the AI's call on it, after the answer was sent
+    (it reads the news, so it takes a while)."""
     from .db import connect
     conn = connect()
     try:
-        flightwatch.refresh_advice(conn, watch_id)
+        flightwatch.check_one(conn, watch_id, use_ai=False)
+        if ai_content.configured():
+            flightwatch.refresh_advice(conn, watch_id)
     except Exception as err:          # a background call must never take the server down
         print(f"[flightwatch] advice for watch {watch_id} failed: {err}")
     finally:
         conn.close()
 
 
+def _check_later(watch_ids):
+    """Watches with no price yet, looked up again after the list was sent (once a day at most each, see flightwatch)."""
+    from .db import connect
+    conn = connect()
+    try:
+        for watch_id in watch_ids:
+            flightwatch.check_one(conn, watch_id)
+    except Exception as err:          # a background call must never take the server down
+        print(f"[flightwatch] check failed: {err}")
+    finally:
+        conn.close()
+
+
 @app.get("/api/watches")
-def watches(user=Depends(current_user), conn=Depends(get_conn)):
+def watches(background: BackgroundTasks, user=Depends(current_user), conn=Depends(get_conn)):
+    found = flightwatch.list_watches(conn, user["id"])
+    waiting = [w["id"] for w in found if not w["now"]]
+    if waiting and flightwatch.google_ready(conn):
+        background.add_task(_check_later, waiting)
     return {"limit": flightwatch.MAX_WATCHES, "every_hours": flightwatch.CHECK_HOURS,
-            "ai": ai_content.configured(), "watches": flightwatch.list_watches(conn, user["id"])}
+            "ai": ai_content.configured(), "watches": found}
 
 
 @app.post("/api/watches", status_code=201)
@@ -398,8 +418,7 @@ def watch(body: WatchRequest, background: BackgroundTasks, user=Depends(current_
         raise HTTPException(403, str(err))
     except ValueError as err:
         raise HTTPException(400, str(err))
-    if ai_content.configured():
-        background.add_task(_advise_later, watch_id)
+    background.add_task(_advise_later, watch_id)
     return {"id": watch_id}
 
 

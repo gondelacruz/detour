@@ -397,12 +397,15 @@ def parse_hotels(payload, centre, currency):
 
 # ---- the two searches ----
 
-def restaurants(conn, city, centre, query="", allow=None, now=None, fetcher=None):
+def restaurants(conn, city, centre, query="", allow=None, now=None, fetcher=None, food=True):
     """Restaurants and the like near `centre` (lat, lon) in `city`, for what the person typed (or just restaurants).
     Returns {results, fetched_at, source, cached}. Raises NotConfigured, OverBudget, Upstream or Refused."""
     now = now or datetime.now(timezone.utc)
     query = _text(query, 80)
-    wanted = query if query and FOOD_WORDS.search(query) else f"{query} restaurant".strip() if query else "restaurants"
+    if food:
+        wanted = query if query and FOOD_WORDS.search(query) else f"{query} restaurant".strip() if query else "restaurants"
+    else:
+        wanted = query or "tourist attractions"      # sights: "tourist attractions", "museums", "beaches", as asked
     if centre:
         params = {"engine": "google_maps", "type": "search", "q": wanted, "ll": f"@{centre[0]:.5f},{centre[1]:.5f},14z", "hl": "en"}
         key = f"food|{wanted.lower()}|{centre[0]:.2f},{centre[1]:.2f}"
