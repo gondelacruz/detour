@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { HeldVisa } from './visas';
 import { ApiError, getMe, getMyData, putMyData } from './api';
 import { daysBetween } from './dates';
 
@@ -8,6 +9,8 @@ import { daysBetween } from './dates';
 
 export interface Person {
   id: string; name: string; from?: string; passports?: string[]; me?: boolean;
+  /** Visas they hold (a Schengen visa until 2028), which let them into those countries whatever their passport needs */
+  visas?: HeldVisa[];
   /** What they can spend, each, in euros: on flights, and on the whole trip (flights included) */
   budgetFlight?: number; budgetTrip?: number;
   /** Lives where the trip goes, so needs no flights: set by hand; when not set, seen from their home city (see livesThere) */

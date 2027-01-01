@@ -1059,10 +1059,17 @@ def explore_spot(body: ExploreSpotRequest, request: Request, conn=Depends(get_co
         raise HTTPException(503 if "set up" in str(err) else 502, {"code": "upstream", "message": str(err)})
 
 
+class HeldVisaIn(BaseModel):
+    """A visa someone holds: "Schengen" or a country, and the last month it is valid ("2028-12")."""
+    zone: Annotated[str, StringConstraints(min_length=1, max_length=60)]
+    until: Optional[Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}$")]] = None
+
+
 class RoamPerson(BaseModel):
     home: Optional[Annotated[str, StringConstraints(max_length=80)]] = Field(default=None, alias="from")
     passports: List[Annotated[str, StringConstraints(max_length=60)]] = Field(default_factory=list, max_length=4)
     name: Optional[Annotated[str, StringConstraints(max_length=40)]] = None
+    visas: List["HeldVisaIn"] = Field(default_factory=list, max_length=8)
 
 
 class RoamWorldRequest(BaseModel):
@@ -1074,7 +1081,7 @@ class RoamWorldRequest(BaseModel):
 @app.post("/api/roam/world")
 def roam_world(body: RoamWorldRequest, conn=Depends(get_conn)):
     """Roam's map: for every country, what the group needs to get in and what flying there costs each person (see roam.py)."""
-    return roam.world(conn, [{"from": p.home, "passports": p.passports} for p in body.people],
+    return roam.world(conn, [{"from": p.home, "passports": p.passports, "visas": [v.model_dump() for v in p.visas]} for p in body.people],
                       body.depart.isoformat() if body.depart else None, body.nights)
 
 

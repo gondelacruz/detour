@@ -29,6 +29,21 @@ def _passport_codes(conn, names):
     return out
 
 
+def _visa_zones(conn, visas):
+    """Held visas as visa.held_visa takes them: the zone as SCHENGEN or a country code; unknown places are left out."""
+    out = []
+    for v in (visas or [])[:8]:
+        zone = str((v or {}).get("zone") or "").strip()
+        if zone.lower() == "schengen":
+            code = "SCHENGEN"
+        else:
+            codes = _passport_codes(conn, [zone])
+            code = codes[0] if codes else None
+        if code:
+            out.append({"zone": code, "until": (v or {}).get("until") or None})
+    return out
+
+
 def _people(conn, travellers):
     people = []
     for t in travellers[:12]:
@@ -38,7 +53,8 @@ def _people(conn, travellers):
                 origin = optimizer._place(conn, t["from"])
             except ValueError:
                 origin = None
-        people.append({"name": t.get("name") or "", "origin": origin, "passports": _passport_codes(conn, t.get("passports"))})
+        people.append({"name": t.get("name") or "", "origin": origin, "passports": _passport_codes(conn, t.get("passports")),
+                       "visas": _visa_zones(conn, t.get("visas"))})
     return people
 
 
@@ -48,14 +64,14 @@ def world(conn, travellers, depart=None, nights=0):
     countries = {r["code"].upper(): {"name": r["name"], "visa": None, "price": None} for r in conn.execute("SELECT code, name FROM countries")}
 
     # Visas: each person's best passport, the strictest across the group
-    with_passports = [p for p in people if p["passports"]]
+    with_passports = [p for p in people if p["passports"] or p["visas"]]
     if with_passports:
         rules = optimizer._rules(conn, sorted({c for p in with_passports for c in p["passports"]}))
         for code in countries:
             checks = []
             for p in with_passports:
                 residence = p["origin"]["country_code"].upper() if p["origin"] and p["origin"]["country_code"] else None
-                checks.append(traveller_check(rules, p["passports"], code, residence))
+                checks.append(traveller_check(rules, p["passports"], code, residence, p["visas"], depart))
             group = group_group(checks)
             if group:
                 label = GROUP_LABEL[group]

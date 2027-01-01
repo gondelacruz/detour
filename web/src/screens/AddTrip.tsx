@@ -60,7 +60,7 @@ export default function AddTrip() {
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const [meEdit, setMeEdit] = useState<Partial<Person>>({});
-  const me: Person = { id: 'me', name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports, me: true, ...meEdit };
+  const me: Person = { id: 'me', name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports, visas: account.visas, me: true, ...meEdit };
   const dates = range.start && range.end ? { start: range.start, end: range.end, flexible } : undefined;
 
   function finish(extra: Partial<Trip>) {
@@ -283,7 +283,7 @@ function Who({ me, setMe, people, setPeople, unsure, setUnsure, onNext }: {
 }) {
   const account = useAccount();
   const [editing, setEditing] = useState<string>('');           // the id of the person whose details are open, or "new"
-  const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports }));
+  const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports, visas: f.visas }));
   const listed = [...saved.map((s) => people.find((p) => p.id === s.id) || s), ...people.filter((p) => !saved.some((s) => s.id === p.id))];
   const on = (id: string) => people.some((p) => p.id === id);
   const flip = (p: Person) => setPeople(on(p.id) ? people.filter((x) => x.id !== p.id) : [...people, p]);

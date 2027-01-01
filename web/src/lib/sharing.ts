@@ -1,3 +1,4 @@
+import type { HeldVisa } from './visas';
 import { apiDelete, apiGet, apiPost, apiPut, ApiError, getMe } from './api';
 import { allTrips, putTrip, SharedMeta, ShareMember, subscribeTrips, Trip, uid } from './trips';
 
@@ -146,7 +147,7 @@ export async function shareTrip(t: Trip): Promise<Trip> {
 export const invitePreview = (invite: string) => apiGet<InvitePreview>(`shared/invite/${encodeURIComponent(invite)}`);
 
 /** Joins a trip from its invitation: it is added to your trips, with you on it */
-export async function joinTrip(invite: string, me: { name: string; from?: string; passports?: string[] }): Promise<Trip> {
+export async function joinTrip(invite: string, me: { name: string; from?: string; passports?: string[]; visas?: HeldVisa[] }): Promise<Trip> {
   await whoAmI();
   const info = await apiPost<ShareInfo>(`shared/invite/${encodeURIComponent(invite)}`, {});
   if (!info.doc) throw new Error('The trip did not come.');
@@ -159,7 +160,7 @@ export async function joinTrip(invite: string, me: { name: string; from?: string
     const yours = t.people.find((p) => p.user == null && !!me.name && me.name !== 'You' && first(p.name) === first(me.name));
     const people = yours
       ? t.people.map((p) => (p === yours ? { ...p, me: true, from: p.from || me.from, passports: p.passports?.length ? p.passports : me.passports?.length ? me.passports : undefined } : p))
-      : [...t.people, { id: uid(), name: me.name, from: me.from, passports: me.passports?.length ? me.passports : undefined, me: true }];
+      : [...t.people, { id: uid(), name: me.name, from: me.from, passports: me.passports?.length ? me.passports : undefined, visas: me.visas?.length ? me.visas : undefined, me: true }];
     t = { ...t, people, updatedAt: new Date().toISOString() };
   }
   putTrip({ ...t, deleted: undefined });

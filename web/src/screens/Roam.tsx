@@ -494,7 +494,7 @@ function SearchPanel({ step, setStep, people, meOff, onMeOff, where, anywhere, a
   const account = useAccount();
   const [edit, setEdit] = useState('');          // the id of the person being edited, or "new"
   const others = people.filter((p) => !p.me);
-  const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports }))
+  const saved: Person[] = account.friends.map((f) => ({ id: `f-${f.name}`, name: f.name, from: f.from, passports: f.passports, visas: f.visas }))
     .filter((f) => !others.some((p) => p.id === f.id));
   const whoText = meOff ? (others.length === 1 ? `Only ${others[0].name}` : `${others.length} people, not me`) : others.length ? `${others.length + 1} people` : 'Only me';
   return (

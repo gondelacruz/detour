@@ -10,11 +10,29 @@ SCHENGEN = {
 }
 
 # Each status belongs to one group: free, electronic, visa, banned.
-STATUS_GROUP = {"S": "free", "F": "free", "A": "electronic", "E": "electronic", "V": "visa", "R": "visa", "X": "banned"}
+STATUS_GROUP = {"S": "free", "H": "free", "F": "free", "A": "electronic", "E": "electronic", "V": "visa", "R": "visa", "X": "banned"}
 STATUS_LABEL = {
-    "S": "Own country", "F": "Visa free", "A": "ETA", "E": "e-Visa",
+    "S": "Own country", "H": "Visa held", "F": "Visa free", "A": "ETA", "E": "e-Visa",
     "V": "Visa on arrival", "R": "Visa needed", "X": "Not allowed",
 }
+# Microstates reached only through the Schengen area: a Schengen visa gets you in
+SCHENGEN_REACH = SCHENGEN | {"MC", "SM", "VA"}
+
+
+def held_visa(visas, dest, on=None):
+    """The visa someone holds that lets them into dest, still valid on `on` (an ISO date; today when None), or None.
+    visas: [{"zone": "SCHENGEN" or a country code, "until": "2028-12" or None}]."""
+    from datetime import date
+    month = (on or date.today().isoformat())[:7]
+    for v in visas or []:
+        zone, until = str(v.get("zone") or "").upper(), v.get("until")
+        if until and str(until)[:7] < month:
+            continue
+        if (zone == "SCHENGEN" and dest in SCHENGEN_REACH) or zone == dest:
+            return v
+    return None
+
+
 GROUP_RANK = {"free": 0, "electronic": 1, "visa": 2, "banned": 3}
 GROUP_ORDER = ["free", "electronic", "visa", "banned"]
 
@@ -37,8 +55,11 @@ def passport_check(rules, passport, dest, residence=None):
     return out
 
 
-def traveller_check(rules, passports, dest, residence=None):
-    """The best answer across one traveller's passports, or None when no passport has data."""
+def traveller_check(rules, passports, dest, residence=None, visas=None, on=None):
+    """The best answer across one traveller's passports, or None when no passport has data. A valid visa they hold for the
+    place (see held_visa) is all they need."""
+    if held_visa(visas, dest, on):
+        return {"status": "H", "via": "visa"}
     options = []
     for passport in passports:
         check = passport_check(rules, passport, dest, residence)

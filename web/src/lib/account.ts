@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { apiPost, getMe, getMyData, putMyData, searchPlaces } from './api';
+import { cleanVisas, HeldVisa } from './visas';
 
 // Who is using the app: their name, home city, passports and the friends they travel with, and everything else their account keeps
 // (loyalty programmes, discounts, where they have been). It is the same account the first app keeps: in this browser under
 // "detour.account" and, signed in, on the server under the "account" item of /api/me/data. Signed out, only "You", and the home
 // country guessed from the browser's language.
 
-export interface Friend { name: string; from?: string; passports?: string[] }
+export interface Friend { name: string; from?: string; passports?: string[]; visas?: HeldVisa[] }
 export interface Account {
-  signedIn: boolean; name: string; email?: string; homeCity?: string; homeCountry: string; friends: Friend[]; passports: string[]; ready: boolean;
+  signedIn: boolean; name: string; email?: string; homeCity?: string; homeCountry: string; friends: Friend[]; passports: string[]; visas: HeldVisa[]; ready: boolean;
   picture?: string | null;
 }
 
@@ -17,8 +18,8 @@ export interface Discount { kind: 'airline' | 'hotel'; airline: string | null; p
 export interface Visit { been: boolean; pref: 'avoid' | 'again' | 'new' | null; areas: string[] }
 /** The whole account, as both apps keep it */
 export interface AccountDoc {
-  profile: { name: string; email?: string; phone?: string; city?: string; picture?: string | null; nationalities?: string[] };
-  travellers: { name: string; origin: string | null; nationalities: string[] }[];
+  profile: { name: string; email?: string; phone?: string; city?: string; picture?: string | null; nationalities?: string[]; visas?: HeldVisa[] };
+  travellers: { name: string; origin: string | null; nationalities: string[]; visas?: HeldVisa[] }[];
   loyalty: Loyalty[];
   discounts: Discount[];
   places?: Record<string, unknown>;
@@ -31,7 +32,7 @@ function guessCountry() {
 }
 
 const friendsOf = (acc: Partial<AccountDoc>): Friend[] =>
-  (acc.travellers || []).filter((t) => t.name).map((t) => ({ name: t.name!, from: t.origin || undefined, passports: (t.nationalities || []).filter(Boolean) }));
+  (acc.travellers || []).filter((t) => t.name).map((t) => ({ name: t.name!, from: t.origin || undefined, passports: (t.nationalities || []).filter(Boolean), visas: cleanVisas(t.visas) }));
 
 /** The account the first app keeps in this browser (the same site, so the same storage), for when the server cannot be asked. */
 function localAccount(): Partial<AccountDoc> | null {
@@ -42,12 +43,12 @@ export function fullDoc(raw: Partial<AccountDoc> | null, name = 'You', email?: s
   const r = raw || {};
   const profile = { name, email, phone: '', city: '', picture: null, ...(r.profile || {}) };
   return {
-    profile: { ...profile, nationalities: profile.nationalities || [] },
-    travellers: (r.travellers || []).map((t) => ({ ...t, name: t.name || '', origin: t.origin || '', nationalities: t.nationalities || [] })), loyalty: r.loyalty || [], discounts: r.discounts || [], places: r.places || {}, visited: r.visited || {},
+    profile: { ...profile, nationalities: profile.nationalities || [], visas: cleanVisas(profile.visas) },
+    travellers: (r.travellers || []).map((t) => ({ ...t, name: t.name || '', origin: t.origin || '', nationalities: t.nationalities || [], visas: cleanVisas(t.visas) })), loyalty: r.loyalty || [], discounts: r.discounts || [], places: r.places || {}, visited: r.visited || {},
   };
 }
 
-let account: Account = { signedIn: false, name: 'You', homeCountry: guessCountry(), friends: [], passports: [], ready: false };
+let account: Account = { signedIn: false, name: 'You', homeCountry: guessCountry(), friends: [], passports: [], visas: [], ready: false };
 let doc: AccountDoc = fullDoc(localAccount());
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -61,7 +62,7 @@ async function derive(signedIn: boolean, email?: string, fallbackName?: string) 
   }
   account = {
     signedIn, ready: true, email, name: doc.profile.name || fallbackName || 'You', homeCity, homeCountry,
-    friends: friendsOf(doc), passports: doc.profile.nationalities || [], picture: doc.profile.picture || null,
+    friends: friendsOf(doc), passports: doc.profile.nationalities || [], visas: cleanVisas(doc.profile.visas), picture: doc.profile.picture || null,
   };
   emit();
 }
@@ -101,7 +102,7 @@ export async function register(name: string, email: string, password: string) {
 export async function logOut() {
   await apiPost('auth/logout', {}).catch(() => { /* the cookie goes anyway */ });
   try { localStorage.removeItem('detour.session'); localStorage.removeItem('detour.account'); } catch { /* fine */ }
-  account = { signedIn: false, name: 'You', homeCountry: guessCountry(), friends: [], passports: [], ready: true };
+  account = { signedIn: false, name: 'You', homeCountry: guessCountry(), friends: [], passports: [], visas: [], ready: true };
   doc = fullDoc(null);
   emit();
 }
