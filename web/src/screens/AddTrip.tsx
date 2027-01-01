@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { IconBack, IconCal, IconClock, IconPin, IconSun } from '../components/Icons';
 import { IdeasChat } from '../components/IdeasChat';
+import { WaysSheet } from '../components/WaysSheet';
+import { applyAll } from '../lib/applyPlan';
+import { routeOfIdea } from '../lib/destination';
+import { occasionOfHolidays, occasionSaid, occasionTitle } from '../lib/occasion';
 import { PersonForm, personLine } from '../components/PersonForm';
 import { Picture } from '../components/Picture';
 import { useAccount } from '../lib/account';
@@ -44,6 +48,8 @@ export default function AddTrip() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [ideasTitle, setIdeasTitle] = useState('');
   const [saved, setSaved] = useState<string[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [ways, setWays] = useState<Idea | null>(null);
   const [picking, setPicking] = useState('');
   // From Explore ("Plan a trip here"): the place is known, so the question of where is skipped
   const placeParam = params.get('place') || '';
@@ -62,22 +68,28 @@ export default function AddTrip() {
   const [meEdit, setMeEdit] = useState<Partial<Person>>({});
   const me: Person = { id: 'me', name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports, visas: account.visas, me: true, ...meEdit };
   const dates = range.start && range.end ? { start: range.start, end: range.end, flexible } : undefined;
+  // What the trip is for: said in the chat ("it's for Eid"), or a holiday that falls on the dates. It names the trip: "Eid with Josemaria"
+  const holidays = useHolidays(account.homeCountry, account.ready);
+  const occasion = occasionSaid(chat.filter((m) => m.role === 'user').map((m) => m.text))
+    || (dates ? occasionOfHolidays(holidays.list.filter((h) => h.date >= dates.start && h.date <= dates.end).map((h) => h.name)) : null);
+  const others = people.map((p) => p.name).filter(Boolean);
 
-  function finish(extra: Partial<Trip>) {
+  function finish(extra: Partial<Trip>, days?: ExploreTrip['plan']) {
     const now = new Date().toISOString();
+    const named = occasion ? { title: occasionTitle(occasion, others), occasion } : {};
     const base = {
       id: uid(), title: 'A new trip', people: [me, ...people], peopleUnsure: unsure || undefined,
       dates, dateLimits: dates ? undefined : (limits.length || months.length || limitNote ? { limits, months, note: limitNote, daysOff: limits.includes('I can take some days off') ? daysOff : undefined } : undefined),
       createdAt: now, updatedAt: now,
     };
-    const t: Trip = { ...base, ...extra, board: { theme: 'paper', blocks: [], v: 2 } } as Trip;
+    const t: Trip = { ...base, ...extra, ...named, board: { theme: 'paper', blocks: [], v: 2 } } as Trip;
     t.board.blocks = defaultBlocks(t);
-    saveTrip(t);
+    saveTrip(days?.length ? applyAll(t, days) : t);
     navigate(`/trip/${t.id}`, { replace: true });
   }
 
-  /** A route picked on Explore: the trip is made straight away, with its stops, nights and what to do there. */
-  async function fromRoute(r: ExploreTrip) {
+  /** A route picked on Explore (or an idea's written days): the trip is made straight away, with its stops, nights and what to do there. */
+  async function fromRoute(r: ExploreTrip, extra: Partial<Trip> = {}) {
     const one = r.stops.length === 1;
     const hits = await searchPlaces(one ? r.stops[0].name : r.country).catch(() => []);
     const hit = hits.find((h) => h.kind === (one ? 'city' : 'country')) || hits[0];
@@ -89,11 +101,20 @@ export default function AddTrip() {
       destination: { name: hit?.name || (one ? r.stops[0].name : r.country), kind: one ? 'city' : 'country', country: r.country, countryCode: hit?.country_code || r.code || '', lat: hit?.lat ?? r.stops[0].lat ?? 0, lon: hit?.lon ?? r.stops[0].lon ?? 0 },
       plan: { option: 'explore', label: r.title, stops },
       highlights: r.plan.map((p) => p.text.split(/[,;.]/)[0]).filter((x) => x.length < 48).slice(0, 6),
-    });
+      ...extra,
+    }, r.plan);
   }
 
   /** An idea picked from the conversation: a city becomes the trip, a country asks how to do it. */
   async function choose(idea: Idea) {
+    const vibe = { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas: keptIdeas(), saved };
+    // Its days were written with it: the trip takes that route and those days
+    const route = routeOfIdea(idea);
+    if (route) {
+      setPicking(idea.place);
+      await fromRoute(route, { title: route.title === idea.place ? titleFor(idea.place, dates?.start) : route.title, vibe });
+      return;
+    }
     setPicking(idea.place);
     const found = (await searchPlaces(idea.place).catch(() => [])).find((h) => h.kind === idea.kind && h.country === idea.country)
       || (await searchPlaces(idea.place).catch(() => [])).find((h) => h.name === idea.place);
@@ -107,8 +128,14 @@ export default function AddTrip() {
       destination: { name: found.name, kind: 'city', country: found.country, countryCode: found.country_code, lat: found.lat, lon: found.lon },
       plan: { option: 'city', label: found.name, stops: splitNights(dates ? daysBetween(dates.start, dates.end) : 3, [{ name: found.name, lat: found.lat, lon: found.lon }]) },
       costs: dailyCostOf(info?.costs), highlights: info?.highlights,
-      vibe: { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas, saved },
+      vibe,
     });
+  }
+
+  /** The ideas to keep on the trip: the hearted ones, or, when none is, all but the ones turned down */
+  function keptIdeas() {
+    const left = ideas.filter((i) => !dismissed.includes(i.place));
+    return saved.length ? left.filter((i) => saved.includes(i.place)) : left;
   }
 
   return (
@@ -190,20 +217,28 @@ export default function AddTrip() {
             <h1 className="q">Let's find where to go</h1>
             <p className="sub">A few quick questions, then ideas that fit {people.length ? 'all of you' : 'you'}{dates ? ' and your dates' : ''}.</p>
             <IdeasChat
-              context={{ start: dates?.start, end: dates?.end, months: months.map((m) => MONTHS_SHORT.indexOf(m) + 1), origins: [me, ...people].map((p) => p.from).filter(Boolean) as string[], people: people.length + 1 }}
-              chat={chat} ideas={ideas} saved={saved}
+              context={{ start: dates?.start, end: dates?.end, months: months.map((m) => MONTHS_SHORT.indexOf(m) + 1), origins: [me, ...people].map((p) => p.from).filter(Boolean) as string[], people: people.length + 1, names: others, occasion: occasion || undefined }}
+              chat={chat} ideas={ideas} saved={saved} dismissed={dismissed}
               onChange={(c, i, t) => { setChat(c); setIdeas(i); if (t) setIdeasTitle(t); }}
-              onToggleSave={(place) => setSaved(saved.includes(place) ? saved.filter((x) => x !== place) : [...saved, place])}
+              onToggleSave={(place) => { setSaved(saved.includes(place) ? saved.filter((x) => x !== place) : [...saved, place]); setDismissed(dismissed.filter((x) => x !== place)); }}
+              onDismiss={(place) => { setDismissed([...dismissed, place]); setSaved(saved.filter((x) => x !== place)); }}
+              onWays={(idea) => setWays(idea)}
               onChoose={(idea) => choose(idea)} picking={picking}
             />
-            {ideas.length > 0 && (
-              <button className="btn line big" style={{ marginTop: 14 }} onClick={() => {
-                const keep = saved.length ? ideas.filter((i) => saved.includes(i.place)) : ideas;
-                finish({
+            {ideas.length > 0 && (() => {
+              const keep = keptIdeas();
+              return (
+                <button className="btn line big" style={{ marginTop: 14 }} disabled={!keep.length} onClick={() => finish({
                   title: ideasTitle || `${keep.slice(0, 2).map((i) => i.place).join(' or ')}${keep.length > 2 ? '…' : ''}?`,
-                  vibe: { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas, saved },
-                });
-              }}>Decide later · keep {saved.length ? `my ${saved.length} favourite${saved.length > 1 ? 's' : ''}` : 'these ideas'}</button>
+                  vibe: { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas: keep, saved },
+                })}>{!keep.length ? 'Heart a place to keep it' : `Decide later · keep ${saved.length ? `my ${keep.length} favourite${keep.length > 1 ? 's' : ''}` : `these ${keep.length} ideas`}`}</button>
+              );
+            })()}
+            {ways && (
+              <WaysSheet idea={ways} nights={dates ? daysBetween(dates.start, dates.end) : undefined}
+                origins={[me, ...people].map((p) => p.from).filter(Boolean) as string[]} friends={people.map((p) => ({ name: p.name, from: p.from }))}
+                pickLabel="Make this my trip" onClose={() => setWays(null)}
+                onPick={(r) => { setWays(null); fromRoute(r, { vibe: { regions: [], feelings: chat.filter((m) => m.role === 'user').map((m) => m.text), chat, ideas: keptIdeas(), saved } }); }} />
             )}
           </>
         )}

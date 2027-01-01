@@ -259,9 +259,14 @@ function SaveSpotSheet({ spot, found, onClose, onSaved }: { spot: ExploreSpot; f
   const city = low(found.city);
   const stopOf = (t: Trip) => [t.destination?.name, ...(t.plan?.stops || []).map((s) => s.name)].find((n) => low(n) === city || (city && low(n).includes(city)));
   const score = (t: Trip) => (stopOf(t) ? 0 : found.country && [t.destination?.name, t.destination?.country].some((n) => low(n) === low(found.country)) ? 1 : 2);
-  const trips = useTrips().filter((t) => t.destination).sort((a, b) => score(a) - score(b));
+  const trips = useTrips().sort((a, b) => score(a) - score(b));
   const save = (t: Trip) => {
     const already = (t.places || []).some((p) => low(p.name) === low(spot.name));
+    // A trip still deciding where: the spot's city becomes one of the places in the running, if it is not already
+    const addCity = !t.destination && !!found.city && !(t.vibe?.ideas || []).some((i) => low(i.place) === city);
+    if (addCity) {
+      updateTrip(t.id, (x) => ({ ...x, vibe: { ...(x.vibe || { regions: [], feelings: [] }), ideas: [...(x.vibe?.ideas || []), { place: found.city, country: found.country, kind: 'city', why: `${spot.name}: ${spot.why || spot.kind}`, tags: [] }] } }));
+    }
     if (!already) {
       updateTrip(t.id, (x) => ({ ...x, places: [...(x.places || []), {
         id: uid(), name: spot.name, stop: stopOf(t) || found.city, area: spot.area || undefined, note: spot.why || undefined, kind: spot.kind,
@@ -272,7 +277,7 @@ function SaveSpotSheet({ spot, found, onClose, onSaved }: { spot: ExploreSpot; f
     }
     onSaved();
     onClose();
-    toast(already ? `${spot.name} is already in ${t.title}` : `${spot.name} is on ${t.title}'s Vision board`);
+    toast(already ? `${spot.name} is already in ${t.title}` : addCity ? `${found.city} added to ${t.title}'s places, with ${spot.name}` : t.destination ? `${spot.name} is on ${t.title}'s Vision board` : `${spot.name} saved on ${t.title}`);
   };
   return (
     <Sheet title={`Save ${spot.name} to…`} onClose={onClose}>

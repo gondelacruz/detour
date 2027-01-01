@@ -2995,3 +2995,23 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .acc-visa-quick .chip { padding: 6px 11px; font-size: 12.5px; }
 .acc-visas .drop button { display: grid; justify-items: start; text-align: left; gap: 1px; }
 .acc-visas .drop button small { color: var(--muted); font-weight: 400; font-size: 12px; }
+
+/* New trip ideas: × and heart together, the "More ideas" card, the written days and the two buttons (IdeaCard.tsx, IdeasChat.tsx) */
+.idea-acts { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; z-index: 2; }
+.idea-acts .idea-save { position: static; }
+.idea-no { color: var(--muted); }
+.idea-more { justify-content: center; background: #faf9f6; border-style: dashed; box-shadow: none; }
+.idea-more button { flex: 1; display: grid; place-content: center; justify-items: center; gap: 6px; border: 0; background: none; padding: 20px; text-align: center; color: var(--ink); font: inherit; cursor: pointer; }
+.idea-more button b { font: 500 20px var(--serif); }
+.idea-more button small { color: var(--muted); font-size: 13px; max-width: 200px; }
+.idea-more button:disabled { opacity: .7; }
+.idea-hint { margin: 4px 2px 0; }
+.idea-written .idea-day { align-items: flex-start; }
+.idea-written .idea-day small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.35; margin-top: 2px; }
+.idea-go { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+.idea-go .btn { flex: 1; padding-left: 10px; padding-right: 10px; }
+.idea-go .btn.line { flex: 0 0 auto; }
+.ways { display: grid; gap: 10px; }
+/* The day list on idea cards is not the small dated square that .idea-day also names (it was squashed to 40px) */
+.idea-days .idea-day { width: auto; height: auto; border-radius: 0; background: none; color: inherit; display: flex; place-items: normal; font: inherit; }
+.idea-days .idea-day b { color: var(--ink); }

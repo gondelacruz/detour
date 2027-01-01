@@ -134,7 +134,7 @@ export function usePlanTrip() {
   };
 }
 
-export type Detail = { home?: string; flightFor: (t: ExploreTrip) => number | null };
+export type Detail = { home?: string; flightFor: (t: ExploreTrip) => number | null; /** In place of Plan this trip: used where the trip is being made already */ onPlan?: (t: ExploreTrip) => void; planLabel?: string };
 
 // Trips taken off Explore with the ×: kept on this device, and never shown again
 const HIDDEN_KEY = 'detour.v2.explore.hidden';
@@ -178,8 +178,9 @@ export function LikeButton({ trip, className = '' }: { trip: ExploreTrip; classN
 }
 
 /** Everything about a trip: the numbers, the route on a map, what you'd do each day, and what to do next. */
-export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & Detail) {
-  const plan = usePlanTrip();
+export function TripDetail({ trip, home, flightFor, onPlan, planLabel }: { trip: ExploreTrip } & Detail) {
+  const planTrip = usePlanTrip();
+  const plan = onPlan || planTrip;
   const [days, setDays] = useState<ExploreTrip['plan'] | null>(trip.plan?.length ? trip.plan : null);
   const [error, setError] = useState('');
   const [tries, setTries] = useState(0);
@@ -216,7 +217,7 @@ export function TripDetail({ trip, home, flightFor }: { trip: ExploreTrip } & De
       )}
       {days && <UseWhole trip={trip} plan={days} />}
       <div className="ex-actions">
-        <button className="btn big" onClick={() => plan({ ...trip, plan: days || [] })}>Plan this trip</button>
+        <button className="btn big" onClick={() => plan({ ...trip, plan: days || [] })}>{planLabel || 'Plan this trip'}</button>
       </div>
     </div>
   );

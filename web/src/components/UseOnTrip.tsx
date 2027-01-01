@@ -8,7 +8,7 @@ import { coverNames, pickedOf } from '../lib/cover';
 import { Picture } from './Picture';
 import { dateOfDay } from '../lib/schedule';
 import { parse } from '../lib/dates';
-import { Trip, updateTrip, useTrip, useTrips } from '../lib/trips';
+import { Idea, Trip, updateTrip, useTrip, useTrips } from '../lib/trips';
 import { planOf, useLiked } from './ExploreTrip';
 import { Sheet } from './Sheet';
 import { useToast } from './Toast';
@@ -137,12 +137,31 @@ export function ItinerariesLink({ q, sub, forId }: { q: string; sub: string; for
 /** Held down on a trip or one of its days on Explore: add its places to one of your trips' Vision boards (or save it as an idea),
     staying on Explore. */
 export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; entry?: PlanEntry; onClose: () => void }) {
-  const trips = byMatch(useTrips().filter((t) => t.destination), from, entry);
+  // Trips going somewhere, and undecided ones ("Eid with Josemaria"), where this becomes one of the places in the running
+  const trips = byMatch(useTrips(), from, entry);
   const { isLiked, like } = useLiked();
   const toast = useToast();
   const [busy, setBusy] = useState('');
   // Onto the trip's Vision board, as one card with the trip's (or the day's) title; Explore stays open
+  /** Onto an undecided trip: the Explore trip (or the day's place) as one more place to choose from, with its route and days */
+  const addIdea = async (target: Trip) => {
+    setBusy(target.id);
+    const one = from.stops.length === 1;
+    const place = entry ? entry.place : one ? from.stops[0].name : from.country;
+    const have = target.vibe?.ideas || [];
+    if (have.some((i) => i.place.toLowerCase() === place.toLowerCase() && (entry || i.route?.id === from.id || !i.route))) {
+      toast(`${place} is on ${target.title} already`); setBusy(''); return;
+    }
+    const plan = entry ? [] : await planOf(from).catch(() => from.plan || []);
+    const idea: Idea = entry
+      ? { place, country: from.country, kind: 'city', why: entry.text, tags: [] }
+      : { place: have.some((i) => i.place === place) ? from.title : place, country: from.country, kind: one ? 'city' : 'country', why: from.summary, tags: from.themes.slice(0, 3), route: { ...from, plan } };
+    updateTrip(target.id, (t) => ({ ...t, vibe: { ...(t.vibe || { regions: [], feelings: [] }), ideas: [...(t.vibe?.ideas || []), idea] } }));
+    toast(`${idea.place} added to ${target.title}'s places`);
+    onClose();
+  };
   const add = async (target: Trip) => {
+    if (!target.destination) { addIdea(target); return; }
     setBusy(target.id);
     try {
       const plan = entry ? [entry] : await planOf(from);
@@ -158,8 +177,8 @@ export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; en
     }
   };
   return (
-    <Sheet title={entry ? 'Add these places to a trip' : 'Add its places to a trip'} onClose={onClose}>
-      <p className="small muted" style={{ marginBottom: 12 }}>{entry ? `${entry.place}: ${entry.text}` : `Everything “${from.title}” does goes on the trip’s Vision board, as one card. Put them on days from there.`}</p>
+    <Sheet title={entry ? 'Add these places to a trip' : 'Add to a trip'} onClose={onClose}>
+      <p className="small muted" style={{ marginBottom: 12 }}>{entry ? `${entry.place}: ${entry.text}` : `On a trip going somewhere, everything “${from.title}” does goes on its Vision board. On a trip still deciding where, it becomes one of the places to choose from.`}</p>
       {!entry && !isLiked(from) && (
         <button className="use-new" onClick={() => { like(from); toast('Saved as an idea on your Board'); onClose(); }}>
           <b>Save as a new idea</b><span>Its own trip, on the Board under Ideas</span>
@@ -172,7 +191,7 @@ export function AddToTripSheet({ from, entry, onClose }: { from: ExploreTrip; en
             {(busy === t.id || matches(t, from, entry)) && <span className="pick-match">{busy === t.id ? 'Adding…' : 'Same place'}</span>}
             <span className="pick-txt">
               <b>{t.title}</b>
-              <small>{t.dates ? rangeText(t.dates.start, t.dates.end) : t.explore ? 'Idea' : 'Plan'}</small>
+              <small>{!t.destination ? `Deciding · ${(t.vibe?.ideas || []).length} place${(t.vibe?.ideas || []).length === 1 ? '' : 's'}` : t.dates ? rangeText(t.dates.start, t.dates.end) : t.explore ? 'Idea' : 'Plan'}</small>
             </span>
           </button>
         ))}
@@ -196,6 +215,7 @@ function byMatch(trips: Trip[], from: ExploreTrip, entry?: PlanEntry): Trip[] {
     const names = [t.destination?.name, ...(t.plan?.stops || []).map((s) => s.name)].map(low);
     if (city && names.some((n) => n === city)) return 0;
     if (matches(t, from, entry)) return 1;
+    if (!t.destination) return 1.5;            // still deciding where: a good home for a trip found on Explore
     return t.dates && t.dates.end >= todayIso() ? 2 : 3;
   };
   return [...trips].sort((a, b) => score(a) - score(b) || (a.dates?.start || '9').localeCompare(b.dates?.start || '9') || b.updatedAt.localeCompare(a.updatedAt));
