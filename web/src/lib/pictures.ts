@@ -50,8 +50,17 @@ class Unreachable extends Error {}
 
 const NOT_A_PHOTO = /flag|coat_of_arms|locator|_map|map_of|orthographic|emblem|seal_of|logo|icon|\.svg|portrait|headshot|pyramid|population|diagram|census|statistic|_plot|evolution_of|climate_?data|\.png|\.gif/i;
 
+// Pages that are about people or things named after a place (a footballer, a club, a film, a band), never a picture of it
+const NOT_A_PLACE = /\b(born|footballer|football|soccer|cricketer|basketball|player|athlete|singer|rapper|musician|band|album|song|actor|actress|film|movie|television|tv series|sitcom|novel|writer|poet|painter|politician|president|prime minister|minister|monarch|king of|queen of|prince|princess|sheikh|emir|businessman|businesswoman|entrepreneur|journalist|presenter|model|team|club|league|season|championship|tournament|election|company|brand|video game|\(\d{4}[–-]\d{4}\)|\d{4}[–-]\d{4}|born \d{4})\b/i;
+// Words that say a page is about something to eat or drink: those are welcome though they are not in any one city
+const FOOD = /\b(dish|food|cuisine|pastry|dessert|cake|bread|sandwich|soup|stew|sausage|cheese|wine|beer|drink|cocktail|coffee|tea|sweet|snack|tart|noodle|rice|seafood|meat|fish|spice|sauce|street food)\b/i;
+// Pictures of people in a country's tourism gallery (ministers opening things, officials meeting)
+const PEOPLE_CAPTION = /\b(president|minister|prime|king|queen|prince|princess|sheikh|emir|ambassador|delegation|meeting|official|signing|ceremony|portrait|footballer|player|team|with his|with her)\b/i;
+
 // Pictures found are kept on the device for a month: the same places come back on every screen
-const STORE = 'detour.v2.pics';
+// (v3: the ones kept before pages about people and other cities were turned away are dropped once)
+const STORE = 'detour.v2.pics3';
+try { localStorage.removeItem('detour.v2.pics'); } catch { /* nothing kept */ }
 // (a kept answer that is no longer a photo by today's rules, such as a chart kept before they knew charts, is dropped)
 const stored: Record<string, { u: string | null; t: number }> = (() => {
   try {
@@ -69,14 +78,19 @@ function remember(key: string, u: string | null) {
   } catch { /* full */ }
 }
 
-/** The main picture of the page with this title; null when it has none; throws when Wikipedia could not be reached */
-async function lookup(title: string): Promise<string | null> {
+/** The main picture of the page with this title; null when it has none; throws when Wikipedia could not be reached.
+    `near` is where it should be (a city or a country): the page then has to be a place (it has a location), mention that place, or
+    be something to eat, so "Nightlife" or "Old Town" do not bring a crowd or another city. */
+async function lookup(title: string, near?: string): Promise<string | null> {
   const res = await wiki(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
   if (!res) throw new Unreachable();
   if (!res.ok) return null;
   try {
     const page = await res.json();
     if (page.type === 'disambiguation') return null;
+    const about = `${page.description || ''}`;
+    if (NOT_A_PLACE.test(about)) return null;
+    if (near && !page.coordinates && !FOOD.test(about) && !mentions(`${about} ${page.extract || ''}`, near)) return null;
     const src: string | undefined = page.originalimage?.source || page.thumbnail?.source;
     // A country's or region's page often leads with its flag, coat of arms or a locator map: not a picture of the place
     if (!src || NOT_A_PHOTO.test(src)) return null;
@@ -87,19 +101,39 @@ async function lookup(title: string): Promise<string | null> {
 }
 
 const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+/** Whether a text names a place (any of its own words: "Abu Dhabi" by "dhabi") */
+const mentions = (text: string, place: string) => { const t = new Set(words(text)); return words(place).some((w) => t.has(w)); };
+
+// Country names, for knowing that "Portugal" is a country (its page leads with a flag, and a search finds its football team)
+let countryNames: Set<string> | null = null;
+function isCountry(name: string): boolean {
+  if (!countryNames) {
+    countryNames = new Set<string>();
+    try {
+      const names = new Intl.DisplayNames(['en'], { type: 'region' });
+      for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+        const code = String.fromCharCode(a, b);
+        try { const n = names.of(code); if (n && n !== code) countryNames.add(n.toLowerCase()); } catch { /* not a region */ }
+      }
+    } catch { /* no region names in this browser */ }
+  }
+  return countryNames.has(name.trim().toLowerCase());
+}
 
 /** The picture of the best Wikipedia match for words that are not a page's title ("Sunset at the Miradouro, Lisbon"): only a page
     whose title has the place's own name in it, so a search for "Sydney Australia" cannot land on a TV show. */
 async function search(name: string, extra = ''): Promise<string | null> {
-  const q = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: `${name} ${extra}`.trim(), gsrlimit: '8', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '960', format: 'json', origin: '*' });
+  const q = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: `${name} ${extra}`.trim(), gsrlimit: '8', prop: 'pageimages|description|coordinates', piprop: 'thumbnail', pithumbsize: '960', format: 'json', origin: '*' });
   const res = await wiki(`https://en.wikipedia.org/w/api.php?${q}`);
   if (!res) throw new Unreachable();
   try {
     const data = await res.json();
     const need = words(name);
-    const pages = Object.values(data.query?.pages || {}) as { index: number; title: string; thumbnail?: { source: string } }[];
+    const pages = Object.values(data.query?.pages || {}) as { index: number; title: string; description?: string; coordinates?: unknown[]; thumbnail?: { source: string } }[];
+    // The page is named after it, is not about a person or a team, and, when it should be somewhere, is there (or is food)
     const hit = pages.sort((a, b) => a.index - b.index).find((p) => p.thumbnail?.source && !NOT_A_PHOTO.test(p.thumbnail.source)
-      && need.every((w) => words(p.title).includes(w)));
+      && need.every((w) => words(p.title).includes(w)) && !NOT_A_PLACE.test(`${p.title} ${p.description || ''}`)
+      && (!extra || mentions(`${p.title} ${p.description || ''}`, extra) || (!!p.coordinates && !words(extra).length) || FOOD.test(p.description || '')));
     return hit?.thumbnail?.source ? tidy(hit.thumbnail.source) : null;
   } catch {
     return null;
@@ -114,7 +148,13 @@ export function pictureOf(name: string, country?: string): Promise<string | null
   if (!cache.has(key)) {
     cache.set(key, (async () => {
       try {
-        const u = (await lookup(name)) || (country ? await lookup(`${name}, ${country}`) : null) || (await search(name, country));
+        // A country: its tourism pictures, as its own page leads with a flag and a search on its name finds its football team
+        if ((!country || country.toLowerCase() === name.toLowerCase()) && isCountry(name)) {
+          const [u] = await countryPictures(name, 1);
+          if (u) { remember(key, u); return u; }
+        }
+        const near = country && country.toLowerCase() !== name.toLowerCase() ? country : undefined;
+        const u = (await lookup(name, near)) || (near ? await lookup(`${name}, ${near}`) : null) || (await search(name, near));
         remember(key, u);
         return u;
       } catch {
@@ -150,6 +190,7 @@ export function picturesOf(title: string, count = 6): Promise<string[]> {
           if (item.type !== 'image') continue;
           const src: string | undefined = item.srcset?.[item.srcset.length - 1]?.src || item.original?.source;
           if (!src || NOT_A_PHOTO.test(src) || /map/i.test(src) || item.showInGallery === false) continue;
+          if (PEOPLE_CAPTION.test(`${item.caption?.text || ''} ${item.title || ''}`)) continue;
           urls.push(tidy(src));
           if (urls.length >= count) break;
         }

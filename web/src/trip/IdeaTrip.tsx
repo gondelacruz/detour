@@ -10,7 +10,7 @@ import { useToast } from '../components/Toast';
 import { useAccount } from '../lib/account';
 import { FlyIntoPick } from '../components/FlyIntoPick';
 import { ApiError, cityInfo, PlaceHit, searchPlaces, trackedRoutes, trackRoute, TrackedRoute, tripIdeas } from '../lib/api';
-import { withDestination } from '../lib/destination';
+import { routeOfIdea, withDestination, withRoute } from '../lib/destination';
 import { MONTHS_SHORT, rangeText } from '../lib/dates';
 import { Facts, monthName, originsOf, tripMonth, useFacts } from '../lib/ideaFacts';
 import { useWhereIs } from '../lib/geo';
@@ -163,6 +163,7 @@ function SuggestSheet({ trip, known, onAdd, onClose }: { trip: Trip; known: stri
     const ask = (messages: typeof base) => tripIdeas({
       messages, ideas_now: true, start: trip.dates?.start, end: trip.dates?.end, people: trip.people.length,
       months: tripMonth(trip) ? [tripMonth(trip)!] : undefined, origins: originsOf(trip).map((o) => o.origin),
+      exclude: [...seen], names: trip.people.filter((p) => !p.me).map((p) => p.name), occasion: trip.occasion,
     });
     const seen = new Set(known);
     const keep = (list: Idea[]) => list.filter((i) => !seen.has(i.place) && (seen.add(i.place), true));
@@ -233,6 +234,7 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { let live = true; previewOf(idea, trip.dates).then((s) => live && setStops(s)); return () => { live = false; }; }, [idea, trip.dates]);
   const highlights = (stops || []).flatMap((s) => s.highlights);
+  const written = idea.route?.plan?.length ? idea.route.plan : idea.days || [];
   const where = idea.kind === 'city' ? idea.place : stops?.[0]?.name || idea.place;
   // Its own board: Detour's first go (why it fits, what to do, pictures, cost, who) until anyone changes it
   const board = useMemo<Trip>(() => ({
@@ -259,6 +261,17 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
 
   async function goWith() {
     setGoing(idea.place);
+    // An Explore trip, or days written with the idea: that route and those days
+    const route = routeOfIdea(idea);
+    if (route) {
+      const one = route.stops.length === 1;
+      const hits = await searchPlaces(one ? route.stops[0].name : route.country).catch(() => []);
+      const hit = hits.find((h) => h.kind === (one ? 'city' : 'country')) || null;
+      setGoing('');
+      updateTrip(trip.id, (t) => keepBoard(withRoute(t, route, hit), pickOf(t, idea.place)));
+      toast(`${idea.place} it is`);
+      return;
+    }
     const hits = await searchPlaces(idea.place).catch(() => []);
     const hit = hits.find((h) => h.kind === idea.kind && h.country === idea.country) || hits.find((h) => h.name === idea.place);
     if (!hit) { setGoing(''); toast(`Couldn't find ${idea.place} just now`); return; }
@@ -307,7 +320,17 @@ function IdeaCard({ trip, idea, facts }: { trip: Trip; idea: Idea; facts?: Facts
             </>
           )}
 
-          {stops && stops.length > 0 && (
+          {written.length > 0 && (
+            <>
+              <h3 className="idea-h">Day by day</h3>
+              <div className="idea-days">
+                {written.map((d, i) => (
+                  <div key={i}><b>{/[-–]/.test(d.days) ? `Days ${d.days.replace('-', '–')}` : `Day ${d.days}`}</b><span>{d.place && d.place !== idea.place ? `${d.place}: ` : ''}{d.text}</span></div>
+                ))}
+              </div>
+            </>
+          )}
+          {!written.length && stops && stops.length > 0 && (
             <>
               <h3 className="idea-h">{days ? `${days} days, roughly` : 'Roughly'}</h3>
               <div className="idea-days">

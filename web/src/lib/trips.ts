@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { HeldVisa } from './visas';
+import type { ExploreTrip } from './api';
 import { ApiError, getMe, getMyData, putMyData } from './api';
 import { daysBetween } from './dates';
 
@@ -20,7 +21,13 @@ export interface Person {
 }
 
 /** A place suggested while there is no destination: the conversation that found it is kept with the trip. */
-export interface Idea { place: string; country: string; kind: 'city' | 'country'; why: string; tags: string[] }
+export interface Idea {
+  place: string; country: string; kind: 'city' | 'country'; why: string; tags: string[];
+  /** A short plan, day by day, written with the idea */
+  days?: { days: string; place: string; text: string }[];
+  /** A whole trip from Explore added as this idea: going with it uses its route and days */
+  route?: ExploreTrip;
+}
 export interface ChatMsg { role: 'assistant' | 'user'; text: string; choices?: string[] }
 
 export interface Destination {
@@ -94,6 +101,8 @@ export interface Money {
 export interface Trip {
   id: string;
   title: string;
+  /** What the trip is for ("Eid", "Sara's birthday"): its name was made from it, and stays when a place is picked */
+  occasion?: string;
   destination?: Destination;
   /** No destination yet: the feeling the group is after */
   vibe?: { regions: string[]; feelings: string[]; chat?: ChatMsg[]; ideas?: Idea[]; saved?: string[] };

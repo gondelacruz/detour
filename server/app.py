@@ -1405,6 +1405,9 @@ class TripIdeasRequest(BaseModel):
     origins: List[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=12)
     people: int = Field(default=1, ge=1, le=30)
     ideas_now: bool = False
+    exclude: List[Annotated[str, StringConstraints(max_length=60)]] = Field(default_factory=list, max_length=40)
+    names: List[Annotated[str, StringConstraints(max_length=40)]] = Field(default_factory=list, max_length=12)
+    occasion: Optional[Annotated[str, StringConstraints(max_length=60)]] = None
 
 
 _ideas_hits = {}

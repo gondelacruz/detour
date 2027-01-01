@@ -209,7 +209,9 @@ export interface IdeasAnswer {
 export const tripIdeas = (body: {
   messages: { role: 'assistant' | 'user'; text: string }[]; months?: number[]; start?: string; end?: string;
   origins?: string[]; people?: number; ideas_now?: boolean;
-}) => apiPost<IdeasAnswer>('trip-ideas', body, 45000);
+  /** Places already shown or turned down, for different ones; the others' names and the occasion, for the trip's name */
+  exclude?: string[]; names?: string[]; occasion?: string;
+}) => apiPost<IdeasAnswer>('trip-ideas', body, 62000);
 
 // ---- Explore's search for places, not trips (server/explorespots.py) ----
 export interface ExploreSpot { name: string; kind: string; area: string; why: string; rating?: number | null; reviews?: number | null; price?: string; photo?: string; maps_url?: string; lat?: number | null; lon?: number | null; place_id?: string }
