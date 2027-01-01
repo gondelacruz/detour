@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { apiPost, getMe, getMyData, putMyData, searchPlaces } from './api';
+import { stopSavingTrips, syncTrips } from './trips';
 import { cleanVisas, HeldVisa } from './visas';
 
 // Who is using the app: their name, home city, passports and the friends they travel with, and everything else their account keeps
@@ -91,16 +92,19 @@ export async function saveAccount(next: AccountDoc) {
 export async function logIn(email: string, password: string) {
   await apiPost<{ user: { email: string; name: string } }>('auth/login', { email: email.trim(), password }, 20000);
   await loadAccount();
+  syncTrips();       // the trips made here before signing in go to the account, and the account's come here
 }
 
 export async function register(name: string, email: string, password: string) {
   await apiPost<{ user: { email: string; name: string } }>('auth/register', { name: name.trim(), email: email.trim(), password }, 20000);
   try { localStorage.removeItem('detour.account'); } catch { /* fine */ }
   await loadAccount();
+  syncTrips();
 }
 
 export async function logOut() {
   await apiPost('auth/logout', {}).catch(() => { /* the cookie goes anyway */ });
+  stopSavingTrips();
   try { localStorage.removeItem('detour.session'); localStorage.removeItem('detour.account'); } catch { /* fine */ }
   account = { signedIn: false, name: 'You', homeCountry: guessCountry(), friends: [], passports: [], visas: [], ready: true };
   doc = fullDoc(null);

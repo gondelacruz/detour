@@ -19,6 +19,7 @@ Render builds from the push. `climate_cache` and `password_resets` are created o
 |---|---|---|
 | `DATABASE_URL` | everything that is kept | Neon connection string. Without it the SQLite file is rebuilt on every start, so accounts vanish. |
 | `ANTHROPIC_API_KEY` | Dar(IA), the helper bars, city guides | Haiku 5.5 unless `DETOUR_AI_MODEL` says otherwise. |
+| `DETOUR_AI_CHAT_DAILY_LIMIT`, `DETOUR_AI_PER_PERSON_DAILY`, `DETOUR_AI_DAILY_LIMIT` | what the AI may cost | Optional. AI answers a day for everyone together (default 2000), for one person (150), and for new city guides (200). Past a limit the app answers the scripted way until the next day. With Haiku an answer costs about a tenth of a cent. |
 | `SERPAPI_KEY` | live flights, hotels, restaurants | Free plan: 240 searches a month (`SERPAPI_MONTHLY_LIMIT` is the cap Detour keeps). |
 | `DETOUR_GEO_CONTACT` | place look-ups | An email address, sent to OpenStreetMap's Nominatim as their rules ask. |
 | `CALENDARIFIC_KEY` | public holidays | Optional. |

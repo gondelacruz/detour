@@ -169,15 +169,22 @@ def set_password(conn, user_id, password, keep_token=None):
 def delete_user(conn, user_id):
     for table in ("watch_prices", "watch_history"):
         conn.execute(f"DELETE FROM {table} WHERE watch_id IN (SELECT id FROM flight_watches WHERE user_id = ?)", (user_id,))
-    for table in ("sessions", "user_data", "tracked_routes", "flight_watches", "password_resets", "reminders_sent"):
+    from server import feedback
+    feedback.forget_person(conn, user_id)
+    for table in ("sessions", "user_data", "user_trips", "tracked_routes", "flight_watches", "password_resets", "reminders_sent"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     conn.commit()
 
 
 def all_data(conn, user_id):
-    return {r["key"]: {"value": json.loads(r["value"]), "updated_at": r["updated_at"]}
-            for r in conn.execute("SELECT key, value, updated_at FROM user_data WHERE user_id = ?", (user_id,))}
+    from server import usertrips
+    out = {r["key"]: {"value": json.loads(r["value"]), "updated_at": r["updated_at"]}
+           for r in conn.execute("SELECT key, value, updated_at FROM user_data WHERE user_id = ?", (user_id,))}
+    trips = usertrips.all_trips(conn, user_id)         # kept one row each now; still here for an app on the old version
+    if trips:
+        out["trips"] = {"value": trips, "updated_at": now().isoformat()}
+    return out
 
 
 def put_data(conn, user_id, key, value):
@@ -188,6 +195,10 @@ def put_data(conn, user_id, key, value):
         value = itinerary.clean_store(value)     # text a person or a model wrote: cleaned and bounded before it is kept
     if key == "reminders":
         value = reminders.clean(value)
+    if key == "trips":                                  # an app on the old version, saving every trip at once
+        from server import usertrips
+        usertrips.put_many(conn, user_id, value)
+        return now().isoformat()
     text = json.dumps(value, separators=(",", ":"))
     if len(text.encode()) > MAX_VALUE_BYTES:
         raise ValueError("That is too big to save")

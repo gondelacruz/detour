@@ -297,3 +297,26 @@ CREATE TABLE IF NOT EXISTS reminders_sent (
   sent_at TEXT NOT NULL,
   PRIMARY KEY (user_id, key)
 );
+
+-- The v2 app's trips, one row each, so a change to one trip is saved on its own (once the "trips" item of user_data, all in one).
+-- edited_at is the trip's own updatedAt as the app stamped it: the copy edited last wins.
+CREATE TABLE IF NOT EXISTS user_trips (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trip_id TEXT NOT NULL,
+  value TEXT NOT NULL,
+  edited_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, trip_id)
+);
+
+-- What people tell the team from the app (a problem, an idea), and script errors the app met on someone's device
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  page TEXT NOT NULL,
+  contact TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);

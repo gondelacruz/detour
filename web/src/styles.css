@@ -3015,3 +3015,25 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 /* The day list on idea cards is not the small dated square that .idea-day also names (it was squashed to 40px) */
 .idea-days .idea-day { width: auto; height: auto; border-radius: 0; background: none; color: inherit; display: flex; place-items: normal; font: inherit; }
 .idea-days .idea-day b { color: var(--ink); }
+
+/* ---- Something not saved ---- */
+.save-notice { position: fixed; top: calc(8px + var(--safe-top, 0px)); left: 0; right: 0; width: min(560px, calc(100% - 28px)); z-index: 45; margin: 0 auto; display: flex; align-items: center; gap: 10px; background: #fff4ec; border: 1px solid #f0c9b3; color: var(--ink); border-radius: 14px; padding: 10px 12px; font: 500 13px/1.35 var(--sans); box-shadow: 0 6px 18px rgba(0,0,0,.06); }
+.save-notice span { flex: 1; min-width: 0; }
+.save-act { flex: none; border: 0; background: var(--ink); color: #fff; border-radius: 999px; padding: 7px 12px; font: 600 12.5px var(--sans); text-decoration: none; white-space: nowrap; }
+
+/* ---- Tell us, your information, sign-in nudge ---- */
+.fb-card { margin-top: 14px; }
+.fb-kinds { margin: 4px 0 10px; }
+.fb-card textarea { resize: vertical; min-height: 96px; font: 400 15px/1.4 var(--sans); }
+.fb-card .field + .field { margin-top: 8px; }
+.fb-privacy { margin: 10px 0 0; }
+.fb-privacy a { color: var(--accent); }
+.privacy { max-width: 640px; padding-bottom: 120px; font: 400 15px/1.55 var(--sans); }
+.privacy .lead { font-size: 16px; margin-top: 14px; }
+.privacy h2 { font: 500 22px var(--serif); margin: 26px 0 8px; }
+.privacy ul { padding-left: 18px; margin: 0 0 10px; }
+.privacy li { margin-bottom: 8px; }
+.nudge { margin: 14px 20px 0; padding: 14px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.nudge b { font: 600 14.5px var(--sans); }
+.nudge p { margin: 3px 0 0; }
+.nudge-acts { display: flex; gap: 6px; }

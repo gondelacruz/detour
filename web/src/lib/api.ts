@@ -1,3 +1,4 @@
+import type { Trip } from './trips';
 // Talks to the Detour server (server/app.py). Every call is same-origin, so the session cookie of the current app signs it.
 
 export class ApiError extends Error {
@@ -26,7 +27,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs =
 
 export const apiGet = <T>(path: string, params?: Record<string, string | number | boolean>, timeoutMs?: number) =>
   call<T>('GET', params ? `${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}` : path, undefined, timeoutMs);
-export const apiPut = <T>(path: string, body: unknown) => call<T>('PUT', path, body);
+export const apiPut = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>('PUT', path, body, timeoutMs);
 export const apiPost = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>('POST', path, body, timeoutMs);
 export const apiPatch = <T>(path: string, body: unknown) => call<T>('PATCH', path, body);
 export const apiDelete = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
@@ -199,6 +200,9 @@ export const getMe = () => apiGet<Me>('me');
 export type UserData = Record<string, { value: unknown; updated_at: string }>;
 export const getMyData = () => apiGet<UserData>('me/data');
 export const putMyData = (key: string, value: unknown) => apiPut<{ updated_at: string }>(`me/data/${key}`, { value });
+/** The v2 app's trips, one each: the copy edited last wins (server/usertrips.py) */
+export const getMyTrips = () => apiGet<{ trips: Trip[] }>('me/trips', undefined, 20000);
+export const putMyTrip = (t: Trip) => apiPut<{ stored: boolean; trip: Trip }>(`me/trips/${encodeURIComponent(t.id)}`, { value: t }, 30000);
 
 // ---- Finding a destination (server/tripideas.py) ----
 export interface IdeasAnswer {

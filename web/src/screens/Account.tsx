@@ -1,3 +1,4 @@
+import { FeedbackCard } from '../components/FeedbackCard';
 import { COMMON_ZONES, HeldVisa, untilText, validOn, visaFor as heldVisaFor, visaLine, visaName } from '../lib/visas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -41,7 +42,7 @@ export default function AccountScreen() {
           <div><h1>{account.signedIn ? 'Your account' : 'Account'}</h1></div>
         </div>
       </div>
-      {!account.ready ? <p className="pad muted" style={{ marginTop: 20 }}>One moment…</p> : !account.signedIn ? <SignIn /> : (
+      {!account.ready ? <p className="pad muted" style={{ marginTop: 20 }}>One moment…</p> : !account.signedIn ? <><SignIn /><div className="pad"><FeedbackCard signedIn={false} /></div></> : (
         <>
           <nav className="chips acc-tabs" aria-label="Account">
             {SECTIONS.map((s) => <button key={s.id} className={on === s.id ? 'on' : ''} aria-pressed={on === s.id} onClick={() => navigate(`/account/${s.id}`, { replace: true })}>{s.label}</button>)}
@@ -310,6 +311,8 @@ function Profile() {
         <div className="acc-field"><span>Visas you hold</span><Visas list={visas} onChange={setVisas} /></div>
         <div className="acc-actions"><span className="acc-ok">{saved}</span><button className="btn" onClick={async () => { await save({ name: name.trim() || p.name, phone: phone.trim(), city, nationalities: mine, visas }); flash('Changes saved'); }}>Save changes</button></div>
       </section>
+
+      <FeedbackCard signedIn />
 
       <Fold title="Change password">
       <section className="card acc-card">
