@@ -1,4 +1,5 @@
 import { MeButton } from '../components/MeButton';
+import { SignInNudge } from '../components/SignInNudge';
 import { useEffect, useMemo, useState } from 'react';
 import { coverNames, pickedOf } from '../lib/cover';
 import { Link, useNavigate } from 'react-router-dom';
@@ -94,6 +95,7 @@ export default function Board() {
         </div>
         <MeButton />
       </div>
+      <SignInNudge />
       <div className="search-row">
         <div className="search" role="search">
           <IconSearch size={18} />

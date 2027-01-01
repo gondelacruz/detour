@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useLongPress } from '../lib/longPress';
 import { AiBar, useAi } from './AiBar';
+import { SaveNotice } from './SaveNotice';
 import { IconBoard, IconGlobe, IconPlus, IconSearch, IconSpark, IconTrend } from './Icons';
 
 const TABS = [
@@ -59,7 +60,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <NavLink to="/ai" className="rail-item rail-chat" onClick={() => ai.setOpen(false)}><IconSpark /><span>Plan with AI</span></NavLink>
         <NavLink to="/add" className="btn rail-add"><IconPlus size={16} />Add a trip</NavLink>
       </aside>
-      <main className="panel"><div className="panel-inner">{children}</div></main>
+      <main className="panel"><SaveNotice /><div className="panel-inner">{children}</div></main>
       <div className="dock">
       <AiBar />
       <nav className="tabbar" aria-label="Main" ref={bar}>{TABS.map((t) => tab(t, 'tab'))}</nav>

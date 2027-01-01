@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { HeldVisa } from './visas';
 import type { ExploreTrip } from './api';
-import { ApiError, getMe, getMyData, putMyData } from './api';
+import { ApiError, getMe, getMyTrips, putMyTrip } from './api';
 import { daysBetween } from './dates';
 
 // ---- The trip ----
@@ -212,33 +212,127 @@ export function withNewBlocks(t: Trip): Trip {
 }
 
 // ---- The store ----
-// Kept in this browser (localStorage). Signed in, it is also kept on the server under the "trips" item of /api/me/data, so the
-// phone and the laptop see the same trips: the newer copy of each trip wins.
+// Kept in this browser (localStorage). Signed in, each trip is also kept on the server (/api/me/trips, one row a trip), so the
+// phone and the laptop see the same trips: the copy edited last wins. Only the trips that changed are sent, and sent again until
+// the server has them (after a failed try, a little later each time; at once when the connection comes back). useSaveState
+// tells the app when something is not saved, so it can say so.
 
 const LOCAL_KEY = 'detour.v2.trips';
+const SYNC_KEY = 'detour.v2.synced';     // {email, at: {trip id: the updatedAt the server has}}
 type Listener = () => void;
 
 let trips: Trip[] = load();
 const listeners = new Set<Listener>();
 let signedIn = false;
+let email = '';
+let synced: Record<string, string> = {};
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
+let pushing = false;
+let failures = 0;                        // tries in a row that did not reach the server
+let failingSince = 0;
+const refused = new Set<string>();       // "id@updatedAt": a copy the server would not keep (too big); tried again once changed
+let localFull = false;
 
 function load(): Trip[] {
   try { const v = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 }
 
-function emit(save = true) {
-  if (save) {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(trips)); } catch { /* storage full: the server copy still counts */ }
-    schedulePush();
-  }
-  listeners.forEach((l) => l());
+function loadSynced(forEmail: string): Record<string, string> {
+  try { const v = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); return v && v.email === forEmail && v.at && typeof v.at === 'object' ? v.at : {}; } catch { return {}; }
 }
 
-function schedulePush() {
+function keepSynced() {
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify({ email, at: synced })); } catch { /* full: sent again next time, which is harmless */ }
+}
+
+const copyKey = (t: Trip) => `${t.id}@${t.updatedAt}`;
+const unsavedTrips = () => trips.filter((t) => synced[t.id] !== t.updatedAt && !refused.has(copyKey(t)));
+
+// ---- Whether everything is saved ----
+export interface SaveState {
+  signedIn: boolean;
+  /** Trips changed here that the server does not have yet */
+  unsaved: number;
+  /** Tries to send them keep failing (no connection, or the server is down), since this time */
+  failingSince: number;
+  /** Trips the server would not keep as they are (too big) */
+  refused: string[];
+  /** This browser's storage is full: the latest changes may not be kept here */
+  localFull: boolean;
+}
+let saveState: SaveState = { signedIn: false, unsaved: 0, failingSince: 0, refused: [], localFull: false };
+const saveListeners = new Set<Listener>();
+
+function updateSaveState() {
+  const next: SaveState = {
+    signedIn, unsaved: signedIn ? unsavedTrips().length : 0, failingSince: signedIn && failures ? failingSince : 0,
+    refused: signedIn ? trips.filter((t) => refused.has(copyKey(t)) && !t.deleted).map((t) => t.title) : [], localFull,
+  };
+  if (JSON.stringify(next) === JSON.stringify(saveState)) return;
+  saveState = next;
+  saveListeners.forEach((l) => l());
+}
+
+export function useSaveState(): SaveState {
+  return useSyncExternalStore((l) => { saveListeners.add(l); return () => saveListeners.delete(l); }, () => saveState);
+}
+
+/** "Try now" */
+export function retrySaving() { failures = 0; schedulePush(0); }
+
+function saveHere() {
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(trips)); localFull = false; } catch { localFull = true; }
+}
+
+function emit(save = true) {
+  if (save) { saveHere(); schedulePush(); }
+  listeners.forEach((l) => l());
+  updateSaveState();
+}
+
+function schedulePush(delay = 1200) {
   if (!signedIn) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { putMyData('trips', trips).catch(() => { /* tried again on the next change */ }); }, 1200);
+  pushTimer = setTimeout(() => { flush(); }, delay);
+}
+
+async function flush() {
+  if (pushing || !signedIn) return;
+  pushing = true;
+  let took = false;
+  try {
+    for (const t of unsavedTrips()) {
+      try {
+        const r = await putMyTrip(t);
+        if (r.stored) synced[t.id] = t.updatedAt;
+        else if (r.trip?.updatedAt) {
+          // The server's copy was edited later, on another device: it wins, unless this one has changed again since
+          synced[t.id] = r.trip.updatedAt;
+          const now = trips.find((x) => x.id === t.id);
+          if (now && now.updatedAt <= r.trip.updatedAt) { trips = trips.map((x) => (x.id === t.id ? r.trip : x)); took = true; }
+        }
+        failures = 0;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) { signedIn = false; break; }
+        if (err instanceof ApiError && (err.status === 413 || err.status === 400)) { refused.add(copyKey(t)); continue; }
+        if (!failures) failingSince = Date.now();
+        failures += 1;
+        break;
+      }
+    }
+    keepSynced();
+  } finally {
+    pushing = false;
+  }
+  if (took) { saveHere(); listeners.forEach((l) => l()); }
+  updateSaveState();
+  if (signedIn && unsavedTrips().length) schedulePush(failures ? Math.min(60000, 3000 * 2 ** Math.min(failures - 1, 5)) : 300);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { failures = 0; schedulePush(0); });
+  // Closing the app or switching away: send what is left now rather than in a second
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && unsavedTrips().length) schedulePush(0); });
 }
 
 /** The newer copy of each trip, from both lists. Deleted trips stay as markers so a deletion reaches the other device. */
@@ -251,20 +345,35 @@ export function mergeTrips(mine: Trip[], theirs: Trip[]): Trip[] {
   return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/** Brings this browser and the account together: the server's newer trips come here, and this browser's newer ones (and
+    trips made before signing in) are sent. Called at start, when the app comes back into view, and every few minutes. */
 export async function syncTrips(): Promise<{ signedIn: boolean; email?: string }> {
   try {
     const me = await getMe();
+    if (me.user.email !== email) { email = me.user.email; synced = loadSynced(email); refused.clear(); }
     signedIn = true;
-    const data = await getMyData();
-    const theirs = Array.isArray(data.trips?.value) ? (data.trips.value as Trip[]) : [];
+    const theirs = ((await getMyTrips()).trips || []).filter((t) => t && typeof t.id === 'string' && typeof t.updatedAt === 'string');
+    theirs.forEach((t) => { synced[t.id] = t.updatedAt; });
+    // The server forgot a trip it had (an account moved, say): send it again
+    Object.keys(synced).forEach((id) => { if (!theirs.some((t) => t.id === id)) delete synced[id]; });
+    keepSynced();
     const merged = mergeTrips(trips, theirs);
-    if (JSON.stringify(merged) !== JSON.stringify(trips)) { trips = merged; emit(); } else if (JSON.stringify(theirs) !== JSON.stringify(merged)) schedulePush();
+    if (JSON.stringify(merged) !== JSON.stringify(trips)) { trips = merged; saveHere(); listeners.forEach((l) => l()); }
+    schedulePush(0);
+    updateSaveState();
     return { signedIn: true, email: me.user.email };
   } catch (err) {
-    signedIn = false;
-    if (!(err instanceof ApiError)) console.warn('Trips are kept in this browser only:', err);
-    return { signedIn: false };
+    if (err instanceof ApiError && err.status === 401) { signedIn = false; updateSaveState(); return { signedIn: false }; }
+    if (!(err instanceof ApiError)) console.warn('Could not reach the server; trips are kept in this browser for now:', err);
+    return { signedIn };
   }
+}
+
+/** Signing out: this browser keeps its trips, and stops sending them */
+export function stopSavingTrips() {
+  signedIn = false; email = ''; synced = {}; failures = 0; refused.clear(); clearTimeout(pushTimer);
+  try { localStorage.removeItem(SYNC_KEY); } catch { /* fine */ }
+  updateSaveState();
 }
 
 const subscribe = (l: Listener) => { listeners.add(l); return () => listeners.delete(l); };

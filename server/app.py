@@ -7,6 +7,7 @@ import os
 import re
 import threading
 from pathlib import Path
+import hashlib
 import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, List, Literal, Optional
@@ -18,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
+from . import usertrips, feedback as feedback_box  # noqa: E402
 from . import ai_content, airports, bookingread, tripadvice, costs, dashcards, exploreask, assistant, routecheck, auth, dayfill, climate, deck, deck_pptx, geo, gflights, itinerary as itinerary_doc, itinerary_chat, links, live, mailer, optimizer, places as finder, planner, publicdays, tracking, flightwatch, ground, linkread, tripideas, exploretrips, roam, screenai, fly_into, besttime, explorespots, spotdetail
 from .codes import airport_ids, place_code
 from .db import connect, create_schema
@@ -255,6 +257,49 @@ def put_my_data(key: str, item: DataItem, user=Depends(current_user), conn=Depen
         raise HTTPException(400, str(err))
 
 
+class FeedbackIn(BaseModel):
+    kind: Literal["problem", "idea", "error"]
+    text: str = Field(min_length=1, max_length=6000)
+    page: str = Field(default="", max_length=300)
+    contact: str = Field(default="", max_length=200)
+
+
+_feedback_hits = {}
+
+
+@app.post("/api/feedback")
+def send_feedback(body: FeedbackIn, request: Request, background: BackgroundTasks, conn=Depends(get_conn)):
+    """A problem or an idea someone tells the team, or a script error their device met (server/feedback.py)"""
+    if not _within_limit(_feedback_hits, request, 20):
+        raise HTTPException(429, "That is a lot at once. Try again in a while.")
+    user = auth.user_for_token(conn, request.cookies.get(COOKIE))
+    try:
+        mail = feedback_box.keep(conn, body.kind, body.text, body.page, body.contact, request.headers.get("user-agent", ""),
+                                 user["id"] if user else None)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    if mail and mailer.provider():
+        background.add_task(feedback_box.send, body.kind, body.text.strip()[:4000], body.page, body.contact,
+                            user["email"] if user else "")
+    return {"ok": True}
+
+
+@app.get("/api/me/trips")
+def my_trips(user=Depends(current_user), conn=Depends(get_conn)):
+    return {"trips": usertrips.all_trips(conn, user["id"])}
+
+
+@app.put("/api/me/trips/{trip_id}")
+def put_my_trip(trip_id: str, item: DataItem, user=Depends(current_user), conn=Depends(get_conn)):
+    """Saves one trip; the copy edited last wins. {"stored": false, "trip": ...} gives back the newer copy kept here."""
+    try:
+        return usertrips.put(conn, user["id"], trip_id, item.value)
+    except usertrips.TooBig as err:
+        raise HTTPException(413, str(err))
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+
+
 @app.post("/api/me/password")
 def change_password(body: PasswordChange, request: Request, background: BackgroundTasks, user=Depends(current_user), conn=Depends(get_conn)):
     row = auth.find_user(conn, user["email"])
@@ -294,7 +339,7 @@ FLY_INTO_PER_HOUR = int(os.environ.get("DETOUR_FLY_INTO_PER_HOUR", "30"))
 def fly_into_country(body: FlyIntoRequest, request: Request, conn=Depends(get_conn)):
     """The airport to fly into for a trip that is a country so far: {country, city, code, why, by, options}."""
     use_ai = ai_content.configured() and _within_limit(_fly_hits, request, FLY_INTO_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     try:
         got = fly_into.choose(conn, body.country, body.origins, body.month, body.context, use_ai=use_ai)
     except ValueError as err:
@@ -318,7 +363,7 @@ BEST_TIME_PER_HOUR = int(os.environ.get("DETOUR_BEST_TIME_PER_HOUR", "40"))
 def best_time(body: BestTimeRequest, request: Request, conn=Depends(get_conn)):
     """The best day and part of the day in a trip for one place: {day, when, why, by}."""
     use_ai = ai_content.configured() and _within_limit(_best_hits, request, BEST_TIME_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     try:
         got = besttime.choose(body.days, body.place, use_ai=use_ai)
     except ValueError as err:
@@ -870,7 +915,35 @@ class AssistantRequest(BaseModel):
 
 _chat_hits = {}   # client address -> times of its recent helper questions
 CHAT_PER_HOUR = int(os.environ.get("DETOUR_AI_CHAT_PER_HOUR", "30"))
-CHAT_DAILY_LIMIT = int(os.environ.get("DETOUR_AI_CHAT_DAILY_LIMIT", "400"))
+CHAT_DAILY_LIMIT = int(os.environ.get("DETOUR_AI_CHAT_DAILY_LIMIT", "2000"))     # for everyone together
+AI_PER_PERSON_DAILY = int(os.environ.get("DETOUR_AI_PER_PERSON_DAILY", "150"))   # for one person, so one keen user cannot use up the day
+_ai_people: dict = {}    # (day, person) -> AI answers given today
+
+
+def _person_of(request: Request) -> str:
+    """Who is asking: the signed-in session when there is one, else the visitor's address."""
+    if request is None:               # called directly (tests, scripts)
+        return "unknown"
+    token = request.cookies.get(COOKIE)
+    if token:
+        return "s:" + hashlib.sha256(token.encode()).hexdigest()[:20]
+    return "ip:" + _client_of(request)
+
+
+def _ai_room(conn, request: Request) -> bool:
+    """True when the AI may answer this request: under the day's limit for everyone and for this person (and counts it). When
+    it is not, the endpoints answer the scripted way, as without a key."""
+    if ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+        return False
+    day, who = date.today().isoformat(), _person_of(request)
+    used = _ai_people.get((day, who), 0)
+    if used >= AI_PER_PERSON_DAILY:
+        return False
+    if len(_ai_people) > 5000:
+        for k in [k for k in _ai_people if k[0] != day]:
+            del _ai_people[k]
+    _ai_people[(day, who)] = used + 1
+    return True
 
 
 def _chat_allowed(request: Request) -> bool:
@@ -897,7 +970,7 @@ def ask_assistant(body: AssistantRequest, request: Request, conn=Depends(get_con
         raise HTTPException(503, {"code": "not_configured", "message": "The helper is not set up on this server yet."})
     if not _chat_allowed(request):
         raise HTTPException(429, {"code": "rate", "message": "That is a lot of questions. Try again in a little while."})
-    if ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+    if not _ai_room(conn, request):
         raise HTTPException(429, {"code": "budget", "message": "The helper has had its questions for today. Pick one of the options above."})
     ai_content._count(conn, 1, "chat")        # counted when asked, so a failing request cannot be retried without limit
     conn.commit()
@@ -927,7 +1000,7 @@ def explore_ask(body: ExploreAskRequest, request: Request, conn=Depends(get_conn
     holiday"), the month it is about and a sentence to show. The model answers when it is set up and today's budget allows; a
     hand-written guide answers otherwise (server/exploreask.py). Returns {say, countries, cities, month, by_ai}."""
     use_ai = ai_content.configured() and _within_limit(_explore_hits, request, EXPLORE_ASK_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
@@ -971,7 +1044,7 @@ def explore_trips(body: ExploreTripsRequest, request: Request, conn=Depends(get_
     # The model writes the trips whenever it can (fresh ones for exactly what was asked); the hand-written trips are what is
     # shown when it is not set up, today's budget is spent, or it fails
     use_ai = ai_content.configured() and _within_limit(_explore_trip_hits, request, EXPLORE_TRIPS_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
@@ -1011,7 +1084,7 @@ def explore_spots(body: ExploreSpotsRequest, request: Request, conn=Depends(get_
         return remembered
     maps = lambda: _within_limit(_find_hits, request, FIND_PER_HOUR)
     if not ai_content.configured() or not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) \
-            or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+            or not _ai_room(conn, request):
         # without the AI, a search for food is still answered by Google Maps
         found = explorespots.from_maps_only(conn, body.text, allow=maps)
         if found:
@@ -1048,7 +1121,7 @@ def explore_spot(body: ExploreSpotRequest, request: Request, conn=Depends(get_co
         return remembered
     maps = lambda: _within_limit(_find_hits, request, FIND_PER_HOUR)
     spot = body.model_dump()
-    if not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+    if not _within_limit(_spot_hits, request, EXPLORE_SPOTS_PER_HOUR) or not _ai_room(conn, request):
         raise HTTPException(429, {"code": "rate", "message": "Try again in a little while."})
     if ai_content.configured():
         ai_content._count(conn, 1, "chat")
@@ -1154,7 +1227,7 @@ EXPLORE_PLANS_PER_HOUR = int(os.environ.get("DETOUR_EXPLORE_PLANS_PER_HOUR", "60
 def explore_plan(body: ExplorePlanRequest, request: Request, conn=Depends(get_conn)):
     """What you'd do each day on a trip found on Explore, written when the trip is opened: {plan: [{days, place, text}]}."""
     if not (ai_content.configured() and _within_limit(_explore_plan_hits, request, EXPLORE_PLANS_PER_HOUR)
-            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+            and _ai_room(conn, request)):
         raise HTTPException(503, "Day plans need Detour's AI, which is not available right now. Try again later.")
     ai_content._count(conn, 1, "chat")
     conn.commit()
@@ -1187,7 +1260,7 @@ DAY_FILLS_PER_HOUR = int(os.environ.get("DETOUR_DAY_FILLS_PER_HOUR", "60"))
 def day_fill(body: DayFillRequest, request: Request, conn=Depends(get_conn)):
     """Things to do for a day's empty slots (the trip page's day editor): {items: [{slot, name, kind, area, note, hours}]}."""
     if not (ai_content.configured() and _within_limit(_day_fill_hits, request, DAY_FILLS_PER_HOUR)
-            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+            and _ai_room(conn, request)):
         raise HTTPException(503, "Filling the day needs Detour's AI, which is not available right now. Try again later.")
     ai_content._count(conn, 1, "chat")
     conn.commit()
@@ -1245,7 +1318,7 @@ ADVICE_PER_HOUR = int(os.environ.get("DETOUR_TRIP_ADVICE_PER_HOUR", "30"))
 
 def _advice_allowed(request, conn):
     if not (ai_content.configured() and _within_limit(_advice_hits, request, ADVICE_PER_HOUR)
-            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+            and _ai_room(conn, request)):
         raise HTTPException(503, "This needs Detour's AI, which is not available right now. Try again later.")
     ai_content._count(conn, 1, "chat")
     conn.commit()
@@ -1322,7 +1395,7 @@ def bookings_read(body: BookingReadRequest, request: Request, conn=Depends(get_c
     if not (body.text.strip() or body.files):
         raise HTTPException(400, "Paste the confirmation or add a file.")
     if not (ai_content.configured() and _within_limit(_booking_read_hits, request, BOOKING_READS_PER_HOUR)
-            and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT):
+            and _ai_room(conn, request)):
         raise HTTPException(503, "Reading bookings needs Detour's AI, which is not available right now. Add it by hand for now.")
     ai_content._count(conn, 1, "chat")
     conn.commit()
@@ -1366,7 +1439,7 @@ def screen_ask(body: ScreenAskRequest, request: Request, conn=Depends(get_conn))
         raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
     if not _chat_allowed(request):
         raise HTTPException(429, {"code": "rate", "message": "That is a lot of questions. Try again in a little while."})
-    if ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+    if not _ai_room(conn, request):
         raise HTTPException(429, {"code": "budget", "message": "The AI has had its questions for today. Try again tomorrow."})
     ai_content._count(conn, 1, "chat")
     conn.commit()
@@ -1387,7 +1460,7 @@ def activity_brief(request: Request, name: str = Query(..., min_length=1, max_le
     """The page about one thing to do: {about, highlights, tips, how_long, best_time, cost, good_for, nearby} (screenai.brief)."""
     if not ai_content.configured():
         raise HTTPException(503, {"code": "not_configured", "message": "The AI is not set up on this server yet."})
-    if not _within_limit(_brief_hits, request, 120) or ai_content._used_today(conn, "chat") >= CHAT_DAILY_LIMIT:
+    if not _within_limit(_brief_hits, request, 120) or not _ai_room(conn, request):
         raise HTTPException(429, {"code": "rate", "message": "Try again in a little while."})
     ai_content._count(conn, 1, "chat")
     conn.commit()
@@ -1419,7 +1492,7 @@ def trip_ideas(body: TripIdeasRequest, request: Request, conn=Depends(get_conn))
     """Finding a destination (the v2 app): one more question with answers to tap, or a few destinations with why each fits
     (server/tripideas.py). The model leads when it is set up and the budget allows; a scripted version answers otherwise."""
     use_ai = ai_content.configured() and _within_limit(_ideas_hits, request, TRIP_IDEAS_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
@@ -1448,7 +1521,7 @@ def link_places(body: LinkPlacesRequest, request: Request, conn=Depends(get_conn
     with the link, 429 for too many."""
     if not _within_limit(_link_hits, request, LINK_PER_HOUR):
         raise HTTPException(429, "That is a lot of links. Try again in a little while.")
-    use_ai = ai_content.configured() and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+    use_ai = ai_content.configured() and _ai_room(conn, request)
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
@@ -1530,7 +1603,7 @@ def dashboard_card(body: DashCardRequest, request: Request, conn=Depends(get_con
     """A dashboard card from a sentence typed in the AI bar: {card: {kind, title, params} or null, say, by_ai}. card is null when
     the sentence does not ask for a card (the page then lets the usual helper answer)."""
     use_ai = ai_content.configured() and _within_limit(_dash_hits, request, DASH_CARD_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()
@@ -1568,7 +1641,7 @@ def route_check(body: RouteCheckRequest, request: Request, conn=Depends(get_conn
     """A second look at Plan my trip's multi-stop routes: distance rules always, and the AI when it is set up and today's
     helper budget allows. Returns {checked_by_ai, verdicts: [{ok, reason}]}, one verdict per route."""
     use_ai = ai_content.configured() and _within_limit(_route_hits, request, ROUTE_CHECK_PER_HOUR) \
-        and ai_content._used_today(conn, "chat") < CHAT_DAILY_LIMIT
+        and _ai_room(conn, request)
     if use_ai:
         ai_content._count(conn, 1, "chat")
         conn.commit()

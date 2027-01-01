@@ -21,7 +21,7 @@ Settings (environment variables):
   DETOUR_AI_CHAT_MODEL       the model for the helper in Plan my trip (default: the same).
   DETOUR_AI_EFFORT           how hard the model thinks about a guide: low, medium, high (default: the model's own, medium).
                              Set it to "none" to leave the setting out of the request (for a model that does not know it).
-  DETOUR_AI_DAILY_LIMIT      requests Detour may make in one day (default 60), counted in table ai_usage.
+  DETOUR_AI_DAILY_LIMIT      requests Detour may make in one day for city guides (default 200), counted in table ai_usage.
   DETOUR_AI_CONTENT_DAYS     how long a guide is reused before it is written again (default 90).
   DETOUR_AI_WAIT_SECONDS     how long a deck waits for new guides before it uses what it has (default 50).
 
@@ -453,7 +453,7 @@ def guides_for(conn, stops, call=None, refresh=False, wait_seconds=None):
     todo = [n for n in names if n not in out]
 
     if todo and (call is not None or configured()):
-        room = max(0, int(_number("DETOUR_AI_DAILY_LIMIT", 60)) - _used_today(conn))
+        room = max(0, int(_number("DETOUR_AI_DAILY_LIMIT", 200)) - _used_today(conn))
         todo = todo[:room // 2] if room < 2 * len(todo) else todo        # a place can need two requests
         facts = []
         for n in todo:

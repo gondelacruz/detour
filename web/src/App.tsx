@@ -28,6 +28,7 @@ import Schedule from './trip/Schedule';
 import TripHome from './trip/TripHome';
 import TripLayout from './trip/TripLayout';
 import PlacePage from './screens/PlacePage';
+import Privacy from './screens/Privacy';
 
 export default function App() {
   useReminderSync();
@@ -37,7 +38,9 @@ export default function App() {
     // Coming back to the app: the other device (or someone the trip is shared with) may have changed a trip
     const onFocus = () => { if (document.visibilityState === 'visible') { syncTrips(); pullAll(); } };
     document.addEventListener('visibilitychange', onFocus);
-    return () => document.removeEventListener('visibilitychange', onFocus);
+    // Left open (a laptop tab), it still hears of changes made on the phone
+    const every = setInterval(() => { if (document.visibilityState === 'visible') syncTrips(); }, 3 * 60 * 1000);
+    return () => { document.removeEventListener('visibilitychange', onFocus); clearInterval(every); };
   }, []);
   return (
     <BrowserRouter>
@@ -72,6 +75,7 @@ export default function App() {
           <Route path="/roam/country/:name" element={<Shell><PlacePage key="country" kind="country" /></Shell>} />
           <Route path="/track" element={<Shell><Track /></Shell>} />
           <Route path="/reset/:token" element={<Shell><ResetPassword /></Shell>} />
+          <Route path="/privacy" element={<Shell><Privacy /></Shell>} />
           <Route path="*" element={<Navigate to="/board" replace />} />
         </Routes>
         <Guide />
