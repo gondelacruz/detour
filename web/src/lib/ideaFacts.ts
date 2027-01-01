@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAccount } from './account';
 import { cityInfo, countryInfo, Fare, faresFrom, flyInto, FlyInto, visaFor, VisaCheck } from './api';
+import { HeldVisa, visaFor as heldVisaFor, visaName } from './visas';
 import { countries } from './countries';
 import { daysBetween, MONTHS, MONTHS_SHORT } from './dates';
 import { Idea, Person, sameCity, Trip } from './trips';
@@ -90,15 +91,24 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
   // Visas: every passport anyone holds, against the country; the hardest one is what the group needs
   const code = codeOf(country);
   let visa: Facts['visa'];
-  const passports = t.people.flatMap((p) => (p.passports || []).map((name) => ({ p, code: codeOf(name) }))).filter((x) => x.code);
-  if (code && passports.length) {
+  // Someone holding a valid visa for the country (a Schengen visa, for Spain) needs nothing more, whatever their passport
+  const onDay = t.dates?.end || t.dates?.start;
+  const held = code ? t.people.map((p) => ({ p, v: heldVisaFor(p.visas, code, onDay) })).filter((x): x is { p: Person; v: HeldVisa } => !!x.v) : [];
+  const passports = t.people.filter((p) => !held.some((h) => h.p.id === p.id))
+    .flatMap((p) => (p.passports || []).map((name) => ({ p, code: codeOf(name) }))).filter((x) => x.code);
+  if (code && (passports.length || held.length)) {
     const checks = await Promise.all(passports.map((x) => once(`visa:${x.code}:${code}`, () => visaFor(x.code!, code)).then((v) => ({ ...x, v })).catch(() => null)));
     const got = checks.filter(Boolean) as { p: Person; v: VisaCheck }[];
     const rank = { free: 0, electronic: 1, visa: 2, banned: 3 };
-    if (got.length) {
-      const worst = got.reduce((a, b) => (rank[b.v.group] > rank[a.v.group] ? b : a));
-      visa = worst.v.group === 'free'
-        ? { label: 'None', group: 'free', who: got.length > 1 ? `for all ${got.length} passports` : 'for your passport' }
+    // One person's several passports: their easiest one counts
+    const best = new Map<string, { p: Person; v: VisaCheck }>();
+    for (const g of got) { const now = best.get(g.p.id); if (!now || rank[g.v.group] < rank[now.v.group]) best.set(g.p.id, g); }
+    const each = [...best.values()];
+    const holder = (h: { p: Person; v: HeldVisa }) => `${h.p.me ? 'your' : `${h.p.name}'s`} ${visaName(h.v)}`;
+    if (each.length || held.length) {
+      const worst = each.length ? each.reduce((a, b) => (rank[b.v.group] > rank[a.v.group] ? b : a)) : null;
+      visa = !worst || worst.v.group === 'free'
+        ? { label: 'None', group: 'free', who: held.length ? `with ${held.map(holder).join(' and ')}` : each.length > 1 ? `for all ${each.length} passports` : 'for your passport' }
         : { label: worst.v.label, group: worst.v.group, who: `for ${worst.p.me ? 'your' : `${worst.p.name}'s`} passport` };
     }
   }
@@ -114,7 +124,7 @@ async function load(t: Trip, idea: Idea, homeCity?: string): Promise<Facts> {
 export function useFacts(trip: Trip, ideas: Idea[]): Record<string, Facts> {
   const account = useAccount();
   const [facts, setFacts] = useState<Record<string, Facts>>({});
-  const key = JSON.stringify([ideas.map((i) => i.place), trip.people.map((p) => [p.from, p.passports]), trip.dates, trip.dateLimits?.months, account.homeCity, trip.flyInto]);
+  const key = JSON.stringify([ideas.map((i) => i.place), trip.people.map((p) => [p.from, p.passports, p.visas]), trip.dates, trip.dateLimits?.months, account.homeCity, trip.flyInto]);
   useEffect(() => {
     let live = true;
     ideas.forEach((idea) => {

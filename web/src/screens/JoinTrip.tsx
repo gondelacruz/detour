@@ -21,7 +21,7 @@ export default function JoinTrip() {
   async function join() {
     setBusy(true); setProblem('');
     try {
-      const t = await joinTrip(invite, { name: account.name, from: account.homeCity, passports: account.passports });
+      const t = await joinTrip(invite, { name: account.name, from: account.homeCity, passports: account.passports, visas: account.visas });
       navigate(`/trip/${t.id}`, { replace: true });
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : 'Could not join just now. Try again.');

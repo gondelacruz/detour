@@ -1,3 +1,4 @@
+import { COMMON_ZONES, HeldVisa, untilText, validOn, visaFor as heldVisaFor, visaLine, visaName } from '../lib/visas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Flag } from '../components/Flag';
@@ -24,7 +25,7 @@ const ANY_AIRLINE = 'Any airline';
 const ANYWHERE = 'Anywhere';
 const VISA_TEXT = { free: 'Visa free', electronic: 'e-Visa or ETA', visa: 'Visa needed', banned: 'Not allowed' } as const;
 const euros = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`;
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+const initials = (name: string) => name.replace(/\s*\(.*\)/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 const codeOf = (country: string) => countries().find((c) => c.name.toLowerCase() === country.toLowerCase())?.code;
 
 export default function AccountScreen() {
@@ -183,6 +184,53 @@ function Passports({ list, onChange }: { list: string[]; onChange: (l: string[])
   );
 }
 
+/** The visas someone holds: where each is for (the Schengen area or a country) and the month it runs out */
+function Visas({ list, onChange }: { list: HeldVisa[]; onChange: (l: HeldVisa[]) => void }) {
+  const [q, setQ] = useState('');
+  const [zone, setZone] = useState('');
+  const [until, setUntil] = useState('');
+  const taken = (z: string) => list.some((v) => v.zone.toLowerCase() === z.toLowerCase());
+  const t = q.trim().toLowerCase();
+  const found = t ? [...COMMON_ZONES.filter((z) => z.toLowerCase().includes(t)), ...findCountries(q, 8).map((c) => c.name)]
+    .filter((z, i, all) => all.indexOf(z) === i && !taken(z)).slice(0, 6) : [];
+  const add = () => { if (!zone) return; onChange([...list, { zone, ...(until ? { until } : {}) }]); setZone(''); setUntil(''); setQ(''); };
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  return (
+    <div className="acc-visas">
+      {list.length > 0 && (
+        <div className="acc-pass-chips">
+          {list.map((v) => (
+            <span key={v.zone} className={`acc-chip${validOn(v) ? '' : ' expired'}`}>
+              {v.zone === 'Schengen' ? <span className="acc-eu" aria-hidden="true">EU</span> : <Flag country={v.zone} size={16} />}
+              {visaName(v)}{v.until ? <small>{validOn(v) ? untilText(v) : 'expired'}</small> : null}
+              <button type="button" aria-label={`Remove the ${visaName(v)}`} onClick={() => onChange(list.filter((x) => x !== v))}><IconClose size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      {zone ? (
+        <div className="acc-visa-add">
+          <span className="acc-chip big">{visaName({ zone })}<button type="button" aria-label="Pick another" onClick={() => setZone('')}><IconClose size={12} /></button></span>
+          <label className="acc-visa-until"><span>Valid until</span><input className="field" type="month" min={thisMonth} value={until} onChange={(e) => setUntil(e.target.value)} /></label>
+          <button type="button" className="btn small" onClick={add}><IconPlus />Add visa</button>
+        </div>
+      ) : (
+        <>
+          <div style={{ position: 'relative' }}>
+            <input className="field" placeholder={list.length ? 'Another visa: Schengen, United States…' : 'A visa you hold: Schengen, United States…'} value={q} onChange={(e) => setQ(e.target.value)} />
+            {found.length > 0 && (
+              <div className="drop" role="listbox">{found.map((z) => <button type="button" key={z} role="option" aria-selected="false" onClick={() => { setZone(z); setQ(''); }}><b>{visaName({ zone: z })}</b>{z === 'Schengen' && <small> · 29 countries, Spain, France, Italy…</small>}</button>)}</div>
+            )}
+          </div>
+          {!list.length && !q && (
+            <div className="acc-visa-quick">{COMMON_ZONES.slice(0, 3).map((z) => <button type="button" key={z} className="chip" onClick={() => setZone(z)}>+ {z}</button>)}</div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function Place({ value, placeholder, onPick, id }: { value: string; placeholder: string; onPick: (v: string) => void; id: string }) {
   return value
     ? <span className="acc-chip big">{value}<button type="button" aria-label={`Remove ${value}`} onClick={() => onPick('')}><IconClose size={12} /></button></span>
@@ -213,6 +261,7 @@ function Profile() {
   const [phone, setPhone] = useState(p.phone || '');
   const [city, setCity] = useState(p.city || '');
   const [mine, setMine] = useState<string[]>(p.nationalities || []);
+  const [visas, setVisas] = useState<HeldVisa[]>(p.visas || []);
   const [saved, flash] = useFlash();
   const [picNote, setPicNote] = useState('');
   const upload = useRef<HTMLInputElement>(null);
@@ -252,13 +301,14 @@ function Profile() {
 
       <section className="card acc-card">
         <h3>Personal details</h3>
-        <p className="small muted">Your passports go into every visa check, so Detour knows where you can go.</p>
+        <p className="small muted">Your passports and the visas you hold go into every visa check, so Detour knows where you can go.</p>
         <label className="acc-field"><span>Full name</span><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="acc-field"><span>Email</span><input className="field" value={account.email || ''} readOnly /></label>
         <label className="acc-field"><span>Phone</span><input className="field" type="tel" placeholder="+34 600 000 000" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
         <div className="acc-field"><span>Home city</span><Place id="acc-city" value={city} placeholder="City or airport" onPick={setCity} /></div>
         <div className="acc-field"><span>Your passports</span><Passports list={mine} onChange={setMine} /></div>
-        <div className="acc-actions"><span className="acc-ok">{saved}</span><button className="btn" onClick={async () => { await save({ name: name.trim() || p.name, phone: phone.trim(), city, nationalities: mine }); flash('Changes saved'); }}>Save changes</button></div>
+        <div className="acc-field"><span>Visas you hold</span><Visas list={visas} onChange={setVisas} /></div>
+        <div className="acc-actions"><span className="acc-ok">{saved}</span><button className="btn" onClick={async () => { await save({ name: name.trim() || p.name, phone: phone.trim(), city, nationalities: mine, visas }); flash('Changes saved'); }}>Save changes</button></div>
       </section>
 
       <Fold title="Change password">
@@ -304,7 +354,7 @@ function Travellers() {
   return (
     <>
       <div className="between acc-head">
-        <p className="small muted">The friends and family you travel with: their passports and where they live, ready for a quick check.</p>
+        <p className="small muted">The friends and family you travel with: their passports, visas and where they live, ready for a quick check.</p>
         <button className="btn" onClick={() => { setOpen(doc.travellers.length); set([...doc.travellers, { name: '', origin: null, nationalities: [] }]); }}><IconPlus />Add</button>
       </div>
       {doc.travellers.length > 1 && <label className="acc-search"><IconSearch /><input type="search" placeholder="Search travellers" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
@@ -319,13 +369,14 @@ function Travellers() {
               <button className="back" aria-label={`Remove ${t.name || 'traveller'}`} onClick={() => { setOpen(null); set(doc.travellers.filter((_, j) => j !== i)); }}><IconClose /></button>
             </div>
             <div className="acc-field"><span>Passports</span><Passports list={t.nationalities} onChange={(l) => set(doc.travellers.map((x, j) => (j === i ? { ...x, nationalities: l } : x)))} /></div>
+            <div className="acc-field"><span>Visas they hold</span><Visas list={t.visas || []} onChange={(l) => set(doc.travellers.map((x, j) => (j === i ? { ...x, visas: l } : x)))} /></div>
             <div className="acc-field"><span>Lives in</span><Place id={`acc-t-${i}`} value={t.origin || ''} placeholder="City or airport" onPick={(v) => set(doc.travellers.map((x, j) => (j === i ? { ...x, origin: v || null } : x)))} /></div>
             {t.name && <button className="btn ghost acc-done" onClick={() => setOpen(null)}>Done</button>}
           </article>
         ) : (
           <button key={i} className="card acc-mini" onClick={() => setOpen(i)} aria-label={`Edit ${t.name}`}>
             <span className="acc-avatar">{initials(t.name)}</span>
-            <span className="acc-mini-txt"><b>{t.name}</b><small>{t.origin ? `Lives in ${t.origin}` : 'Add where they live'}</small></span>
+            <span className="acc-mini-txt"><b>{t.name}</b><small>{[t.origin ? `Lives in ${t.origin}` : 'Add where they live', ...(t.visas || []).filter((v) => validOn(v)).map(visaLine)].join(' · ')}</small></span>
             <span className="acc-flags">{t.nationalities.length ? t.nationalities.map((c) => <Flag key={c} country={c} size={22} />) : <small>No passport</small>}</span>
             <i className="acc-chev" aria-hidden="true">›</i>
           </button>
@@ -340,7 +391,8 @@ function Travellers() {
 function VisaCheckCard() {
   const doc = useAccountDoc();
   const [dest, setDest] = useState<{ name: string; code: string } | null>(null);
-  const people = useMemo(() => [{ name: `${doc.profile.name} (you)`, passports: doc.profile.nationalities || [] }, ...doc.travellers.map((t) => ({ name: t.name || 'Unnamed traveller', passports: t.nationalities }))], [doc]);
+  const people = useMemo(() => [{ name: `${doc.profile.name} (you)`, passports: doc.profile.nationalities || [], visas: doc.profile.visas || [] },
+    ...doc.travellers.map((t) => ({ name: t.name || 'Unnamed traveller', passports: t.nationalities, visas: t.visas || [] }))], [doc]);
   const [rows, setRows] = useState<Record<string, VisaCheck | null | 'none'>>({});
   useEffect(() => {
     if (!dest) return;
@@ -348,6 +400,9 @@ function VisaCheckCard() {
     setRows({});
     const rank = { free: 0, electronic: 1, visa: 2, banned: 3 };
     people.forEach((p, i) => {
+      // A valid visa for the place (a Schengen visa, for Spain) is all they need
+      const held = heldVisaFor(p.visas, dest.code);
+      if (held) { setRows((r) => ({ ...r, [i]: { label: `Has a ${visaLine(held)}`, group: 'free', held: true } as VisaCheck })); return; }
       const codes = p.passports.map(codeOf).filter((c): c is string => !!c);
       if (!codes.length) { setRows((r) => ({ ...r, [i]: 'none' })); return; }
       Promise.all(codes.map((c) => visaFor(c, dest.code).catch(() => null))).then((got) => {
@@ -360,7 +415,7 @@ function VisaCheckCard() {
   return (
     <section className="card acc-card">
       <h3>Quick visa check</h3>
-      <p className="small muted">Who can go where, you included. Add your own passports on your profile.</p>
+      <p className="small muted">Who can go where, you included, counting the visas each of you holds. Add your own passports and visas on your profile.</p>
       {dest ? <span className="acc-chip big">{dest.name}<button type="button" aria-label="Change" onClick={() => setDest(null)}><IconClose size={12} /></button></span>
         : <PlaceSearch id="acc-visa" label="Where to?" placeholder="Where to? A city or country" onPick={(h) => h.country_code && setDest({ name: h.name, code: h.country_code })} />}
       {!dest ? <p className="small muted" style={{ marginTop: 10 }}>Pick a destination to see who needs a visa.</p> : (
@@ -372,7 +427,7 @@ function VisaCheckCard() {
                 <span className="acc-avatar small">{initials(p.name)}</span>
                 <span className="acc-visa-who"><b>{p.name}</b><small>{r === 'none' ? 'Add a passport to check' : r === undefined ? 'Checking…' : r ? `${r.label}${r.days ? ` · up to ${r.days} days` : ''}` : 'No visa data for this passport'}</small></span>
                 <span className="row" style={{ gap: 3 }}>{p.passports.map((c) => <Flag key={c} country={c} size={16} />)}</span>
-                <span className={`acc-pill is-${r && r !== 'none' ? r.group : 'none'}`}>{r && r !== 'none' ? VISA_TEXT[r.group] : 'Unknown'}</span>
+                <span className={`acc-pill is-${r && r !== 'none' ? r.group : 'none'}`}>{r && r !== 'none' ? ((r as VisaCheck & { held?: boolean }).held ? 'Visa held' : VISA_TEXT[r.group]) : 'Unknown'}</span>
               </div>
             );
           })}

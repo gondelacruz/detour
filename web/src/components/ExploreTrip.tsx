@@ -44,7 +44,7 @@ let moved = false;
 export function useLiked() {
   const trips = useTrips();
   const account = useAccount();
-  const me: Person = { id: 'me', me: true, name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports };
+  const me: Person = { id: 'me', me: true, name: account.name === 'You' ? 'You' : account.name, from: account.homeCity, passports: account.passports, visas: account.visas };
   const ideaOf = (t: ExploreTrip) => trips.find((x) => x.explore?.id === t.id);
   const like = (t: ExploreTrip) => {
     const idea = saveTrip(ideaFromExplore(t, me));

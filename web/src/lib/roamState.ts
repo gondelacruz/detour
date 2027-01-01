@@ -190,7 +190,7 @@ export function useRoamGroup() {
   const account = useAccount();
   const [s] = useRoam();
   const me: Person = { id: 'me', me: true, name: account.name && account.name !== 'You' ? account.name : 'You',
-    from: s.me?.from ?? account.homeCity, passports: s.me?.passports ?? account.passports };
+    from: s.me?.from ?? account.homeCity, passports: s.me?.passports ?? account.passports, visas: account.visas };
   // You can take yourself off the search (booking for someone else) as long as someone else is on it
   const everyone = [me, ...s.people];
   const meOff = !!s.meOff && s.people.length > 0;
@@ -207,7 +207,7 @@ export function useRoamGroup() {
   }, [me.from]);
   const holidays = useLongWeekends(me.from ? homeCode : account.homeCountry);
   const timing = departOf(s.when, holidays);
-  const group = people.map((p) => ({ from: p.from, passports: p.passports, name: p.me ? 'You' : p.name }));
+  const group = people.map((p) => ({ from: p.from, passports: p.passports, visas: p.visas?.length ? p.visas : undefined, name: p.me ? 'You' : p.name }));
   return { me, people, everyone, meOff, flying, apart: origins.size >= 2, holidays, timing, month: monthOf(s.when, holidays), group };
 }
 

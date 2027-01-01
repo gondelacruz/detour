@@ -110,8 +110,8 @@ export const visaFor = (passport: string, destination: string) => apiGet<VisaChe
 export interface RoamCountry { name: string; visa: { group: VisaCheck['group']; label: string } | null; price: number | null; city?: string; city_price?: number; city_lat?: number; city_lon?: number }
 export interface RoamWorld { people: number; priced: number; with_passports: number; countries: Record<string, RoamCountry> }
 /** Roam's map: what the group needs to get into every country, and what flying there costs each person */
-export const roamWorld = (body: { people: { from?: string; passports?: string[] }[]; depart?: string; nights?: number }) => apiPost<RoamWorld>('roam/world', body, 20000);
-type RoamAsk = { people: { from?: string; passports?: string[]; name?: string }[]; depart?: string; nights?: number };
+export const roamWorld = (body: RoamAsk) => apiPost<RoamWorld>('roam/world', body, 20000);
+type RoamAsk = { people: { from?: string; passports?: string[]; visas?: { zone: string; until?: string }[]; name?: string }[]; depart?: string; nights?: number };
 /** What the group pays to fly to a few places (a country's city dots): the average each, and the total */
 export interface PlacePrice { each: number; total: number; people?: { name: string; from: string; eur: number }[] }
 export const roamPlaces = (body: RoamAsk & { places: string[] }) => apiPost<{ priced: number; places: Record<string, PlacePrice> }>('roam/places', body, 20000);

@@ -2980,3 +2980,18 @@ html.ai-typing .ai-reply-text { max-height: calc((var(--vv-bottom, 100dvh) - 160
 .bk-open { font-size: 13px; font-weight: 600; color: var(--accent, #b8532f); text-decoration: none; }
 .bk-none { margin: 2px 2px 0; }
 .bk-row:disabled, .fl-ticket:disabled { opacity: 1; cursor: default; color: inherit; }
+
+/* Visas someone holds (Account.tsx) */
+.acc-visas { display: grid; gap: 8px; }
+.acc-chip small { margin-left: 4px; color: var(--muted); font-size: 12px; }
+.acc-chip.expired { opacity: .6; }
+.acc-chip.expired small { color: var(--red, #c2452d); }
+.acc-eu { display: inline-grid; place-items: center; width: 22px; height: 16px; border-radius: 3px; background: #1f3f99; color: #f5d020; font: 700 8.5px/1 var(--sans); letter-spacing: .3px; }
+.acc-visa-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.acc-visa-until { display: grid; gap: 3px; flex: 1 1 150px; }
+.acc-visa-until > span { font-size: 12px; color: var(--muted); }
+.acc-visa-add .btn.small { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; }
+.acc-visa-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.acc-visa-quick .chip { padding: 6px 11px; font-size: 12.5px; }
+.acc-visas .drop button { display: grid; justify-items: start; text-align: left; gap: 1px; }
+.acc-visas .drop button small { color: var(--muted); font-weight: 400; font-size: 12px; }
